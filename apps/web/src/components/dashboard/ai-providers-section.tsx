@@ -22,7 +22,11 @@ import { mainBridge } from "@/lib/ipc";
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
 import type { CredentialStatus } from "@desktop/main-channels";
-import type { ByokProvider } from "@diffusionstudio/dapi";
+import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
+import { folderName } from "@/lib/byok";
+
+type AgentStatus = { supported: boolean; listening: boolean };
+type LastTest = { text: string; error: boolean; at: string };
 
 const TEST_RESULTS = {
   valid: "The key is valid.",
@@ -30,7 +34,14 @@ const TEST_RESULTS = {
   unavailable: "Can't be verified without a paid request.",
 } as const;
 
-function ProviderRow(props: { provider: ByokProvider; status: CredentialStatus; onChanged(): void }) {
+function ProviderRow(props: {
+  provider: ByokProvider;
+  status: CredentialStatus;
+  agent?: AgentStatus;
+  lastTest?: LastTest;
+  onTested(test: LastTest): void;
+  onChanged(): void;
+}) {
   const { displayName, model } = { displayName: byokCatalog[props.provider].displayName, model: byokCatalog[props.provider].model };
   const summary = () => props.status.providers.find((entry) => entry.provider === props.provider);
   const [busy, setBusy] = createSignal(false);
@@ -59,19 +70,24 @@ function ProviderRow(props: { provider: ByokProvider; status: CredentialStatus; 
     if (!key) return;
     void act(async () => {
       await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_SAVE, { provider: props.provider, key });
-      setMessage({ text: "Key saved." });
+      setMessage({ text: `${displayName} key saved.` });
+      keyInput.focus();
     });
   };
 
   const test = () =>
     act(async () => {
       const { result } = await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_TEST, { provider: props.provider });
-      setMessage({ text: TEST_RESULTS[result], error: result === "invalid" });
+      props.onTested({ text: TEST_RESULTS[result], error: result === "invalid", at: new Date().toLocaleString() });
     });
 
   const remove = () => {
     setConfirmRemove(false);
-    void act(() => mainBridge.call(MAIN_CHANNELS.CREDENTIALS_REMOVE, { provider: props.provider }));
+    void act(async () => {
+      await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_REMOVE, { provider: props.provider });
+      setMessage({ text: `${displayName} key removed.` });
+      keyInput.focus();
+    });
   };
 
   return (
@@ -140,11 +156,15 @@ function ProviderRow(props: { provider: ByokProvider; status: CredentialStatus; 
             <DashboardInfoActionRow
               layout="inline"
               title="Allow CLI and MCP agents"
-              description="Agents run jobs through the macOS private socket; they never see the key."
+              description={
+                props.agent && !props.agent.supported
+                  ? "Agents can use BYOK only on macOS in this release"
+                  : "Agents run jobs through the macOS private socket; they never see the key."
+              }
               action={
                 <Toggle
                   checked={props.status.allowLocalAgents[props.provider]}
-                  disabled={busy() || !entry().enabled}
+                  disabled={busy() || !entry().enabled || props.agent?.supported === false}
                   onChange={(allowed) =>
                     act(() => mainBridge.call(MAIN_CHANNELS.CREDENTIALS_AGENT_ACCESS, { provider: props.provider, allowed }))
                   }
@@ -157,6 +177,11 @@ function ProviderRow(props: { provider: ByokProvider; status: CredentialStatus; 
                 </Toggle>
               }
             />
+            <Show when={props.agent?.supported && !props.agent.listening}>
+              <p role="alert" class="text-xs text-destructive">
+                The private socket for agents is not running, so agents can't reach BYOK. Restart the app to fix it.
+              </p>
+            </Show>
             <div class="flex gap-2">
               <Button variant="secondary" disabled={busy()} onClick={test}>
                 Test connection
@@ -168,13 +193,18 @@ function ProviderRow(props: { provider: ByokProvider; status: CredentialStatus; 
           </div>
         )}
       </Show>
-      <Show when={message()}>
-        {(note) => (
-          <p role={note().error ? "alert" : "status"} class={note().error ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-            {note().text}
+      <Show when={props.lastTest}>
+        {(test) => (
+          <p class={test().error ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+            Last test: {test().text} ({test().at})
           </p>
         )}
       </Show>
+      <div aria-live="polite">
+        <Show when={message()}>
+          {(note) => <p class={note().error ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{note().text}</p>}
+        </Show>
+      </div>
       <AlertDialog open={confirmRemove()} onOpenChange={setConfirmRemove}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -195,9 +225,58 @@ function ProviderRow(props: { provider: ByokProvider; status: CredentialStatus; 
   );
 }
 
+/** This session's jobs: provider, model, state, the project they save to, and what went wrong. */
+function JobsList() {
+  const [jobs, { refetch }] = createResource(() => mainBridge.call(MAIN_CHANNELS.BYOK_JOBS, undefined));
+  const state = (job: ByokJobView) =>
+    job.pendingProject ? `Waiting for ${folderName(job.pendingProject)} to be reopened` : job.status === "succeeded" ? "Imported" : job.status;
+  return (
+    <div class="flex flex-col gap-2">
+      <DashboardInfoActionRow
+        layout="inline"
+        title="This session's BYOK jobs"
+        description="Jobs from this editor since the app started."
+        action={
+          <Button variant="secondary" disabled={jobs.loading} onClick={() => void refetch()}>
+            Refresh
+          </Button>
+        }
+      />
+      <Show when={jobs.error}>
+        <p role="alert" class="text-xs text-destructive">Could not load jobs.</p>
+      </Show>
+      <Show when={!jobs.error && jobs.latest?.length === 0}>
+        <p class="text-xs text-muted-foreground">No BYOK jobs yet this session.</p>
+      </Show>
+      <ul class="flex flex-col gap-2">
+        <For each={jobs.latest}>
+          {(job) => (
+            <li class="text-xs text-muted-foreground">
+              {byokCatalog[job.provider].displayName} · {job.model} · {state(job)}
+              <Show when={job.projectDir}>
+                {(dir) => (
+                  <>
+                    {" "}
+                    · <span title={dir()}>{folderName(dir())}</span>
+                  </>
+                )}
+              </Show>
+              {" "}· {new Date(job.createdAt).toLocaleString()}
+              <Show when={job.error}>{(error) => <span class="text-destructive"> · {error().message}</span>}</Show>
+            </li>
+          )}
+        </For>
+      </ul>
+    </div>
+  );
+}
+
 /** Bring-your-own-key providers: keys are kept by the desktop app and only masked summaries reach here. */
 export function DashboardAiProvidersSection() {
   const [status, { refetch }] = createResource(() => (window.desktop ? mainBridge.call(MAIN_CHANNELS.CREDENTIALS_STATUS, undefined) : null));
+  const [agent] = createResource(() => (window.desktop ? mainBridge.call(MAIN_CHANNELS.BYOK_AGENT_STATUS, undefined).catch(() => undefined) : undefined));
+  // Kept here so the last result outlives the row's refetches.
+  const [tests, setTests] = createSignal<Partial<Record<ByokProvider, LastTest>>>({});
 
   return (
     <DashboardSurfaceSection title="AI Providers">
@@ -217,8 +296,18 @@ export function DashboardAiProvidersSection() {
                 </p>
               </Show>
               <For each={BYOK_PROVIDER_IDS}>
-                {(provider) => <ProviderRow provider={provider} status={current()} onChanged={() => void refetch()} />}
+                {(provider) => (
+                  <ProviderRow
+                    provider={provider}
+                    status={current()}
+                    agent={agent()}
+                    lastTest={tests()[provider]}
+                    onTested={(test) => setTests((prev) => ({ ...prev, [provider]: test }))}
+                    onChanged={() => void refetch()}
+                  />
+                )}
               </For>
+              <JobsList />
             </DashboardDividedStack>
           )}
         </Match>

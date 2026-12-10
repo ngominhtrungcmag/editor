@@ -218,7 +218,7 @@ describe("BYOK over the private socket, end to end", () => {
     const refused = await call(client, "generate", speech);
     expect(refused.isError).toBe(true);
     expect(text(refused)).toMatch(/agent access/);
-    expect(credential).toHaveBeenLastCalledWith("google", "local-agent");
+    expect(credential).toHaveBeenCalledWith("google", "local-agent");
     expect(fetcher).not.toHaveBeenCalled();
     expect(render).not.toHaveBeenCalled(); // no target asked before the key check
     expect(imports).toHaveLength(0);

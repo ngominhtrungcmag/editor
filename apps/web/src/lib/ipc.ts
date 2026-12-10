@@ -13,6 +13,12 @@ import type {
   MainRequestMap,
 } from "@desktop/main-channels";
 
+/** The reason (BYOK) or DapiError code main attached to a failed call, if any. */
+export function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
 type EventHandler<C extends MainEventChannel> = (data: MainEventMap[C]) => void;
 
 type Pending = {
@@ -38,7 +44,7 @@ class MainBridge {
       if (!entry) return;
       this.pending.delete(reply.id);
       if (reply.ok) entry.resolve(reply.data);
-      else entry.reject(new Error(reply.error));
+      else entry.reject(Object.assign(new Error(reply.error), reply.code === undefined ? {} : { code: reply.code }));
     });
 
     window.desktop.on(MAIN_WIRE.EVENT, (payload) => {

@@ -35,11 +35,12 @@ export {
   BYOK_MODEL_IDS,
   BYOK_PROVIDER_IDS,
   byokCatalog,
+  ByokError,
   byokCloudOnlyFlag,
   isByokJobId,
   isByokProvider,
 } from "./byok";
-export type { ByokImportRequest, ByokImportedFile, ByokJobStatus, ByokJobView, ByokProvider, ByokTarget } from "./byok";
+export type { ByokErrorReason, ByokImportRequest, ByokImportedFile, ByokJobStatus, ByokJobView, ByokProvider, ByokTarget } from "./byok";
 export {
   LOCAL_JOB_PREFIX,
   LOCAL_MODELS,

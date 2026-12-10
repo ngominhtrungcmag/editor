@@ -50,6 +50,7 @@ export function registerByokIpc(
   gateway: ByokGateway,
   getContents: () => WebContents | undefined,
   appUrl: string,
+  agentListening: () => boolean = () => false,
 ): void {
   const authorize = (event: IpcMainEvent) => {
     if (!trustedSender(event, getContents(), appUrl)) throw new Error("Untrusted BYOK request");
@@ -69,6 +70,16 @@ export function registerByokIpc(
     const { id, cancel } = plain(request, ["id"], ["cancel"]);
     if (typeof id !== "string" || !id.startsWith(BYOK_JOB_PREFIX) || (cancel !== undefined && typeof cancel !== "boolean")) throw invalid();
     return deliver(gateway, await gateway.job(id, "desktop", { cancel }));
+  });
+  bridge.handle(MAIN_CHANNELS.BYOK_JOBS, (request, event) => {
+    authorize(event);
+    if (request !== undefined) throw invalid();
+    return gateway.list("desktop");
+  });
+  bridge.handle(MAIN_CHANNELS.BYOK_AGENT_STATUS, (request, event) => {
+    authorize(event);
+    if (request !== undefined) throw invalid();
+    return { supported: process.platform === "darwin", listening: agentListening() };
   });
   bridge.handle(MAIN_CHANNELS.CREDENTIALS_TEST, async (request, event) => {
     authorize(event);

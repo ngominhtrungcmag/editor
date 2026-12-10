@@ -117,12 +117,18 @@ export class DapiServer {
   /** Agent BYOK needs this; without it BYOK is unavailable to agents and the rest of the app is unaffected. */
   private async startSocket(): Promise<void> {
     try {
-      this.socket = new ByokSocketServer({ requestHandler: this.socketHttp.listener, root: this.deps.socketRoot });
-      await this.socket.start();
+      const socket = new ByokSocketServer({ requestHandler: this.socketHttp.listener, root: this.deps.socketRoot });
+      await socket.start();
+      this.socket = socket;
     } catch (error) {
       this.socket = null;
       console.error(`[dapi] cannot serve BYOK on the private socket: ${(error as Error).message}`);
     }
+  }
+
+  /** Whether agents can reach BYOK: the private socket is up. */
+  get byokSocketListening(): boolean {
+    return this.socket !== null;
   }
 
   /** Calls a renderer tool, for the gateway's own needs (`byok_import`). */

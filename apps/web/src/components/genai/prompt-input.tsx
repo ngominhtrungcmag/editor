@@ -49,7 +49,8 @@ import {
 } from "./config";
 import { createDefaultConfig, fitToModel } from "./requests";
 import { byokCatalog } from "@diffusionstudio/dapi";
-import { byokModel, enabledByokProviders } from "@/lib/byok";
+import { byokModel, describeByokError, enabledByokProviders, folderName } from "@/lib/byok";
+import { useNavigate } from "@solidjs/router";
 import { AUDIO_SIZE } from "@/engine/insert-asset";
 import { useProject } from "@/context/project";
 import { loadConfig, saveConfig } from "./saved-config";
@@ -93,7 +94,9 @@ const byokDefaults = (provider: ByokProvider) =>
 
 /** The running BYOK job and the last thing to tell about one; they outlive the prompt box. */
 const [byokRun, setByokRun] = createSignal<AbortController>();
-const [byokNote, setByokNote] = createSignal<{ text: string; error?: boolean }>();
+const [byokNote, setByokNote] = createSignal<{ text: string; error?: boolean; action?: "open-settings" | "retry-later" | "check-provider-dashboard" }>();
+/** The job's state in words (Submitting, Queued, ...), read out politely. */
+const [byokStatus, setByokStatus] = createSignal("");
 
 export interface PromptInputProps {
   initialConfig?: GenerationConfig;
@@ -126,6 +129,8 @@ export function PromptInput(props: PromptInputProps) {
   // BYOK: a provider picked here runs on the desktop with the user's own key
   // (never the Cloud, no credits); none picked is the Cloud, as before.
   const project = useProject();
+  const navigate = useNavigate();
+  // Mounted each time the box opens, so the enabled providers are read afresh.
   const [providers] = createResource(() => enabledByokProviders().catch(() => []), { initialValue: [] });
   const [pickedProvider, setPickedProvider] = createSignal<ByokProvider>();
   const [fields, setFields] = createSignal<Record<string, unknown>>({});
@@ -329,6 +334,9 @@ export function PromptInput(props: PromptInputProps) {
     const controller = new AbortController();
     setByokRun(controller);
     setByokNote(undefined);
+    setByokStatus("Submitting");
+    let last: ByokJobView["status"] | undefined;
+    const where = folderName(dir);
     patch({ prompt: "" });
     resizeTextarea();
 
@@ -345,18 +353,21 @@ export function PromptInput(props: PromptInputProps) {
         projectDir: dir,
         signal: controller.signal,
         onUpdate: (job: ByokJobView) => {
-          if (job.status === "canceled") setByokNote({ text: "Canceled." });
-          else if (job.status === "failed") setByokNote({ error: true, text: job.error?.message ?? "The generation failed." });
+          last = job.status;
+          if (job.status === "queued") setByokStatus("Queued");
+          else if (job.status === "running") setByokStatus("Running");
+          else if (job.status === "canceled") setByokStatus("Canceled");
           else if (job.status === "succeeded") {
-            const files = job.assets.map((file) => file.src ?? file.filename).join(", ");
-            setByokNote({
-              text: job.pendingProject
-                ? `Saved for ${job.pendingProject.split(/[\\/]/).pop()}; reopen it to import.`
-                : `Saved to the library: ${files}`,
-            });
+            if (job.pendingProject) setByokStatus(`Waiting for ${folderName(job.pendingProject)} to be reopened`);
+            else if (job.assets.some((file) => !file.src)) setByokStatus(`Importing into ${where}`);
+            else setByokStatus(`Done. Saved to the library: ${job.assets.map((file) => file.src).join(", ")}`);
           }
         },
-        onError: (text) => setByokNote({ error: true, text }),
+        onError: (text, code) => {
+          if (last === "canceled") return;
+          setByokStatus("");
+          setByokNote({ error: true, ...describeByokError(code, text, provider) });
+        },
       },
     ).finally(() => setByokRun(undefined));
   };
@@ -632,17 +643,35 @@ export function PromptInput(props: PromptInputProps) {
           onKeyDown={handleKeyDown}
         />
       </div>
-      <Show when={byokNote() || byokRun()}>
-        <div class="flex items-center gap-2 px-1 text-xs" role={byokNote()?.error ? "alert" : "status"}>
-          <span class={cx("min-w-0 flex-1 break-words", byokNote()?.error ? "text-destructive" : "text-muted-foreground")}>
-            {byokNote()?.text ?? "Generating..."}
-          </span>
+      <div aria-live="polite" class="px-1 text-xs text-muted-foreground empty:hidden">
+        {byokStatus()}
+      </div>
+      <Show when={byokNote()?.error}>
+        <div class="flex items-center gap-2 px-1 text-xs" role="alert">
+          <span class="min-w-0 flex-1 break-words text-destructive">{byokNote()?.text}</span>
+          <Show when={byokNote()?.action}>
+            {(action) => (
+              <Button
+                variant="secondary"
+                onClick={() => (action() === "open-settings" ? navigate("/?dashboard=settings") : setByokNote(undefined))}
+              >
+                {action() === "open-settings" ? "Open AI Providers settings" : "Dismiss"}
+              </Button>
+            )}
+          </Show>
+        </div>
+      </Show>
+      <Show when={byokRun()}>
+        <div class="flex items-center gap-2 px-1 text-xs">
           <Show when={byokRun() && byok() && byokModel(byok()!).canCancel}>
             <Button variant="secondary" onClick={() => byokRun()?.abort()}>
               Cancel
             </Button>
           </Show>
         </div>
+      </Show>
+      <Show when={byok()}>
+        <div class="px-1 text-xs text-muted-foreground">Saves to {folderName(project.dir())}</div>
       </Show>
       <div class="flex min-h-4 w-full items-center justify-between">
         <div class="flex min-w-0 items-center gap-1 overflow-x-auto pr-1">

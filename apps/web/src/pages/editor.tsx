@@ -27,6 +27,7 @@ import { compileProject, isWindowsDesktop, refreshProject, watchProject } from '
 import { captureProjectCover } from '@/projects/cover';
 import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
+import { recoverByokJobs, recoverySummary } from "@/lib/byok";
 
 import type { Mount } from '@diffusionstudio/reconciler';
 import type { EditWriter } from '@/projects/edits';
@@ -41,6 +42,22 @@ export function EditorPage() {
   const project = useProject();
   const world = useWorld();
   const engine = useEngineContext();
+
+  // Once per mount: this session's BYOK jobs bound to the open project are imported or resumed into its library.
+  let recovered = false;
+  let editorAlive = true;
+  onCleanup(() => (editorAlive = false));
+  createEffect(() => {
+    const dir = project.dir();
+    if (!dir || recovered || !window.desktop) return;
+    recovered = true;
+    void recoverByokJobs(dir, { alive: () => editorAlive })
+      .then((result) => {
+        const summary = recoverySummary(result);
+        if (summary && editorAlive) toast('BYOK jobs recovered', { description: summary });
+      })
+      .catch(() => {});
+  });
 
   // Everything below holds the folder's path — the watcher, the library, the
   // writer — and is torn down with the editor.

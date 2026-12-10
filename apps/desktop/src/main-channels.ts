@@ -89,6 +89,8 @@ export const MAIN_CHANNELS = {
   CREDENTIALS_TEST: "credentials:test",
   BYOK_GENERATE: "byok:generate",
   BYOK_JOB: "byok:job",
+  BYOK_JOBS: "byok:jobs",
+  BYOK_AGENT_STATUS: "byok:agent-status",
 
   // Main→Renderer events
   AUTH_CALLBACK: "auth:callback",
@@ -233,6 +235,10 @@ export type MainRequestMap = {
     request: { id: string; cancel?: boolean };
     response: ByokJobView;
   };
+  /** This app session's editor (desktop-source) jobs, newest first; agents' jobs are never listed. */
+  [MAIN_CHANNELS.BYOK_JOBS]: { request: void; response: ByokJobView[] };
+  /** Whether agents can reach BYOK: the private socket is macOS-only and may have failed to start. */
+  [MAIN_CHANNELS.BYOK_AGENT_STATUS]: { request: void; response: { supported: boolean; listening: boolean } };
   // Where main sends events and as whom: on launch and every auth change.
   [MAIN_CHANNELS.ANALYTICS_CONFIGURE]: {
     request: { apiUrl: string; token: string | null };
@@ -442,4 +448,4 @@ export type MainEvent = {
 
 export type MainReply =
   | { id: string; ok: true; data: unknown }
-  | { id: string; ok: false; error: string };
+  | { id: string; ok: false; error: string; /** A DapiError code, or a ByokError reason. */ code?: string };

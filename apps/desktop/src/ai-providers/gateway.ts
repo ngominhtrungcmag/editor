@@ -9,9 +9,10 @@
 // to Cloud, and nothing logs.
 
 import { randomUUID } from "node:crypto";
-import { BYOK_JOB_PREFIX, DapiError, byokCatalog, byokCloudOnlyFlag } from "@diffusionstudio/dapi";
+import { BYOK_JOB_PREFIX, ByokError, byokCatalog, byokCloudOnlyFlag } from "@diffusionstudio/dapi";
 import { ProviderError } from "@diffusionstudio/ai-providers";
 
+import type { DapiErrorCode } from "@diffusionstudio/dapi";
 import type { ByokImportRequest, ByokImportedFile, ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
 import type { ProviderAdapter, ProviderJob, ProviderJobRef } from "@diffusionstudio/ai-providers";
 
@@ -38,6 +39,7 @@ type Entry = {
   target: ByokTarget;
   source: ByokSource;
   status: ByokJobView["status"];
+  createdAt: number;
   files: ByokFile[] | null;
   assets: ByokJobView["assets"];
   error?: ByokJobView["error"];
@@ -51,17 +53,23 @@ const AMBIGUOUS = new Set(["request-failed", "timeout", "aborted"]);
 // A job that fails this way will fail again; the others (rate limit, network) are worth another poll.
 const FATAL = new Set(["invalid-response", "response-too-large", "invalid-input"]);
 
-const notFound = () => new DapiError("not-found", "BYOK job not found or expired; BYOK jobs do not survive an app restart.");
+// What CLI/MCP callers saw before reasons existed for failures that are not a DapiError: the generic "error".
+// shortcut: cast, DapiErrorCode has no generic member; widen it if more callers branch on this.
+const GENERIC = "error" as DapiErrorCode;
 
-function providerFailure(error: unknown, submitted = false): Error {
-  if (!(error instanceof ProviderError)) return new Error("The provider request failed.");
-  const note = submitted && AMBIGUOUS.has(error.code) ? " The provider may have accepted and billed it; it was not retried." : "";
-  const message = error.message + note;
-  if (error.code === "unavailable") return new DapiError("unsupported", message);
-  if (error.code === "invalid-input" || error.code === "missing-credential" || error.code === "invalid-credential") {
-    return new DapiError("invalid-input", message);
-  }
-  return new Error(message);
+const notFound = () => new ByokError("not-found", "not-found", "BYOK job not found or expired; BYOK jobs do not survive an app restart.");
+const invalidInput = (message: string) => new ByokError("invalid-input", "invalid-input", message);
+
+function providerFailure(error: unknown, submitted = false): ByokError {
+  if (!(error instanceof ProviderError)) return new ByokError(GENERIC, "provider-failed", "The provider request failed.");
+  const ambiguous = submitted && AMBIGUOUS.has(error.code);
+  const message = error.message + (ambiguous ? " The provider may have accepted and billed it; it was not retried." : "");
+  if (error.code === "unavailable") return new ByokError("unsupported", "unsupported", message);
+  if (error.code === "invalid-input") return new ByokError("invalid-input", "invalid-input", message);
+  if (error.code === "missing-credential") return new ByokError("invalid-input", "no-credential", message);
+  if (error.code === "invalid-credential") return new ByokError("invalid-input", "invalid-credential", message);
+  if (error.code === "rate-limited") return new ByokError(GENERIC, "rate-limited", message);
+  return new ByokError(GENERIC, ambiguous ? "submit-unknown" : "provider-failed", message);
 }
 
 export class ByokGateway {
@@ -82,9 +90,9 @@ export class ByokGateway {
   }): Promise<ByokResult> {
     const { provider, args, source } = request;
     const flag = byokCloudOnlyFlag(args);
-    if (flag) throw new DapiError("invalid-input", `\`${flag}\` is a Cloud option: BYOK jobs have no credits to estimate or cap.`);
+    if (flag) throw invalidInput(`\`${flag}\` is a Cloud option: BYOK jobs have no credits to estimate or cap.`);
     const { displayName, model } = byokCatalog[provider];
-    if (args.model !== model.id) throw new DapiError("invalid-input", `${displayName} runs ${model.id}, not ${String(args.model)}.`);
+    if (args.model !== model.id) throw invalidInput(`${displayName} runs ${model.id}, not ${String(args.model)}.`);
     const input: Record<string, unknown> = { model: model.id };
     for (const field of Object.keys(model.input)) if (args[field] !== undefined) input[field] = args[field];
 
@@ -105,6 +113,7 @@ export class ByokGateway {
       target,
       source,
       status: "queued",
+      createdAt: Date.now(),
       files: null,
       assets: [],
     };
@@ -124,6 +133,14 @@ export class ByokGateway {
       entry.busy = undefined;
     }));
     return run;
+  }
+
+  /** This source's jobs, newest first, as views (never bytes). */
+  list(source: ByokSource): ByokJobView[] {
+    return [...this.jobs.values()]
+      .filter((entry) => entry.source === source)
+      .map((entry) => this.result(entry).job)
+      .reverse(); // Map keeps insertion order, so reversed is newest first even within one millisecond.
   }
 
   /** The caller wrote a disk job's files: keep where, and drop the bytes. */
@@ -152,10 +169,12 @@ export class ByokGateway {
   private async key(provider: ByokProvider, source: ByokSource): Promise<string> {
     const key = await this.deps.credential(provider, source);
     if (key) return key;
-    throw new DapiError(
-      "invalid-input",
-      `${byokCatalog[provider].displayName} has no usable key: save and enable one in Settings → AI Providers${source === "local-agent" ? ", and allow agent access for it" : ""}.`,
-    );
+    const name = byokCatalog[provider].displayName;
+    // The vault's null hides why; for an agent, a desktop key that exists means access is what is off. The key is never read out.
+    if (source === "local-agent" && (await this.deps.credential(provider, "desktop"))) {
+      throw new ByokError("invalid-input", "agent-access-off", `${name} has no usable key for agents: allow agent access for it in Settings → AI Providers.`);
+    }
+    throw new ByokError("invalid-input", "no-credential", `${name} has no usable key: save and enable one in Settings → AI Providers${source === "local-agent" ? ", and allow agent access for it" : ""}.`);
   }
 
   private async advance(entry: Entry, cancel: boolean): Promise<ByokResult> {
@@ -181,7 +200,7 @@ export class ByokGateway {
     } catch (error) {
       if (error instanceof ProviderError && FATAL.has(error.code)) {
         entry.status = "failed";
-        entry.error = { code: error.code, message: error.message };
+        entry.error = { code: error.code === "invalid-input" ? "invalid-input" : "provider-failed", message: error.message };
         return this.result(entry);
       }
       throw providerFailure(error);
@@ -218,7 +237,7 @@ export class ByokGateway {
         entry.files = null;
         entry.pendingProject = undefined;
       } catch (error) {
-        if (!(error instanceof DapiError && error.code === "no-project")) throw error;
+        if (!(error instanceof Error && (error as { code?: unknown }).code === "no-project")) throw error;
         entry.pendingProject = target.projectDir;
       }
     }
@@ -231,6 +250,8 @@ export class ByokGateway {
       provider: entry.provider,
       model: entry.model,
       status: entry.status,
+      ...(entry.target.kind === "library" ? { projectDir: entry.target.projectDir } : {}),
+      createdAt: entry.createdAt,
       cost: "unavailable",
       assets: entry.assets.map((asset) => ({ ...asset })),
       ...(entry.pendingProject === undefined ? {} : { pendingProject: entry.pendingProject }),

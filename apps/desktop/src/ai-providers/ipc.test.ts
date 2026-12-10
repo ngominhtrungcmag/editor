@@ -9,20 +9,21 @@ import { registerByokIpc } from "./ipc";
 import type { IpcMainEvent, WebContents } from "electron";
 import type { ByokGateway } from "./gateway";
 
-const { BYOK_GENERATE, BYOK_JOB, CREDENTIALS_TEST } = MAIN_CHANNELS;
+const { BYOK_GENERATE, BYOK_JOB, BYOK_JOBS, BYOK_AGENT_STATUS, CREDENTIALS_TEST } = MAIN_CHANNELS;
 const appUrl = "file:///Applications/Diffusion%20Studio.app/web/index.html";
-const view = { id: "byok:1", provider: "google", model: "m", status: "queued", cost: "unavailable", assets: [] };
+const view = { id: "byok:1", provider: "google", model: "m", status: "queued", createdAt: 1, cost: "unavailable", assets: [] };
 
 function setup() {
   const gateway = {
     submit: vi.fn(async () => ({ job: view, saveTo: null })),
     job: vi.fn(async () => ({ job: view, saveTo: null })),
     validateCredential: vi.fn(async () => "valid"),
+    list: vi.fn(() => [view]),
   };
   const mainFrame = { url: `${appUrl}#/settings` };
   const contents = { mainFrame };
   const handlers = new Map<string, (payload: unknown, event: IpcMainEvent) => unknown>();
-  registerByokIpc({ handle: (channel, handler) => { handlers.set(channel, handler as never); } }, gateway as unknown as ByokGateway, () => contents as WebContents, appUrl);
+  registerByokIpc({ handle: (channel, handler) => { handlers.set(channel, handler as never); } }, gateway as unknown as ByokGateway, () => contents as WebContents, appUrl, () => true);
   return {
     gateway,
     mainFrame,
@@ -48,7 +49,7 @@ describe("BYOK IPC", () => {
 
   it("rejects untrusted senders and frames", async () => {
     const { call, gateway, mainFrame } = setup();
-    const payloads = [[BYOK_GENERATE, { provider: "google", input, target: library }], [BYOK_JOB, { id: "byok:1" }], [CREDENTIALS_TEST, { provider: "fal" }]] as const;
+    const payloads = [[BYOK_GENERATE, { provider: "google", input, target: library }], [BYOK_JOB, { id: "byok:1" }], [CREDENTIALS_TEST, { provider: "fal" }], [BYOK_JOBS, undefined], [BYOK_AGENT_STATUS, undefined]] as const;
     for (const [channel, payload] of payloads) {
       await expect(call(channel, payload, { url: "https://evil.test/" })).rejects.toThrow("Untrusted");
       await expect(call(channel, payload, { url: `${appUrl}#x` })).rejects.toThrow("Untrusted"); // not the main frame
@@ -73,11 +74,21 @@ describe("BYOK IPC", () => {
       [BYOK_JOB, { id: "byok:1", cancel: "yes" }],
       [BYOK_JOB, { id: "byok:1", more: true }],
       [CREDENTIALS_TEST, { provider: "cloud" }],
+      [BYOK_JOBS, {}],
+      [BYOK_AGENT_STATUS, { x: 1 }],
     ] as const;
     for (const [channel, payload] of bad) await expect(call(channel, payload)).rejects.toThrow(/Invalid (BYOK|credential) request/);
     expect(gateway.submit).not.toHaveBeenCalled();
     expect(gateway.job).not.toHaveBeenCalled();
     expect(gateway.validateCredential).not.toHaveBeenCalled();
+    expect(gateway.list).not.toHaveBeenCalled();
+  });
+
+  it("lists the desktop jobs and reports the agent socket", async () => {
+    const { call, gateway } = setup();
+    await expect(call(BYOK_JOBS, undefined)).resolves.toEqual([view]);
+    expect(gateway.list).toHaveBeenCalledWith("desktop");
+    await expect(call(BYOK_AGENT_STATUS, undefined)).resolves.toEqual({ supported: process.platform === "darwin", listening: true });
   });
 
   it("accepts a disk target with an absolute path or none", async () => {

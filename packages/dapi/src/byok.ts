@@ -8,6 +8,8 @@
 
 import { PROVIDER_IDS, isProviderId, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
 import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
+import { DapiError } from "./errors";
+import type { DapiErrorCode } from "./errors";
 
 export { PROVIDER_IDS as BYOK_PROVIDER_IDS, isProviderId as isByokProvider, providerCatalog as byokCatalog };
 export type { ProviderId as ByokProvider };
@@ -46,12 +48,42 @@ export type ByokTarget =
 
 export type ByokJobStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
 
+/**
+ * Why a BYOK call failed, for the UI to explain and offer the right action.
+ * `submit-unknown`: the paid request may have been accepted and billed; it is never retried.
+ */
+export type ByokErrorReason =
+  | "no-credential"
+  | "agent-access-off"
+  | "invalid-credential"
+  | "rate-limited"
+  | "provider-failed"
+  | "submit-unknown"
+  | "not-found"
+  | "unsupported"
+  | "invalid-input";
+
+/** A BYOK failure: the DapiError code CLI/MCP callers branch on, plus the reason the editor explains. */
+export class ByokError extends DapiError {
+  readonly reason: ByokErrorReason;
+
+  constructor(code: DapiErrorCode, reason: ByokErrorReason, message: string, options?: { cause?: unknown }) {
+    super(code, message, options);
+    this.name = "ByokError";
+    this.reason = reason;
+  }
+}
+
 /** A BYOK job as the gateway reports it. Never carries a credential. */
 export type ByokJobView = {
   id: string;
   provider: ProviderId;
   model: string;
   status: ByokJobStatus;
+  /** The project a library job is bound to at submit; absent for a disk target. */
+  projectDir?: string;
+  /** When the job was submitted, ms since the epoch. */
+  createdAt: number;
   /** BYOK cost is not verified in this milestone. */
   cost: "unavailable";
   /** Saved files: library `src` and absolute `path` once imported. */

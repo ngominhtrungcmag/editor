@@ -24,7 +24,7 @@ import { assetName } from '@diffusionstudio/assets';
 import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
-import { runByok } from '@/lib/byok';
+import { byokErrorCode, runByok } from '@/lib/byok';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
 
@@ -88,7 +88,7 @@ export interface ByokRun {
 	signal: AbortSignal;
 	onUpdate(job: ByokJobView): void;
 	/** Why the run came to nothing; reported by the caller instead of a toast. */
-	onError(message: string): void;
+	onError(message: string, code?: string): void;
 }
 
 /** BYOK reports no estimate; this one only keeps the placeholder's pulse going. */
@@ -156,7 +156,7 @@ export async function generate(
 				byok.onUpdate(view);
 			}, byok.signal, () => world.isInitialized);
 			if (!world.isInitialized) return;
-			if (job.status !== 'succeeded') throw new Error(job.error?.message ?? (job.status === 'canceled' ? 'The generation was canceled.' : 'The generation failed.'));
+			if (job.status !== 'succeeded') throw Object.assign(new Error(job.error?.message ?? (job.status === 'canceled' ? 'The generation was canceled.' : 'The generation failed.')), { code: job.error?.code });
 			// Files waiting for their project to be reopened are not in this library.
 			results = job.pendingProject ? [] : await importedAssets(library, job);
 		} else {
@@ -177,7 +177,7 @@ export async function generate(
 		}
 	} catch (error) {
 		editor.remove(placeholders.map((placeholder) => placeholder.entity()).filter((entity) => entity !== undefined));
-		if (byok) byok.onError(error instanceof Error ? error.message : String(error));
+		if (byok) byok.onError(error instanceof Error ? error.message : String(error), byokErrorCode(error));
 		else report(output.title, error);
 	} finally {
 		for (const placeholder of placeholders) placeholder.release();

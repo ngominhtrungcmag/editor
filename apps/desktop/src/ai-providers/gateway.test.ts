@@ -222,6 +222,69 @@ describe("refusals", () => {
   });
 });
 
+describe("reasons", () => {
+  it.each([["desktop", "no-credential"], ["local-agent", "no-credential"]] as const)("no key for %s is %s", async (source, reason) => {
+    const { submit } = setup(null);
+    await expect(submit("fal", fal, library, source)).rejects.toMatchObject({ code: "invalid-input", reason });
+  });
+
+  it("tells agent-access-off when only the desktop key exists", async () => {
+    const { submit, credential } = setup();
+    credential.mockImplementation((async (_p: string, source: string) => (source === "desktop" ? KEY : null)) as never);
+    const error = await submit("fal", fal, library, "local-agent").catch((thrown: Error) => thrown);
+    expect(error).toMatchObject({ code: "invalid-input", reason: "agent-access-off" });
+    expectNoKey((error as Error).message);
+  });
+
+  it.each([
+    [401, "invalid-credential", "invalid-input"],
+    [429, "rate-limited", "error"],
+    [500, "submit-unknown", "error"],
+  ])("maps a %i submit to %s", async (status, reason, code) => {
+    const { fetcher, submit } = setup();
+    fetcher.mockResolvedValueOnce(new Response("{}", { status }));
+    const error = await submit("fal", fal).catch((thrown: Error) => thrown);
+    expect(error).toMatchObject({ code, reason });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expectNoKey((error as Error).message);
+  });
+
+  it("maps an unusable provider answer to provider-failed", async () => {
+    const { fetcher, submit } = setup();
+    fetcher.mockResolvedValueOnce(Response.json({ nothing: true }));
+    await expect(submit("fal", fal)).rejects.toMatchObject({ code: "error", reason: "provider-failed" });
+  });
+
+  it("marks an ambiguous submit submit-unknown, with one fetch", async () => {
+    const { fetcher, submit } = setup();
+    fetcher.mockRejectedValue(new Error("socket hang up"));
+    await expect(submit("fal", fal)).rejects.toMatchObject({ reason: "submit-unknown" });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("maps refusals, unknown ids and Google cancel", async () => {
+    const { submit, gateway } = setup();
+    await expect(submit("google", { ...google, estimate: true })).rejects.toMatchObject({ reason: "invalid-input" });
+    await expect(submit("google", fal)).rejects.toMatchObject({ reason: "invalid-input" });
+    await expect(gateway.job("byok:x", "desktop")).rejects.toMatchObject({ reason: "not-found" });
+  });
+
+  it("lists only the source's jobs, newest first, with createdAt and projectDir but no bytes", async () => {
+    const { fetcher, submit, gateway } = setup();
+    fetcher.mockImplementation(async () => googleOk());
+    const first = (await submit("google", google)).job;
+    const disk = (await submit("google", google, { kind: "disk", path: null })).job;
+    const agent = (await submit("google", google, library, "local-agent")).job;
+    const jobs = gateway.list("desktop");
+    expect(jobs.map((job) => job.id)).toEqual([disk.id, first.id]);
+    expect(jobs).not.toContainEqual(expect.objectContaining({ id: agent.id }));
+    expect(jobs[1]).toMatchObject({ projectDir: "/projects/a", createdAt: expect.any(Number) });
+    expect(jobs[0]).not.toHaveProperty("projectDir");
+    expect(JSON.stringify(jobs)).not.toContain("bytes");
+    expect(gateway.list("local-agent").map((job) => job.id)).toEqual([agent.id]);
+  });
+});
+
 describe("credential test", () => {
   it("validates with the desktop source", async () => {
     const { gateway, fetcher, credential } = setup();

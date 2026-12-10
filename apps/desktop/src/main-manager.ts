@@ -45,7 +45,9 @@ class MainBridge {
           const data = await handler(raw.data as never, event);
           reply = { id: raw.id, ok: true, data };
         } catch (err) {
-          reply = { id: raw.id, ok: false, error: (err as Error).message };
+          const { reason, code } = err as { reason?: unknown; code?: unknown };
+          const detail = reason ?? code;
+          reply = { id: raw.id, ok: false, error: (err as Error).message, ...(typeof detail === "string" ? { code: detail } : {}) };
         }
       }
       if (!event.sender.isDestroyed()) {

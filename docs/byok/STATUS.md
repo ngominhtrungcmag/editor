@@ -14,6 +14,16 @@ Verified on `feat/byok` with mocked providers only. No live Google or fal reques
 | CLI (`--provider`, `job byok:<uuid>`) and `diffusion mcp` over the private socket, fail closed, no TCP fallback for BYOK | Done | 11 CLI tests; `e2e.test.ts` drives the CLI's socket transport against the real desktop DAPI server |
 | Cloud and local paths | Unchanged | Existing dapi, desktop, agent-chat tests; TCP session still forwards Cloud tools |
 
+## Milestone 2 — product integration
+
+| Part | State | Verified by |
+| --- | --- | --- |
+| Structured failure reasons (`ByokError.reason`: no-credential, agent-access-off, invalid-credential, rate-limited, provider-failed, submit-unknown, not-found, unsupported, invalid-input) carried over desktop IPC as `code`; CLI/MCP codes unchanged | Done | `gateway.test.ts`, `ipc.test.ts`, `main-manager.test.ts` |
+| `BYOK_JOBS` (this session's editor jobs, with bound project and time) and `BYOK_AGENT_STATUS` (macOS support, socket listening) | Done | `ipc.test.ts`, gateway list tests |
+| Recovery when a project opens: results waiting for it are imported, its queued/running jobs are resumed; other projects' jobs are never touched | Done | `apps/web/src/lib/byok.test.ts` |
+| Generator: provider list refreshed on open, "Saves to <project>", live status (aria-live), errors with an action (role=alert); a paid submit is never retried from the UI | Implemented | Typecheck, lint, build, `describeByokError` tests. Not yet exercised by hand in the running app |
+| Settings: agent-socket state and platform support, last test result with time, focus and announcements after save/remove, "This session's BYOK jobs" list | Implemented | Typecheck, lint, build. Not yet exercised by hand in the running app |
+
 ## Limits
 
 - macOS only for CLI/MCP BYOK. The editor path works wherever the vault has secure storage; standalone web BYOK is not supported.

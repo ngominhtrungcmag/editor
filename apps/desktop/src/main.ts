@@ -418,7 +418,7 @@ if (squirrelLaunch) {
   const trustedContents = () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
-  registerByokIpc(mainBridge, byok, trustedContents, appUrl);
+  registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, () => pickFolder(mainWindow));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir }) => getProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }) => initProject(mainWindow, dir));
