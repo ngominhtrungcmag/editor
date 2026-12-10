@@ -5,6 +5,7 @@
 import { useWorld } from "@diffusionstudio/koota-solid";
 import { Library } from "@diffusionstudio/runtime";
 import { generate } from "@/engine/generate";
+import type { ByokRun, GenerationOutput } from "@/engine/generate";
 import { outputOf, toRequest } from "./requests";
 
 import type { GenerateRequest } from "@diffusionstudio/api-contract";
@@ -30,5 +31,8 @@ export function useGenerate() {
     return output ? generate(world, output, request) : Promise.resolve();
   };
 
-  return { generate: run, rerun };
+  /** A BYOK generation: onto the canvas like the Cloud's, run by the desktop. */
+  const runByok = (output: GenerationOutput, byok: ByokRun): Promise<void> => generate(world, output, byok);
+
+  return { generate: run, rerun, runByok };
 }

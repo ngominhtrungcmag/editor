@@ -4,7 +4,7 @@
 
 
 import { getAssetFile, getLibrary } from "@diffusionstudio/runtime";
-import { DapiError, generatedPath, isLocalJobId, isLocalModel } from "@diffusionstudio/dapi";
+import { DapiError, generatedPath, isByokJobId, isLocalJobId, isLocalModel } from "@diffusionstudio/dapi";
 
 import { api } from "@/lib/api";
 import { uploadFile } from "@/lib/uploads";
@@ -27,6 +27,8 @@ import type { Destination } from "../lib/outputs";
  * app (see ../local). Both answer with the API's `Job`, and `job` polls both.
  */
 export const generate: ToolHandler<"generate"> = async (args, ctx) => {
+  // BYOK is the desktop main process's; this handler is Cloud and local only.
+  if (args.provider !== undefined) throw new DapiError("unsupported", "BYOK runs only in the desktop app.");
   if (isLocalModel(args.model)) {
     return startLocalJob(args, destination(args.output, ctx.session()), ctx);
   }
@@ -60,6 +62,7 @@ export const generate: ToolHandler<"generate"> = async (args, ctx) => {
 };
 
 export const job: ToolHandler<"job"> = async ({ id, cancel }, ctx) => {
+  if (isByokJobId(id)) throw new DapiError("not-found", "BYOK job not found or expired; BYOK jobs do not survive an app restart.");
   if (isLocalJobId(id)) {
     return localJob(id, cancel ?? false);
   }

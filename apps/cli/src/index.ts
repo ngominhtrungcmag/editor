@@ -11,6 +11,7 @@ import { version } from "../../../package.json";
 import { MCP_URL, toolByName } from "@diffusionstudio/dapi";
 import { APP_NAME, call, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
 import { runProxy } from "./mcp-proxy";
+import { isByokCall, rejectCloudOnly } from "./byok-client";
 
 import type { GenericTool, ToolInput, ToolName } from "@diffusionstudio/dapi";
 
@@ -244,15 +245,22 @@ program
     "-o, --output <path>",
     `${field("generate", "output")}; a path starting with . resolves against the working directory`,
   )
+  .option("--provider <provider>", field("generate", "provider"))
   .option("--max-credits <n>", field("generate", "maxCredits"), numeric)
   .option("--estimate", field("generate", "estimate"))
-  .action((model: ToolInput<"generate">["model"], fields: string | undefined, opts: { prompt?: string; output?: string; maxCredits?: number; estimate?: boolean }) => {
+  .action((model: ToolInput<"generate">["model"], fields: string | undefined, opts: { prompt?: string; provider?: ToolInput<"generate">["provider"]; output?: string; maxCredits?: number; estimate?: boolean }) => {
     const parsed = fields === undefined ? {} : json(fields, "fields");
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) fail("fields must be a JSON object.");
+    // BYOK refuses Cloud-only flags before any path is resolved.
+    const early = { ...parsed, provider: opts.provider ?? (parsed as { provider?: unknown }).provider, estimate: opts.estimate ?? (parsed as { estimate?: unknown }).estimate, maxCredits: opts.maxCredits ?? (parsed as { maxCredits?: unknown }).maxCredits };
+    if (isByokCall("generate", early)) {
+      try { rejectCloudOnly(early); } catch (e) { fail((e as Error).message); }
+    }
     const request = resolveFileRefs(parsed) as Record<string, unknown>;
     return run("generate", {
       ...request,
       model,
+      ...(opts.provider === undefined ? {} : { provider: opts.provider }),
       ...(opts.prompt === undefined ? {} : { prompt: opts.prompt }),
       output: opts.output && libraryOrDiskPath(opts.output),
       maxCredits: opts.maxCredits,

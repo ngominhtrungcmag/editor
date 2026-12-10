@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
-import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { IncomingMessage, RequestListener, Server, ServerResponse } from "node:http";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 export type HttpServerDeps = {
@@ -60,6 +60,11 @@ export class DapiHttpServer {
     this.sessions.clear();
     this.server?.close();
     this.server = null;
+  }
+
+  /** The request handler, for a listener this class does not own (the private BYOK socket). */
+  get listener(): RequestListener {
+    return (req, res) => void this.handle(req, res);
   }
 
   get url(): string {

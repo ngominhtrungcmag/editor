@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { Accessor } from "solid-js";
-import type { ToolArgs, ToolName, ToolResult } from "@diffusionstudio/dapi";
+import type { ByokImportRequest, ByokImportedFile, ByokTarget, ToolArgs, ToolName, ToolResult } from "@diffusionstudio/dapi";
 import type { EditorSession } from "./session";
 
 /**
@@ -30,3 +30,9 @@ export type ToolHandler<N extends ToolName> = (args: ToolArgs<N>, ctx: ToolConte
 export type ServedToolName = Exclude<ToolName, "logs" | "report" | "window">;
 
 export type Handlers = { readonly [N in ServedToolName]: ToolHandler<N> };
+
+/** Calls only the desktop main process makes; not tools, so not in the catalog. */
+export type InternalHandlers = {
+  readonly byok_target: (args: { output?: string }, ctx: ToolContext) => Promise<ByokTarget>;
+  readonly byok_import: (args: ByokImportRequest, ctx: ToolContext) => Promise<ByokImportedFile[]>;
+};

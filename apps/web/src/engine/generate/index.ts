@@ -9,5 +9,5 @@ export { generate, transform, uploadAsset } from './run';
 export { trackPlaceholder } from './placeholder';
 
 export type { MediaPaintType, NodeMedia } from './media';
-export type { GenerationOutput } from './run';
+export type { ByokRun, GenerationOutput } from './run';
 export type { GenerationState, Placeholder } from './placeholder';

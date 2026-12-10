@@ -9,8 +9,9 @@
 //
 // Tool calls from the MCP server use their own wire (DAPI_WIRE in
 // @diffusionstudio/dapi), in the other direction: main asks, the renderer answers.
-import type { LogEntry, ScreenshotResult } from "@diffusionstudio/dapi";
+import type { ByokJobView, ByokProvider, ByokTarget, LogEntry, ScreenshotResult } from "@diffusionstudio/dapi";
 import type { SourceEdit, WriteResult } from "./edit-types";
+import type { CredentialProvider, CredentialStatus, CredentialSummary } from "./credentials/vault";
 import type { AgentId } from "./mcp-config";
 import type { EditorId, EditorInfo } from "./editors";
 import type { MissingProjectChoice, SaveAction } from "./projects";
@@ -80,6 +81,14 @@ export const MAIN_CHANNELS = {
   CLI_STATUS: "cli:status",
   CLI_INSTALL: "cli:install",
   CLI_UNINSTALL: "cli:uninstall",
+  CREDENTIALS_STATUS: "credentials:status",
+  CREDENTIALS_SAVE: "credentials:save",
+  CREDENTIALS_ENABLE: "credentials:enable",
+  CREDENTIALS_REMOVE: "credentials:remove",
+  CREDENTIALS_AGENT_ACCESS: "credentials:agent-access",
+  CREDENTIALS_TEST: "credentials:test",
+  BYOK_GENERATE: "byok:generate",
+  BYOK_JOB: "byok:job",
 
   // Main→Renderer events
   AUTH_CALLBACK: "auth:callback",
@@ -123,6 +132,7 @@ export type CompileResult =
   { ok: true; code: string } | { ok: false; error: string };
 
 export type { SourceEdit, WriteResult };
+export type { CredentialProvider, CredentialStatus, CredentialSummary };
 export type { AgentId };
 export type { EditorId, EditorInfo };
 export type { MissingProjectChoice };
@@ -190,6 +200,38 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.APP_OPEN_EXTERNAL]: {
     request: { url: string };
     response: void;
+  };
+  [MAIN_CHANNELS.CREDENTIALS_STATUS]: { request: void; response: CredentialStatus };
+  [MAIN_CHANNELS.CREDENTIALS_SAVE]: {
+    request: { provider: CredentialProvider; key: string };
+    response: CredentialSummary;
+  };
+  [MAIN_CHANNELS.CREDENTIALS_ENABLE]: {
+    request: { provider: CredentialProvider; enabled: boolean };
+    response: void;
+  };
+  [MAIN_CHANNELS.CREDENTIALS_REMOVE]: {
+    request: { provider: CredentialProvider };
+    response: void;
+  };
+  [MAIN_CHANNELS.CREDENTIALS_AGENT_ACCESS]: {
+    request: { provider: CredentialProvider; allowed: boolean };
+    response: void;
+  };
+  /** Checks the saved key without a billable request; fal answers "unavailable". */
+  [MAIN_CHANNELS.CREDENTIALS_TEST]: {
+    request: { provider: CredentialProvider };
+    response: { result: "valid" | "invalid" | "unavailable" };
+  };
+  /** Starts a BYOK job with the desktop's own key; `input` is the catalog model's fields (model, prompt, …). */
+  [MAIN_CHANNELS.BYOK_GENERATE]: {
+    request: { provider: ByokProvider; input: Record<string, unknown>; target: ByokTarget };
+    response: ByokJobView;
+  };
+  /** Polls (or cancels) a BYOK job; unknown or expired ids reject as not-found. */
+  [MAIN_CHANNELS.BYOK_JOB]: {
+    request: { id: string; cancel?: boolean };
+    response: ByokJobView;
   };
   // Where main sends events and as whom: on launch and every auth change.
   [MAIN_CHANNELS.ANALYTICS_CONFIGURE]: {

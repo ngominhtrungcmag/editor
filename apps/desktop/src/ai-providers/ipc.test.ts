@@ -1,0 +1,89 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { describe, expect, it, vi } from "vitest";
+import { MAIN_CHANNELS } from "../main-channels";
+import { registerByokIpc } from "./ipc";
+
+import type { IpcMainEvent, WebContents } from "electron";
+import type { ByokGateway } from "./gateway";
+
+const { BYOK_GENERATE, BYOK_JOB, CREDENTIALS_TEST } = MAIN_CHANNELS;
+const appUrl = "file:///Applications/Diffusion%20Studio.app/web/index.html";
+const view = { id: "byok:1", provider: "google", model: "m", status: "queued", cost: "unavailable", assets: [] };
+
+function setup() {
+  const gateway = {
+    submit: vi.fn(async () => ({ job: view, saveTo: null })),
+    job: vi.fn(async () => ({ job: view, saveTo: null })),
+    validateCredential: vi.fn(async () => "valid"),
+  };
+  const mainFrame = { url: `${appUrl}#/settings` };
+  const contents = { mainFrame };
+  const handlers = new Map<string, (payload: unknown, event: IpcMainEvent) => unknown>();
+  registerByokIpc({ handle: (channel, handler) => { handlers.set(channel, handler as never); } }, gateway as unknown as ByokGateway, () => contents as WebContents, appUrl);
+  return {
+    gateway,
+    mainFrame,
+    call(channel: string, payload: unknown, frame: unknown = mainFrame, sender: unknown = contents) {
+      return Promise.resolve().then(() => handlers.get(channel)!(payload, { sender, senderFrame: frame } as IpcMainEvent));
+    },
+  };
+}
+
+const input = { model: "gemini-3.8-flash-tts", prompt: "Hi" };
+const library = { kind: "library", projectDir: "/projects/a", path: null };
+
+describe("BYOK IPC", () => {
+  it("runs the trusted top frame's requests as the desktop", async () => {
+    const { call, gateway } = setup();
+    await expect(call(BYOK_GENERATE, { provider: "google", input, target: library })).resolves.toEqual(view);
+    expect(gateway.submit).toHaveBeenCalledWith(expect.objectContaining({ provider: "google", args: input, source: "desktop" }));
+    await call(BYOK_JOB, { id: "byok:1", cancel: true });
+    expect(gateway.job).toHaveBeenCalledWith("byok:1", "desktop", { cancel: true });
+    await expect(call(CREDENTIALS_TEST, { provider: "fal" })).resolves.toEqual({ result: "valid" });
+    expect(gateway.validateCredential).toHaveBeenCalledWith("fal");
+  });
+
+  it("rejects untrusted senders and frames", async () => {
+    const { call, gateway, mainFrame } = setup();
+    const payloads = [[BYOK_GENERATE, { provider: "google", input, target: library }], [BYOK_JOB, { id: "byok:1" }], [CREDENTIALS_TEST, { provider: "fal" }]] as const;
+    for (const [channel, payload] of payloads) {
+      await expect(call(channel, payload, { url: "https://evil.test/" })).rejects.toThrow("Untrusted");
+      await expect(call(channel, payload, { url: `${appUrl}#x` })).rejects.toThrow("Untrusted"); // not the main frame
+      await expect(call(channel, payload, mainFrame, {})).rejects.toThrow("Untrusted");
+    }
+    for (const spy of Object.values(gateway)) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed payloads", async () => {
+    const { call, gateway } = setup();
+    const bad = [
+      [BYOK_GENERATE, undefined],
+      [BYOK_GENERATE, { provider: "cloud", input, target: library }],
+      [BYOK_GENERATE, { provider: "google", input: "x", target: library }],
+      [BYOK_GENERATE, { provider: "google", input, target: library, extra: 1 }],
+      [BYOK_GENERATE, { provider: "google", input, target: { kind: "library", projectDir: "relative", path: null } }],
+      [BYOK_GENERATE, { provider: "google", input, target: { kind: "library", projectDir: "/p", path: 3 } }],
+      [BYOK_GENERATE, { provider: "google", input, target: { kind: "disk", path: "relative.wav" } }],
+      [BYOK_GENERATE, { provider: "google", input, target: { kind: "disk" } }],
+      [BYOK_GENERATE, { provider: "google", input, target: { kind: "other", path: null } }],
+      [BYOK_JOB, { id: "local:1" }],
+      [BYOK_JOB, { id: "byok:1", cancel: "yes" }],
+      [BYOK_JOB, { id: "byok:1", more: true }],
+      [CREDENTIALS_TEST, { provider: "cloud" }],
+    ] as const;
+    for (const [channel, payload] of bad) await expect(call(channel, payload)).rejects.toThrow(/Invalid (BYOK|credential) request/);
+    expect(gateway.submit).not.toHaveBeenCalled();
+    expect(gateway.job).not.toHaveBeenCalled();
+    expect(gateway.validateCredential).not.toHaveBeenCalled();
+  });
+
+  it("accepts a disk target with an absolute path or none", async () => {
+    const { call, gateway } = setup();
+    await call(BYOK_GENERATE, { provider: "google", input, target: { kind: "disk", path: "/tmp/a.wav" } });
+    await call(BYOK_GENERATE, { provider: "google", input, target: { kind: "disk", path: null } });
+    expect(gateway.submit).toHaveBeenCalledTimes(2);
+  });
+});

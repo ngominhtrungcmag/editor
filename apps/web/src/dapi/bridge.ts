@@ -5,7 +5,7 @@
 import { DAPI_WIRE, isDapiError } from "@diffusionstudio/dapi";
 
 import type { DapiCall, DapiCancel, DapiReply } from "@diffusionstudio/dapi";
-import type { Handlers, ServedToolName, ToolContext } from "./handler";
+import type { Handlers, InternalHandlers, ServedToolName, ToolContext } from "./handler";
 
 /** Builds the per-call context; the bridge supplies the abort signal. */
 export type ContextFactory = (signal: AbortSignal) => ToolContext;
@@ -17,7 +17,7 @@ export type ContextFactory = (signal: AbortSignal) => ToolContext;
  * handlers register (page bootstrap) are held and answered on registration.
  */
 class ToolBridge {
-  private handlers: Handlers | null = null;
+  private handlers: (Handlers & InternalHandlers) | null = null;
   private context: ContextFactory | null = null;
   private held: DapiCall[] = [];
   private readonly inFlight = new Map<string, AbortController>();
@@ -29,7 +29,7 @@ class ToolBridge {
     window.desktop?.on(DAPI_WIRE.CANCEL, (payload) => this.inFlight.get((payload as DapiCancel).id)?.abort());
   }
 
-  register(handlers: Handlers, context: ContextFactory): () => void {
+  register(handlers: Handlers & InternalHandlers, context: ContextFactory): () => void {
     this.handlers = handlers;
     this.context = context;
     const held = this.held;
@@ -54,7 +54,7 @@ class ToolBridge {
 
     let reply: DapiReply;
     try {
-      const handler = this.handlers[call.tool as ServedToolName];
+      const handler = this.handlers[call.tool as ServedToolName | keyof InternalHandlers];
       if (!handler) throw new Error(`The app has no handler for "${call.tool}"`);
       // Every handler takes its own parsed args; the map's union type cannot
       // express that pairing, so the call site widens.

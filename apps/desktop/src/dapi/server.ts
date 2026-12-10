@@ -3,7 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { MCP_HOST, MCP_PATH, MCP_PORT, isDapiError, tools } from "@diffusionstudio/dapi";
+import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, isByokJobId, isByokProvider, isDapiError, tools } from "@diffusionstudio/dapi";
+import { deliver } from "../ai-providers/deliver";
+import { ByokSocketServer } from "./byok-socket";
 import { mainHandlers } from "./handlers";
 import { DapiHttpServer } from "./http";
 import { instructions } from "./docs";
@@ -11,7 +13,8 @@ import { RendererCalls } from "./renderer-calls";
 import { serveCatalog } from "./tools-session";
 
 import type { TrackProps } from "@diffusionstudio/api-contract";
-import type { LogEntry } from "@diffusionstudio/dapi";
+import type { ByokTarget, GenerationResult, LogEntry } from "@diffusionstudio/dapi";
+import type { ByokGateway } from "../ai-providers/gateway";
 import type { AppWindow, MainContext, MainToolName } from "./handler";
 import type { RendererHost } from "./renderer-calls";
 
@@ -22,6 +25,17 @@ import type { RendererHost } from "./renderer-calls";
  * alias).
  */
 const SERVER_NAME = "diffusion";
+
+// Where a session's client came from. BYOK is served only to the private socket.
+type Transport = "tcp" | "socket";
+
+const BYOK_TCP_REFUSED =
+  "BYOK is served only on the private macOS socket: use the diffusion CLI or 'diffusion mcp'. The local TCP endpoint never runs BYOK.";
+
+function isByokRequest(tool: string, args: unknown): boolean {
+  const { provider, id } = args as { provider?: unknown; id?: unknown };
+  return (tool === "generate" && provider !== undefined) || (tool === "job" && isByokJobId(id));
+}
 
 export type DapiServerDeps = {
   version: string;
@@ -36,6 +50,10 @@ export type DapiServerDeps = {
   docsDir: string | null;
   /** Told about every finished call, as `tool_called` analytics props. */
   onToolCall?(props: TrackProps): void;
+  /** Runs BYOK jobs, for sessions on the private socket. */
+  byok: ByokGateway;
+  /** Test-only override for the macOS per-user temporary root the socket lives under. */
+  socketRoot?: string;
 };
 
 /**
@@ -49,6 +67,8 @@ export class DapiServer {
   private readonly deps: DapiServerDeps;
   private readonly renderer: RendererCalls;
   private readonly http: DapiHttpServer;
+  private readonly socketHttp: DapiHttpServer;
+  private socket: ByokSocketServer | null = null;
   private instructionsText: string | null = null;
   private httpReady: Promise<boolean> = Promise.resolve(false);
 
@@ -64,7 +84,14 @@ export class DapiServer {
       host: MCP_HOST,
       port: MCP_PORT,
       path: MCP_PATH,
-      createSession: () => this.createSession(),
+      createSession: () => this.createSession("tcp"),
+    });
+    // Same handler and Host allow-list; the socket's clients send the loopback Host.
+    this.socketHttp = new DapiHttpServer({
+      host: MCP_HOST,
+      port: MCP_PORT,
+      path: MCP_PATH,
+      createSession: () => this.createSession("socket"),
     });
   }
 
@@ -84,6 +111,23 @@ export class DapiServer {
         return false;
       },
     );
+    if (process.platform === "darwin") void this.startSocket();
+  }
+
+  /** Agent BYOK needs this; without it BYOK is unavailable to agents and the rest of the app is unaffected. */
+  private async startSocket(): Promise<void> {
+    try {
+      this.socket = new ByokSocketServer({ requestHandler: this.socketHttp.listener, root: this.deps.socketRoot });
+      await this.socket.start();
+    } catch (error) {
+      this.socket = null;
+      console.error(`[dapi] cannot serve BYOK on the private socket: ${(error as Error).message}`);
+    }
+  }
+
+  /** Calls a renderer tool, for the gateway's own needs (`byok_import`). */
+  callRenderer(tool: string, args: unknown, signal: AbortSignal = new AbortController().signal): Promise<unknown> {
+    return this.renderer.call(tool, args, signal);
   }
 
   /** The HTTP URL once it is being served; null when the port could not be bound. */
@@ -93,10 +137,12 @@ export class DapiServer {
 
   stop(): void {
     this.http.stop();
+    this.socketHttp.stop();
+    void this.socket?.stop();
   }
 
   /** One MCP server over the whole catalog. The docs and skills are plain files; the instructions say where. */
-  private createSession(): McpServer {
+  private createSession(transport: Transport): McpServer {
     this.instructionsText ??= instructions(this.deps.docsDir);
     // `name` is the machine identity, and matches the key we write into agent
     // configs; `title` is what a client shows a person.
@@ -107,6 +153,7 @@ export class DapiServer {
       // The failure's code (`not-found`, `busy`, …), never its message: messages name the user's files.
       let error: string | undefined;
       try {
+        if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal);
         return await (tool.environment === "main" ?
           this.runInMain(tool.name as MainToolName, args, signal)
           : this.renderer.call(tool.name, args, signal));
@@ -127,6 +174,26 @@ export class DapiServer {
       }
     });
     return session;
+  }
+
+  // A BYOK request never reaches the renderer's Cloud handlers: over TCP it is
+  // refused outright, on the socket it goes to the gateway.
+  private async runByok(name: string, args: Record<string, unknown>, transport: Transport, signal: AbortSignal): Promise<GenerationResult> {
+    if (transport !== "socket") throw new DapiError("unsupported", BYOK_TCP_REFUSED);
+    const { byok } = this.deps;
+    let result;
+    if (name === "generate") {
+      if (!isByokProvider(args.provider)) throw new DapiError("invalid-input", "Unknown BYOK provider.");
+      result = await byok.submit({
+        provider: args.provider,
+        args,
+        source: "local-agent",
+        target: () => this.renderer.call("byok_target", { output: args.output }, signal) as Promise<ByokTarget>,
+      });
+    } else {
+      result = await byok.job(args.id as string, "local-agent", { cancel: args.cancel === true });
+    }
+    return { job: await deliver(byok, result), saveTo: null };
   }
 
   private runInMain(name: MainToolName, args: unknown, signal: AbortSignal): Promise<unknown> {

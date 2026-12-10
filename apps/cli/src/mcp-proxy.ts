@@ -11,9 +11,28 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { MCP_URL } from "@diffusionstudio/dapi";
+import { validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
 import { APP_NAME, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
+import { byokSocketPath, socketAppears, socketTransport } from "./byok-client";
 
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+
+/**
+ * On macOS the private socket, when the app has made one, carries the whole
+ * session (Cloud, local and BYOK); a socket that fails validation is fatal.
+ * Without one, the legacy TCP endpoint, where the app refuses BYOK.
+ */
+export async function chooseUpstream(): Promise<StreamableHTTPClientTransport> {
+  if (process.platform === "darwin") {
+    const socket = byokSocketPath();
+    if (await socketAppears(socket)) {
+      validateByokSocket(socket);
+      return socketTransport(socket);
+    }
+    console.error("[diffusion mcp] BYOK socket not found: using the legacy endpoint, BYOK is unavailable");
+  }
+  return new StreamableHTTPClientTransport(new URL(MCP_URL));
+}
 
 export async function runProxy(): Promise<void> {
   try {
@@ -27,7 +46,7 @@ export async function runProxy(): Promise<void> {
     await waitForApp();
   }
 
-  const upstream = new StreamableHTTPClientTransport(new URL(MCP_URL));
+  const upstream = await chooseUpstream();
   const stdio = new StdioServerTransport();
 
   const fail = (error: Error): void => {

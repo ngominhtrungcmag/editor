@@ -15,6 +15,7 @@ import { defineTool } from "../tool";
 import { Bytes } from "../schemas";
 import { LOCAL_MODELS, LOCAL_MODEL_IDS } from "../local";
 import { requestFields } from "../local/fields";
+import { BYOK_FIELDS, BYOK_MODEL_IDS, BYOK_PROVIDER_IDS } from "../byok";
 
 const JPEG = /^\.jpe?g$/i;
 
@@ -95,6 +96,7 @@ export const GenerationEstimate = z.object({ credits: z.number(), etaSeconds: z.
 const modelFields = Object.fromEntries(
   [...generateRequest.options, ...Object.values(LOCAL_MODELS)]
     .flatMap((schema) => Object.keys(schema.shape))
+    .concat(BYOK_FIELDS)
     .filter((key) => key !== "model" && !(key in requestFields))
     .map((key) => [key, z.unknown().optional()]),
 );
@@ -105,7 +107,13 @@ export const generate = defineTool({
   description:
     "Start a job on a generative model — images, video, music, sound effects, speech, and tools such as background removal, upscaling, transcription and analysis on the Diffusion Studio API, and object segmentation and tracking (`sam-2.1`) on this machine — and return the job at once, with its estimated run time and the credits it costs. The input is the model's request: `model` plus that model's fields (`prompt`, `images`, `aspectRatio`, `duration`, `voice`, …), listed per model in the docs at `reference/models.md`. An API model's fields are passed through as given and the API validates them, answering with what to fix; a local model's are checked here. Where a field takes a file, put `{ \"path\": \"…\" }` — an absolute path, a URL, or a library path — and it is uploaded first (a local model reads it in place). Poll `job` with the returned id until its status is succeeded, failed or canceled; the estimate says when to look. With `estimate`, nothing starts: the answer is only what the job would cost and how long it would run. API models need a signed-in account and spend its credits; local models run on the GPU, free, and need no account.",
   input: z.looseObject({
-    model: z.enum([...MODEL_IDS, ...LOCAL_MODEL_IDS]).describe("the model to run; its fields are listed in `reference/models.md`"),
+    model: z.enum([...new Set([...MODEL_IDS, ...LOCAL_MODEL_IDS, ...BYOK_MODEL_IDS])]).describe("the model to run; its fields are listed in `reference/models.md`"),
+    provider: z
+      .enum(BYOK_PROVIDER_IDS)
+      .optional()
+      .describe(
+        "run on your own provider account (bring your own key) instead of Diffusion Studio Cloud: `google` (gemini-3.8-flash-tts) or `fal` (fal-ai/flux-2/klein/9b). Needs the key saved in Settings → AI Providers and agent access enabled for that provider; reachable only through the CLI or `diffusion mcp` on macOS. No account, no credits; `estimate` and `maxCredits` are refused",
+      ),
     ...modelFields,
     output: z
       .string()
@@ -120,8 +128,8 @@ export const generate = defineTool({
       .describe("don't start the job: answer with only its `credits` and `etaSeconds`, spending nothing"),
   }),
   output: GenerationJob.partial({ id: true, status: true, assets: true }).extend({
-    credits: z.number().describe("credits the job costs: charged, and refunded if it fails or is canceled; with `estimate`, what it would cost"),
-    etaSeconds: z.number().describe("estimated seconds the job runs for"),
+    credits: z.number().optional().describe("credits the job costs: charged, and refunded if it fails or is canceled; with `estimate`, what it would cost; absent on a BYOK job"),
+    etaSeconds: z.number().optional().describe("estimated seconds the job runs for; absent on a BYOK job"),
   }),
   result: z.union([GenerationResult, GenerationEstimate]),
   environment: "renderer",

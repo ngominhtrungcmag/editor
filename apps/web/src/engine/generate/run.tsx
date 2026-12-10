@@ -24,6 +24,7 @@ import { assetName } from '@diffusionstudio/assets';
 import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
+import { runByok } from '@/lib/byok';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
 
@@ -34,6 +35,7 @@ import { topMedia } from './media';
 
 import type { Asset, AssetLibrary } from '@diffusionstudio/assets';
 import type { AssetRef, GenerateRequestInput, Job } from '@diffusionstudio/api-contract';
+import type { ByokJobView, ByokProvider } from '@diffusionstudio/dapi';
 import type { Entity, World } from 'koota';
 import type { NodeMedia } from './media';
 import type { GenerationState, Placeholder } from './placeholder';
@@ -59,11 +61,11 @@ export interface GenerationOutput {
  * done" once the model is done and the result is on its way into the project.
  */
 class Progress {
-	private job: Job | undefined;
+	private job: Pick<Job, 'status' | 'etaSeconds'> & Partial<Pick<Job, 'phase'>> | undefined;
 	/** When the job was first seen running, on this clock. */
 	private since = 0;
 
-	public readonly update = (job: Job): void => {
+	public readonly update = (job: Pick<Job, 'status' | 'etaSeconds'> & Partial<Pick<Job, 'phase'>>): void => {
 		if (job.status !== 'queued' && !this.since) this.since = Date.now();
 		this.job = job;
 	};
@@ -77,6 +79,30 @@ class Progress {
 	};
 }
 
+/** A BYOK generation: run by the desktop with the user's own key, never through the Cloud. */
+export interface ByokRun {
+	provider: ByokProvider;
+	input: Record<string, unknown>;
+	/** The project the files are bound to at submit. */
+	projectDir: string;
+	signal: AbortSignal;
+	onUpdate(job: ByokJobView): void;
+	/** Why the run came to nothing; reported by the caller instead of a toast. */
+	onError(message: string): void;
+}
+
+/** BYOK reports no estimate; this one only keeps the placeholder's pulse going. */
+const BYOK_ETA_SECONDS = 30;
+
+/** The library assets a BYOK job imported; main may be ahead of the library's watcher, so wait briefly. */
+async function importedAssets(library: AssetLibrary, job: ByokJobView): Promise<(Asset | undefined)[]> {
+	const lookup = () => job.assets.map((file) => (file.src ? library.get(file.src) : undefined));
+	for (let attempt = 0; attempt < 10 && lookup().some((asset) => !asset); attempt++) {
+		await new Promise((resolve) => setTimeout(resolve, 500));
+	}
+	return lookup();
+}
+
 /**
  * Generates what `request` asks for into empty geometries on the canvas (see
  * the module comment). `request` may take making — inputs to upload — so it
@@ -85,8 +111,9 @@ class Progress {
 export async function generate(
 	world: World,
 	output: GenerationOutput,
-	request: GenerateRequestInput | (() => Promise<GenerateRequestInput>),
+	request: GenerateRequestInput | (() => Promise<GenerateRequestInput>) | ByokRun,
 ): Promise<void> {
+	const byok = typeof request === 'object' && 'provider' in request ? request : undefined;
 	const library = world.get(Library);
 	const root = world.get(Root);
 	if (!library || !root?.get(Source)?.value) {
@@ -122,10 +149,21 @@ export async function generate(
 	if (inserted.length) editor.select(inserted);
 
 	try {
-		const job = await runJob(typeof request === 'function' ? await request() : request, progress.update);
-		if (job.status !== 'succeeded') throw new Error(jobFailure(job));
-
-		const results = await Promise.all(job.assets.map((file) => storeResult(library, job, file)));
+		let results: (Asset | undefined)[];
+		if (byok) {
+			const job = await runByok(byok.provider, byok.input, byok.projectDir, (view) => {
+				progress.update({ ...view, etaSeconds: BYOK_ETA_SECONDS });
+				byok.onUpdate(view);
+			}, byok.signal, () => world.isInitialized);
+			if (!world.isInitialized) return;
+			if (job.status !== 'succeeded') throw new Error(job.error?.message ?? (job.status === 'canceled' ? 'The generation was canceled.' : 'The generation failed.'));
+			// Files waiting for their project to be reopened are not in this library.
+			results = job.pendingProject ? [] : await importedAssets(library, job);
+		} else {
+			const job = await runJob(typeof request === 'function' ? await request() : request as GenerateRequestInput, progress.update);
+			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
+			results = await Promise.all(job.assets.map((file) => storeResult(library, job, file)));
+		}
 		let orphaned = 0;
 		placeholders.forEach((placeholder, index) => {
 			const entity = placeholder.entity();
@@ -134,12 +172,13 @@ export async function generate(
 			else if (result) land(world, entity, result);
 			else editor.remove(entity);
 		});
-		if (orphaned) {
+		if (orphaned && !byok) {
 			toast('Generation finished', { description: 'Its placeholder was removed, so the result is in the library only.' });
 		}
 	} catch (error) {
 		editor.remove(placeholders.map((placeholder) => placeholder.entity()).filter((entity) => entity !== undefined));
-		report(output.title, error);
+		if (byok) byok.onError(error instanceof Error ? error.message : String(error));
+		else report(output.title, error);
 	} finally {
 		for (const placeholder of placeholders) placeholder.release();
 	}

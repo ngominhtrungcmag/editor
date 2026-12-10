@@ -30,6 +30,17 @@ export { LOG_TAIL, LOG_MESSAGE_MAX } from "./tools/logs";
 export { FONT_LIMIT } from "./tools/fonts";
 export { generatedPath } from "./tools/generate";
 export {
+  BYOK_FIELDS,
+  BYOK_JOB_PREFIX,
+  BYOK_MODEL_IDS,
+  BYOK_PROVIDER_IDS,
+  byokCatalog,
+  byokCloudOnlyFlag,
+  isByokJobId,
+  isByokProvider,
+} from "./byok";
+export type { ByokImportRequest, ByokImportedFile, ByokJobStatus, ByokJobView, ByokProvider, ByokTarget } from "./byok";
+export {
   LOCAL_JOB_PREFIX,
   LOCAL_MODELS,
   LOCAL_MODEL_IDS,

@@ -8,6 +8,7 @@ import { toast } from "somoto";
 import { Button } from "@/components/ui/button";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
+import { DashboardAiProvidersSection } from "./ai-providers-section";
 import {
   DashboardDividedStack,
   DashboardInfoActionRow,
@@ -168,6 +169,7 @@ export function DashboardSettingsView() {
   return (
     <DashboardScrollView>
       <DashboardPermissionsSection />
+      <DashboardAiProvidersSection />
     </DashboardScrollView>
   );
 }

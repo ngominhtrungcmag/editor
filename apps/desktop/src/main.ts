@@ -4,6 +4,7 @@
 
 import { app, BrowserWindow, nativeImage, session, shell } from "electron";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -18,6 +19,10 @@ import { applyMcp, healMcpRegistrations, mcpStatus } from "./mcp-install";
 import { configureAnalytics, countCanvasEdits, startAnalytics, track } from "./analytics";
 import { setupAppMenu } from "./menu";
 import { clipboardPaths } from "./clipboard";
+import { credentialVault } from "./credentials";
+import { registerCredentialIpc } from "./credentials/ipc";
+import { createByokGateway } from "./ai-providers";
+import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { AppTray } from "./tray";
 import { WindowHost } from "./window-host";
@@ -55,9 +60,10 @@ import {
   writeProject,
 } from "./projects";
 import type { DeepLinkChannel } from "./main-channels";
-import type { LogEntry } from "@diffusionstudio/dapi";
+import type { ByokImportedFile, LogEntry } from "@diffusionstudio/dapi";
 
 const DEV_URL = "http://localhost:5173";
+const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
 const WINDOW_IDLE_MS = 10 * 60 * 1000;
 const AUTH_PROTOCOL = "diffusion";
 const MACOS_CORNER_RADIUS = 18;
@@ -176,6 +182,10 @@ function docsDir(): string | null {
   return existsSync(dir) ? dir : null;
 }
 
+// BYOK jobs, for the editor UI and for agents on the private socket. Finished
+// files are imported by the renderer, into the project the job was bound to.
+const byok = createByokGateway((request) => dapi.callRenderer("byok_import", request) as Promise<ByokImportedFile[]>);
+
 // The MCP server agents and the diffusion CLI talk to. Started once the app is
 // ready; renderer tools create the window when there is none.
 const dapi = new DapiServer({
@@ -191,6 +201,7 @@ const dapi = new DapiServer({
     lastProject: () => lastProject,
   },
   onToolCall: (props) => track("tool_called", props),
+  byok,
 });
 
 function pushLog(level: LogEntry["level"], message: string, source: string) {
@@ -336,7 +347,7 @@ function createWindow(): BrowserWindow {
   if (!app.isPackaged) {
     mainWindow.loadURL(DEV_URL);
   } else {
-    mainWindow.loadFile(join(app.getAppPath(), "web", "index.html"));
+    mainWindow.loadFile(PACKAGED_ENTRY);
   }
 
   return mainWindow;
@@ -404,6 +415,10 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.CLI_STATUS, () => cliStatus());
   mainBridge.handle(MAIN_CHANNELS.CLI_INSTALL, () => installCli());
   mainBridge.handle(MAIN_CHANNELS.CLI_UNINSTALL, () => uninstallCli());
+  const trustedContents = () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
+  const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
+  registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
+  registerByokIpc(mainBridge, byok, trustedContents, appUrl);
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, () => pickFolder(mainWindow));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir }) => getProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }) => initProject(mainWindow, dir));

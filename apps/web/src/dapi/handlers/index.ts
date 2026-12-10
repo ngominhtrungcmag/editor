@@ -17,10 +17,14 @@ import { waveform } from "./waveform";
 import { listen } from "./listen";
 import { generate, job } from "./generate";
 
-import type { Handlers } from "../handler";
+import { byokImport, byokTarget } from "./byok";
+
+import type { Handlers, InternalHandlers } from "../handler";
 
 /** Every tool the renderer answers, keyed by its catalog name. */
-export const handlers: Handlers = {
+export const handlers: Handlers & InternalHandlers = {
+  byok_target: byokTarget,
+  byok_import: byokImport,
   open,
   context,
   capture,

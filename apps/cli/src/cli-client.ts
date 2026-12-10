@@ -6,6 +6,7 @@ import { execFile, spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { MCP_URL } from "@diffusionstudio/dapi";
+import { byokSocketPath, connectSocket, isByokCall, rejectCloudOnly, socketExists, waitForSocket } from "./byok-client";
 import { version } from "../../../package.json";
 
 import type { ToolInput, ToolName, ToolOutput } from "@diffusionstudio/dapi";
@@ -30,7 +31,9 @@ const TIMEOUTS: Record<string, number> = {
  * it settles.
  */
 export async function call<N extends ToolName>(name: N, input: ToolInput<N>): Promise<ToolOutput<N>> {
-  const client = await connect();
+  const byok = isByokCall(name, input);
+  if (byok) rejectCloudOnly(input as Record<string, unknown>);
+  const client = byok ? await connectByok() : await connect();
   try {
     const result = await client.callTool({ name, arguments: input as Record<string, unknown> }, undefined, {
       timeout: TIMEOUTS[name] ?? 60_000,
@@ -46,6 +49,12 @@ export async function call<N extends ToolName>(name: N, input: ToolInput<N>): Pr
   } finally {
     await client.close().catch(() => { });
   }
+}
+
+// BYOK never touches TCP: a missing socket launches the app and waits for the socket.
+async function connectByok(): Promise<Client> {
+  if (!socketExists(byokSocketPath()) && (await launchApp(true))) await waitForSocket();
+  return connectSocket();
 }
 
 /** Liveness: a round-trip through the app's MCP server. */
