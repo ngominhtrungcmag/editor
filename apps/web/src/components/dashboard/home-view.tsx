@@ -30,6 +30,7 @@ import { Kbd } from "@/components/ui/kbd";
 import {
   AttachmentTile,
   DropOverlay,
+  EffortPicker,
   ModelPicker,
   attachmentPaths,
   createDropZone,
@@ -37,6 +38,7 @@ import {
   currentModel,
   mergeAttachments,
   pickAttachments,
+  setStoredEffort,
   setStoredModel,
   startChat,
   type Attachment,
@@ -391,6 +393,7 @@ export function DashboardHomeView() {
 
                 <div class="flex min-w-0 items-center gap-1.5">
                   <ModelPicker value={model()} onSelect={setStoredModel} class="min-w-0" />
+                  <EffortPicker value={model()} onSelect={(effort) => { const ref = model(); if (ref) setStoredEffort(ref, effort); }} />
 
                   <button
                     type="button"

@@ -373,6 +373,7 @@ export class AgentHost {
         title: titleFor(text || attachments.map(baseName).join(", ")),
         harness: model.harness,
         model: model.model,
+        ...(model.effort ? { effort: model.effort } : {}),
         status: "idle",
         createdAt: now,
         updatedAt: now,
@@ -387,6 +388,11 @@ export class AgentHost {
     if (probe && probe.status !== "ready") {
       if (!params.chatId) this.chats.delete(chat.meta.id);
       throw new HostError("harness-unavailable", probe.detail ?? `${probe.label} is ${probe.status.replace("-", " ")}`);
+    }
+    const advertised = probe?.models.find((entry) => entry.id === model.model);
+    if (model.effort && (!advertised?.efforts || !advertised.efforts.includes(model.effort))) {
+      if (!params.chatId) this.chats.delete(chat.meta.id);
+      throw new HostError("bad-request", `Reasoning effort "${model.effort}" is not supported by ${model.model}`);
     }
 
     if (chat.idleTimer) clearTimeout(chat.idleTimer);
@@ -404,7 +410,7 @@ export class AgentHost {
 
     const turnId = randomUUID();
     const user: Item = { id: `u-${turnId.slice(0, 12)}`, kind: "user", text, ...(attachments.length ? { attachments } : {}) };
-    chat.meta = { ...chat.meta, cwd, model: model.model, status: "running", updatedAt: Date.now() };
+    chat.meta = { ...chat.meta, cwd, model: model.model, ...(model.effort ? { effort: model.effort } : { effort: undefined }), status: "running", updatedAt: Date.now() };
     await this.options.store.writeMeta(chat.meta);
 
     const emit = this.emitter(chat, turnId);
@@ -414,7 +420,7 @@ export class AgentHost {
     emit({ type: "chat.updated", chat: this.summary(chat) });
     emit({ type: "turn.started", turnId, model: model.model, user });
 
-    void this.runTurn(chat, turnId, withAttachments(text, attachments), model.model, emit).finally(resolveDone);
+    void this.runTurn(chat, turnId, withAttachments(text, attachments), model.model, model.effort, emit).finally(resolveDone);
     return { chatId: chat.meta.id };
   }
 
@@ -451,15 +457,16 @@ export class AgentHost {
     for (const subscriber of chat.subscribers) subscriber.send(message);
   }
 
-  private async runTurn(chat: Chat, turnId: string, text: string, model: string, emit: Emit): Promise<void> {
+  private async runTurn(chat: Chat, turnId: string, text: string, model: string, effort: string | undefined, emit: Emit): Promise<void> {
     let outcome: TurnOutcome;
     try {
       if (!this.options.mcp && !chat.noticedNoMcp) {
         chat.noticedNoMcp = true;
         emit({ type: "item.completed", item: { id: `n-${turnId.slice(0, 12)}`, kind: "notice", level: "info", text: "Editor tools unavailable" } });
       }
-      const session = await this.ensureSession(chat, model, emit);
-      outcome = (await session.send(text, model, emit)) ?? { status: "completed" };
+      const session = await this.ensureSession(chat, model, effort, emit);
+      const defaultEffort = this.probes.get(chat.meta.harness)?.info.models.find((entry) => entry.id === model)?.defaultEffort;
+      outcome = (await session.send(text, { model, effort, defaultEffort }, emit)) ?? { status: "completed" };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
       outcome = chat.turn?.interrupted ? { status: "interrupted" } : { status: "failed", error: message };
@@ -493,7 +500,7 @@ export class AgentHost {
     chat.open.clear();
   }
 
-  private async ensureSession(chat: Chat, model: string, emit: Emit): Promise<HarnessSession> {
+  private async ensureSession(chat: Chat, model: string, effort: string | undefined, emit: Emit): Promise<HarnessSession> {
     if (chat.session) return chat.session;
     const harness = this.harnessById.get(chat.meta.harness);
     if (!harness) throw new HostError("harness-unavailable", `${HARNESS_LABELS[chat.meta.harness]} is not available`);
@@ -501,6 +508,7 @@ export class AgentHost {
     const session = await harness.open({
       cwd: chat.meta.cwd,
       model,
+      effort,
       resume: chat.meta.resume ?? undefined,
       mcp: this.options.mcp,
       instructions: chatInstructions(chat.meta.cwd, this.options.instructions),
@@ -561,7 +569,7 @@ function validateModel(value: unknown): ModelRef {
   if (!model || !isHarnessId(model.harness) || typeof model.model !== "string") {
     throw new HostError("bad-request", "Missing model");
   }
-  return { harness: model.harness, model: model.model };
+  return { harness: model.harness, model: model.model, ...(typeof model.effort === "string" ? { effort: model.effort } : {}) };
 }
 
 function baseName(path: string): string {

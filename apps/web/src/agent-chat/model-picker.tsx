@@ -20,6 +20,8 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -27,11 +29,12 @@ import { cx } from "@/lib/cva";
 
 import type { HarnessId, HarnessInfo, ModelRef } from "@diffusionstudio/agent-chat";
 
+import { effortOptions } from "./effort";
 import { chatState, ensureConnected, modelLabel, refreshHarnesses } from "./store";
 
 /** The icons `lib/agents.ts` used, by harness. */
 export const harnessIcon = (harness: HarnessId | null | undefined): string =>
-  harness === "claude" ? "claude-code" : harness === "codex" ? "codex" : "fx";
+  harness === "claude" ? "claude-code" : harness === "codex" ? "codex" : harness === "antigravity" ? "agent.google-antigravity" : "fx";
 
 function unavailableLabel(harness: HarnessInfo): string {
   switch (harness.status) {
@@ -123,5 +126,31 @@ export function ModelPicker(props: ModelPickerProps) {
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </DropdownMenu>
+  );
+}
+
+type EffortPickerProps = { value: ModelRef | null; onSelect(effort: string | undefined): void };
+
+/** The selected model's reasoning levels; hidden when it has none. */
+export function EffortPicker(props: EffortPickerProps) {
+  ensureConnected();
+  const options = () =>
+    effortOptions(chatState.harnesses.find((h) => h.id === props.value?.harness)?.models.find((m) => m.id === props.value?.model));
+  const selected = () => options().find((option) => option.value === (props.value?.effort ?? "")) ?? options()[0];
+  return (
+    <Show when={options().length > 0}>
+      <DropdownMenu placement="bottom-end">
+        <DropdownMenuTrigger as={Button} variant="ghost" aria-label="Choose reasoning effort" class="text-muted-foreground hover:bg-muted">
+          <span class="max-w-28 truncate">{selected()?.label}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent class="w-36">
+            <DropdownMenuRadioGroup value={selected()?.value ?? ""} onChange={(value) => props.onSelect(value || undefined)}>
+              <For each={options()}>{(option) => <DropdownMenuRadioItem value={option.value}>{option.label}</DropdownMenuRadioItem>}</For>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenu>
+    </Show>
   );
 }

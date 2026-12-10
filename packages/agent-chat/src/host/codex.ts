@@ -17,7 +17,7 @@ import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harnes
 import type { ChildProcess } from "node:child_process";
 import type { HarnessInfo, Item, Question, RequestResponse } from "../protocol";
 import type { HostEnv } from "./env";
-import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnOutcome } from "./harness";
+import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnModel, TurnOutcome } from "./harness";
 
 const MIN_VERSION = "0.100.0";
 const PROBE_TIMEOUT_MS = 15_000;
@@ -93,6 +93,50 @@ async function initialize(peer: JsonRpcPeer, version: string): Promise<{ version
   })) as { userAgent?: string };
   peer.notify("initialized");
   return { version: parseVersion(result.userAgent ?? null) };
+}
+
+/** A `model/list` row, as far as the picker reads it. */
+export type CodexModelRow = {
+  id?: string;
+  model?: string;
+  displayName?: string;
+  hidden?: boolean;
+  isDefault?: boolean;
+  supportedReasoningEfforts?: { reasoningEffort?: string }[];
+  defaultReasoningEffort?: string;
+};
+
+/** The picker's models and efforts from `model/list`; the static fallback (no rows) has no efforts. */
+export function codexModels(rows: CodexModelRow[]): Pick<HarnessInfo, "models" | "defaultModel"> {
+  const models = rows
+    .filter((row) => !row.hidden && (row.id || row.model))
+    .map((row) => {
+      const efforts = (row.supportedReasoningEfforts ?? []).flatMap((entry) => (entry.reasoningEffort ? [entry.reasoningEffort] : []));
+      return {
+        id: (row.id ?? row.model)!,
+        label: row.displayName ?? (row.id ?? row.model)!,
+        ...(efforts.length ? { efforts, ...(row.defaultReasoningEffort ? { defaultEffort: row.defaultReasoningEffort } : {}) } : {}),
+      };
+    });
+  const defaultModel = rows.find((row) => row.isDefault)?.id ?? models[0]?.id;
+  return { models: models.length ? models : STATIC_MODELS, defaultModel };
+}
+
+/**
+ * `turn/start` params. An effort sticks to the thread, so Default sends the
+ * model's advertised default rather than nothing: an earlier override, even
+ * one from before a resume, would otherwise carry on.
+ */
+export function turnStartParams(threadId: string, text: string, { model, effort, defaultEffort }: TurnModel, full: boolean) {
+  const level = effort ?? defaultEffort;
+  return {
+    threadId,
+    input: [{ type: "text", text }],
+    model,
+    approvalPolicy: "never",
+    sandboxPolicy: full ? { type: "dangerFullAccess" } : { type: "workspaceWrite" },
+    ...(level ? { effort: level } : {}),
+  };
 }
 
 type Turn = { id: string | null; emit: Emit; resolve(outcome: TurnOutcome): void; items: Map<string, Item> };
@@ -181,7 +225,7 @@ class CodexSession implements HarnessSession {
     return start();
   }
 
-  async send(text: string, model: string, emit: Emit): Promise<TurnOutcome> {
+  async send(text: string, selection: TurnModel, emit: Emit): Promise<TurnOutcome> {
     if (this.turn) throw new Error("A turn is already running");
     if (this.closed) throw new Error("Codex exited");
     this.interrupting = false;
@@ -189,13 +233,7 @@ class CodexSession implements HarnessSession {
     return new Promise<TurnOutcome>((resolve, reject) => {
       this.turn = { id: null, emit, resolve, items: new Map() };
       this.peer
-        .request("turn/start", {
-          threadId: this.threadId,
-          input: [{ type: "text", text }],
-          model,
-          approvalPolicy: "never",
-          sandboxPolicy: this.policy.full ? { type: "dangerFullAccess" } : { type: "workspaceWrite" },
-        })
+        .request("turn/start", turnStartParams(this.threadId, text, selection, this.policy.full))
         .then((result) => {
           const record = (result ?? {}) as { turn?: { id?: string }; turnId?: string };
           if (this.turn) this.turn.id ??= record.turn?.id ?? record.turnId ?? null;
@@ -442,12 +480,8 @@ export class CodexHarness implements Harness {
       if (!account.account && account.requiresOpenaiAuth) {
         return { id: this.id, label, status: "signed-out", detail: "Run `codex login` in a terminal", version, models: [] };
       }
-      const list = (await peer.request("model/list", {})) as { data?: { id?: string; model?: string; displayName?: string; hidden?: boolean; isDefault?: boolean }[] };
-      const models = (list.data ?? [])
-        .filter((model) => !model.hidden && (model.id || model.model))
-        .map((model) => ({ id: (model.id ?? model.model)!, label: model.displayName ?? (model.id ?? model.model)! }));
-      const defaultModel = (list.data ?? []).find((model) => model.isDefault)?.id ?? models[0]?.id;
-      return { id: this.id, label, status: "ready", detail: outdated, version, models: models.length ? models : STATIC_MODELS, defaultModel };
+      const list = (await peer.request("model/list", {})) as { data?: CodexModelRow[] };
+      return { id: this.id, label, status: "ready", detail: outdated, version, ...codexModels(list.data ?? []) };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
       if (/log ?in|not authenticated|unauthori[sz]ed/i.test(message)) {

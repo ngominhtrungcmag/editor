@@ -8,7 +8,7 @@
 
 export { ChatPanel } from "./chat-panel";
 export { SidebarTabs } from "./sidebar-tabs";
-export { ModelPicker, harnessIcon } from "./model-picker";
+export { EffortPicker, ModelPicker, harnessIcon } from "./model-picker";
 export {
   leftSidebarWidth,
   sidebarTab,
@@ -17,6 +17,7 @@ export {
   currentModel,
   storedModel,
   setStoredModel,
+  setStoredEffort,
   ensureConnected,
   ASSETS_SIDEBAR_WIDTH,
   CHAT_SIDEBAR_WIDTH,

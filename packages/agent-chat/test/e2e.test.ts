@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AgentChatClient } from "../src/client";
 import { emptyTranscript, reduce } from "../src/reduce";
 import { FakeHarness } from "../src/host/fake";
-import { createAgentHost } from "../src/host/index";
+import { ChatStore, createAgentHost } from "../src/host/index";
 
 import type { ChatEvent, ChatSnapshot, Item } from "../src/protocol";
 import type { Transcript } from "../src/reduce";
@@ -355,5 +355,30 @@ describe("agent chat end to end", () => {
     } finally {
       fake.probeStatus = "ready";
     }
+  });
+  it("refuses an effort the model does not advertise, without leaving a chat behind", async () => {
+    const client = await connect();
+    const project = { projectId: "p-effort", cwd: "/tmp/effort" };
+    await expect(client.request("turn.send", { ...project, text: "x", model: { ...MODEL, effort: "high" } })).rejects.toMatchObject({ code: "bad-request" });
+    await expect(
+      client.request("turn.send", { ...project, text: "x", model: { harness: "claude", model: "fake-plain", effort: "low" } }),
+    ).rejects.toMatchObject({ code: "bad-request" });
+    expect(await client.request("chats.list", { projectId: project.projectId })).toEqual([]);
+  });
+
+  it("records the chat's effort and reads it back", async () => {
+    const client = await connect();
+    const project = { projectId: "p-effort-ok", cwd: "/tmp/effort" };
+    const { chatId } = await client.request("turn.send", { ...project, text: "think", model: { ...MODEL, effort: "medium" } });
+    const chat = follow(client, chatId);
+    const done = await chat.until(idle);
+    expect(done.chat?.effort).toBe("medium");
+    expect((await client.request("chats.list", { projectId: project.projectId }))[0]?.effort).toBe("medium");
+    expect((await new ChatStore(dir).list()).find((meta) => meta.id === chatId)?.effort).toBe("medium");
+
+    // Default drops it again.
+    await client.request("turn.send", { ...project, chatId, text: "again", model: MODEL });
+    await chat.until((t) => idle(t) && t.items.filter((item) => item.kind === "assistant").length === 2);
+    expect((await new ChatStore(dir).list()).find((meta) => meta.id === chatId)).not.toHaveProperty("effort");
   });
 });

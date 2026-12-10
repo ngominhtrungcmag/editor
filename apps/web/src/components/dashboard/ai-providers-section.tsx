@@ -68,11 +68,11 @@ function ProviderRow(props: {
     const key = keyInput.value;
     keyInput.value = "";
     if (!key) return;
+    // Focus once act() has re-enabled the field; a disabled input can't take it.
     void act(async () => {
       await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_SAVE, { provider: props.provider, key });
       setMessage({ text: `${displayName} key saved.` });
-      keyInput.focus();
-    });
+    }).then(() => keyInput.focus());
   };
 
   const test = () =>
@@ -86,8 +86,7 @@ function ProviderRow(props: {
     void act(async () => {
       await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_REMOVE, { provider: props.provider });
       setMessage({ text: `${displayName} key removed.` });
-      keyInput.focus();
-    });
+    }).then(() => keyInput.focus());
   };
 
   return (
@@ -100,7 +99,7 @@ function ProviderRow(props: {
             {model.displayName} · {model.capability}
             <br />
             <Show when={summary()} fallback="Not configured">
-              {(entry) => `Saved ${entry().masked} · ${entry().enabled ? "Enabled" : "Disabled"}`}
+              {(entry) => <>Saved {entry().masked} · {entry().enabled ? "Enabled" : "Disabled"}</>}
             </Show>
           </>
         }

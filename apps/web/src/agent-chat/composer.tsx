@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/icon";
 import type { ModelRef } from "@diffusionstudio/agent-chat";
 
 import { AttachmentTile, DropOverlay, createDropZone, createPasteHandler, mergeAttachments, pickAttachments, type Attachment } from "./attachments";
-import { ModelPicker } from "./model-picker";
+import { EffortPicker, ModelPicker } from "./model-picker";
 
 const MAX_HEIGHT_PX = 160;
 
@@ -31,6 +31,7 @@ type ComposerProps = {
   blocked: string | null;
   model: ModelRef | null;
   onModel(ref: ModelRef): void;
+  onEffort(effort: string | undefined): void;
   onSend(): void;
   onStop(): void;
 };
@@ -130,6 +131,7 @@ export function Composer(props: ComposerProps) {
         </Button>
         <div class="flex min-w-0 items-center gap-1.5">
           <ModelPicker value={props.model} onSelect={props.onModel} class="min-w-0" />
+          <EffortPicker value={props.model} onSelect={props.onEffort} />
           <Show
             when={props.running}
             fallback={

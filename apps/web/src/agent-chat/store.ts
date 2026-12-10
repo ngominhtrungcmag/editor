@@ -35,6 +35,7 @@ import type { ProjectInfo } from "@/projects";
 
 import { attachmentFromPath, attachmentPaths, type Attachment } from "./attachments";
 import { client, hasHost } from "./connection";
+import { atEffort, rememberEffort, withRememberedEffort, type EffortMemory } from "./effort";
 
 export type SidebarTab = "assets" | "chat";
 
@@ -76,7 +77,8 @@ const root = createRoot(() => {
   const [tab, setTab] = createStoredSignal(settings.define<SidebarTab>("leftSidebar.tab", "assets"));
   const [model, setModel] = createStoredSignal(settings.define<ModelRef | null>("agentChat.model", null));
   const [active, setActive] = createStoredSignal(settings.define<Record<string, string>>("agentChat.active", {}));
-  return { tab, setTab, model, setModel, active, setActive };
+  const [efforts, setEfforts] = createStoredSignal(settings.define<EffortMemory>("agentChat.efforts", {}));
+  return { tab, setTab, model, setModel, active, setActive, efforts, setEfforts };
 });
 
 /** Which tab the left sidebar shows; persists across sessions. */
@@ -85,7 +87,18 @@ export const setSidebarTab = root.setTab;
 
 /** The remembered model, whether or not its harness is currently ready. */
 export const storedModel = root.model;
-export const setStoredModel = root.setModel;
+
+/** Picks a model; the effort last chosen for it comes along. */
+export function setStoredModel(ref: ModelRef): void {
+  root.setModel(withRememberedEffort(ref, root.efforts(), state.harnesses));
+}
+
+/** Picks an effort for a model and remembers it for that model; undefined is Default. */
+export function setStoredEffort(ref: ModelRef, effort: string | undefined): void {
+  const next = atEffort(ref, effort);
+  root.setEfforts(rememberEffort(root.efforts(), next));
+  root.setModel(next);
+}
 
 /** Sentinel for "the empty draft chat" in the per-project active map. */
 const DRAFT = "";
@@ -160,7 +173,7 @@ export function currentModel(): ModelRef | null {
   const remembered = root.model();
   if (remembered) {
     const harness = ready.find((entry) => entry.id === remembered.harness);
-    if (harness && harness.models.some((model) => model.id === remembered.model)) return remembered;
+    if (harness && harness.models.some((model) => model.id === remembered.model)) return withRememberedEffort(remembered, root.efforts(), ready);
   }
   for (const pattern of PREFERRED_MODELS) {
     for (const harness of ready) {
@@ -424,7 +437,7 @@ export const leftSidebarWidth = (): number => (sidebarTab() === "chat" ? CHAT_SI
 export function blockedReason(): string | null {
   if (state.connection === "unavailable") return "Chat runs in the desktop app.";
   if (state.connection !== "open") return "Connecting to the agent host…";
-  if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code and Codex…";
+  if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code, Codex and Antigravity…";
   if (!readyHarnesses().length) {
     const detail = state.harnesses.map((harness) => harness.detail).find(Boolean);
     return detail ? `No agent is ready. ${detail}.` : "Install Claude Code or Codex to chat.";

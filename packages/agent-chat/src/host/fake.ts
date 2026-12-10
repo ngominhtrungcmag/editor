@@ -13,7 +13,7 @@
 import { QuestionBox, newItemId } from "./harness";
 
 import type { HarnessInfo, RequestResponse } from "../protocol";
-import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnOutcome } from "./harness";
+import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnModel, TurnOutcome } from "./harness";
 
 export type FakeOptions = {
   /** Milliseconds between deltas. */
@@ -51,7 +51,7 @@ class FakeSession implements HarnessSession {
     this.resume = options.resume ?? { claude: { sessionId: `fake-${newItemId("s")}` } };
   }
 
-  send(text: string, model: string, emit: Emit): Promise<TurnOutcome> {
+  send(text: string, { model }: TurnModel, emit: Emit): Promise<TurnOutcome> {
     const abort = new AbortController();
     this.abort = abort;
     this.questions = new QuestionBox(emit);
@@ -157,8 +157,9 @@ export class FakeHarness implements Harness {
       status: this.probeStatus,
       version: "0.0.0",
       models: [
-        { id: "fake-fast", label: "Fake Fast" },
-        { id: "fake-smart", label: "Fake Smart" },
+        { id: "fake-fast", label: "Fake Fast", efforts: ["low", "medium"], defaultEffort: "low" },
+        { id: "fake-smart", label: "Fake Smart", efforts: ["medium", "high"], defaultEffort: "high" },
+        { id: "fake-plain", label: "Fake Plain" },
       ],
       defaultModel: "fake-fast",
     };

@@ -7,10 +7,10 @@
 // a project lives. The host owns all state; the UI is a view over a snapshot
 // (`chats.open`) plus the events that follow it.
 
-export type HarnessId = "claude" | "codex";
+export type HarnessId = "claude" | "codex" | "antigravity";
 
 /** The single dropdown's value: which harness, and which of its models. */
-export type ModelRef = { harness: HarnessId; model: string };
+export type ModelRef = { harness: HarnessId; model: string; effort?: string };
 
 export type HarnessStatus = "ready" | "not-installed" | "signed-out" | "error" | "checking";
 
@@ -22,7 +22,7 @@ export type HarnessInfo = {
   /** e.g. "Run `codex login` in a terminal" */
   detail?: string;
   version?: string;
-  models: { id: string; label: string }[];
+  models: { id: string; label: string; efforts?: string[]; defaultEffort?: string }[];
   defaultModel?: string;
 };
 
@@ -34,6 +34,7 @@ export type ChatSummary = {
   title: string;
   harness: HarnessId;
   model: string;
+  effort?: string;
   /** `waiting` = a question needs the user. */
   status: ChatStatus;
   createdAt: number;
@@ -164,10 +165,11 @@ export function titleFor(text: string): string {
 export const HARNESS_LABELS: Record<HarnessId, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  antigravity: "Antigravity",
 };
 
-export const HARNESS_IDS: readonly HarnessId[] = ["claude", "codex"];
+export const HARNESS_IDS: readonly HarnessId[] = ["claude", "codex", "antigravity"];
 
 export function isHarnessId(value: unknown): value is HarnessId {
-  return value === "claude" || value === "codex";
+  return value === "claude" || value === "codex" || value === "antigravity";
 }

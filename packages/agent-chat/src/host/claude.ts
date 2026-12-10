@@ -17,6 +17,7 @@ import { QuestionBox, collectResult, newItemId, summarizeInput, toolTitle, trunc
 
 import type {
   CanUseTool,
+  EffortLevel,
   HookCallback,
   HookJSONOutput,
   Options,
@@ -28,7 +29,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { HarnessInfo, Item, Question, RequestResponse } from "../protocol";
 import type { HostEnv } from "./env";
-import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnOutcome } from "./harness";
+import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnModel, TurnOutcome } from "./harness";
 
 const MIN_VERSION = "2.0.0";
 const PROBE_TIMEOUT_MS = 25_000;
@@ -41,7 +42,13 @@ const STATIC_MODELS = [
 ];
 
 /** The rows the CLI reports, as far as the picker reads them. */
-export type ClaudeModelRow = { value: string; displayName: string; resolvedModel?: string };
+export type ClaudeModelRow = {
+  value: string;
+  displayName: string;
+  resolvedModel?: string;
+  supportsEffort?: boolean;
+  supportedEffortLevels?: EffortLevel[];
+};
 
 /**
  * "Fable 5.1", "Opus 5", "Haiku 4.5": family and version from the wire id
@@ -62,8 +69,8 @@ export function claudeModelLabel(row: ClaudeModelRow): string {
  * resolve to the same model (`default` and `opus[1m]`) collapse into the
  * first named one, and the default is whichever row `default` resolves to.
  */
-export function claudeModels(rows: ClaudeModelRow[]): { models: { id: string; label: string }[]; defaultModel?: string } {
-  const byResolved = new Map<string, { id: string; label: string }>();
+export function claudeModels(rows: ClaudeModelRow[]): Pick<HarnessInfo, "models" | "defaultModel"> {
+  const byResolved = new Map<string, HarnessInfo["models"][number]>();
   let defaultResolved: string | undefined;
   for (const row of rows) {
     const resolved = row.resolvedModel ?? row.value;
@@ -71,7 +78,10 @@ export function claudeModels(rows: ClaudeModelRow[]): { models: { id: string; la
       defaultResolved = resolved;
       if (byResolved.has(resolved) || rows.some((other) => other !== row && (other.resolvedModel ?? other.value) === resolved)) continue;
     }
-    if (!byResolved.has(resolved)) byResolved.set(resolved, { id: row.value, label: claudeModelLabel(row) });
+    if (!byResolved.has(resolved)) {
+      const efforts = row.supportsEffort ? row.supportedEffortLevels : undefined;
+      byResolved.set(resolved, { id: row.value, label: claudeModelLabel(row), ...(efforts ? { efforts } : {}) });
+    }
   }
   const models = [...byResolved.values()];
   const defaultModel = (defaultResolved && byResolved.get(defaultResolved)?.id) ?? models[0]?.id;
@@ -182,6 +192,7 @@ class ClaudeSession implements HarnessSession {
   private queue: Queue<SDKUserMessage> | null = null;
   private pump: Promise<void> | null = null;
   private model: string;
+  private effort?: EffortLevel;
   private turn: Turn | null = null;
   private questions: QuestionBox | null = null;
   private interrupting = false;
@@ -196,6 +207,7 @@ class ClaudeSession implements HarnessSession {
     this.policy = policy;
     this.version = version;
     this.model = options.model;
+    this.effort = options.effort as EffortLevel | undefined;
     const resumed = options.resume && "claude" in options.resume ? options.resume.claude.sessionId : null;
     this.sessionId = resumed ?? randomUUID();
     this.started = resumed !== null;
@@ -213,6 +225,7 @@ class ClaudeSession implements HarnessSession {
     const options: Options = {
       cwd: this.options.cwd,
       model,
+      ...(this.effort ? { effort: this.effort } : {}),
       pathToClaudeCodeExecutable: this.claudePath,
       permissionMode: this.policy.mode,
       disallowedTools: ["Agent", "Task"],
@@ -282,13 +295,24 @@ class ClaudeSession implements HarnessSession {
     return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, session_id: this.sessionId };
   }
 
-  async send(text: string, model: string, emit: Emit): Promise<TurnOutcome> {
+  async send(text: string, selection: TurnModel, emit: Emit): Promise<TurnOutcome> {
     if (this.turn) throw new Error("A turn is already running");
     this.interrupting = false;
-    if (!this.q) this.open(model);
-    else if (model !== this.model) {
-      await this.q.setModel(model);
-      this.model = model;
+    const { model } = selection;
+    // The host validates selections against the SDK's supportedEffortLevels.
+    const effort = selection.effort as EffortLevel | undefined;
+    if (!this.q) {
+      this.effort = effort;
+      this.open(model);
+    } else {
+      if (model !== this.model) {
+        await this.q.setModel(model);
+        this.model = model;
+      }
+      if (effort !== this.effort) {
+        await this.q.applyFlagSettings({ effortLevel: effort ?? null });
+        this.effort = effort;
+      }
     }
     this.questions = new QuestionBox(emit);
     return new Promise<TurnOutcome>((resolve) => {

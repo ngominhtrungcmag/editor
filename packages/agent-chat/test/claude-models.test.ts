@@ -56,3 +56,16 @@ describe("claudeModels", () => {
     expect(defaultModel).toBe("sonnet");
   });
 });
+
+describe("claudeModels efforts", () => {
+  it("keeps supportedEffortLevels only when the model supports effort", () => {
+    const { models } = claudeModels([
+      { value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-5", supportsEffort: true, supportedEffortLevels: ["low", "high", "xhigh"] },
+      { value: "haiku", displayName: "Haiku", resolvedModel: "claude-haiku-5-5", supportsEffort: false, supportedEffortLevels: ["low"] },
+      { value: "sonnet", displayName: "Sonnet", resolvedModel: "claude-sonnet-5-5" },
+    ]);
+    expect(models.find((model) => model.id === "opus")?.efforts).toEqual(["low", "high", "xhigh"]);
+    expect(models.find((model) => model.id === "haiku")).not.toHaveProperty("efforts");
+    expect(models.find((model) => model.id === "sonnet")).not.toHaveProperty("efforts");
+  });
+});

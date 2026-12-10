@@ -16,6 +16,12 @@ Milestone names describe planned work. Completion requires the stated tests and 
 
 - Refine provider-aware settings and Generate status beyond the foundation slice. Improve accessible error states and project/session binding visibility.
 
+## Decision (2026-12-10): one AI source per app
+
+- Diffusion Studio Cloud (subscription, credits) and BYOK are an app-wide mode chosen in Settings, not a per-generation picker. Nothing mixes them: in BYOK mode no credits, upgrade prompts or Cloud calls; in Cloud mode no BYOK UI. CLI/MCP follow the same mode.
+- Features BYOK does not cover are handed off to an external tool (CLI/MCP agent) and its results imported into the asset library.
+- Work items, efforts and open decisions: [MODE-PLAN.md](MODE-PLAN.md).
+
 ## Milestone 3 — operational hardening
 
 - Add bounded retry policy only for safe pre-submission validation and transport failures with clear submission state.

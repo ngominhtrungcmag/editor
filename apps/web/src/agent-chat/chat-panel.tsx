@@ -39,12 +39,16 @@ import {
   setActiveChat,
   setDraftAttachments,
   setDraftText,
+  setStoredEffort,
   setStoredModel,
   storedModel,
   summaryOf,
   transcriptOf,
 } from "./store";
 import { Transcript } from "./transcript";
+
+/** The chat (or draft key) the last model or effort pick was made in; elsewhere a chat shows its own. */
+const [pickedIn, setPickedIn] = createSignal<string | null>(null);
 
 export function ChatPanel() {
   const project = useProject();
@@ -72,12 +76,15 @@ export function ChatPanel() {
   const waiting = () => transcript().pending !== null;
   const empty = () => items().length === 0;
 
-  // The composer's model: in a chat, one of that chat's harness; in a draft,
-  // whatever is remembered and ready.
+  // The composer's model: in a chat, a pick made there (same harness), else
+  // the chat's own model and effort; in a draft, whatever is remembered and ready.
   const model = createMemo<ModelRef | null>(() => {
     const chat = summary();
     const remembered = storedModel();
-    if (chat) return remembered && remembered.harness === chat.harness ? remembered : { harness: chat.harness, model: chat.model };
+    if (chat) {
+      if (remembered && remembered.harness === chat.harness && pickedIn() === chat.id) return remembered;
+      return { harness: chat.harness, model: chat.model, ...(chat.effort ? { effort: chat.effort } : {}) };
+    }
     return currentModel();
   });
 
@@ -85,6 +92,7 @@ export function ChatPanel() {
 
   const handleModel = (ref: ModelRef) => {
     setStoredModel(ref);
+    setPickedIn(key());
     const chat = summary();
     // A chat keeps its harness: another harness means a new draft, with the
     // typed text carried over.
@@ -96,6 +104,12 @@ export function ChatPanel() {
       setDraftAttachments(next, carried.attachments);
       clearDraft(key());
     }
+  };
+  const handleEffort = (effort: string | undefined) => {
+    const ref = model();
+    if (!ref) return;
+    setStoredEffort(ref, effort);
+    setPickedIn(key());
   };
 
   const handleSend = () => {
@@ -174,6 +188,7 @@ export function ChatPanel() {
         blocked={blockedReason()}
         model={model()}
         onModel={handleModel}
+        onEffort={handleEffort}
         onSend={handleSend}
         onStop={handleStop}
       />

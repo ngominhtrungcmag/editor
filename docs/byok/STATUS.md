@@ -22,7 +22,7 @@ Verified on `feat/byok` with mocked providers only. No live Google or fal reques
 | `BYOK_JOBS` (this session's editor jobs, with bound project and time) and `BYOK_AGENT_STATUS` (macOS support, socket listening) | Done | `ipc.test.ts`, gateway list tests |
 | Recovery when a project opens: results waiting for it are imported, its queued/running jobs are resumed; other projects' jobs are never touched | Done | `apps/web/src/lib/byok.test.ts` |
 | Generator: provider list refreshed on open, "Saves to <project>", live status (aria-live), errors with an action (role=alert); a paid submit is never retried from the UI | Implemented | Typecheck, lint, build, `describeByokError` tests. Not yet exercised by hand in the running app |
-| Settings: agent-socket state and platform support, last test result with time, focus and announcements after save/remove, "This session's BYOK jobs" list | Implemented | Typecheck, lint, build. Not yet exercised by hand in the running app |
+| Settings: agent-socket state and platform support, last test result with time, focus and announcements after save/remove, "This session's BYOK jobs" list | Done | Exercised in the dev app (isolated profile, mock keychain, no provider calls): save, replace, enable/disable, agent access, fal test, remove dialog, empty jobs list. Fixed: enabled/disabled text not updating, focus lost after save/remove |
 
 ## Limits
 

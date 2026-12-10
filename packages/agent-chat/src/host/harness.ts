@@ -20,15 +20,18 @@ import type {
 } from "../protocol";
 import type { HostEnv } from "./env";
 
-export type ResumeCursor = { claude: { sessionId: string } } | { codex: { threadId: string } };
+export type ResumeCursor = { claude: { sessionId: string } } | { codex: { threadId: string } } | { antigravity: { sessionId: string } };
 
 export type McpConfig = { name: "diffusion"; url: string };
 
 export type Emit = (event: ChatEvent) => void;
 
+export type TurnModel = { model: string; effort?: string; defaultEffort?: string };
+
 export type OpenOptions = {
   cwd: string;
   model: string;
+  effort?: string;
   resume?: ResumeCursor;
   mcp: McpConfig | null;
   instructions?: string;
@@ -44,7 +47,7 @@ export interface HarnessSession {
   /** Persisted after every turn; what the next `open` resumes from. */
   readonly resume: ResumeCursor;
   /** Runs one turn. Resolves when the turn has ended, whatever the outcome. */
-  send(text: string, model: string, emit: Emit): Promise<TurnOutcome>;
+  send(text: string, model: TurnModel, emit: Emit): Promise<TurnOutcome>;
   /** Answers (or skips, or cancels) a pending question. */
   respond(requestId: string, response: RequestResponse): void;
   /** Ends the running turn. Resolves once `send` has. */
