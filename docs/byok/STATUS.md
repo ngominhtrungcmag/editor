@@ -12,6 +12,7 @@ Verified on `feat/byok` with mocked providers only. No live Google or fal reques
 | Asset import: renderer `byok_import` stores files into the bound project's library (job id tagged, idempotent) and refuses any other project; files wait (`pendingProject`) until it is reopened | Done | `apps/web/src/dapi/handlers/byok.test.ts`, gateway project-switch tests |
 | Settings → AI Providers (save, replace, remove, enable, agent access, test connection) and the AI Generator provider picker (catalog-driven fields, "Cost unavailable", results placed on the canvas like Cloud ones) | Implemented | Typecheck, lint, web and desktop builds. Not yet exercised by hand in the running app |
 | CLI (`--provider`, `job byok:<uuid>`) and `diffusion mcp` over the private socket, fail closed, no TCP fallback for BYOK | Done | 11 CLI tests; `e2e.test.ts` drives the CLI's socket transport against the real desktop DAPI server |
+| ElevenLabs (`eleven_multilingual_v2`, unary MP3, premade voices by name, key check via `GET /v1/models`) | Done, mocked only (no live ElevenLabs call) | ElevenLabs adapter tests, gateway `speech.mp3` test |
 | Cloud and local paths | Unchanged | Existing dapi, desktop, agent-chat tests; TCP session still forwards Cloud tools |
 
 ## Milestone 2 — product integration

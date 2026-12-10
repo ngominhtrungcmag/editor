@@ -8,6 +8,9 @@ import { providerCatalog } from "@diffusionstudio/ai-providers/catalog";
 
 const googleModel = providerCatalog.google.model.id;
 const falModel = providerCatalog.fal.model.id;
+const elevenModel = providerCatalog.elevenlabs.model.id;
+const eleven = { credential: { provider: "elevenlabs", key: "fake-eleven-key" } } as const;
+const mp3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xfb, 0x90, 0x64]);
 const google = { credential: { provider: "google", key: "fake-google-key" } } as const;
 const fal = { credential: { provider: "fal", key: "fake-fal-key" } } as const;
 const queue = "https://queue.fal.run/fal-ai/flux-2/requests/example-id";
@@ -30,7 +33,12 @@ const wav = Buffer.from(
 function setup() {
   const fetcher = vi.fn<FetchLike>();
   const providers = createProviderRegistry({ fetch: fetcher, timeoutMs: 50 });
-  return { fetcher, googleAdapter: providers.get("google")!, falAdapter: providers.get("fal")! };
+  return {
+    fetcher,
+    googleAdapter: providers.get("google")!,
+    falAdapter: providers.get("fal")!,
+    elevenAdapter: providers.get("elevenlabs")!,
+  };
 }
 
 function audio(data: string) {
@@ -244,6 +252,83 @@ describe("fal FLUX.2 Klein", () => {
       .mockResolvedValueOnce(new Response(body));
     const job = await falAdapter.submit({ model: falModel, prompt: "A tree", outputFormat: "png" }, fal);
     await expect(falAdapter.poll(job, fal)).rejects.toMatchObject({ code: "invalid-response" });
+  });
+});
+
+describe("ElevenLabs TTS", () => {
+  const tts = (voiceId: string) =>
+    `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`;
+
+  it("validates a key through the model list and reports an invalid one", async () => {
+    const { fetcher, elevenAdapter } = setup();
+    fetcher.mockResolvedValueOnce(Response.json([{ model_id: "eleven_v3" }, { model_id: elevenModel }]));
+    await expect(elevenAdapter.validateCredential(eleven)).resolves.toBe("valid");
+    expectCall(fetcher, 1, "https://api.elevenlabs.io/v1/models", {
+      method: "GET",
+      headers: { "xi-api-key": eleven.credential.key },
+    });
+    fetcher.mockResolvedValueOnce(Response.json({ detail: { status: "invalid_api_key" } }, { status: 401 }));
+    await expect(elevenAdapter.validateCredential(eleven)).resolves.toBe("invalid");
+  });
+
+  it("requests MP3 speech for the mapped voice and returns the bytes", async () => {
+    const { fetcher, elevenAdapter } = setup();
+    fetcher.mockResolvedValueOnce(new Response(mp3));
+    const job = await elevenAdapter.submit({ model: elevenModel, prompt: "Hello", voice: "Sarah" }, eleven);
+    expect(job).toMatchObject({
+      status: "completed",
+      provider: "elevenlabs",
+      model: elevenModel,
+      outputs: [{ mediaType: "audio/mpeg", bytes: mp3 }],
+    });
+    expect(job.id).toMatch(/^elevenlabs:/);
+    expectCall(fetcher, 1, tts("EXAVITQu4vr4xnSDxMaL"), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "audio/mpeg", "xi-api-key": eleven.credential.key },
+    });
+    expect(JSON.parse(fetcher.mock.calls[0][1].body as string)).toEqual({ text: "Hello", model_id: elevenModel });
+
+    fetcher.mockResolvedValueOnce(new Response(Uint8Array.from([0xff, 0xf3, 0x44, 0xc4])));
+    await elevenAdapter.submit({ model: elevenModel, prompt: "Hi" }, eleven);
+    expectCall(fetcher, 2, tts("JBFqnCBsd6RMkjVDRZzb"), { method: "POST" });
+    await expect(elevenAdapter.cancel(job, eleven)).resolves.toBe("unavailable");
+    await expect(elevenAdapter.poll(job, eleven)).rejects.toMatchObject({ code: "unavailable" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([[Buffer.from("RIFF0000WAVE")], [Response.json({ audio: "x" })]])(
+    "rejects a response that is not MP3",
+    async (body) => {
+      const { fetcher, elevenAdapter } = setup();
+      fetcher.mockResolvedValueOnce(body instanceof Response ? body : new Response(body));
+      await expect(elevenAdapter.submit({ model: elevenModel, prompt: "Hello" }, eleven)).rejects.toMatchObject({
+        code: "invalid-response",
+      });
+    },
+  );
+
+  it("maps a rejected key to invalid-credential", async () => {
+    const { fetcher, elevenAdapter } = setup();
+    fetcher.mockResolvedValueOnce(new Response(eleven.credential.key, { status: 401 }));
+    await expect(elevenAdapter.submit({ model: elevenModel, prompt: "Hello" }, eleven)).rejects.toMatchObject({
+      code: "invalid-credential",
+      status: 401,
+    });
+  });
+
+  it("rejects unknown voices, extra fields and a missing key without sending requests", async () => {
+    const { fetcher, elevenAdapter } = setup();
+    const request = { model: elevenModel, prompt: "Hello" };
+    for (const patch of [{ voice: "Kore" }, { voice: "JBFqnCBsd6RMkjVDRZzb" }, { style: "Happy" }, { prompt: "x".repeat(10_001) }]) {
+      await expect(elevenAdapter.submit({ ...request, ...patch }, eleven)).rejects.toMatchObject({
+        code: "invalid-input",
+      });
+    }
+    for (const options of [{}, google]) {
+      await expect(elevenAdapter.submit(request, options)).rejects.toMatchObject({ code: "missing-credential" });
+      await expect(elevenAdapter.validateCredential(options)).rejects.toMatchObject({ code: "missing-credential" });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
 

@@ -4,9 +4,11 @@
 
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { PROVIDER_IDS, isProviderId } from "@diffusionstudio/ai-providers/catalog";
+import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
 import { tempPathFor } from "../atomic";
 
-export type CredentialProvider = "google" | "fal";
+export type CredentialProvider = ProviderId;
 export type CredentialSummary = {
   provider: CredentialProvider;
   enabled: boolean;
@@ -27,11 +29,7 @@ type SecureStorage = {
   decryptString(value: Buffer): string;
 };
 
-const PROVIDERS = ["google", "fal"] as const;
-
-export function isCredentialProvider(value: unknown): value is CredentialProvider {
-  return value === "google" || value === "fal";
-}
+export const isCredentialProvider = isProviderId;
 
 function summarize(provider: CredentialProvider, entry: StoredCredential): CredentialSummary {
   return { provider, enabled: entry.enabled, masked: "••••••••" };
@@ -126,14 +124,13 @@ export class CredentialVault {
     const { providers } = await this.load();
     return {
       storageAvailable: this.storageAvailable(),
-      providers: PROVIDERS.flatMap((provider) => {
+      providers: PROVIDER_IDS.flatMap((provider) => {
         const entry = providers[provider];
         return entry ? [summarize(provider, entry)] : [];
       }),
-      allowLocalAgents: {
-        google: providers.google?.allowLocalAgents ?? false,
-        fal: providers.fal?.allowLocalAgents ?? false,
-      },
+      allowLocalAgents: Object.fromEntries(
+        PROVIDER_IDS.map((provider) => [provider, providers[provider]?.allowLocalAgents ?? false]),
+      ) as Record<CredentialProvider, boolean>,
     };
   }
 

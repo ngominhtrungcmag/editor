@@ -14,7 +14,7 @@ import { ProviderError } from "@diffusionstudio/ai-providers";
 
 import type { DapiErrorCode } from "@diffusionstudio/dapi";
 import type { ByokImportRequest, ByokImportedFile, ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
-import type { ProviderAdapter, ProviderJob, ProviderJobRef } from "@diffusionstudio/ai-providers";
+import type { GeneratedMedia, ProviderAdapter, ProviderJob, ProviderJobRef } from "@diffusionstudio/ai-providers";
 
 export type ByokSource = "desktop" | "local-agent";
 
@@ -48,7 +48,13 @@ type Entry = {
   busy?: Promise<ByokResult>;
 };
 
-const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+const FILENAME = {
+  "audio/wav": "speech.wav",
+  "audio/mpeg": "speech.mp3",
+  "image/jpeg": "image.jpg",
+  "image/png": "image.png",
+  "image/webp": "image.webp",
+} as const satisfies Record<GeneratedMedia["mediaType"], string>;
 const AMBIGUOUS = new Set(["request-failed", "timeout", "aborted"]);
 // A job that fails this way will fail again; the others (rate limit, network) are worth another poll.
 const FATAL = new Set(["invalid-response", "response-too-large", "invalid-input"]);
@@ -213,7 +219,7 @@ export class ByokGateway {
     entry.status = job.status === "completed" ? "succeeded" : job.status;
     if (job.status !== "completed") return;
     entry.files = job.outputs.map(({ mediaType, bytes }) => ({
-      filename: entry.provider === "google" ? "speech.wav" : `image.${EXTENSION[mediaType as keyof typeof EXTENSION]}`,
+      filename: FILENAME[mediaType],
       mediaType,
       bytes,
     }));

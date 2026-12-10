@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { elevenlabsAdapter } from "./elevenlabs.js";
 import { falAdapter } from "./fal.js";
 import { googleAdapter } from "./google.js";
 import { createHttp } from "./http.js";
@@ -23,5 +24,6 @@ export function createProviderRegistry(
   return new Map<ProviderId, ProviderAdapter>([
     ["google", googleAdapter(request)],
     ["fal", falAdapter(request)],
+    ["elevenlabs", elevenlabsAdapter(request)],
   ]);
 }

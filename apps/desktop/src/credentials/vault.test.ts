@@ -64,7 +64,7 @@ it("persists lifecycle changes and keeps provider keys and agent access separate
       { provider: "google", enabled: true, masked: "••••••••" },
       { provider: "fal", enabled: false, masked: "••••••••" },
     ],
-    allowLocalAgents: { google: false, fal: true },
+    allowLocalAgents: { google: false, fal: true, elevenlabs: false },
   });
   expect(await reopened.getCredential("fal", "local-agent")).toBeNull();
   await reopened.enable("fal", true);

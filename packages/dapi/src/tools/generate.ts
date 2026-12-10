@@ -112,7 +112,7 @@ export const generate = defineTool({
       .enum(BYOK_PROVIDER_IDS)
       .optional()
       .describe(
-        "run on your own provider account (bring your own key) instead of Diffusion Studio Cloud: `google` (gemini-3.8-flash-tts) or `fal` (fal-ai/flux-2/klein/9b). Needs the key saved in Settings → AI Providers and agent access enabled for that provider; reachable only through the CLI or `diffusion mcp` on macOS. No account, no credits; `estimate` and `maxCredits` are refused",
+        "run on your own provider account (bring your own key) instead of Diffusion Studio Cloud: `google` (gemini-3.8-flash-tts), `fal` (fal-ai/flux-2/klein/9b) or `elevenlabs` (eleven_multilingual_v2). Needs the key saved in Settings → AI Providers and agent access enabled for that provider; reachable only through the CLI or `diffusion mcp` on macOS. No account, no credits; `estimate` and `maxCredits` are refused",
       ),
     ...modelFields,
     output: z

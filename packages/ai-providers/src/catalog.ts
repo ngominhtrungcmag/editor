@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-export const PROVIDER_IDS = ["google", "fal"] as const;
+export const PROVIDER_IDS = ["google", "fal", "elevenlabs"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export function isProviderId(value: unknown): value is ProviderId {
-  return value === "google" || value === "fal";
+  return PROVIDER_IDS.some((id) => id === value);
 }
 
 export const providerCatalog = {
@@ -82,11 +82,31 @@ export const providerCatalog = {
       output: ["image/jpeg", "image/png", "image/webp"],
     },
   },
+  elevenlabs: {
+    displayName: "ElevenLabs",
+    credentialValidation: true,
+    model: {
+      id: "eleven_multilingual_v2",
+      displayName: "Eleven Multilingual v2",
+      capability: "text-to-speech",
+      lifecycle: "unary",
+      canCancel: false,
+      input: {
+        prompt: { maxLength: 10_000 },
+        voice: {
+          default: "George",
+          values: ["George", "Sarah", "Daniel", "Alice", "Brian", "Jessica", "Laura", "Charlie", "River", "Matilda"],
+        },
+      },
+      output: ["audio/mpeg"],
+    },
+  },
 } as const;
 
 type Google = typeof providerCatalog.google.model;
 type Fal = typeof providerCatalog.fal.model;
-export type ModelId = Google["id"] | Fal["id"];
+type ElevenLabs = typeof providerCatalog.elevenlabs.model;
+export type ModelId = Google["id"] | Fal["id"] | ElevenLabs["id"];
 export type GenerateInput =
   | {
       model: Google["id"];
@@ -100,4 +120,9 @@ export type GenerateInput =
       imageSize?: Fal["input"]["imageSize"]["values"][number];
       numImages?: number;
       outputFormat?: Fal["input"]["outputFormat"]["values"][number];
+    }
+  | {
+      model: ElevenLabs["id"];
+      prompt: string;
+      voice?: ElevenLabs["input"]["voice"]["values"][number];
     };

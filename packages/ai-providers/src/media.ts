@@ -56,6 +56,15 @@ export function wavOutput(encoded: unknown): GeneratedMedia {
   return { mediaType: "audio/wav", bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
 }
 
+// Raw MP3 bytes: an ID3 tag or an MPEG audio frame sync up front.
+export function mp3Output(bytes: Uint8Array<ArrayBuffer>): GeneratedMedia {
+  if (bytes.byteLength > MAX_MEDIA_BYTES) throw new ProviderError("response-too-large");
+  const id3 = bytes.byteLength >= 3 && label(bytes, 0).startsWith("ID3");
+  const sync = bytes.byteLength >= 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
+  if (!id3 && !sync) throw new ProviderError("invalid-response");
+  return { mediaType: "audio/mpeg", bytes };
+}
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export function imageOutput(bytes: Uint8Array<ArrayBuffer>, format: "jpeg" | "png" | "webp"): GeneratedMedia {

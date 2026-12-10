@@ -9,7 +9,7 @@ import { ByokGateway } from "./gateway";
 import { KEY, falMedia, falUrls, googleOk, png, wav } from "./fixtures";
 
 import type { FetchLike } from "@diffusionstudio/ai-providers";
-import type { ByokImportRequest, ByokTarget } from "@diffusionstudio/dapi";
+import type { ByokImportRequest, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
 
 const google = { model: byokCatalog.google.model.id, prompt: "Hello" };
 const fal = { model: byokCatalog.fal.model.id, prompt: "A tree" };
@@ -25,7 +25,7 @@ function setup(key: string | null = KEY) {
     request.files.map((file) => ({ filename: file.filename, path: `${request.projectDir}/assets/${file.filename}`, src: file.filename })),
   );
   const gateway = new ByokGateway({ registry: createProviderRegistry({ fetch: fetcher, timeoutMs: 50 }), credential, importOutputs });
-  const submit = (provider: "google" | "fal", args: Record<string, unknown>, target: ByokTarget = library, source: "desktop" | "local-agent" = "desktop") =>
+  const submit = (provider: ByokProvider, args: Record<string, unknown>, target: ByokTarget = library, source: "desktop" | "local-agent" = "desktop") =>
     gateway.submit({ provider, args, source, target: async () => target });
   return { fetcher, credential, importOutputs, gateway, submit };
 }
@@ -42,6 +42,17 @@ function falCompleted(fetcher: ReturnType<typeof setup>["fetcher"]) {
   fetcher.mockResolvedValueOnce(Response.json({ images: [{ url: falMedia, content_type: "image/png" }] }));
   fetcher.mockImplementationOnce(async () => new Response(Uint8Array.from(png)));
 }
+
+describe("ElevenLabs TTS", () => {
+  it("imports the MP3 as speech.mp3", async () => {
+    const { fetcher, submit, importOutputs } = setup();
+    const mp3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfb]);
+    fetcher.mockResolvedValueOnce(new Response(mp3));
+    const { job } = await submit("elevenlabs", { model: byokCatalog.elevenlabs.model.id, prompt: "Hello" });
+    expect(job).toMatchObject({ status: "succeeded", provider: "elevenlabs", assets: [{ filename: "speech.mp3" }] });
+    expect(importOutputs.mock.calls[0]![0].files).toMatchObject([{ filename: "speech.mp3", mediaType: "audio/mpeg", bytes: mp3 }]);
+  });
+});
 
 describe("Google TTS", () => {
   it("completes at submit and imports speech.wav into the bound project", async () => {

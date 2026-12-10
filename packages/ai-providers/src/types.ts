@@ -16,6 +16,7 @@ export interface ProviderRequestOptions {
 
 export type ProviderJobRef =
   | { provider: "google"; model: typeof providerCatalog.google.model.id; id: string }
+  | { provider: "elevenlabs"; model: typeof providerCatalog.elevenlabs.model.id; id: string }
   | {
       provider: "fal";
       model: typeof providerCatalog.fal.model.id;
