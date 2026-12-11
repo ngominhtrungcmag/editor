@@ -1,33 +1,10 @@
 <p align="center">
-  <a href="https://diffusion.studio">
-    <img src="assets/banner.png" alt="Diffusion Studio" width="700" />
-  </a>
+  <img src="apps/desktop/assets/icon.png" alt="Orbital Studio" width="96" />
 </p>
 
-<p align="center">Turn your agent into a professional video editor</p>
+<h1 align="center">Orbital Studio</h1>
 
-<p align="center">
-  <a href="https://www.diffusion.studio/download"><img src="https://img.shields.io/badge/Download-macOS%20%7C%20Windows-161616?style=flat&labelColor=000000" alt="Download for macOS or Windows" /></a>
-  <a href="https://discord.com/invite/zPQJrNGuFB"><img src="https://img.shields.io/discord/1115673443141156924?style=flat&logo=discord&logoColor=F8F8F8&label=Discord&labelColor=000000&color=161616" alt="Discord" /></a>
-  <a href="https://x.com/diffusionhq"><img src="https://img.shields.io/badge/Follow%20for-Updates-161616?style=flat&logo=x&logoColor=F8F8F8&labelColor=000000" alt="Follow on X" /></a>
-  <a href="https://www.ycombinator.com/companies/diffusion-studio"><img src="https://img.shields.io/badge/Combinator-F24-161616?style=flat&logo=ycombinator&logoColor=F8F8F8&labelColor=000000" alt="Y Combinator F24" /></a>
-</p>
-
-<p align="center">
-  <code>npx skills add diffusionstudio/skills</code>
-</p>
-
-<br />
-
-<p align="center">
-  <a href="https://app.diffusion.studio">
-    <img src="assets/desktop-screenshot.png" alt="The Diffusion Studio editor" width="800" />
-  </a>
-</p>
-
-<br />
-
-## Diffusion Studio
+<p align="center">A code-first video editor. An independent fork of <a href="https://github.com/diffusionstudio/editor">Diffusion Studio</a>.</p>
 
 Edit videos with Codex, Claude Code, OpenCode, or Pi. Refine any output in a fully featured editing environment.
 
@@ -54,9 +31,7 @@ Beyond finishing a cut, it covers:
 
 ## Getting started
 
-Download the desktop app for macOS (Apple Silicon) or Windows (x64), it walks you through setting everything up:
-
-<a href="https://www.diffusion.studio/download"><img src="https://img.shields.io/badge/Download-Diffusion%20Studio-161616?style=for-the-badge&labelColor=000000" alt="Download Diffusion Studio" /></a>
+To run Orbital Studio from this repository, follow the [local setup instructions](#contributing--local-setup).
 
 Use with Claude Code, Codex, Cursor, Copilot, or Gemini CLI. The app registers its MCP server with your agent, so just ask for what you want in plain language.
 
@@ -124,7 +99,7 @@ Both were created by prompting. The compositions are published in [diffusionstud
 
 ## How it works
 
-Diffusion Studio uses [SolidJS](https://www.solidjs.com) modules as the document source. Think IDE, but it renders a video canvas instead of text.
+Orbital Studio uses [SolidJS](https://www.solidjs.com) modules as the document source. Think IDE, but it renders a video canvas instead of text.
 
 Editing works both ways: change something on the canvas and the code updates; change the code and the canvas redraws.
 
@@ -229,7 +204,7 @@ Conventions throughout: every result is one JSON object, the same structured con
 Requirements: Node 20+ and npm.
 
 ```sh
-git clone https://github.com/diffusionstudio/editor.git
+git clone https://github.com/ngominhtrungcmag/editor.git
 cd editor
 npm install
 
