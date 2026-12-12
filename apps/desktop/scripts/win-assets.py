@@ -11,15 +11,12 @@
 # Needs Pillow (pip install pillow) and, for the spinner, Geist Medium; set
 # WIN_ASSETS_FONT to its path if it is not in ~/Library/Fonts.
 #
-# icon.ico carries every size Windows asks for at 100-200% scaling. 40px and
-# up are Lanczos downscales of the source; 32px and below are drawn from
-# scratch (flat red rounded square, white hexagon ring) because a downscaled
-# glossy icon turns to mush at taskbar size. All entries are 32-bit BGRA with
-# an alpha channel; the 256px one is PNG-compressed as Vista+ allows.
+# icon.ico carries Lanczos downscales of the flat app icon. Entries use
+# BGRA with alpha, with PNG compression for the 256px entry.
 #
 # install-spinner.gif is Squirrel's whole install UI: shown 1:1 in a
 # borderless window until the app launches. White background, icon,
-# one label, one indeterminate bar in the app's primary blue.
+# one label, one indeterminate bar in the Orbital Studio red.
 
 import io
 import math
@@ -33,9 +30,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 ASSETS = os.path.join(ROOT, 'assets')
 SOURCE = os.path.join(ASSETS, 'icon-win.png')
 
-RED = (255, 25, 52)
-BLUE = (0, 140, 255)  # --primary in apps/web/src/index.css, hsla(207, 100%, 50%)
-WHITE = (255, 255, 255)
+RED = (244, 63, 70)
 BACKGROUND = (255, 255, 255)
 TEXT = (22, 22, 24)
 TRACK = (224, 224, 224)
@@ -51,25 +46,6 @@ def source():
 # --- icon.ico ---------------------------------------------------------------
 
 ICO_SIZES = [256, 128, 96, 64, 48, 40, 32, 24, 20, 16]
-
-
-def drawn_frame(size):
-    ss = 16
-    w = size * ss
-    im = Image.new('RGBA', (w, w), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, w - 1, w - 1), radius=0.22 * size * ss, fill=RED + (255,))
-    stroke = max(2, round(0.10 * size * 2) / 2) * ss
-    radius = (0.38 * size - stroke / ss / 2) * ss
-    c = w / 2
-    pts = [
-        (c + radius * math.sin(math.radians(60 * i)), c - radius * math.cos(math.radians(60 * i)))
-        for i in range(6)
-    ]
-    d.line(pts + [pts[0], pts[1]], fill=WHITE + (255,), width=int(stroke), joint='curve')
-    for x, y in pts:
-        d.ellipse((x - stroke / 2, y - stroke / 2, x + stroke / 2, y + stroke / 2), fill=WHITE + (255,))
-    return im.resize((size, size), Image.LANCZOS)
 
 
 def scaled_frame(src, size):
@@ -96,7 +72,7 @@ def make_ico():
     src = source()
     blobs = []
     for size in ICO_SIZES:
-        frame = drawn_frame(size) if size <= 32 else scaled_frame(src, size)
+        frame = scaled_frame(src, size)
         if size == 256:
             buf = io.BytesIO()
             frame.save(buf, 'PNG', optimize=True)
@@ -119,7 +95,7 @@ def make_ico():
 
 W, H = 440, 280
 FPS, SECONDS = 20, 2.4
-LABEL = 'Installing Diffusion Studio'
+LABEL = 'Installing Orbital Studio'
 
 
 def font():
@@ -147,7 +123,7 @@ def make_spinner():
         x0 = tx - bar_w + p * (track_w + bar_w)
         a, b = max(tx, x0), min(tx + track_w, x0 + bar_w)
         if b - a >= 6:
-            d.rounded_rectangle((a, ty, b, ty + track_h), radius=2, fill=BLUE)
+            d.rounded_rectangle((a, ty, b, ty + track_h), radius=2, fill=RED)
         frames.append(im)
     # One shared palette so nothing flickers between frames, taken from a
     # mid-loop frame where the bar is fully on the track so its colour is kept.

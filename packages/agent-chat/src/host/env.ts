@@ -82,7 +82,7 @@ export function knownDirs(): string[] {
     ];
     return dirs.filter((dir): dir is string => !!dir);
   }
-  return [join(home, ".local", "bin"), join(home, ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin"];
+  return [join(home, ".local", "bin"), join(home, ".claude", "local"), join(home, ".opencode", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
 }
 
 /** Runs once at host start; probes await it. Never throws. */
@@ -140,7 +140,7 @@ export function which(name: string, host: HostEnv): string | null {
  * Where a harness binary is: an explicit override (`DIFFUSION_CLAUDE_PATH`,
  * `DIFFUSION_CODEX_PATH`), else `which`.
  */
-export function resolveBinary(name: "claude" | "codex" | "agy" | "antigravity", host: HostEnv): string | null {
+export function resolveBinary(name: "claude" | "codex" | "agy" | "opencode2" | "opencode" | "pi" | "antigravity", host: HostEnv): string | null {
   const override = host.env[`DIFFUSION_${name.toUpperCase()}_PATH`] ?? process.env[`DIFFUSION_${name.toUpperCase()}_PATH`];
   if (override && isExecutable(override)) return override;
   return which(name, host);

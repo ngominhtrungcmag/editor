@@ -9,15 +9,15 @@
 // attaches its handlers.
 
 import { DEFAULT_MASK_SMOOTHING } from '@diffusionstudio/assets';
-import { Not, Or } from 'koota';
 
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import {
 	COMPOSITE_OPERATIONS, EffectType, GeometryType, PaintType, ScaleModeType,
 	TransitionType,
 } from '../constants';
 import {
-	ChildOf, Hidden, Culled, Interactive, AssetId,
+	Hidden, Culled, Interactive, AssetId,
 	ClipsContent, Geometry, Group, Paint, Color, Caption, ScaleMode, Shader,
 	BlendMode, Effect, Mask, Transition, MixedCornerRadius, PointCount, EvenOdd,
 	LocalTransform, WorldTransform, Computed, Cache,
@@ -308,7 +308,6 @@ type MediaFrame = ImageBitmap | HTMLImageElement | HTMLCanvasElement | Offscreen
 type DrawElementContext = Ctx2D & {
 	drawElementImage(source: Element | unknown, dx: number, dy: number, dw: number, dh: number): DOMMatrix;
 };
-
 
 // Roots whose last drawElementImage threw, so a persistent failure logs once
 // rather than flooding the console; drawing again clears the entry.
@@ -1464,7 +1463,7 @@ export function renderSystem(world: World): void {
 
 	// Render top-level nodes.
 	const stage = world.get(Root)!;
-	for (const entity of world.query(Or(Geometry, Group), ChildOf(stage), Not(Culled))) {
+	for (const entity of childrenOf(world, stage).filter(c => (c.has(Geometry) || c.has(Group)) && !c.has(Culled))) {
 		renderNode(world, entity);
 	}
 }

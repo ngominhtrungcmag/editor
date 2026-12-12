@@ -3,7 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { store } from '../../world/store';
-import { ChildOf, TextRange, Cache, Chars } from '../../traits';
+import { childrenOf } from '../../world/children';
+import { TextRange, Cache, Chars } from '../../traits';
 import { deleteEntity } from '../../actions/entities';
 import { getAssetFile } from '../../actions/assets';
 import { parseSubtitles } from './subtitles';
@@ -77,7 +78,7 @@ export function setChars(world: World, entity: Entity, text: string) {
 }
 
 export function clearTextRanges(world: World, parent: Entity) {
-	for (const range of world.query(ChildOf(parent), TextRange)) {
+	for (const range of childrenOf(world, parent).filter(c => c.has(TextRange))) {
 		deleteEntity(world, range);
 	}
 

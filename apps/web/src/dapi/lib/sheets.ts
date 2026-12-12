@@ -48,7 +48,7 @@ export class SheetCollector {
     }
     this.missing = [...sizes];
     this.frames = new Array(total);
-    this.sheets = new Array(sizes.length);
+    this.sheets = new Array(sizes.length).fill(undefined);
   }
 
   /**
@@ -64,17 +64,30 @@ export class SheetCollector {
     const from = this.firstIndex[sheet]!;
     const to = from + this.sizes[sheet]!;
     const cells = this.frames.slice(from, to).filter((f): f is SheetFrame => f !== undefined);
-    this.sheets[sheet] = {
-      timecode: sheetTimecode(cells),
-      png: await composeSheet(
-        cells.map((cell) => ({ image: cell.image, label: cell.timecode })),
-        this.plans[sheet]!,
-      ),
-    };
-    for (const cell of cells) {
-      if (cell.image instanceof ImageBitmap) cell.image.close();
+    try {
+      this.sheets[sheet] = {
+        timecode: sheetTimecode(cells),
+        png: await composeSheet(
+          cells.map((cell) => ({ image: cell.image, label: cell.timecode })),
+          this.plans[sheet]!,
+        ),
+      };
+    } finally {
+      this.release(from, to);
     }
-    this.frames.fill(undefined, from, to);
+  }
+
+  /** Releases images from incomplete sheets after a capture fails. */
+  dispose(): void {
+    this.release(0, this.frames.length);
+  }
+
+  private release(from: number, to: number): void {
+    for (let index = from; index < to; index++) {
+      const image = this.frames[index]?.image;
+      if (image instanceof ImageBitmap) image.close();
+      this.frames[index] = undefined;
+    }
   }
 
   /** Every sheet, in order. Only complete once every frame has been added. */

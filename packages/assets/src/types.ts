@@ -53,6 +53,11 @@ interface AssetBase {
 	 */
 	job?: string;
 	/**
+	 * The request a BYOK job (own keys, `job` is its `byok:` id) was made with,
+	 * for rerun and reuse: the model id and its fields; never a key or bytes.
+	 */
+	byok?: { model: string; prompt?: string; images?: string[]; [field: string]: unknown };
+	/**
 	 * Resolved on the fly for a `src` that names a path or URL outside the
 	 * library; lives in memory only and is never written to the manifest.
 	 */

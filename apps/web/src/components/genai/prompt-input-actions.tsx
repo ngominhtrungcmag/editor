@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { createMemo, Show } from "solid-js";
+import { appleCan } from "@/lib/apple-ai";
+import { byokOnly } from "@/lib/byok-mode";
 import { toast } from "somoto";
 
 import { useGenerationRecords } from "./use-generation-records";
@@ -26,15 +28,20 @@ import { formatCost } from "./use-estimate";
 import type { TransformType } from "./types";
 
 export function PromptInputActions() {
-  const { isGenerated, totalCredits, firstJob } = useGenerationRecords();
+  const { isGenerated, totalCredits, firstJob, byokInput } = useGenerationRecords();
   const { imageMedia, videoMedia } = useMediaSelection();
   const { run } = useTransforms();
-  const { rerun } = useGenerate();
+  const { rerun, rerunByok } = useGenerate();
 
   const hasImageSelection = createMemo(() => imageMedia().length > 0);
   const hasVideoSelection = createMemo(() => videoMedia().length > 0);
 
   const handleRerun = () => {
+    const own = byokInput();
+    if (own) {
+      void rerunByok(own);
+      return;
+    }
     const job = firstJob();
     if (!job) {
       toast("No generation found", {
@@ -49,7 +56,7 @@ export function PromptInputActions() {
   return (
     <Show when={hasImageSelection() || hasVideoSelection()}>
       <div class="flex w-full items-center justify-end gap-1 absolute top-2 right-2">
-        <Show when={isGenerated()}>
+        <Show when={isGenerated() || byokInput()}>
           <Tooltip>
             <TooltipTrigger
               as={Button}
@@ -64,6 +71,9 @@ export function PromptInputActions() {
               <div class="flex h-7 items-center">Rerun</div>
               <Show when={firstJob()}>
                 {(job) => <span class="font-normal text-muted-foreground">{formatCost(job().credits)}</span>}
+              </Show>
+              <Show when={byokInput()}>
+                <span class="font-normal text-muted-foreground">Billed by your provider</span>
               </Show>
             </TooltipContent>
           </Tooltip>
@@ -92,7 +102,7 @@ export function PromptInputActions() {
           </Tooltip>
           <DropdownMenuPortal>
             <DropdownMenuContent>
-              <Show when={isGenerated()}>
+              <Show when={isGenerated() && !byokOnly()}>
                 <div class="flex items-center gap-1 px-0 pr-2 h-7">
                   <Icon name="ai-credits" class="text-muted-foreground" />
                   <span class="text-xs text-muted-foreground">
@@ -102,10 +112,10 @@ export function PromptInputActions() {
                 <Separator class="my-1" />
               </Show>
               <DropdownMenuGroup>
-                <Show when={hasImageSelection() || hasVideoSelection()}>
+                <Show when={(!byokOnly() && (hasImageSelection() || hasVideoSelection())) || (appleCan("upscale") && hasImageSelection())}>
                   <TransformItem name="upscale" icon="arrow-scale" label="Upscale" run={run} />
                 </Show>
-                <Show when={hasImageSelection()}>
+                <Show when={(!byokOnly() || appleCan("removeBackground")) && hasImageSelection()}>
                   <TransformItem name="removeBackground" icon="ai.remove-background" label="Remove background" run={run} />
                 </Show>
               </DropdownMenuGroup>

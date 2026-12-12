@@ -81,7 +81,7 @@ export function EditorTitleBar(props: EditorTitleBarProps) {
           <div class="flex shrink-0 items-center" style="-webkit-app-region: no-drag;">
             <ProjectMenu />
           </div>
-          <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground font-450">Diffusion Studio</span>
+          <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground font-450">Orbital Studio</span>
           <LayoutToggles />
         </>
       }
@@ -216,7 +216,7 @@ export function FloatingProjectHeader() {
   return (
     <div data-traffic-lights={belowTrafficLights()} class="h-10 rounded-lg border border-border shrink-0 flex items-center px-2 gap-1 fixed top-4 data-[traffic-lights=true]:top-10 left-4 z-30 bg-background shadow-lg">
       <ProjectMenu />
-      <span class="text-xs text-muted-foreground font-450">Diffusion Studio</span>
+      <span class="text-xs text-muted-foreground font-450">Orbital Studio</span>
       <Button variant="ghost" size="icon" class="text-muted-foreground ml-2" onClick={toggleUI}>
         <Icon name="sidebar" />
       </Button>

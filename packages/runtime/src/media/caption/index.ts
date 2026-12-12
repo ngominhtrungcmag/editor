@@ -3,9 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { CaptionType } from '../../constants';
-import { AssetId, Caption, ChildOf, Paint, Shadow, Source, TextRange, CaptionDecoderHandle } from '../../traits';
+import { AssetId, Caption, Paint, Shadow, Source, TextRange, CaptionDecoderHandle } from '../../traits';
 import { getAsset } from '../../actions/assets';
 import { deleteEntity } from '../../actions/entities';
+import { childrenOf } from '../../world/children';
 import { ClassicCaptionDecoder, CLASSIC_TEXT_STYLE } from './classic';
 import { CascadeCaptionDecoder, CASCADE_TEXT_STYLE } from './cascade';
 import { SpotlightCaptionDecoder, SPOTLIGHT_TEXT_STYLE } from './spotlight';
@@ -93,7 +94,7 @@ function createCaptionDecoder(type: CaptionType, asset: Asset): CaptionDecoder {
  * file's and stay.
  */
 function clearPresetStyling(world: World, entity: Entity): void {
-	for (const child of world.query(ChildOf(entity))) {
+	for (const child of childrenOf(world, entity)) {
 		// A child with a Source is the file's (an authored stroke, say), not
 		// the preset's; only what a decoder made is cleared.
 		if (child.has(Source)) continue;

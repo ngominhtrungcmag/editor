@@ -7,12 +7,13 @@
 // audio bus tree in sync, and steps live mounts. In offline modes the encoder
 // sets the playhead explicitly and awaits FramePromises.
 
-import { Not, Or } from 'koota';
+import { Or } from 'koota';
 
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import { PaintType } from '../constants';
 import {
-	ChildOf, Hidden, Culled, Dragging, AssetId, Mask,
+	Hidden, Culled, Dragging, AssetId, Mask,
 	Geometry, Group, AdjustmentLayer, Paint, Audio, Caption, Muted, Soloed,
 	Sequential, Transition, Playback, Workarea,
 	AudioPlayback, Computed,
@@ -21,6 +22,7 @@ import {
 	Root,
 } from '../traits';
 import { getMaskContainers, getParentNode } from '../queries/hierarchy';
+import { isNodeEntity } from '../queries/predicates';
 import { getIntrinsicPaint, getSourceWindow } from '../utils/time';
 import { clamp } from '../math/common';
 import { getTransitionWindow } from '../utils/transition';
@@ -34,6 +36,7 @@ import { AudioBus } from '../media/audio-bus';
 import type { Entity, World } from 'koota';
 
 const WARMUP_FRAMES = 15;
+const AUDIO_LOOKAHEAD_SECONDS = 0.5;
 
 function framePromises(world: World) {
 	return world.get(FramePromises)?.list ?? null;
@@ -102,14 +105,21 @@ function advancePlayhead(world: World, entity: Entity): void {
 	const ctx = world.get(AudioEngine)?.context;
 	const playing = playback.playing[eid] ?? false;
 	const wasPlaying = audioPlayback.wasPlaying[eid] ?? false;
+	const timelineTime = computed.localTimeInSeconds[eid]!;
+	const audioTime = ctx?.currentTime ?? 0;
+	const drift = (audioTime - (audioPlayback.contextOffsetInSeconds[eid] ?? 0))
+		- (timelineTime - (audioPlayback.timelineOffsetInSeconds[eid] ?? 0));
+	// Re-anchor before the drift uses up the decoder's scheduling window.
+	const drifted = ctx?.state === 'running' && playing && wasPlaying && speed === 1
+		&& Math.abs(drift) >= AUDIO_LOOKAHEAD_SECONDS / 2;
 
 	// Shuttling (J/L at anything but 1x) plays silent
-	if ((playing && !wasPlaying) || looped || (playing && speed !== 1)) {
-		audioPlayback.contextOffsetInSeconds[eid] = ctx?.currentTime ?? 0;
-		audioPlayback.timelineOffsetInSeconds[eid] = computed.localTimeInSeconds[eid]!;
+	if ((playing && !wasPlaying) || looped || drifted || (playing && speed !== 1)) {
+		audioPlayback.contextOffsetInSeconds[eid] = audioTime;
+		audioPlayback.timelineOffsetInSeconds[eid] = timelineTime;
 	}
 
-	if (!playing && wasPlaying) {
+	if ((!playing && wasPlaying) || looped || drifted) {
 		resetDecoders(world, entity);
 	}
 
@@ -188,7 +198,7 @@ function forwardAudioDecoder(world: World, scene: Entity, entity: Entity, audioS
 	} else if (computed.visibility[eid] === 1 && playback.playing[sid] === true && (playback.speed[sid] || 1) === 1) {
 		const playPromise = decoder.playTo(bus, {
 			relativeFrom: localFrame / fps,
-			relativeTo: (localFrame + 15) / fps,
+			relativeTo: localFrame / fps + AUDIO_LOOKAHEAD_SECONDS * playbackRate,
 			trimStart: source.in / fps,
 			trimEnd: source.out / fps,
 			playbackRate,
@@ -286,7 +296,7 @@ function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
 			forwardHtmlHost(world, scene, entity, entity);
 		}
 
-		for (const fill of world.query(ChildOf(entity), Paint, Not(Geometry), Not(Hidden))) {
+		for (const fill of childrenOf(world, entity).filter(c => c.has(Paint) && !c.has(Geometry) && !c.has(Hidden))) {
 			const paint = paintStore.value[fill.id()];
 
 			if (paint === PaintType.VIDEO) {
@@ -323,13 +333,13 @@ function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
 		forwardAudioDecoder(world, scene, entity, paintAudioSource);
 	}
 
-	for (const child of world.query(ChildOf(entity), Or(Geometry, Group, AdjustmentLayer), Not(Hidden))) {
+	for (const child of childrenOf(world, entity).filter(c => isNodeEntity(c) && !c.has(Hidden))) {
 		forwardDecoders(world, scene, child);
 	}
 
 	for (const container of getMaskContainers(world, entity)) {
 		if (container.has(Hidden)) continue;
-		for (const child of world.query(ChildOf(container), Or(Geometry, Group, AdjustmentLayer), Not(Hidden))) {
+		for (const child of childrenOf(world, container).filter(c => isNodeEntity(c) && !c.has(Hidden))) {
 			forwardDecoders(world, scene, child);
 		}
 	}
@@ -354,7 +364,7 @@ function updateVisibility(world: World, scene: Entity, entity: Entity): void {
 		computed.visibility[eid] = globalFrame >= start && globalFrame < end ? 1 : 0;
 	}
 
-	for (const child of world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(entity))) {
+	for (const child of childrenOf(world, entity).filter(isNodeEntity)) {
 		updateVisibility(world, scene, child);
 	}
 
@@ -363,7 +373,7 @@ function updateVisibility(world: World, scene: Entity, entity: Entity): void {
 		const cid = container.id();
 		computed.localTime[cid] = computed.localTime[eid]!;
 		computed.visibility[cid] = computed.visibility[eid]!;
-		for (const child of world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(container))) {
+		for (const child of childrenOf(world, container).filter(isNodeEntity)) {
 			updateVisibility(world, scene, child);
 		}
 	}
@@ -374,7 +384,7 @@ function resetDecoders(world: World, entity: Entity): void {
 		entity.get(AudioDecoderHandle)?.reset();
 	}
 
-	for (const child of world.query(ChildOf(entity), AudioDecoderHandle)) {
+	for (const child of childrenOf(world, entity)) {
 		resetDecoders(world, child);
 	}
 }
@@ -448,7 +458,7 @@ export function playbackSystem(world: World): void {
 		advancePlayhead(world, entity);
 	}
 
-	for (const entity of world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(world.get(Root)!))) {
+	for (const entity of childrenOf(world, world.get(Root)!).filter(isNodeEntity)) {
 		updateVisibility(world, entity, entity);
 		forwardDecoders(world, entity, entity);
 	}
@@ -464,7 +474,7 @@ export function playbackSystem(world: World): void {
 			continue;
 		}
 
-		const children = world.query(ChildOf(parent), Or(Geometry, Group, AdjustmentLayer));
+		const children = childrenOf(world, parent).filter(isNodeEntity);
 		const partner = children.find(sibling => computed.start[sibling.id()] === computed.end[clip.id()]);
 		if (!partner) continue;
 		const window = getTransitionWindow(world, clip, partner);

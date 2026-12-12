@@ -22,9 +22,10 @@
 
 import { mount } from '@diffusionstudio/reconciler';
 import {
-	ChildOf, FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
+	FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
 	RenderSurface, Root, Source,
 	createRuntimeWorld, disposeDecoders, getParentNode, removeChild, resetCamera,
+	childrenOf,
 } from '@diffusionstudio/runtime';
 
 import { loadProjectBundle } from '@/lib/db';
@@ -165,7 +166,7 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	// (ChildOf is autoDestroy 'orphan'); what those nodes held outside the
 	// world — an `<html>` root parked on the canvas, a `<surface>`'s own
 	// canvas — is unreachable from here and goes when the canvas does.
-	for (const root of world.query(ChildOf(world.get(Root)!))) {
+	for (const root of childrenOf(world, world.get(Root)!)) {
 		if (root !== rendered) root.destroy();
 	}
 

@@ -11,8 +11,8 @@ import { KEY, falMedia, falUrls, googleOk, png, wav } from "./fixtures";
 import type { FetchLike } from "@diffusionstudio/ai-providers";
 import type { ByokImportRequest, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
 
-const google = { model: byokCatalog.google.model.id, prompt: "Hello" };
-const fal = { model: byokCatalog.fal.model.id, prompt: "A tree" };
+const google = { model: byokCatalog.google.models[0].id, prompt: "Hello" };
+const fal = { model: byokCatalog.fal.models[0].id, prompt: "A tree" };
 const library = { kind: "library", projectDir: "/projects/a", path: null } as const;
 
 const spies = ["log", "info", "warn", "error", "debug"].map((level) => vi.spyOn(console, level as "log").mockImplementation(() => {}));
@@ -48,7 +48,7 @@ describe("ElevenLabs TTS", () => {
     const { fetcher, submit, importOutputs } = setup();
     const mp3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfb]);
     fetcher.mockResolvedValueOnce(new Response(mp3));
-    const { job } = await submit("elevenlabs", { model: byokCatalog.elevenlabs.model.id, prompt: "Hello" });
+    const { job } = await submit("elevenlabs", { model: byokCatalog.elevenlabs.models[0].id, prompt: "Hello" });
     expect(job).toMatchObject({ status: "succeeded", provider: "elevenlabs", assets: [{ filename: "speech.mp3" }] });
     expect(importOutputs.mock.calls[0]![0].files).toMatchObject([{ filename: "speech.mp3", mediaType: "audio/mpeg", bytes: mp3 }]);
   });
@@ -175,7 +175,7 @@ describe("refusals", () => {
 
   it("rejects another provider's model", async () => {
     const { submit, fetcher } = setup();
-    await expect(submit("google", fal)).rejects.toThrow(/runs gemini/);
+    await expect(submit("google", fal)).rejects.toMatchObject({ code: "invalid-input", reason: "invalid-input", message: expect.stringMatching(/does not offer fal-ai/) });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -260,10 +260,10 @@ describe("reasons", () => {
     expectNoKey((error as Error).message);
   });
 
-  it("maps an unusable provider answer to provider-failed", async () => {
+  it("treats an unusable fal submit response as an unknown submission", async () => {
     const { fetcher, submit } = setup();
     fetcher.mockResolvedValueOnce(Response.json({ nothing: true }));
-    await expect(submit("fal", fal)).rejects.toMatchObject({ code: "error", reason: "provider-failed" });
+    await expect(submit("fal", fal)).rejects.toMatchObject({ code: "error", reason: "submit-unknown" });
   });
 
   it("marks an ambiguous submit submit-unknown, with one fetch", async () => {
@@ -299,9 +299,100 @@ describe("reasons", () => {
 describe("credential test", () => {
   it("validates with the desktop source", async () => {
     const { gateway, fetcher, credential } = setup();
-    fetcher.mockResolvedValueOnce(Response.json({ name: `models/${byokCatalog.google.model.id}` }));
+    fetcher.mockResolvedValueOnce(Response.json({ name: `models/${byokCatalog.google.models[0].id}` }));
     await expect(gateway.validateCredential("google")).resolves.toBe("valid");
     expect(credential).toHaveBeenCalledWith("google", "desktop");
     await expect(gateway.validateCredential("fal")).resolves.toBe("unavailable");
+  });
+});
+
+describe("routing by model id", () => {
+  const mp3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfb]);
+
+  it("runs the requested model of a provider, and the default model when none is named", async () => {
+    const { fetcher, submit, importOutputs } = setup();
+    fetcher.mockResolvedValueOnce(new Response(mp3));
+    const music = await submit("elevenlabs", { model: "music_v1", prompt: "calm", duration: 10 });
+    expect(music.job).toMatchObject({ model: "music_v1", status: "succeeded", assets: [{ filename: "music.mp3" }] });
+    expect(fetcher.mock.calls[0]![0]).toContain("/v1/music");
+    fetcher.mockResolvedValueOnce(new Response(mp3));
+    const sfx = await submit("elevenlabs", { model: "eleven_text_to_sound_v2", prompt: "door", loop: true });
+    expect(sfx.job).toMatchObject({ model: "eleven_text_to_sound_v2", assets: [{ filename: "sound-effect.mp3" }] });
+    fetcher.mockResolvedValueOnce(new Response(mp3));
+    const speech = await submit("elevenlabs", { prompt: "Hello" });
+    expect(speech.job).toMatchObject({ model: byokCatalog.elevenlabs.models[0].id, assets: [{ filename: "speech.mp3" }] });
+    expect(fetcher.mock.calls[2]![0]).toContain("/v1/text-to-speech/");
+    expect(importOutputs.mock.calls[0]![0].input).toEqual({ model: "music_v1", prompt: "calm", duration: 10 });
+  });
+
+  it("rejects an unknown model for the provider as invalid-input, before any credential use", async () => {
+    const { fetcher, credential, submit } = setup();
+    await expect(submit("elevenlabs", { model: "music_v9", prompt: "x" })).rejects.toMatchObject({ code: "invalid-input" });
+    await expect(submit("elevenlabs", { model: byokCatalog.fal.models[0].id, prompt: "x" })).rejects.toMatchObject({ code: "invalid-input" });
+    expect(credential).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("input images and the recorded input", () => {
+  const edit = "fal-ai/flux-2/klein/9b/edit";
+  const image = { bytes: Uint8Array.from(png), mediaType: "image/png" };
+
+  it("sends the editor's images, and the import carries the input with library paths but no bytes or key", async () => {
+    const { fetcher, gateway, importOutputs } = setup();
+    fetcher.mockResolvedValueOnce(Response.json(falUrls));
+    const first = await gateway.submit({
+      provider: "fal",
+      args: { model: edit, prompt: "Night", images: [{ ...image, src: "refs/a.png" }], outputFormat: "png" },
+      source: "desktop",
+      target: async () => library,
+    });
+    expect(first.job.input).toEqual({ model: edit, prompt: "Night", images: ["refs/a.png"], outputFormat: "png" });
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string).image_urls).toHaveLength(1);
+    falCompleted(fetcher);
+    const { job } = await gateway.job(first.job.id, "desktop");
+    expect(job.status).toBe("succeeded");
+    const request = importOutputs.mock.calls[0]![0];
+    expect(request.input).toEqual({ model: edit, prompt: "Night", images: ["refs/a.png"], outputFormat: "png" });
+    expectNoKey(job, request.input);
+    expect(JSON.stringify(request.input)).not.toContain("bytes");
+  });
+
+  it("records no images when any came from outside the library, and never their bytes", async () => {
+    const { fetcher, gateway } = setup();
+    fetcher.mockResolvedValueOnce(Response.json(falUrls));
+    const first = await gateway.submit({ provider: "fal", args: { model: edit, prompt: "x", images: [{ ...image, src: "a.png" }, image] }, source: "desktop", target: async () => library });
+    expect(first.job.input).toEqual({ model: edit, prompt: "x" });
+    expectNoKey(first.job);
+    expect(JSON.stringify(first.job)).not.toContain("bytes");
+    fetcher.mockResolvedValueOnce(Response.json(falUrls));
+    const abs = await gateway.submit({ provider: "fal", args: { model: edit, prompt: "x", images: [{ ...image, src: "/etc/passwd" }] }, source: "desktop", target: async () => library });
+    expect(abs.job.input).toEqual({ model: edit, prompt: "x" });
+  });
+
+  it("reads a socket caller's images only through the resolver, after the target is known", async () => {
+    const { fetcher, gateway } = setup();
+    const order: string[] = [];
+    fetcher.mockResolvedValueOnce(Response.json(falUrls));
+    const images = vi.fn(async () => (order.push("images"), [image]));
+    const { job } = await gateway.submit({
+      provider: "fal",
+      args: { model: edit, prompt: "x", images: [{ path: "/not/read/by/gateway.png" }] },
+      source: "local-agent",
+      target: async () => (order.push("target"), library),
+      images,
+    });
+    expect(order).toEqual(["target", "images"]);
+    expect(images).toHaveBeenCalledWith(library, expect.objectContaining({ max: 4 }));
+    expect(job.input).toEqual({ model: edit, prompt: "x" });
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string).image_urls[0]).toContain("data:image/png;base64,");
+  });
+
+  it("refuses images for a model without them, bad images, and images over the cap before any request", async () => {
+    const { fetcher, submit } = setup();
+    await expect(submit("fal", { ...fal, images: [image] })).rejects.toMatchObject({ code: "invalid-input", message: expect.stringMatching(/takes no images/) });
+    await expect(submit("fal", { model: edit, prompt: "x", images: [{ bytes: Uint8Array.from([1, 2, 3]), mediaType: "image/png" }] })).rejects.toMatchObject({ code: "invalid-input" });
+    await expect(submit("fal", { model: edit, prompt: "x" })).rejects.toMatchObject({ code: "invalid-input" });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

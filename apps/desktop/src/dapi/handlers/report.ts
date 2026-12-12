@@ -9,7 +9,7 @@ import { formatLogEntry } from "./logs";
 
 import type { MainHandler } from "../handler";
 
-const REPO = "diffusionstudio/editor";
+const REPO = "ngominhtrungcmag/editor";
 
 const GH_MISSING =
   "gh (GitHub CLI) is not installed, so the issue cannot be filed. Install it from https://cli.github.com, run `gh auth login`, then retry.";

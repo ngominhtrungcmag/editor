@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { ChildOf, ColorStop, Computed, colorToHex } from "@diffusionstudio/runtime";
+import { ColorStop, Computed, childrenOf, colorToHex } from "@diffusionstudio/runtime";
 
 import type { Entity, World } from "koota";
 
@@ -21,7 +21,7 @@ export type GradientStop = {
  * motion system writes, so callers sample this through `useDerived`.
  */
 export function readGradientStops(world: World, fill: Entity): GradientStop[] {
-  return [...world.query(ColorStop, ChildOf(fill))]
+  return childrenOf(world, fill).filter((c) => c.has(ColorStop))
     .map((entity) => {
       const computed = entity.get(Computed);
       return {

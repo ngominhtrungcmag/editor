@@ -6,6 +6,7 @@ import { createTRPCClient, httpBatchLink, TRPCClientError, type TRPCLink } from 
 import { observable } from "@trpc/server/observable";
 import { supabase } from "./supabase";
 import { showUpgradeDialog } from "@/components/upgrade-dialog";
+import { CLOUD_OFF, byokOnly } from "./byok-mode";
 
 import type { AppRouter } from "@diffusionstudio/api-contract";
 
@@ -25,10 +26,24 @@ const paymentRequiredLink: TRPCLink<AppRouter> = () => ({ next, op }) =>
     return () => sub.unsubscribe();
   });
 
+const CLOUD_ROUTES = ["generate", "jobs", "uploads", "estimate", "models"];
+
+/** In BYOK mode the Cloud is never called: these routes fail here, before any network use. */
+export const byokGuardLink: TRPCLink<AppRouter> = () => ({ next, op }) =>
+  observable((observer) => {
+    if (byokOnly() && CLOUD_ROUTES.includes(op.path.split(".")[0]!)) {
+      observer.error(TRPCClientError.from(new Error(CLOUD_OFF)));
+      return;
+    }
+    const sub = next(op).subscribe(observer);
+    return () => sub.unsubscribe();
+  });
+
 /** The Diffusion Studio API (v2), authenticated with the Supabase session. */
 export const api = createTRPCClient<AppRouter>({
   links: [
     paymentRequiredLink,
+    byokGuardLink,
     httpBatchLink({
       url: `${import.meta.env.VITE_API_URL ?? ""}/api/v2/trpc`,
       async headers() {

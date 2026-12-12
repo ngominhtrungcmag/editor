@@ -6,11 +6,12 @@ import { Not, Or } from 'koota';
 import {
 	Active, Computed, Culled, FrameRate, Geometry, Group, Hidden,
 	HitRegions, Hovering, Name, Playback, RenderSurface, Root, Selected,
-	Sequential, ChildOf,
+	Sequential,
 	entityQuad, entityWorldMat, getGeneratingLabel, getGeneratingProgress, getMaskSelection, getSelectionMask, getSourceFailure,
 	invert2D,
 	multiply2D, rectToQuad, rotate2D, scale2D, store, transformPoint,
 	translate2D,
+	childrenOf,
 } from '@diffusionstudio/runtime';
 
 import { Hud, Keys, SnapLines } from '../traits';
@@ -46,7 +47,7 @@ export function hudSystem(world: World): void {
 	drawSnapLines(world, ctx, resolution);
 	drawHoverOutlines(world, ctx, resolution);
 
-	for (const entity of world.query(ChildOf(world.get(Root)!), Not(Culled), Not(Hidden))) {
+	for (const entity of childrenOf(world, world.get(Root)!).filter(c => !c.has(Culled) && !c.has(Hidden))) {
 		drawHeader(world, ctx, entity, resolution);
 	}
 

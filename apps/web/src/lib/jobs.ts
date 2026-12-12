@@ -9,6 +9,7 @@
  */
 
 import { api } from "./api";
+import { trackCloudJob } from "./byok-mode";
 
 import type { GenerateRequestInput, Job } from "@diffusionstudio/api-contract";
 
@@ -31,6 +32,15 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * `signal` aborts, the job is canceled and the abort reason thrown.
  */
 export async function runJob(request: GenerateRequestInput, onUpdate: (job: Job) => void, signal?: AbortSignal): Promise<Job> {
+  trackCloudJob(1);
+  try {
+    return await follow(request, onUpdate, signal);
+  } finally {
+    trackCloudJob(-1);
+  }
+}
+
+async function follow(request: GenerateRequestInput, onUpdate: (job: Job) => void, signal?: AbortSignal): Promise<Job> {
   let job = await api.generate.mutate({ request, idempotencyKey: crypto.randomUUID() });
   onUpdate(job);
 

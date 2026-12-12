@@ -7,10 +7,9 @@
 // transform systems scale it by RenderSurface.resolution to reach device
 // pixels (getViewMatrix). Writes live in actions/camera.ts.
 
-import { Or } from 'koota';
-
-import { Camera, Root, RenderSurface, WorldBounds, Geometry, Group, Hidden, ChildOf } from '../traits';
+import { Camera, Root, RenderSurface, WorldBounds, Geometry, Group, Hidden } from '../traits';
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import { invert2D, transformPoint } from '../math';
 
 import type { Entity, World } from 'koota';
@@ -136,8 +135,8 @@ export function getEntityBounds(world: World, entities: Iterable<Entity>): Rect 
 
 /** Bounds of everything visible on the stage, or null on an empty document. */
 export function getContentBounds(world: World): Rect | null {
-	const content = world.query(Or(Geometry, Group), ChildOf(world.get(Root)!))
-		.filter((entity) => !entity.has(Hidden));
+	const content = childrenOf(world, world.get(Root)!)
+		.filter((entity) => (entity.has(Geometry) || entity.has(Group)) && !entity.has(Hidden));
 
 	return getEntityBounds(world, content);
 }

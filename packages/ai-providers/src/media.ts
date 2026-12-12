@@ -104,3 +104,10 @@ export function imageOutput(bytes: Uint8Array<ArrayBuffer>, format: "jpeg" | "pn
   if (!valid) throw new ProviderError("invalid-response");
   return { mediaType: `image/${format}`, bytes };
 }
+
+export function mp4Output(bytes: Uint8Array<ArrayBuffer>): GeneratedMedia {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 16 || view.getUint32(0) < 16 || view.getUint32(0) > bytes.length || view.getUint32(4) !== 0x66747970)
+    throw new ProviderError("invalid-response");
+  return { bytes, mediaType: "video/mp4" as const };
+}

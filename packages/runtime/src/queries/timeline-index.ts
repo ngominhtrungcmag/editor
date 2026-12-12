@@ -3,11 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-	ChildOf, Keyframe, KeyframeTrack, Geometry, Group,
+	Keyframe, KeyframeTrack, Geometry, Group,
 	AdjustmentLayer, Expanded,
 } from '../traits';
 import { isSequence } from './predicates';
 import { sortByItemIndex } from '../utils/sort';
+import { childrenOf } from '../world/children';
 
 import type { Entity, World } from 'koota';
 
@@ -33,7 +34,7 @@ export function buildTimelineLayers(world: World, parent: Entity): TimelineNode[
 	const geoms: Entity[] = [];
 	const subitems: Entity[] = [];
 
-	for (const child of world.query(ChildOf(parent))) {
+	for (const child of childrenOf(world, parent)) {
 		if (child.has(Keyframe)) continue;
 		if (sequence && !hasKeyframes(world, child)) continue;
 
@@ -107,7 +108,7 @@ function buildNode(world: World, entity: Entity, kind: TimelineNodeKind): Timeli
 function isExpandable(world: World, parent: Entity): boolean {
 	const sequence = isSequence(parent);
 
-	for (const child of world.query(ChildOf(parent))) {
+	for (const child of childrenOf(world, parent)) {
 		if (child.has(Keyframe)) continue;
 		if (sequence && !hasKeyframes(world, child)) continue;
 		if (
@@ -129,7 +130,7 @@ function isExpandable(world: World, parent: Entity): boolean {
  * deleted with their last keyframe, so track presence implies keyframes.
  */
 function hasKeyframes(world: World, entity: Entity): boolean {
-	for (const child of world.query(ChildOf(entity))) {
+	for (const child of childrenOf(world, entity)) {
 		if (child.has(KeyframeTrack)) return true;
 		if (hasKeyframes(world, child)) return true;
 	}

@@ -8,10 +8,11 @@ import { ProviderError } from "./errors.js";
 import { type HttpRequest, readBytes, readJson, requireSuccess } from "./http.js";
 import { MAX_MEDIA_BYTES, mp3Output } from "./media.js";
 import type { ProviderAdapter } from "./types.js";
-import { boundedText, generationInput, object, option, providerKey } from "./validation.js";
+import { boundedText, flag, generationInput, object, option, providerKey, ranged } from "./validation.js";
 
 const provider = "elevenlabs";
-const { id: model, input: fields } = providerCatalog.elevenlabs.model;
+const [speech, music, sfxV3, sfxV2] = providerCatalog.elevenlabs.models;
+const { id: model, input: fields } = speech;
 const api = "https://api.elevenlabs.io/v1";
 
 // Premade voices (GET /v1/voices); the catalog shows the names, the API takes the ids.
@@ -47,22 +48,48 @@ export function elevenlabsAdapter(request: HttpRequest): ProviderAdapter {
     },
     async submit(raw, options) {
       const key = providerKey(provider, options);
-      const input = generationInput(raw, model, fields);
-      const text = boundedText(input.prompt, fields.prompt.maxLength);
-      const voice = VOICE_IDS[option(input.voice, fields.voice)];
+      // Validate the whole request before the paid call; each model is one POST that answers with MP3 bytes.
+      const kind = object(raw)?.model;
+      let url: string;
+      let body: Record<string, unknown>;
+      if (kind === music.id) {
+        const input = generationInput(raw, music.id, music.input);
+        const seconds = ranged(input.duration, music.input.duration);
+        url = `${api}/music?output_format=mp3_44100_128`;
+        body = {
+          prompt: boundedText(input.prompt, music.input.prompt.maxLength),
+          model_id: music.id,
+          ...(seconds === undefined ? {} : { music_length_ms: Math.round(seconds * 1000) }),
+        };
+      } else if (kind === sfxV3.id || kind === sfxV2.id) {
+        const sfx = kind === sfxV3.id ? sfxV3 : sfxV2;
+        const input = generationInput(raw, sfx.id, sfx.input);
+        const seconds = ranged(input.duration, sfx.input.duration);
+        url = `${api}/sound-generation?output_format=mp3_44100_128`;
+        body = {
+          text: boundedText(input.prompt, sfx.input.prompt.maxLength),
+          model_id: sfx.id,
+          ...(seconds === undefined ? {} : { duration_seconds: seconds }),
+          ...(flag(input.loop) ? { loop: true } : {}),
+        };
+      } else {
+        const input = generationInput(raw, model, fields);
+        url = `${api}/text-to-speech/${VOICE_IDS[option(input.voice, fields.voice)]}?output_format=mp3_44100_128`;
+        body = { text: boundedText(input.prompt, fields.prompt.maxLength), model_id: model };
+      }
       return request(
-        `${api}/text-to-speech/${voice}?output_format=mp3_44100_128`,
+        url,
         {
           method: "POST",
           headers: { "content-type": "application/json", accept: "audio/mpeg", "xi-api-key": key },
-          body: JSON.stringify({ text, model_id: model }),
+          body: JSON.stringify(body),
           signal: options.signal,
         },
         async (response, signal) => {
           requireSuccess(response);
           return {
             provider,
-            model,
+            model: kind as typeof speech.id | typeof music.id | typeof sfxV2.id | typeof sfxV3.id,
             id: `elevenlabs:${randomUUID()}`,
             status: "completed",
             outputs: [mp3Output(await readBytes(response, signal, MAX_MEDIA_BYTES))],
@@ -71,11 +98,11 @@ export function elevenlabsAdapter(request: HttpRequest): ProviderAdapter {
       );
     },
     async poll(job) {
-      if (job?.provider !== provider || job.model !== model) throw new ProviderError("invalid-input");
+      if (job?.provider !== provider) throw new ProviderError("invalid-input");
       throw new ProviderError("unavailable");
     },
     async cancel(job) {
-      if (job?.provider !== provider || job.model !== model) throw new ProviderError("invalid-input");
+      if (job?.provider !== provider) throw new ProviderError("invalid-input");
       return "unavailable";
     },
   };

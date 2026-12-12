@@ -9,8 +9,10 @@
 
 import { createMemo, createResource } from "solid-js";
 import { api } from "@/lib/api";
+import { byokOnly } from "@/lib/byok-mode";
 import { useMediaSelection } from "./selection";
 import { toConfig } from "./requests";
+import { cloudJob } from "./byok-models";
 
 import type { Job } from "@diffusionstudio/api-contract";
 import type { GenerationConfig } from "./types";
@@ -19,7 +21,7 @@ export function useGenerationRecords() {
   const { media } = useMediaSelection();
 
   const jobIds = createMemo(
-    () => [...new Set(media().map((entry) => entry.asset?.job).filter((id) => id !== undefined))],
+    () => byokOnly() ? [] : [...new Set(media().map((entry) => cloudJob(entry.asset)).filter((id) => id !== undefined))],
     undefined,
     { equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]) },
   );
@@ -41,5 +43,8 @@ export function useGenerationRecords() {
     return job ? toConfig(job.request) : undefined;
   };
 
-  return { isGenerated, totalCredits, firstJob, firstConfig };
+  /** BYOK mode: the request the first selected BYOK asset was made with; Cloud assets have none. */
+  const byokInput = () => (byokOnly() ? media().find((entry) => entry.asset?.byok !== undefined)?.asset?.byok : undefined);
+
+  return { isGenerated, totalCredits, firstJob, firstConfig, byokInput };
 }

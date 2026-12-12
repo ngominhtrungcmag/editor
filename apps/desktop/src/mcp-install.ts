@@ -93,7 +93,7 @@ function unavailableReason(target: AgentTarget, current: McpServerSpec): string 
   if (!needsBinary(target)) return null;
   if (current.command === "") return "Needs the diffusion command line tool, which this build does not include.";
   if (app.isPackaged && current.command.includes("/AppTranslocation/")) {
-    return "Move Diffusion Studio to the Applications folder and relaunch it first.";
+    return "Move Orbital Studio to the Applications folder and relaunch it first.";
   }
   return null;
 }

@@ -8,9 +8,11 @@
  * files. There is no Cloud fallback: a failure here is a failure.
  */
 
+import { createEffect, createRoot, createSignal, on } from "solid-js";
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 import { BYOK_PROVIDER_IDS, byokCatalog } from "@diffusionstudio/dapi";
 
+import { byokOnly } from "./byok-mode";
 import { mainBridge } from "./ipc";
 
 import type { ByokErrorReason, ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
@@ -30,7 +32,14 @@ export async function enabledByokProviders(): Promise<ByokProvider[]> {
   return BYOK_PROVIDER_IDS.filter((id) => status.providers.some((p) => p.provider === id && p.enabled));
 }
 
-export const byokModel = (provider: ByokProvider) => byokCatalog[provider].model;
+const [enabled, setEnabled] = createSignal<ByokProvider[]>([]);
+/** The enabled providers as last read, for what must be known synchronously (command availability). */
+export const byokEnabled = enabled;
+export const refreshByokEnabled = async () => setEnabled(await enabledByokProviders().catch(() => []));
+// Providers matter only in BYOK mode, so they are read when it turns on (and when Settings changes them).
+createRoot(() => createEffect(on(byokOnly, (on) => void (on && refreshByokEnabled()))));
+
+export const byokModel = (provider: ByokProvider) => byokCatalog[provider].models[0];
 
 /**
  * Submits once (a paid submit is never retried) and polls to the end. Resolves
@@ -130,7 +139,7 @@ const defaultDeps: RecoverDeps = {
 };
 
 /**
- * Brings this session's jobs for the open project into it: files waiting for
+ * Brings jobs for the open project into it: files waiting for
  * the project are imported (one BYOK_JOB call), queued/running jobs are polled
  * to their end. Jobs of other projects are never touched. Results go to the
  * library; a failing poll gives that job up (it stays in main), never the rest.

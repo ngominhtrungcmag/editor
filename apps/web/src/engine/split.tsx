@@ -13,7 +13,6 @@
 import { Sequence } from '@diffusionstudio/reconciler';
 import {
 	AdjustmentLayer,
-	ChildOf,
 	Computed,
 	Geometry,
 	Group,
@@ -25,6 +24,7 @@ import {
 	isGroup,
 	isSequence,
 	store,
+	childrenOf, isNodeEntity,
 } from '@diffusionstudio/runtime';
 import { Or } from 'koota';
 
@@ -46,7 +46,7 @@ function splitTargets(world: World, scene: Entity): Entity[] {
 	const selection = [...world.query(Selected, NODES)].filter((entity) => entity !== scene);
 	if (selection.length > 0) return selection;
 
-	return [...world.query(NODES, ChildOf(scene))];
+	return childrenOf(world, scene).filter(isNodeEntity);
 }
 
 /**
@@ -68,7 +68,7 @@ function splitUnits(world: World, targets: Entity[], frame: number): Entity[] {
 		if (computed.visibility[entity.id()] !== 1) return;
 
 		if (isSequence(entity)) {
-			for (const child of world.query(NODES, ChildOf(entity))) walk(child);
+			for (const child of childrenOf(world, entity).filter(isNodeEntity)) walk(child);
 			return;
 		}
 

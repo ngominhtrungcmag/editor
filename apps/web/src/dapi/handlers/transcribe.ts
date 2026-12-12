@@ -2,6 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { APPLE_OFF, appleCan, appleTranscribe } from "@/lib/apple-ai";
+import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
+import { DapiError } from "@diffusionstudio/dapi";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { sha256, uploadFile } from "@/lib/uploads";
 import { requireAssetType, resolveAsset } from "../lib/assets";
@@ -14,19 +17,43 @@ import type { ToolHandler } from "../handler";
 /** Transcripts by the sha256 of the audio sent, for this app session: asking again costs nothing. */
 const transcripts = new Map<string, Promise<Transcript>>();
 
-/** The asset's audio, transcribed on the API; the main process writes the transcript to its file. */
+const appleTranscripts = new Map<string, Transcript>();
+const pendingAppleTranscripts = new Map<string, Promise<Transcript>>();
+const MAX_APPLE_TRANSCRIPTS = 16;
+
+/** Transcribes the asset's audio; the main process writes the transcript to its file. */
 export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
+  const apple = byokOnly();
+  if (apple && !appleCan("transcribe")) throw new DapiError("unsupported", `${CLOUD_OFF} ${APPLE_OFF}`);
   const asset = await resolveAsset(ctx, path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
-  await requireSignIn();
+  if (!apple) await requireSignIn();
 
   const audio = await audioFile(asset);
-  const key = await sha256(audio);
-  let transcript = transcripts.get(key);
+  const audioHash = await sha256(audio);
+  if (apple) {
+    const locale = globalThis.navigator?.language;
+    const key = JSON.stringify([audioHash, audio.type, locale]);
+    const cached = appleTranscripts.get(key);
+    if (cached) return { segments: cached };
+
+    let transcript = pendingAppleTranscripts.get(key);
+    if (!transcript) {
+      transcript = appleTranscribe(audio).then((segments) => {
+        appleTranscripts.set(key, segments);
+        const oldest = appleTranscripts.keys().next();
+        if (appleTranscripts.size > MAX_APPLE_TRANSCRIPTS && !oldest.done) appleTranscripts.delete(oldest.value);
+        return segments;
+      }).finally(() => pendingAppleTranscripts.delete(key));
+      pendingAppleTranscripts.set(key, transcript);
+    }
+    return { segments: await transcript };
+  }
+  let transcript = transcripts.get(audioHash);
   if (!transcript) {
     transcript = transcribeOnApi(audio, ctx.signal);
-    transcripts.set(key, transcript);
-    transcript.catch(() => transcripts.delete(key));
+    transcripts.set(audioHash, transcript);
+    transcript.catch(() => transcripts.delete(audioHash));
   }
 
   const segments = await transcript;

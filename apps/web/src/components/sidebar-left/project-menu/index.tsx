@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { Show, onCleanup, onMount } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 import { isInputTarget } from "@/utils";
 import { useEditorApi } from "@/dapi";
 import { desktopAppPlatformLabel, downloadDesktopApp } from "@/lib/desktop-app";
@@ -83,7 +84,7 @@ export function ProjectMenu() {
           type="button"
           class="flex items-center gap-0 h-7 rounded-md text-muted-foreground outline-none focus-ring hover:text-foreground data-expanded:text-foreground"
         >
-          <Icon name="diffusion-logo" />
+          <Icon name="diffusion-logo-transparent" class="text-foreground" />
           <div class="flex items-center justify-center overflow-clip h-6 w-4">
             <Icon name="chevron-down" />
           </div>
@@ -140,6 +141,7 @@ export function ProjectMenu() {
             <DropdownMenuSeparator />
 
             <DropdownMenuGroup>
+              <Show when={!byokOnly()}>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>AI credits</DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
@@ -148,6 +150,7 @@ export function ProjectMenu() {
                   </DropdownMenuSubContent>
                 </DropdownMenuPortal>
               </DropdownMenuSub>
+              </Show>
 
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>Help</DropdownMenuSubTrigger>

@@ -17,7 +17,7 @@
  */
 
 import {
-	ChildOf, Computed, Culled, Geometry, Group, Hovering,
+	Computed, Culled, Geometry, Group, Hovering,
 	Interactive, KeepAspectRatio, RenderSurface, Root, Scene,
 	Selected, Skew, Time,
 	decompose2D, entityPivot,
@@ -28,6 +28,7 @@ import {
 	rotate2D, scale2D,
 	store, syncInteractiveState, togglePlayback, transformPoint, transformSystem,
 	translate2D,
+	childrenOf,
 } from '@diffusionstudio/runtime';
 import { Not, Or } from 'koota';
 
@@ -212,8 +213,8 @@ export function handleCanvasInteraction(world: World, event: DispatchedPointerEv
 		if (marquee) {
 			const computed = store(world, Computed);
 
-			const scenes = world.query(Scene, ChildOf(world.get(Root)!), Not(Interactive), Not(Culled))
-				.filter((scene) => quadContainsQuad(marquee, entityQuad(world, scene)));
+			const scenes = childrenOf(world, world.get(Root)!)
+				.filter((scene) => scene.has(Scene) && !scene.has(Interactive) && !scene.has(Culled) && quadContainsQuad(marquee, entityQuad(world, scene)));
 
 			const inCoveredScene = (entity: Entity): boolean => {
 				for (let scene = getSceneAncestor(entity); scene !== null; scene = getSceneAncestor(scene)) {
@@ -459,7 +460,7 @@ export function handleResizeInteraction(world: World, event: DispatchedPointerEv
 
 		for (const selected of selection) {
 			const targets = selected.has(Group)
-				? [...world.query(Or(Geometry, Group), ChildOf(selected))]
+				? childrenOf(world, selected).filter(c => c.has(Geometry) || c.has(Group))
 				: [selected];
 
 			for (const entity of targets) {

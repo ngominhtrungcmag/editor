@@ -40,7 +40,7 @@ export function TransformBar(props: TransformBarProps) {
   return (
     <ActionBar>
       <ActionBarTarget nodes={nodes()} verb={props.verb} empty={props.empty} />
-      <ActionBarCredits credits={price(props.type)} />
+      <ActionBarCredits credits={price(props.type)} byok="Free, on this Mac" />
       <Separator orientation="vertical" class="min-h-5" />
       <ActionBarCancel onCancel={close} />
       <ActionBarConfirm disabled={nodes().length === 0} onConfirm={confirm} hint={props.verb} />

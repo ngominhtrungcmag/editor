@@ -8,7 +8,12 @@
 
 import { useWorld } from "@diffusionstudio/koota-solid";
 import { Generating, PaintType } from "@diffusionstudio/runtime";
-import { transform } from "@/engine/generate";
+import { toast } from "somoto";
+import { appleCan, appleUpscaleFactor } from "@/lib/apple-ai";
+import { byokOnly } from "@/lib/byok-mode";
+import { removeBackgroundLocally, transform, upscaleLocally } from "@/engine/generate";
+import { useProject } from "@/context/project";
+import { canUpscale } from "./byok-models";
 import { useMediaSelection } from "./selection";
 import { chargeOf } from "./use-estimate";
 
@@ -31,7 +36,7 @@ interface Tool {
 const TOOLS: Record<TransformType, Tool> = {
   upscale: {
     title: "Upscale failed",
-    takes: () => true,
+    takes: (type) => canUpscale(byokOnly(), appleCan("upscale"), type === PaintType.VIDEO),
     request: (type, input) =>
       type === PaintType.VIDEO ? { model: "bytedance-upscaler", video: input } : { model: "seedvr-2", image: input },
     price: ({ type, asset }) =>
@@ -50,16 +55,22 @@ const TOOLS: Record<TransformType, Tool> = {
 export function useTransforms() {
   const world = useWorld();
   const { media } = useMediaSelection();
+  const project = useProject();
 
   /** The selected media `type` is run over: what it applies to and is not generating already. */
   const targets = (type: TransformType) =>
-    media().filter((entry) => TOOLS[type].takes(entry.type) && !entry.node.has(Generating));
+    (byokOnly() && !appleCan(type) ? [] : media()).filter((entry) => TOOLS[type].takes(entry.type) && !entry.node.has(Generating));
 
   /** Runs `type` over every selected node it applies to that is not generating already. */
   const run = (type: TransformType): void => {
     const tool = TOOLS[type];
+    const dir = project.dir();
+    const factor = appleUpscaleFactor();
+    // BYOK mode runs on this Mac; the library of the project open now receives the result.
+    const local = !byokOnly() ? undefined : type === "removeBackground" ? removeBackgroundLocally : dir && factor ? upscaleLocally(dir, factor) : null;
+    if (local === null) return void toast(tool.title, { description: "The project is being moved or this Mac reports no upscale factor." });
     for (const entry of targets(type)) {
-      transform(world, entry, tool.title, (input) => tool.request(entry.type, input));
+      transform(world, entry, tool.title, (input) => tool.request(entry.type, input), local);
     }
   };
 

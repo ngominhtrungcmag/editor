@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Application manifest embedded into "Diffusion Studio.exe" on Windows
+  Application manifest embedded into "Orbital Studio.exe" on Windows
   (win32metadata['application-manifest'] in forge.config.ts). The packager
   replaces Electron's own manifest wholesale, so this is Electron 43's
   manifest (read out of electron.exe) plus one addition: longPathAware, which

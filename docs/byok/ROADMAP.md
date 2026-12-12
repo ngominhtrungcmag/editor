@@ -35,6 +35,13 @@ Milestone names describe planned work. Completion requires the stated tests and 
 - Add restart recovery only after threat modeling, migration tests, and a reviewed retention policy.
 - Consider additional providers or streaming only after the normalized contract and security gates remain stable.
 
+## Next phase — AI agent catalog
+
+- Add an Agents page in desktop Settings with Installed and Available to install sections, a Refresh action, and a per-agent enable toggle. Show the agent's supported Chat and CLI modes and provide installation guidance for missing agents.
+- Keep Claude Code, Codex, Antigravity, and Local model in the existing agent chat. Verify OpenCode 2 and Pi first as expansion candidates, then evaluate GitHub Copilot and Grok. Treat Orca's agent settings as a UI reference.
+- Enable in-app Chat for agents with a documented interface that supports streaming and cancellation. Use the existing external-tool handoff for CLI-only agents. Use each agent's own configuration and its normal permission flow.
+- Acceptance: Refresh updates installation status, enabled Chat agents are selectable in the composer, and CLI-only agents can receive a project task through handoff. Verify that missing or disabled agents cannot start a session and that existing chats still open.
+
 ## Deferred without a new approval
 
 Standalone browser BYOK, broad provider catalogs, automatic Cloud fallback, raw-key export, generic secret IPC, provider SDK sprawl, and live paid tests without credentials and explicit permission are outside this roadmap’s current acceptance scope.

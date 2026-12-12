@@ -5,7 +5,7 @@
 import { app, BrowserWindow, nativeImage, session, shell } from "electron";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
@@ -21,7 +21,10 @@ import { setupAppMenu } from "./menu";
 import { clipboardPaths } from "./clipboard";
 import { credentialVault } from "./credentials";
 import { registerCredentialIpc } from "./credentials/ipc";
+import { AiSourceStore, registerAiSourceIpc } from "./ai-source";
 import { createByokGateway } from "./ai-providers";
+import { FalRecovery } from "./ai-providers/fal-recovery";
+import { AppleAi, registerAppleAiIpc } from "./apple-ai";
 import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { AppTray } from "./tray";
@@ -83,7 +86,11 @@ const WINDOWS_OVERLAY_COLORS = {
 // checks for updates on a launch that is about to end.
 const squirrelLaunch = handleSquirrelEvent();
 
-app.setName("Diffusion Studio");
+app.setName("Orbital Studio");
+// Keep the existing profile path so rebranding preserves local data.
+const userData = join(app.getPath("appData"), "Diffusion Studio");
+mkdirSync(userData, { recursive: true });
+app.setPath("userData", userData);
 app.commandLine.appendSwitch("enable-blink-features", "CanvasDrawElement");
 app.commandLine.appendSwitch("enable-features", "SharedArrayBuffer");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
@@ -133,7 +140,7 @@ function offerUpdate() {
 
 if (app.isPackaged && !squirrelLaunch) {
   updateElectronApp({
-    repo: "diffusionstudio/editor",
+    repo: "ngominhtrungcmag/editor",
     onNotifyUser: function (info) {
       pendingUpdate = info;
       offerUpdate();
@@ -184,10 +191,18 @@ function docsDir(): string | null {
 
 // BYOK jobs, for the editor UI and for agents on the private socket. Finished
 // files are imported by the renderer, into the project the job was bound to.
-const byok = createByokGateway((request) => dapi.callRenderer("byok_import", request) as Promise<ByokImportedFile[]>);
+const appleAi = new AppleAi({ helper: app.isPackaged ? join(process.resourcesPath, "apple-ai") : join(app.getAppPath(), "dist", "apple-ai") });
+const appleEnabled = async () => (await credentialVault().getCredential("apple", "desktop")) !== null;
+const byok = createByokGateway({
+  importOutputs: (request) => dapi.callRenderer("byok_import", request) as Promise<ByokImportedFile[]>,
+  recovery: new FalRecovery(join(app.getPath("userData"), "fal-recovery")),
+  projectId: async (dir) => (await getProject(dir))?.id,
+}, appleAi.speak, appleAi.upscale);
 
 // The MCP server agents and the diffusion CLI talk to. Started once the app is
 // ready; renderer tools create the window when there is none.
+const aiSource = new AiSourceStore(join(app.getPath("userData"), "ai-source.json"));
+
 const dapi = new DapiServer({
   version: app.getVersion(),
   logs: () => logBuffer,
@@ -202,6 +217,8 @@ const dapi = new DapiServer({
   },
   onToolCall: (props) => track("tool_called", props),
   byok,
+  aiSource: () => aiSource.get(),
+  byokTranscribe: async () => (await appleEnabled()) && (await appleAi.status()).transcribe,
 });
 
 function pushLog(level: LogEntry["level"], message: string, source: string) {
@@ -418,6 +435,8 @@ if (squirrelLaunch) {
   const trustedContents = () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
+  registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => mainWindow ?? null, appUrl);
+  registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, () => pickFolder(mainWindow));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir }) => getProject(dir));
@@ -527,7 +546,8 @@ if (squirrelLaunch) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    await byok.restore().catch(() => console.warn("[byok] could not load fal.ai recovery"));
     if (!app.isPackaged && process.platform === "darwin") {
       const devIcon = nativeImage.createFromPath(join(app.getAppPath(), "assets", "icon-dev.png"));
       if (!devIcon.isEmpty()) app.dock?.setIcon(devIcon);
@@ -542,6 +562,9 @@ if (squirrelLaunch) {
     if (url) deliverDeepLink(url);
 
     dapi.start();
+    byok.startRecovery(() => aiSource.get() === "byok", () =>
+      mainWindow && !mainWindow.isDestroyed() ? lastProject : null,
+    );
     // The chat's sessions get the MCP server by URL.
     dapi.mcpUrl().then((url) =>
       configureAgentChat({
@@ -562,6 +585,7 @@ if (squirrelLaunch) {
   });
 
   app.on("before-quit", () => {
+    byok.stopRecovery();
     unwatchAll();
     stopAgentChat();
     dapi.stop();

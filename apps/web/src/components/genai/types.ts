@@ -19,6 +19,7 @@ export interface GenerationConfig {
   /** Seconds. */
   duration?: number;
   resolution?: Resolution;
+  generateAudio?: boolean;
   voice?: string;
   imageRefIds?: string[];
   startFrameImageId?: string;

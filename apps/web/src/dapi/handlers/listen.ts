@@ -4,6 +4,7 @@
 
 import { DapiError } from "@diffusionstudio/dapi";
 
+import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { uploadFile } from "@/lib/uploads";
 import { requireAssetType, resolveAsset } from "../lib/assets";
@@ -14,6 +15,7 @@ import type { ToolHandler } from "../handler";
 
 /** The asset's audio, or a window of it, analyzed on the API; times in the answer count from `start`, echoed with `end` when a window was given. */
 export const listen: ToolHandler<"listen"> = async ({ path, prompt, start, end }, ctx) => {
+  if (byokOnly()) throw new DapiError("unsupported", CLOUD_OFF);
   const asset = await resolveAsset(ctx, path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
 

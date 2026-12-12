@@ -7,13 +7,12 @@
 // decides what clicking the canvas can reach, and drilling into a container
 // moves the tag down a level.
 
-import { Not, Or } from 'koota';
-
 import {
-	AdjustmentLayer, ChildOf, Culled, Geometry, Group, Hovering, Interactive,
+	Culled, Geometry, Group, Hovering, Interactive,
 	Root, Sequential,
 } from '../traits';
-import { isScene } from '../queries/predicates';
+import { isScene, isNodeEntity } from '../queries/predicates';
+import { childrenOf } from '../world/children';
 import { isPointerInEntity } from '../queries/interaction';
 
 import type { Entity, World } from 'koota';
@@ -32,7 +31,7 @@ export function syncInteractiveState(world: World): void {
 	}
 
 	const walk = (entity: Entity, isRoot: boolean): void => {
-		const children = world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(entity));
+		const children = childrenOf(world, entity).filter(isNodeEntity);
 		const passThrough = entity.has(Sequential) || (isRoot && isScene(entity) && children.length > 0);
 
 		if (passThrough) {
@@ -45,14 +44,14 @@ export function syncInteractiveState(world: World): void {
 		entity.add(Interactive);
 	};
 
-	for (const entity of world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(world.get(Root)!))) {
+	for (const entity of childrenOf(world, world.get(Root)!).filter(isNodeEntity)) {
 		walk(entity, true);
 	}
 }
 
 /** The topmost child of `parent` under a device-pixel point, or null. */
 export function findChildAt(world: World, parent: Entity, point: Point): Entity | null {
-	const children = world.query(Or(Geometry, Group), ChildOf(parent), Not(Culled));
+	const children = childrenOf(world, parent).filter(c => (c.has(Geometry) || c.has(Group)) && !c.has(Culled));
 
 	for (let i = children.length - 1; i >= 0; i--) {
 		const child = children[i]!;
@@ -73,7 +72,7 @@ export function enterEntity(world: World, parent: Entity, point: Point): Entity 
 	if (child === null) return null;
 
 	parent.remove(Interactive);
-	for (const sibling of world.query(Or(Geometry, Group), ChildOf(parent))) {
+	for (const sibling of childrenOf(world, parent).filter(c => c.has(Geometry) || c.has(Group))) {
 		sibling.add(Interactive);
 	}
 

@@ -19,14 +19,17 @@ import type { ImageEncoderConfig } from './interfaces';
 /** One capture: the PNG bytes plus the timecode of the frame rendered, e.g. `01s15f`. */
 export type CapturedImage = { png: Uint8Array; timecode: string };
 
-export type ImageExportResult =
-	| { type: 'success'; data: CapturedImage[] }
+type FrameRenderResult =
+	| { type: 'success' }
 	| { type: 'canceled' }
 	| { type: 'error'; error: Error };
 
+export type ImageExportResult =
+	| { type: 'success'; data: CapturedImage[] }
+	| Exclude<FrameRenderResult, { type: 'success' }>;
+
 /**
- * Renders single frames of the scene a capture world holds into standalone
- * PNGs.
+ * Renders single frames of the scene a capture world holds.
  *
  * `world` is the caller's, built for this capture and holding the scene as
  * the stage's only child — the same arrangement `createEncoder` takes, and
@@ -88,6 +91,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		canvas.width = output.width;
 		canvas.height = output.height;
 		world.set(RenderSurface, { resolution: output.scale });
+		return output;
 	};
 
 	resize(config.resolution);
@@ -95,12 +99,11 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	let canceled = false;
 	const cancel = () => (canceled = true);
 
-	const render = async (): Promise<ImageExportResult> => {
+	/** The sink must consume or copy the canvas before it resolves. */
+	const renderFrames = async (
+		sink: (frame: number, canvas: HTMLCanvasElement, timecode: string) => Promise<void>,
+	): Promise<FrameRenderResult> => {
 		try {
-			// Rendered in `order` and dealt back out in the requested order; a
-			// frame asked for twice is drawn once.
-			const images = new Map<number, CapturedImage>();
-
 			const frameDuration = 1 / frameRate;
 
 			for (const frame of order) {
@@ -126,13 +129,10 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 				transformSystem(world);
 				renderSystem(world);
 
-				images.set(frame, {
-					png: await encodePng(canvas),
-					timecode: formatTimecode(playheadSeconds, frameRate),
-				});
+				await sink(frame, canvas, formatTimecode(playheadSeconds, frameRate));
 			}
 
-			return { type: 'success', data: config.frames.map((frame) => images.get(frame)!) };
+			return { type: 'success' };
 		} catch (e) {
 			return {
 				type: 'error',
@@ -142,8 +142,18 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		// The world, its canvas and its decoders are the caller's to release.
 	};
 
+	const render = async (): Promise<ImageExportResult> => {
+		const images = new Map<number, CapturedImage>();
+		const result = await renderFrames(async (frame, canvas, timecode) => {
+			images.set(frame, { png: await encodePng(canvas), timecode });
+		});
+		if (result.type !== 'success') return result;
+		return { type: 'success', data: config.frames.map((frame) => images.get(frame)!) };
+	};
+
 	return {
 		render,
+		renderFrames,
 		cancel,
 		resize,
 		bounds: { width: sceneWidth, height: sceneHeight },

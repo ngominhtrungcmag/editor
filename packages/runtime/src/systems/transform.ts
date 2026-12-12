@@ -2,11 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Not, Or } from 'koota';
-
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import {
-	ChildOf, Geometry, Group, Hidden, Sequential, AdjustmentLayer,
+	Geometry, Group, Hidden, Sequential, AdjustmentLayer,
 	Culled, Flip, Computed, Cache, LocalTransform, WorldTransform,
 	WorldBounds, RenderSurface,
 	Root,
@@ -231,7 +230,7 @@ export function computeGroupBounds(world: World, entity: Entity): void {
 		let maxY = -Infinity;
 		let any = false;
 
-		for (const child of world.query(Or(Geometry, Group), ChildOf(entity), Not(Hidden))) {
+		for (const child of childrenOf(world, entity).filter(c => (c.has(Geometry) || c.has(Group)) && !c.has(Hidden))) {
 			const cid = child.id();
 			const mat: Mat2D = {
 				a: localStore.a[cid] ?? 1, b: localStore.b[cid] ?? 0,
@@ -328,7 +327,7 @@ function placeSubtree(world: World, entity: Entity, parentEntity: Entity | null,
 	}
 
 	const childMode = childCullMode(entity, mode);
-	for (const child of world.query(Or(Geometry, Group), ChildOf(entity))) {
+	for (const child of childrenOf(world, entity).filter(c => c.has(Geometry) || c.has(Group))) {
 		placeSubtree(world, child, entity, childMode, local);
 	}
 
@@ -336,7 +335,7 @@ function placeSubtree(world: World, entity: Entity, parentEntity: Entity | null,
 	// they cut: the container takes its matrix, and they are placed under it.
 	for (const container of getMaskContainers(world, entity)) {
 		holdTransform(world, container, entity);
-		for (const child of world.query(Or(Geometry, Group), ChildOf(container))) {
+		for (const child of childrenOf(world, container).filter(c => c.has(Geometry) || c.has(Group))) {
 			placeSubtree(world, child, container, childMode, local);
 		}
 	}
@@ -374,7 +373,7 @@ function holdTransform(world: World, container: Entity, holder: Entity): void {
  * Transform system entry point. Call once per frame before the render system.
  */
 export function transformSystem(world: World): void {
-	for (const entity of world.query(Or(Geometry, Group), ChildOf(world.get(Root)!))) {
+	for (const entity of childrenOf(world, world.get(Root)!).filter(c => c.has(Geometry) || c.has(Group))) {
 		placeSubtree(world, entity, null, null, true);
 	}
 

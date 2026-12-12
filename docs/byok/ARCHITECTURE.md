@@ -13,7 +13,7 @@ Milestone 1 targets two independently routed provider capabilities.
 | Google Gemini | text to speech | Gemini Interactions unary audio request using `gemini-3.8-flash-tts` | RIFF WAV, 24 kHz mono 16-bit PCM by default |
 | fal.ai | text to image | `fal-ai/flux-2/klein/9b` queue request | Image bytes after validated result download |
 
-The shared registry holds provider IDs, model IDs, and capability metadata. BYOK cost estimates are unavailable in Milestone 1. UI code must not hardcode a provider catalog. Streaming Gemini audio, broad model catalogs, budgets, durable job recovery, and standalone browser BYOK are deferred.
+A provider offers several models (`models[]`, the first is its default); later milestones added ElevenLabs music and sound effects, fal image edit and Apple upscale (see [STATUS.md](STATUS.md)). The shared registry holds provider IDs, model IDs, and capability metadata. BYOK cost estimates are unavailable in Milestone 1. UI code must not hardcode a provider catalog. Streaming Gemini audio, broad model catalogs, budgets, durable job recovery, and standalone browser BYOK are deferred.
 
 ## Repository dependency map
 

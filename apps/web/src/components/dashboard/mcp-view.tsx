@@ -115,7 +115,7 @@ function DashboardAgentsSection() {
   return (
     <DashboardTitledSection
       title="Agents"
-      description="Connect to Diffusion Studio’s MCP server to create and edit videos with your agents."
+      description="Connect to Orbital Studio’s MCP server to create and edit videos with your agents."
       action={
         <Button variant="link" class="h-4" disabled={connectable().length === 0} onClick={enableAll}>
           Enable all
@@ -176,7 +176,7 @@ function DashboardMcpServerSection() {
         <DashboardInfoActionRow
           layout="inline"
           leadingSize="sm"
-          title="Diffusion Studio MCP"
+          title="Orbital Studio MCP"
           leading={<Icon name="ai-mcp-cli" class="text-foreground" />}
           description="Connect any other agent that supports MCP over Streamable HTTP."
           action={
@@ -192,7 +192,7 @@ function DashboardMcpServerSection() {
         />
       </DashboardSurfaceCard>
       <p class="px-2 pt-3 text-xs text-muted-foreground">
-        <span>Available locally while Diffusion Studio is running. </span>
+        <span>Available locally while Orbital Studio is running. </span>
         <a href={MCP_DOCS_URL} target="_blank" class="text-primary hover:underline">
           What is MCP?
         </a>
@@ -242,14 +242,14 @@ function DashboardCliSection() {
   return (
     <DashboardSurfaceSection
       title="CLI"
-      description="Give agents access to Diffusion Studio through terminal commands."
+      description="Give agents access to Orbital Studio through terminal commands."
     >
       <DashboardInfoActionRow
         layout="inline"
         leadingSize="sm"
         title="diffusion CLI"
         leading={<Icon name="dapi-cli" class="text-foreground" />}
-        description="Diffusion Studio’s command-line tool for accessing its media tools and managing projects."
+        description="Orbital Studio’s command-line tool for accessing its media tools and managing projects."
         action={
           <Switch>
             <Match when={!status()}>

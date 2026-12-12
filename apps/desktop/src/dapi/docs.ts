@@ -8,7 +8,7 @@ import { join } from "node:path";
 export const INSTRUCTIONS_FILE = "INSTRUCTIONS.md";
 
 const FALLBACK_INSTRUCTIONS =
-  "Diffusion Studio, a video editor, is running on this machine and you are connected to it. The tools are the whole API; their descriptions are authoritative.";
+  "Orbital Studio, a video editor, is running on this machine and you are connected to it. The tools are the whole API; their descriptions are authoritative.";
 
 /**
  * The text every client gets on connect: INSTRUCTIONS.md from the docs, then

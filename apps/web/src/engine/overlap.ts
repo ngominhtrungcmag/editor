@@ -15,8 +15,7 @@
  * they are covered entirely, and split in two when the drop lands inside one.
  */
 
-import { ChildOf, Computed, Geometry, Group, Sequential, getParentNode, isGroup, store } from '@diffusionstudio/runtime';
-import { Or } from 'koota';
+import { Computed, Geometry, Group, Sequential, childrenOf, getParentNode, isGroup, store } from '@diffusionstudio/runtime';
 
 import { getDocumentEditor } from './editor';
 import { trimIn, trimOut } from './timing';
@@ -47,7 +46,7 @@ export function resolveSequentialOverlaps(world: World, dragged: Entity[]): void
 		// Snapshot before mutating: resolving removes, trims and copies, all of
 		// which change the live query — and a copy a split makes is the other
 		// half of a sibling already dealt with, not another one to deal with.
-		const siblings = [...world.query(Or(Geometry, Group), ChildOf(parent))]
+		const siblings = childrenOf(world, parent).filter(c => c.has(Geometry) || c.has(Group))
 			.filter((sibling) => !ignore.has(sibling));
 
 		for (const sibling of siblings) {
@@ -73,7 +72,7 @@ export function resolveNewSequenceOverlaps(world: World, sequence: Entity): void
 	const editor = getDocumentEditor(world);
 	const computed = store(world, Computed);
 
-	const children = [...world.query(Or(Geometry, Group), ChildOf(sequence))]
+	const children = childrenOf(world, sequence).filter(c => c.has(Geometry) || c.has(Group))
 		.sort((a, b) => (computed.start[a.id()] ?? 0) - (computed.start[b.id()] ?? 0));
 
 	// Nothing to protect: there is no clip the user is holding, and the
@@ -125,14 +124,14 @@ function resolveEntityOverlap(
 			return;
 		}
 
-		const children = [...world.query(Or(Geometry, Group), ChildOf(entity))]
+		const children = childrenOf(world, entity).filter(c => c.has(Geometry) || c.has(Group))
 			.filter((child) => !ignore.has(child));
 		for (const child of children) {
 			resolveEntityOverlap(world, editor, child, occStart, occEnd, ignore);
 		}
 
 		// Emptied of everything it held, the group is nothing on its own.
-		if (world.query(Or(Geometry, Group), ChildOf(entity)).length === 0) {
+		if (!childrenOf(world, entity).some(c => c.has(Geometry) || c.has(Group))) {
 			editor.remove(entity);
 		}
 		return;

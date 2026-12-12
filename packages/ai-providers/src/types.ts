@@ -2,7 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import type { ProviderId, providerCatalog } from "./catalog.js";
+import type { CatalogModel, ProviderId, providerCatalog } from "./catalog.js";
+
+type ModelOf<P extends ProviderId> = (typeof providerCatalog)[P]["models"][number]["id"];
 
 export interface ProviderCredential {
   provider: ProviderId;
@@ -15,11 +17,14 @@ export interface ProviderRequestOptions {
 }
 
 export type ProviderJobRef =
-  | { provider: "google"; model: typeof providerCatalog.google.model.id; id: string }
-  | { provider: "elevenlabs"; model: typeof providerCatalog.elevenlabs.model.id; id: string }
+  | { provider: "google"; model: ModelOf<"google">; id: string }
+  | { provider: "elevenlabs"; model: ModelOf<"elevenlabs">; id: string }
+  | { provider: "runway"; model: ModelOf<"runway">; id: string }
+  | { provider: "openai"; model: ModelOf<"openai">; id: string }
+  | { provider: "apple"; model: ModelOf<"apple">; id: string }
   | {
       provider: "fal";
-      model: typeof providerCatalog.fal.model.id;
+      model: ModelOf<"fal">;
       id: string;
       /** Server-side queue data. Pass the full reference to poll and cancel. */
       queue: {
@@ -27,12 +32,12 @@ export type ProviderJobRef =
         responseUrl: string;
         cancelUrl: string;
         numImages: number;
-        outputFormat: (typeof providerCatalog.fal.model.input.outputFormat.values)[number];
+        outputFormat: "jpeg" | "png" | "webp" | "mp4";
       };
     };
 
 export interface GeneratedMedia {
-  mediaType: (typeof providerCatalog)[ProviderId]["model"]["output"][number];
+  mediaType: CatalogModel["output"][number];
   bytes: Uint8Array<ArrayBuffer>;
 }
 

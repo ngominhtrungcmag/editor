@@ -3,28 +3,32 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The BYOK gateway: the only place a provider key is used. Runs a job on the
-// provider with the key the vault holds, keeps the job in memory under a
-// `byok:` id, and hands finished files to the project (or the caller) they
-// were bound to at submit. Nothing here retries a paid request or falls back
-// to Cloud, and nothing logs.
+// provider with the key the vault holds and hands finished files to the
+// destination bound at submit. fal library jobs are checkpointed for restart.
 
 import { randomUUID } from "node:crypto";
-import { BYOK_JOB_PREFIX, ByokError, byokCatalog, byokCloudOnlyFlag } from "@diffusionstudio/dapi";
+import { BYOK_JOB_PREFIX, ByokError, DapiError, byokCatalog, byokCloudOnlyFlag, byokDefaultModel, byokFindModel } from "@diffusionstudio/dapi";
 import { ProviderError } from "@diffusionstudio/ai-providers";
+import type { FalRecovery, RecoveryRecord } from "./fal-recovery";
 
 import type { DapiErrorCode } from "@diffusionstudio/dapi";
-import type { ByokImportRequest, ByokImportedFile, ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
+import type { ByokImage, ByokImportRequest, ByokImportedFile, ByokInput, ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
 import type { GeneratedMedia, ProviderAdapter, ProviderJob, ProviderJobRef } from "@diffusionstudio/ai-providers";
 
 export type ByokSource = "desktop" | "local-agent";
 
 export type GatewayDeps = {
   registry: ReadonlyMap<ByokProvider, ProviderAdapter>;
-  /** The saved key; null when none, disabled, or (for a local agent) not opted in. */
+  /** The saved key; null when none, disabled, or (for a local agent) not opted in. A keyless provider answers "" when enabled. */
   credential(provider: ByokProvider, source: ByokSource): Promise<string | null>;
   /** Stores files in the library of `request.projectDir`; rejects `no-project` when another project (or none) is open. */
   importOutputs(request: ByokImportRequest): Promise<ByokImportedFile[]>;
+  recovery?: FalRecovery;
+  projectId?(dir: string): Promise<string | undefined>;
 };
+
+/** What a model's `images` field allows, from the catalog. */
+export type ImageSpec = { min: number; max: number; maxBytes: number; maxTotalBytes: number; mediaTypes: readonly string[] };
 
 export type ByokFile = { filename: string; mediaType: string; bytes: Uint8Array };
 
@@ -35,7 +39,10 @@ type Entry = {
   id: string;
   provider: ByokProvider;
   model: string;
-  ref: ProviderJobRef;
+  input: ByokInput;
+  ref: ProviderJobRef | null;
+  recovery?: RecoveryRecord;
+  checkpointed?: boolean;
   target: ByokTarget;
   source: ByokSource;
   status: ByokJobView["status"];
@@ -48,13 +55,24 @@ type Entry = {
   busy?: Promise<ByokResult>;
 };
 
-const FILENAME = {
-  "audio/wav": "speech.wav",
-  "audio/mpeg": "speech.mp3",
-  "image/jpeg": "image.jpg",
-  "image/png": "image.png",
-  "image/webp": "image.webp",
+const EXTENSION = {
+  "audio/wav": "wav",
+  "audio/mpeg": "mp3",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "video/mp4": "mp4",
 } as const satisfies Record<GeneratedMedia["mediaType"], string>;
+// The file's name stem, by what the model makes.
+const STEM = { "text-to-speech": "speech", "text-to-music": "music", "text-to-sfx": "sound-effect", "text-to-video": "video" } as Record<string, string>;
+// The request as a job reports it (for rerun and reuse): no image bytes, only library paths, and only when every image has one.
+function inputRecord(input: Record<string, unknown>): ByokInput {
+  const { images, ...rest } = input;
+  const sources = Array.isArray(images)
+    ? images.map((image) => (image as ByokImage).src).filter((src): src is string => typeof src === "string" && src.length > 0 && src.length <= 512 && !src.includes("\0") && !src.startsWith("/"))
+    : [];
+  return { ...(rest as ByokInput), ...(Array.isArray(images) && sources.length === images.length ? { images: sources } : {}) };
+}
 const AMBIGUOUS = new Set(["request-failed", "timeout", "aborted"]);
 // A job that fails this way will fail again; the others (rate limit, network) are worth another poll.
 const FATAL = new Set(["invalid-response", "response-too-large", "invalid-input"]);
@@ -63,12 +81,14 @@ const FATAL = new Set(["invalid-response", "response-too-large", "invalid-input"
 // shortcut: cast, DapiErrorCode has no generic member; widen it if more callers branch on this.
 const GENERIC = "error" as DapiErrorCode;
 
-const notFound = () => new ByokError("not-found", "not-found", "BYOK job not found or expired; BYOK jobs do not survive an app restart.");
+const notFound = () => new ByokError("not-found", "not-found", "BYOK job not found or expired; some jobs expire on app restart.");
 const invalidInput = (message: string) => new ByokError("invalid-input", "invalid-input", message);
 
-function providerFailure(error: unknown, submitted = false): ByokError {
+function providerFailure(error: unknown, submitted?: ByokProvider): ByokError {
   if (!(error instanceof ProviderError)) return new ByokError(GENERIC, "provider-failed", "The provider request failed.");
-  const ambiguous = submitted && AMBIGUOUS.has(error.code);
+  const ambiguous = submitted !== undefined && (
+    AMBIGUOUS.has(error.code) || (submitted === "fal" && (error.code === "invalid-response" || error.code === "response-too-large"))
+  );
   const message = error.message + (ambiguous ? " The provider may have accepted and billed it; it was not retried." : "");
   if (error.code === "unavailable") return new ByokError("unsupported", "unsupported", message);
   if (error.code === "invalid-input") return new ByokError("invalid-input", "invalid-input", message);
@@ -80,65 +100,137 @@ function providerFailure(error: unknown, submitted = false): ByokError {
 
 export class ByokGateway {
   private readonly deps: GatewayDeps;
-  // shortcut: jobs live until the app quits, so a long session keeps their (small) records; add expiry with durable jobs.
   private readonly jobs = new Map<string, Entry>();
+  private recoveryTimer?: ReturnType<typeof setInterval>;
 
   constructor(deps: GatewayDeps) {
     this.deps = deps;
   }
 
-  /** `args` is the generate request; `target` is asked for only once the key is known to be usable. */
+  async restore(): Promise<void> {
+    for (const record of await this.deps.recovery?.load() ?? []) {
+      const { id, ref, model, target, source, createdAt, files } = record;
+      this.jobs.set(id, {
+        id, ref, model, target, source, createdAt, files, provider: "fal", recovery: record, checkpointed: true,
+        input: { model }, assets: [], status: files ? "succeeded" : ref ? "queued" : "failed",
+        pendingProject: files ? target.projectDir : undefined,
+        error: ref ? undefined : { code: "submit-unknown", message: "fal.ai may have accepted and billed the request. Check the fal.ai dashboard before trying again." },
+      });
+    }
+  }
+
+  startRecovery(enabled: () => boolean, openProject: () => string | null): void {
+    const tick = () => { void this.recover(enabled(), openProject()); };
+    this.recoveryTimer = setInterval(tick, 5_000);
+    tick();
+  }
+
+  stopRecovery(): void {
+    clearInterval(this.recoveryTimer);
+  }
+
+  async recover(enabled: boolean, projectDir: string | null): Promise<void> {
+    for (const entry of [...this.jobs.values()]) {
+      if (entry.recovery && !entry.busy && this.deps.recovery!.expired(entry.recovery)) {
+        this.jobs.delete(entry.id);
+        await this.finishRecovery(entry).catch(() => this.jobs.set(entry.id, entry));
+      }
+    }
+    if (!enabled) return;
+    await Promise.all([...this.jobs.values()].map(async (entry) => {
+      if (!entry.recovery || entry.busy || this.deps.recovery!.expired(entry.recovery) ||
+          entry.status === "failed" || entry.status === "canceled") return;
+      const importNow = entry.recovery.target.projectDir === projectDir;
+      if (entry.files && entry.checkpointed && !importNow) return;
+      await this.run(entry, false, !importNow).catch(() => undefined);
+    }));
+  }
+
+  /**
+   * `args` is the generate request; the provider's model with `args.model` runs (its default when omitted).
+   * `target` is asked for only once the key is known to be usable; `images`, when given, then reads the
+   * request's input images (it replaces `args.images`, which a caller outside the app cannot supply as bytes).
+   */
   async submit(request: {
     provider: ByokProvider;
     args: Record<string, unknown>;
     source: ByokSource;
     target: () => Promise<ByokTarget>;
+    images?: (target: ByokTarget, spec: ImageSpec) => Promise<ByokImage[]>;
   }): Promise<ByokResult> {
     const { provider, args, source } = request;
     const flag = byokCloudOnlyFlag(args);
     if (flag) throw invalidInput(`\`${flag}\` is a Cloud option: BYOK jobs have no credits to estimate or cap.`);
-    const { displayName, model } = byokCatalog[provider];
-    if (args.model !== model.id) throw invalidInput(`${displayName} runs ${model.id}, not ${String(args.model)}.`);
+    const { displayName } = byokCatalog[provider];
+    const model = args.model === undefined ? byokDefaultModel(provider) : byokFindModel(provider, args.model);
+    if (!model) throw invalidInput(`${displayName} does not offer ${String(args.model)}.`);
     const input: Record<string, unknown> = { model: model.id };
     for (const field of Object.keys(model.input)) if (args[field] !== undefined) input[field] = args[field];
 
+    const spec = (model.input as { images?: ImageSpec }).images;
+    if (args.images !== undefined && !spec) throw invalidInput(`${model.displayName} takes no images.`);
+
     const key = await this.key(provider, source);
     const target = await request.target();
+    if (request.images && args.images !== undefined) input.images = await request.images(target, spec!);
+    const record = inputRecord(input);
+    const id = BYOK_JOB_PREFIX + randomUUID();
+    const createdAt = Date.now();
+    let recovery: RecoveryRecord | undefined;
+    if (provider === "fal" && target.kind === "library" && this.deps.recovery) {
+      const projectId = await this.deps.projectId?.(target.projectDir);
+      if (!projectId) throw invalidInput("Open the destination project before starting a fal.ai job.");
+      recovery = { id, model: model.id, target: { ...target, projectId }, source, createdAt, ref: null, files: null };
+      await this.deps.recovery.reserve(recovery);
+    }
     let submitted: ProviderJob;
     try {
       // No abort signal: a caller that goes away must not leave a paid request half-sent.
       submitted = await this.adapter(provider).submit(input, { credential: { provider, key } });
     } catch (error) {
-      throw providerFailure(error, true);
+      const failure = providerFailure(error, provider);
+      if (recovery && failure.reason !== "submit-unknown") await this.deps.recovery!.remove(id).catch(() => undefined);
+      if (recovery && failure.reason === "submit-unknown") {
+        this.jobs.set(id, { ...recovery, provider, input: { model: model.id }, recovery, status: "failed", assets: [], error: { code: failure.reason, message: failure.message } });
+      }
+      throw failure;
     }
     const entry: Entry = {
-      id: BYOK_JOB_PREFIX + randomUUID(),
-      provider,
-      model: model.id,
-      ref: submitted,
-      target,
-      source,
-      status: "queued",
-      createdAt: Date.now(),
-      files: null,
-      assets: [],
+      id, provider, model: model.id, input: record, ref: submitted, target, source, createdAt, recovery,
+      status: "queued", files: null, assets: [],
     };
-    this.jobs.set(entry.id, entry);
     this.apply(entry, submitted);
+    if (recovery && submitted.provider === "fal") {
+      recovery.ref = submitted;
+      recovery.files = entry.files;
+      await this.checkpoint(entry);
+    }
+    this.jobs.set(id, entry);
     // The job id must reach the caller even if the import fails: the next poll retries it.
-    return this.settle(entry).catch(() => this.result(entry));
+    return entry.files ? this.run(entry, false, false).catch(() => this.result(entry)) : this.result(entry);
   }
 
   /** A job is visible only to the kind of caller that started it: agents never drive the desktop's jobs, nor the reverse. */
   async job(id: string, source: ByokSource, options: { cancel?: boolean } = {}): Promise<ByokResult> {
     const entry = this.jobs.get(id);
-    if (!entry || entry.source !== source) throw notFound();
-    // Concurrent polls share one run: one download, one import.
+    if (!entry || entry.source !== source || (entry.recovery && this.deps.recovery!.expired(entry.recovery))) throw notFound();
+    // Concurrent calls share one poll. A foreground caller can settle media downloaded by a background poll.
     if (options.cancel) await entry.busy?.catch(() => undefined);
-    const run = (entry.busy ??= this.advance(entry, options.cancel === true).finally(() => {
+    const shared = entry.busy;
+    const result = await this.run(entry, options.cancel === true, false);
+    return shared && entry.files && entry.pendingProject ? this.run(entry, false, false) : result;
+  }
+
+  private run(entry: Entry, cancel: boolean, background: boolean): Promise<ByokResult> {
+    return (entry.busy ??= this.advance(entry, cancel, background).finally(() => {
       entry.busy = undefined;
     }));
-    return run;
+  }
+
+  /** The provider of a job still queued or running, for any source; null when none. */
+  activeProvider(): ByokProvider | null {
+    for (const entry of this.jobs.values()) if (entry.status === "queued" || entry.status === "running") return entry.provider;
+    return null;
   }
 
   /** This source's jobs, newest first, as views (never bytes). */
@@ -173,9 +265,14 @@ export class ByokGateway {
   }
 
   private async key(provider: ByokProvider, source: ByokSource): Promise<string> {
+    const keyless = byokCatalog[provider].keyless;
     const key = await this.deps.credential(provider, source);
-    if (key) return key;
+    if (key !== null && (key || keyless)) return key;
     const name = byokCatalog[provider].displayName;
+    if (keyless) {
+      const off = source === "local-agent" && (await this.deps.credential(provider, "desktop")) !== null;
+      throw new ByokError("invalid-input", off ? "agent-access-off" : "no-credential", `${name} is off: turn it on in Settings → AI Providers${off ? ", and allow agent access for it" : ""}.`);
+    }
     // The vault's null hides why; for an agent, a desktop key that exists means access is what is off. The key is never read out.
     if (source === "local-agent" && (await this.deps.credential(provider, "desktop"))) {
       throw new ByokError("invalid-input", "agent-access-off", `${name} has no usable key for agents: allow agent access for it in Settings → AI Providers.`);
@@ -183,9 +280,10 @@ export class ByokGateway {
     throw new ByokError("invalid-input", "no-credential", `${name} has no usable key: save and enable one in Settings → AI Providers${source === "local-agent" ? ", and allow agent access for it" : ""}.`);
   }
 
-  private async advance(entry: Entry, cancel: boolean): Promise<ByokResult> {
-    if (entry.files || entry.status === "succeeded") return this.settle(entry);
-    if (entry.status === "failed" || entry.status === "canceled") return this.result(entry);
+  private async advance(entry: Entry, cancel: boolean, background: boolean): Promise<ByokResult> {
+    if (!entry.checkpointed && entry.recovery) await this.checkpoint(entry);
+    if (entry.files || entry.status === "succeeded") return background ? this.result(entry) : this.settle(entry);
+    if (!entry.ref || entry.status === "failed" || entry.status === "canceled") return this.result(entry);
 
     const options = { credential: { provider: entry.provider, key: await this.key(entry.provider, entry.source) } };
     const adapter = this.adapter(entry.provider);
@@ -194,6 +292,7 @@ export class ByokGateway {
         const outcome = await adapter.cancel(entry.ref, options);
         if (outcome === "cancelled") {
           entry.status = "canceled";
+          await this.finishRecovery(entry);
           return this.result(entry);
         }
         if (outcome === "cancellation-requested") {
@@ -207,19 +306,27 @@ export class ByokGateway {
       if (error instanceof ProviderError && FATAL.has(error.code)) {
         entry.status = "failed";
         entry.error = { code: error.code === "invalid-input" ? "invalid-input" : "provider-failed", message: error.message };
+        await this.finishRecovery(entry);
         return this.result(entry);
       }
       throw providerFailure(error);
     }
-    return this.settle(entry);
+    if (entry.recovery && entry.files) {
+      entry.pendingProject = entry.recovery.target.projectDir;
+      entry.recovery.files = entry.files;
+      entry.checkpointed = false;
+      await this.checkpoint(entry);
+    }
+    return background ? this.result(entry) : this.settle(entry);
   }
 
   private apply(entry: Entry, job: ProviderJob): void {
     entry.ref = job;
     entry.status = job.status === "completed" ? "succeeded" : job.status;
     if (job.status !== "completed") return;
+    const stem = STEM[byokFindModel(entry.provider, entry.model)?.capability ?? ""] ?? "image";
     entry.files = job.outputs.map(({ mediaType, bytes }) => ({
-      filename: FILENAME[mediaType],
+      filename: `${stem}.${EXTENSION[mediaType]}`,
       mediaType,
       bytes,
     }));
@@ -231,14 +338,23 @@ export class ByokGateway {
     const { target, files } = entry;
     if (target.kind === "library" && files) {
       try {
+        if (entry.recovery) {
+          if (entry.source === "local-agent") await this.key(entry.provider, entry.source);
+          if (await this.deps.projectId?.(target.projectDir) !== entry.recovery.target.projectId) {
+            throw new DapiError("no-project", "The original project is unavailable.");
+          }
+        }
         const imported = await this.deps.importOutputs({
           jobId: entry.id,
           projectDir: target.projectDir,
+          ...(entry.recovery && { projectId: entry.recovery.target.projectId }),
           path: target.path,
           provider: entry.provider,
           model: entry.model,
+          input: entry.input,
           files,
         });
+        await this.finishRecovery(entry);
         entry.assets = imported;
         entry.files = null;
         entry.pendingProject = undefined;
@@ -250,11 +366,29 @@ export class ByokGateway {
     return this.result(entry);
   }
 
+  private async checkpoint(entry: Entry): Promise<void> {
+    if (!entry.recovery) return;
+    try {
+      await this.deps.recovery!.write(entry.recovery);
+      entry.checkpointed = true;
+      entry.note = undefined;
+    } catch {
+      entry.note = "Could not save this fal.ai job for restart recovery.";
+    }
+  }
+
+  private async finishRecovery(entry: Entry): Promise<void> {
+    if (!entry.recovery) return;
+    await this.deps.recovery!.remove(entry.id);
+    entry.recovery = undefined;
+  }
+
   private result(entry: Entry): ByokResult {
     const job: ByokJobView = {
       id: entry.id,
       provider: entry.provider,
       model: entry.model,
+      input: entry.input,
       status: entry.status,
       ...(entry.target.kind === "library" ? { projectDir: entry.target.projectDir } : {}),
       createdAt: entry.createdAt,

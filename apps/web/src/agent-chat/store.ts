@@ -437,10 +437,10 @@ export const leftSidebarWidth = (): number => (sidebarTab() === "chat" ? CHAT_SI
 export function blockedReason(): string | null {
   if (state.connection === "unavailable") return "Chat runs in the desktop app.";
   if (state.connection !== "open") return "Connecting to the agent host…";
-  if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code, Codex and Antigravity…";
+  if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code, Codex, Antigravity, OpenCode 2, Pi and local models…";
   if (!readyHarnesses().length) {
     const detail = state.harnesses.map((harness) => harness.detail).find(Boolean);
-    return detail ? `No agent is ready. ${detail}.` : "Install Claude Code or Codex to chat.";
+    return detail ? `No agent is ready. ${detail}.` : "Install OpenCode 2, Pi, Claude Code or Codex to chat.";
   }
   return null;
 }

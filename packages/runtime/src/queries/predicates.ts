@@ -10,6 +10,11 @@ import { GeometryType, PaintType } from '../constants';
 
 import type { Entity } from 'koota';
 
+/** A drawable node: geometry, group or adjustment layer. */
+export function isNodeEntity(entity: Entity): boolean {
+	return entity.has(Geometry) || entity.has(Group) || entity.has(AdjustmentLayer);
+}
+
 export function isStage(entity: Entity): boolean {
 	return entity.has(Stage);
 }

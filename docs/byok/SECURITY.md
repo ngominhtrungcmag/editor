@@ -34,6 +34,15 @@ Main owns `byok:<uuid>` job state, including adapter ID, upstream job ID, origin
 
 fal cancellation is best effort. A `200` means immediate cancellation and `202` means cancellation requested. A completed request returning `400` is not treated as a new submission. No ambiguous paid request is resubmitted.
 
+## Input images
+
+BYOK models can take input images (fal FLUX.2 Klein edit, Apple upscale). Images never go to a third-party host: fal receives them as data URIs in the documented queue request, and Apple reads them on this Mac.
+
+- **Editor (IPC)**: the renderer sends `{ bytes, mediaType, src? }` per image over `BYOK_GENERATE`. The IPC checks the shape (plain objects, known keys, at most 8); the adapter checks the count, the per-image and total byte caps, and that the bytes' signature is PNG, JPEG or WebP and matches the claimed type. `src` is only a library path kept for rerun and reuse.
+- **CLI/MCP (private socket)**: the caller sends file paths, never bytes. Main reads them (`apps/desktop/src/dapi/byok-images.ts`) after the job's target is settled and before the paid request. With a project open, a file must resolve (symlinks and `..` followed) inside that project's folder, a relative path being relative to it; an outside path is refused. With no project open only an absolute path is accepted: it is the caller's explicit choice, so per-provider agent opt-in is the only barrier there. Only regular files within the model's byte cap whose bytes are PNG, JPEG or WebP are read; the type comes from the bytes, not the name or extension.
+- Limits fail before any request: fal edit 1 to 4 images, 10 MiB each and 20 MiB in total (our caps; fal documents no request limit); Apple upscale one image up to 50 MiB.
+- The request a job records for rerun and reuse (`input` on the job view and the import) holds the model id and its fields, never a key and never image bytes. Its `images` are library paths, present only when every image came from the library (an editor image carrying `src`); images read from a socket path are omitted.
+
 ## Validation and regression requirements
 
 Mock tests must cover missing credentials, malformed IPC, untrusted sender, cross-provider isolation, opt-in off, invalid socket ownership/mode/path, an unexpected TCP listener, malformed provider URLs, redirects, empty or invalid media, timeouts, rate limits, cancellation, renderer reload, project switching, expired IDs, and zero Cloud calls in BYOK mode. Existing Cloud/local tests must remain green.

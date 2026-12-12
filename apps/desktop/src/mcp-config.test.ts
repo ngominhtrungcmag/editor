@@ -29,7 +29,7 @@ describe("per-agent entries", () => {
     expect(agentTarget("antigravity").entry(spec)).toEqual({ serverUrl: spec.url });
     expect(agentTarget("gemini-cli").entry(spec)).toEqual({ httpUrl: spec.url });
     expect(agentTarget("windsurf").entry(spec)).toEqual({ serverUrl: spec.url });
-    expect(agentTarget("opencode").entry(spec)).toEqual({ type: "remote", enabled: true, url: spec.url });
+    expect(agentTarget("opencode2").entry(spec)).toEqual({ type: "remote", url: spec.url });
   });
 
   it("gives Claude Desktop the stdio proxy, and nobody else", () => {
@@ -57,10 +57,17 @@ describe("json configs", () => {
     expect(readServer(text, "mcpServers")).toBeNull();
   });
 
-  it("uses OpenCode's root key and keeps the boolean flag", () => {
-    const text = upsertServer(null, "mcp", { type: "remote", enabled: true, url: spec.url });
-    expect(JSON.parse(text)).toEqual({ mcp: { diffusion: { type: "remote", enabled: true, url: spec.url } } });
-    expect(readServer(text, "mcp")).toEqual({ url: spec.url });
+  it("round trips OpenCode 2 mcp.servers without changing other settings", () => {
+    const target = agentTarget("opencode2");
+    const before = { mcp: { servers: { other: { url: "other" } }, timeout: 5000 } };
+    const text = upsertServer(JSON.stringify(before), target.format, target.entry(spec));
+    expect(JSON.parse(text).mcp.servers.diffusion).toEqual({ type: "remote", url: spec.url });
+    expect(readServer(text, target.format)).toEqual({ url: spec.url });
+    expect(JSON.parse(removeServer(text, target.format)!)).toEqual(before);
+    const existing = JSON.stringify({ mcp: { diffusion: { url: spec.url } } });
+    expect(readServer(existing, target.format)).toEqual({ url: spec.url });
+    const migrated = JSON.parse(upsertServer(existing, target.format, target.entry(spec)));
+    expect(migrated.mcp).toEqual({ servers: { diffusion: target.entry(spec) } });
   });
 
   it("keeps other servers and unrelated keys", () => {

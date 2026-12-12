@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Antigravity through `agy acp`: the Agent Client Protocol, JSON-RPC over the
+// Antigravity and OpenCode 2 through ACP: the Agent Client Protocol, JSON-RPC over the
 // child's stdio. Only the handful of methods we use are typed; the rest is
 // ignored. Model ids carry their effort ("gemini-4-neon-high"), so the picker
 // shows no separate effort.
@@ -10,7 +10,7 @@
 import { spawn } from "node:child_process";
 
 import { HARNESS_LABELS } from "../protocol";
-import { killTree, needsShell, quoteArg, resolveBinary } from "./env";
+import { killTree, needsShell, quoteArg, resolveBinary, runOnce, parseVersion } from "./env";
 import { JsonRpcPeer, RpcError } from "./jsonrpc";
 import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
 
@@ -27,7 +27,9 @@ const STATIC_MODELS = [
 ];
 
 type Model = { modelId?: string; name?: string };
-type SessionResult = { sessionId?: string; models?: { availableModels?: Model[]; currentModelId?: string } };
+type AcpId = "antigravity" | "opencode2";
+type ConfigOption = { id: string; currentValue?: string; options?: { value: string; name: string }[] };
+type SessionResult = { configOptions?: ConfigOption[]; sessionId?: string; models?: { availableModels?: Model[]; currentModelId?: string } };
 type Update = {
   sessionUpdate?: string;
   content?: { type?: string; text?: string };
@@ -71,6 +73,30 @@ export function antigravityModels(result: SessionResult): Pick<HarnessInfo, "mod
   return { models, defaultModel: result.models?.currentModelId ?? models[0]!.id };
 }
 
+function modelConfig(result: SessionResult) {
+  return result.configOptions?.find(option => option.id === "model");
+}
+
+function effortConfig(result: SessionResult | null | undefined) {
+  return result?.configOptions?.find(option => option.id === "effort");
+}
+
+async function openCodeModels(peer: JsonRpcPeer, result: SessionResult): Promise<Pick<HarnessInfo, "models" | "defaultModel">> {
+  const config = modelConfig(result);
+  const models = (config?.options ?? []).filter(option => option.value).map(option => ({ id: option.value, label: option.name || option.value }));
+  if (!models.length) throw new Error("No OpenCode 2 models available. Run opencode auth login");
+  const defaultModel = config?.currentValue ?? models[0].id;
+  const inventory: HarnessInfo["models"] = [];
+  for (const model of models) {
+    const state = model.id === defaultModel ? result : await peer.request("session/set_config_option", {
+      sessionId: result.sessionId, configId: "model", value: model.id,
+    }) as SessionResult;
+    const efforts = effortConfig(state)?.options?.map(option => option.value).filter(value => value && value !== "default");
+    inventory.push({ ...model, efforts });
+  }
+  return { models: inventory, defaultModel };
+}
+
 const textOf = (content: Update["content"]): string => (content?.type === "text" ? (content.text ?? "") : "");
 
 function safeStringify(value: unknown): string {
@@ -84,60 +110,67 @@ function safeStringify(value: unknown): string {
 
 type Turn = { emit: Emit; resolve(outcome: TurnOutcome): void; text: { id: string; kind: "assistant" | "reasoning" } | null; tools: Map<string, Item & { kind: "tool" }> };
 
-class AntigravitySession implements HarnessSession {
+class AcpSession implements HarnessSession {
   resume: ResumeCursor;
   private turn: Turn | null = null;
   private questions: QuestionBox | null = null;
   private interrupting = false;
   private closed = false;
   private model: string | null;
+  private effort?: ConfigOption;
   private pendingInstructions: string | undefined;
 
   private readonly child: ChildProcess;
   private readonly peer: JsonRpcPeer;
   private readonly sessionId: string;
 
-  constructor(child: ChildProcess, peer: JsonRpcPeer, sessionId: string, model: string | null, pendingInstructions: string | undefined) {
+  private readonly agent: AcpId;
+
+  constructor(agent: AcpId, child: ChildProcess, peer: JsonRpcPeer, sessionId: string, model: string | null, pendingInstructions: string | undefined) {
     this.child = child;
     this.peer = peer;
     this.sessionId = sessionId;
     this.model = model;
     this.pendingInstructions = pendingInstructions;
-    this.resume = { antigravity: { sessionId } };
+    this.agent = agent;
+    this.resume = agent === "opencode2" ? { opencode2: { sessionId } } : { antigravity: { sessionId } };
     peer.onNotification = (method, params) => this.onNotification(method, params);
     peer.onRequest = (method, params) => this.onRequest(method, params);
     peer.onClose = () => {
       this.closed = true;
-      this.finish(this.interrupting ? { status: "interrupted" } : { status: "failed", error: "Antigravity exited" });
+      this.finish(this.interrupting ? { status: "interrupted" } : { status: "failed", error: HARNESS_LABELS[this.agent] + " exited" });
     };
   }
 
-  static async start(options: OpenOptions, command: AntigravityCommand): Promise<AntigravitySession> {
+  static async start(agent: AcpId, options: OpenOptions, command: AntigravityCommand): Promise<AcpSession> {
     const child = spawnAcp(command, options.cwd, options.env.env);
     const peer = new JsonRpcPeer(child);
     try {
       await initialize(peer);
       const mcpServers = options.mcp ? [{ type: "http", name: "diffusion", url: options.mcp.url, headers: [] }] : [];
-      const resumeId = options.resume && "antigravity" in options.resume ? options.resume.antigravity.sessionId : null;
+      const cursor = options.resume;
+      const resumeId = agent === "opencode2"
+        ? cursor && "opencode2" in cursor && cursor.opencode2.sessionId
+        : cursor && "antigravity" in cursor && cursor.antigravity.sessionId;
       let sessionId: string | null = null;
-      let current: string | undefined;
+      let state: SessionResult | null = null;
       if (resumeId) {
         try {
-          const loaded = (await peer.request("session/load", { sessionId: resumeId, cwd: options.cwd, mcpServers })) as SessionResult | null;
+          state = (await peer.request("session/load", { sessionId: resumeId, cwd: options.cwd, mcpServers })) as SessionResult | null;
           sessionId = resumeId;
-          current = loaded?.models?.currentModelId;
         } catch (error) {
           if (!(error instanceof RpcError)) throw error;
-          options.emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "info", text: "Previous Antigravity session not found — started fresh" } });
+          options.emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "info", text: `Previous ${HARNESS_LABELS[agent]} session not found — started fresh` } });
         }
       }
       if (!sessionId) {
-        const created = (await peer.request("session/new", { cwd: options.cwd, mcpServers })) as SessionResult;
-        if (!created.sessionId) throw new Error("Antigravity did not return a session id");
-        sessionId = created.sessionId;
-        current = created.models?.currentModelId;
+        state = (await peer.request("session/new", { cwd: options.cwd, mcpServers })) as SessionResult;
+        if (!state.sessionId) throw new Error(HARNESS_LABELS[agent] + " did not return a session id");
+        sessionId = state.sessionId;
       }
-      const session = new AntigravitySession(child, peer, sessionId, current ?? null, resumeId === sessionId ? undefined : options.instructions);
+      const current = state && (modelConfig(state)?.currentValue ?? state.models?.currentModelId);
+      const session = new AcpSession(agent, child, peer, sessionId, current ?? null, resumeId === sessionId ? undefined : options.instructions);
+      session.effort = effortConfig(state);
       await session.selectModel(options.model);
       return session;
     } catch (error) {
@@ -148,15 +181,28 @@ class AntigravitySession implements HarnessSession {
 
   private async selectModel(model: string): Promise<void> {
     if (!model || model === this.model) return;
-    await this.peer.request("session/set_model", { sessionId: this.sessionId, modelId: model });
+    if (this.agent === "opencode2") {
+      const state = await this.peer.request("session/set_config_option", { sessionId: this.sessionId, configId: "model", value: model }) as SessionResult;
+      this.effort = effortConfig(state);
+    } else {
+      await this.peer.request("session/set_model", { sessionId: this.sessionId, modelId: model });
+    }
     this.model = model;
   }
 
   async send(text: string, selection: TurnModel, emit: Emit): Promise<TurnOutcome> {
     if (this.turn) throw new Error("A turn is already running");
-    if (this.closed) throw new Error("Antigravity exited");
+    if (this.closed) throw new Error(HARNESS_LABELS[this.agent] + " exited");
     this.interrupting = false;
     await this.selectModel(selection.model);
+    const effort = selection.effort ?? "default";
+    if (this.agent === "opencode2" && this.effort?.currentValue !== effort &&
+        this.effort?.options?.some(option => option.value === effort)) {
+      const state = await this.peer.request("session/set_config_option", {
+        sessionId: this.sessionId, configId: "effort", value: effort,
+      }) as SessionResult;
+      this.effort = effortConfig(state);
+    }
     this.questions = new QuestionBox(emit);
     // shortcut: instructions ride on the first prompt; switch to session _meta if agy honors it reliably.
     const prompt = this.pendingInstructions ? `${this.pendingInstructions}\n\n${text}` : text;
@@ -293,25 +339,31 @@ class AntigravitySession implements HarnessSession {
   }
 }
 
-export class AntigravityHarness implements Harness {
-  readonly id = "antigravity" as const;
+export class AcpHarness implements Harness {
+  readonly id: AcpId;
 
   private readonly override?: AntigravityCommand;
 
-  constructor(override?: AntigravityCommand) {
+  constructor(id: AcpId, override?: AntigravityCommand) {
+    this.id = id;
     this.override = override;
   }
 
-  private command(env: HostEnv): AntigravityCommand | null {
+  private async command(env: HostEnv): Promise<AntigravityCommand | null> {
     if (this.override) return this.override;
+    if (this.id === "opencode2") {
+      const binary = resolveBinary("opencode2", env) ?? resolveBinary("opencode", env);
+      if (!binary || !parseVersion(await runOnce(binary, ["--version"], env))?.startsWith("2.")) return null;
+      return { binary, args: ["acp"] };
+    }
     const binary = resolveBinary("agy", env) ?? resolveBinary("antigravity", env);
     return binary ? { binary, args: ["acp"] } : null;
   }
 
   async probe(env: HostEnv, signal: AbortSignal): Promise<HarnessInfo> {
-    const label = HARNESS_LABELS.antigravity;
-    const command = this.command(env);
-    if (!command) return { id: this.id, label, status: "not-installed", detail: "Install Antigravity, then reopen the picker", models: [] };
+    const label = HARNESS_LABELS[this.id];
+    const command = await this.command(env);
+    if (!command) return { id: this.id, label, status: "not-installed", detail: `Install ${label}, then reopen the picker`, models: [] };
 
     const child = spawnAcp(command, process.cwd(), env.env);
     const peer = new JsonRpcPeer(child);
@@ -321,9 +373,12 @@ export class AntigravityHarness implements Harness {
     try {
       const { version } = await initialize(peer);
       const created = (await peer.request("session/new", { cwd: process.cwd(), mcpServers: [] })) as SessionResult;
-      return { id: this.id, label, status: "ready", version, ...antigravityModels(created) };
+      return { id: this.id, label, status: "ready", version, ...(this.id === "opencode2" ? await openCodeModels(peer, created) : antigravityModels(created)) };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
+      if (this.id === "opencode2") {
+        return { id: this.id, label, status: /log ?in|auth|sign ?in/i.test(message) ? "signed-out" : "error", detail: message, models: [] };
+      }
       if (/log ?in|auth|unauthori[sz]ed|sign ?in/i.test(message)) {
         return { id: this.id, label, status: "signed-out", detail: "Run `agy` in a terminal to sign in", models: [] };
       }
@@ -336,8 +391,14 @@ export class AntigravityHarness implements Harness {
   }
 
   async open(options: OpenOptions): Promise<HarnessSession> {
-    const command = this.command(options.env);
-    if (!command) throw new Error("Antigravity is not installed");
-    return AntigravitySession.start(options, command);
+    const command = await this.command(options.env);
+    if (!command) throw new Error(HARNESS_LABELS[this.id] + " is not installed");
+    return AcpSession.start(this.id, options, command);
+  }
+}
+
+export class AntigravityHarness extends AcpHarness {
+  constructor(override?: AntigravityCommand) {
+    super("antigravity", override);
   }
 }

@@ -47,6 +47,16 @@ describe("BYOK IPC", () => {
     expect(gateway.validateCredential).toHaveBeenCalledWith("fal");
   });
 
+  it("accepts the editor's input images and refuses a malformed list", async () => {
+    const { call, gateway } = setup();
+    const image = { bytes: Uint8Array.from([1]), mediaType: "image/png", src: "refs/a.png" };
+    await call(BYOK_GENERATE, { provider: "fal", input: { ...input, images: [image] }, target: library });
+    expect(gateway.submit).toHaveBeenCalledTimes(1);
+    for (const images of ["x", [1], [{ mediaType: "image/png" }], [{ ...image, path: "/etc/passwd" }], [{ ...image, src: 5 }], Array(9).fill(image)])
+      await expect(call(BYOK_GENERATE, { provider: "fal", input: { ...input, images }, target: library })).rejects.toThrow("Invalid BYOK request");
+    expect(gateway.submit).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects untrusted senders and frames", async () => {
     const { call, gateway, mainFrame } = setup();
     const payloads = [[BYOK_GENERATE, { provider: "google", input, target: library }], [BYOK_JOB, { id: "byok:1" }], [CREDENTIALS_TEST, { provider: "fal" }], [BYOK_JOBS, undefined], [BYOK_AGENT_STATUS, undefined]] as const;

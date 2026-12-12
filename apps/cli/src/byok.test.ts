@@ -31,6 +31,7 @@ import { call } from "./cli-client";
 import { chooseUpstream } from "./mcp-proxy";
 
 const request = { model: "fal-ai/flux-2/klein/9b", provider: "fal", prompt: "a fox" } as const;
+const received: { name?: string; arguments?: Record<string, unknown> }[] = [];
 const job = { id: "byok:1", provider: "fal", model: "fal-ai/flux-2/klein/9b", status: "queued", cost: "unavailable", assets: [] };
 
 // A minimal MCP server: initialize, then tools/call answered as an SSE stream.
@@ -45,6 +46,7 @@ function mcpHandler(): Server {
         res.writeHead(200, { "content-type": "application/json" });
         return void res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: {}, serverInfo: { name: "t", version: "1" } } }));
       }
+      if (message.method === "tools/call") received.push(message.params);
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(": open\n\n");
       setTimeout(() => res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "{}" }], structuredContent: job } })}\n\n`), 20);
@@ -157,6 +159,44 @@ describe("generate command", () => {
     expect(error.mock.calls.join()).toMatch(/Cloud-only/);
     expect(fsSpy.exists).not.toHaveBeenCalled();
     expect(tcpRequests).toBe(0);
+  });
+});
+
+describe("generate command routing by model", () => {
+  async function run(...args: string[]) {
+    vi.resetModules();
+    received.length = 0;
+    const log = vi.spyOn(console, "log").mockImplementation(() => { });
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
+    const error = vi.spyOn(console, "error").mockImplementation(() => { });
+    const argv = process.argv;
+    process.argv = ["node", "diffusion", "generate", ...args];
+    try {
+      await import("./index").catch(() => { });
+      await vi.waitFor(() => expect(received.length + exit.mock.calls.length).toBeGreaterThan(0));
+    } finally {
+      process.argv = argv;
+    }
+    return { log, exit, error };
+  }
+
+  it("sends the named model of a provider over the socket", async () => {
+    await secureSocket();
+    await run("music_v1", "--provider", "elevenlabs", "-p", "calm piano", '{"duration":20}');
+    expect(received[0]).toMatchObject({ name: "generate", arguments: { model: "music_v1", provider: "elevenlabs", prompt: "calm piano", duration: 20 } });
+    expect(tcpRequests).toBe(0);
+  });
+
+  it("runs the provider's default model when none is named", async () => {
+    await secureSocket();
+    await run("--provider", "elevenlabs", "-p", "Hello");
+    expect(received[0]!.arguments).toMatchObject({ model: "eleven_multilingual_v2", provider: "elevenlabs" });
+  });
+
+  it("needs a model or a provider", async () => {
+    const { exit, error } = await run("-p", "Hello");
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(error.mock.calls.join()).toMatch(/model is required/);
   });
 });
 

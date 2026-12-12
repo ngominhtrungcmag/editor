@@ -36,10 +36,10 @@ export type AgentId =
   | "antigravity"
   | "gemini-cli"
   | "windsurf"
-  | "opencode";
+  | "opencode2";
 
-/** How a config file spells its server map: JSON under `mcpServers` (or VS Code's `servers`, or OpenCode's `mcp`), or Codex's TOML tables. */
-export type ConfigFormat = "mcpServers" | "servers" | "mcp" | "toml";
+/** How a config file spells its server map: JSON under `mcpServers` (or VS Code's `servers`, or OpenCode 2's `mcp.servers`), or Codex's TOML tables. */
+export type ConfigFormat = "mcpServers" | "servers" | "mcp.servers" | "toml";
 
 /**
  * A path under one of the two per-user roots. `appData` is where desktop apps
@@ -98,7 +98,7 @@ export const AGENT_TARGETS: readonly AgentTarget[] = [
   { id: "antigravity", label: "Antigravity", marker: home(".gemini/antigravity"), config: home(".gemini/config/mcp_config.json"), format: "mcpServers", entry: http("serverUrl") },
   { id: "gemini-cli", label: "Gemini CLI", marker: home(".gemini"), config: home(".gemini/settings.json"), format: "mcpServers", entry: http("httpUrl") },
   { id: "windsurf", label: "Devin (Windsurf)", marker: home(".codeium/windsurf"), config: home(".codeium/windsurf/mcp_config.json"), format: "mcpServers", entry: http("serverUrl") },
-  { id: "opencode", label: "OpenCode", marker: home(".config/opencode"), config: home(".config/opencode/opencode.json"), format: "mcp", entry: http("url", { type: "remote", enabled: true }) },
+  { id: "opencode2", label: "OpenCode 2", marker: home(".config/opencode"), config: home(".config/opencode/opencode.json"), format: "mcp.servers", entry: http("url", { type: "remote" }) },
 ];
 
 export function agentTarget(id: AgentId): AgentTarget {
@@ -153,7 +153,7 @@ export function readServer(text: string | null, format: ConfigFormat): Registere
 // What a path to our proxy has in it: the app's name inside a macOS bundle
 // (or the translocated mount a quarantined bundle ran from), the Squirrel
 // package id in the Windows shim folder.
-const OUR_PATHS = ["Diffusion Studio", "/AppTranslocation/", "\\DiffusionStudio\\"];
+const OUR_PATHS = ["Orbital Studio", "\\OrbitalStudio\\", "Diffusion Studio", "/AppTranslocation/", "\\DiffusionStudio\\"];
 
 /**
  * Whether a stdio entry runs our proxy — from wherever the app was when the
@@ -190,34 +190,43 @@ function parseJson(text: string | null): JsonConfig {
   return parsed as JsonConfig;
 }
 
-function serverMap(config: JsonConfig, root: JsonFormat): Record<string, unknown> {
-  const servers = config[root];
-  return typeof servers === "object" && servers !== null && !Array.isArray(servers)
-    ? (servers as Record<string, unknown>)
-    : {};
+function serverMap(config: JsonConfig, root: JsonFormat): JsonConfig {
+  let map = config;
+  for (const key of root.split(".")) {
+    const child = (map[key] ??= {});
+    if (typeof child !== "object" || Array.isArray(child)) throw new Error("Expected an object at " + root);
+    map = child as JsonConfig;
+  }
+  // OpenCode 2 also reads existing flat registrations. Move only our entry on the next write.
+  if (root === "mcp.servers") {
+    const mcp = config.mcp as JsonConfig;
+    if (Object.hasOwn(mcp, SERVER_NAME)) {
+      map[SERVER_NAME] ??= mcp[SERVER_NAME];
+      delete mcp[SERVER_NAME];
+    }
+  }
+  return map;
 }
 
 function upsertJson(text: string | null, root: JsonFormat, entry: ServerEntry): string {
   const config = parseJson(text);
-  config[root] = { ...serverMap(config, root), [SERVER_NAME]: entry };
+  serverMap(config, root)[SERVER_NAME] = entry;
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
 function removeJson(text: string, root: JsonFormat): string {
   const config = parseJson(text);
-  const { [SERVER_NAME]: _ours, ...servers } = serverMap(config, root);
-  config[root] = servers;
+  delete serverMap(config, root)[SERVER_NAME];
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
 function readJson(text: string, root: JsonFormat): Record<string, unknown> | null {
-  let config: JsonConfig;
+  let entry: unknown;
   try {
-    config = parseJson(text);
+    entry = serverMap(parseJson(text), root)[SERVER_NAME];
   } catch {
     return null;
   }
-  const entry = serverMap(config, root)[SERVER_NAME];
   return typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>) : null;
 }
 

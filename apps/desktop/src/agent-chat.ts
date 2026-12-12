@@ -4,7 +4,9 @@
 
 import { app, utilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { dapiBinary } from "./mcp-install";
 
 import type { UtilityProcess } from "electron";
 
@@ -26,6 +28,13 @@ let stopped = false;
 
 const waiting = new Set<() => void>();
 
+function editorCli(): string | undefined {
+  const bundled = dapiBinary();
+  if (bundled) return bundled;
+  const installed = "/Applications/Orbital Studio.app/Contents/Resources/cli/bin/dapi";
+  return !app.isPackaged && process.platform === "darwin" && existsSync(installed) ? installed : undefined;
+}
+
 function spawn(): void {
   if (!options || stopped) return;
   const path = join(app.getAppPath(), "dist", "agent-host.mjs");
@@ -38,7 +47,7 @@ function spawn(): void {
       config: {
         token,
         dataDir: options!.dataDir,
-        mcp: options!.mcpUrl ? { name: "diffusion", url: options!.mcpUrl } : null,
+        mcp: options!.mcpUrl ? { name: "diffusion", url: options!.mcpUrl, cli: editorCli() } : null,
         version: options!.version,
         allowedOrigins: app.isPackaged ? ["file://", "null"] : ["file://", "null", DEV_ORIGIN],
       },

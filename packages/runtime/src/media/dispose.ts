@@ -8,10 +8,10 @@
 // still-alive cases (culling, re-parenting an audio subtree).
 
 import {
-	ChildOf,
 	ImageDecoderHandle, VideoDecoderHandle,
 	AudioDecoderHandle, CaptionDecoderHandle, WaveformHandle, AudioBusHandle,
 } from '../traits';
+import { childrenOf } from '../world/children';
 
 import type { Entity, World } from 'koota';
 
@@ -37,7 +37,7 @@ export function disposeDecoders(world: World, entity: Entity): void {
 		entity.set(WaveformHandle, null);
 	}
 
-	for (const child of world.query(ChildOf(entity))) {
+	for (const child of childrenOf(world, entity)) {
 		disposeDecoders(world, child);
 	}
 }
@@ -48,7 +48,7 @@ export function disconnectAudioBus(world: World, entity: Entity): void {
 		entity.set(AudioBusHandle, null);
 	}
 
-	for (const child of world.query(ChildOf(entity))) {
+	for (const child of childrenOf(world, entity)) {
 		disconnectAudioBus(world, child);
 	}
 }

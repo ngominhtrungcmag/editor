@@ -21,18 +21,18 @@ const sign = windowsSign();
 
 const config: ForgeConfig = {
   packagerConfig: {
-    name: 'Diffusion Studio',
+    name: 'Orbital Studio',
     appBundleId: 'studio.diffusion.editor',
     appCategoryType: 'public.app-category.video',
     appVersion: version,
     icon: './assets/icon',
     win32metadata: {
-      CompanyName: 'Diffusion Studio',
-      ProductName: 'Diffusion Studio',
-      FileDescription: 'Diffusion Studio',
+      CompanyName: 'Orbital Studio',
+      ProductName: 'Orbital Studio',
+      FileDescription: 'Orbital Studio',
       'application-manifest': join(__dirname, 'assets', 'app.manifest'),
     },
-    protocols: [{ name: 'Diffusion Studio', schemes: ['diffusion'] }],
+    protocols: [{ name: 'Orbital Studio', schemes: ['diffusion'] }],
     prune: false,
     ignore: (path) =>
       path !== '' &&
@@ -43,7 +43,8 @@ const config: ForgeConfig = {
       !path.startsWith('/web/'),
     // Staged by scripts/stage-{cli,runtime,docs}.mjs; end up at
     // Contents/Resources/{cli,runtime,docs}.
-    extraResource: ['./cli', './runtime', './docs'],
+    // The Apple AI helper is built only on macOS (scripts/build-apple-ai.mjs).
+    extraResource: ['./cli', './runtime', './docs', ...(process.platform === 'darwin' ? ['./dist/apple-ai'] : [])],
     osxSign: process.env.SKIP_SIGN ? undefined : {},
     osxNotarize:
       process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID
@@ -58,20 +59,18 @@ const config: ForgeConfig = {
   makers: [
     new MakerZIP({}, ['darwin']),
     new MakerSquirrel({
-      name: 'DiffusionStudio',
-      authors: 'Diffusion Studio',
+      name: 'OrbitalStudio',
+      authors: 'Orbital Studio',
       description: 'The professional video editor built for agents',
-      exe: 'Diffusion Studio.exe',
-      setupExe: `Diffusion-Studio-${process.arch}-Setup.exe`,
+      exe: 'Orbital Studio.exe',
+      setupExe: `Orbital-Studio-${process.arch}-Setup.exe`,
       setupIcon: './assets/icon.ico',
       loadingGif: './assets/install-spinner.gif',
-      // Shown by Add/Remove Programs; Squirrel only takes a URL.
-      iconUrl: 'https://raw.githubusercontent.com/diffusionstudio/editor/main/apps/desktop/assets/icon.ico',
       noMsi: true,
       windowsSign: sign,
     }),
     new MakerDMG({
-      name: `Diffusion-Studio-${process.arch}`,
+      name: `Orbital-Studio-${process.arch}`,
       icon: './assets/icon.icns',
       // Dark, on-brand window; @2x sibling is picked up automatically for retina.
       background: './assets/dmg-background.png',
@@ -88,7 +87,7 @@ const config: ForgeConfig = {
   ],
   publishers: [
     new PublisherGithub({
-      repository: { owner: 'diffusionstudio', name: 'editor' },
+      repository: { owner: 'ngominhtrungcmag', name: 'editor' },
       draft: true,
     }),
   ],

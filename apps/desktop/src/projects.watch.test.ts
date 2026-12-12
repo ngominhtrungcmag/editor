@@ -6,9 +6,11 @@
 // watches, so the whole question is whether a change is its own — answered by
 // content (see `noteContent`), which is what these pin down.
 
-import { tmpdir } from "node:os";
+import { EventEmitter } from "node:events";
+import { watch, type FSWatcher, type WatchListener } from "node:fs";
 import { mkdir, mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAIN_CHANNELS, MAIN_WIRE } from "./main-channels";
@@ -20,6 +22,7 @@ vi.mock("electron", () => ({
   shell: {},
   ipcMain: { on: () => { } },
 }));
+vi.mock("node:fs", { spy: true });
 
 const { noteContent, noteRenamed, readConfig, unwatchProject, watchProject, writeConfig, writeManifest } = await import("./projects");
 
@@ -55,8 +58,6 @@ async function waitFor(path: string, timeout = 4000): Promise<void> {
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "watch-test-"));
   changed = [];
-  watchProject(window, dir);
-  await settle(100);
 });
 
 afterEach(async () => {
@@ -64,7 +65,47 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+it("ignores an event for the root and reports changes to a file with the same name", async () => {
+  const watcher: FSWatcher = Object.assign(new EventEmitter(), {
+    close: () => { },
+    ref: () => watcher,
+    unref: () => watcher,
+  });
+  vi.mocked(watch).mockImplementationOnce((_dir, _options, listener?: WatchListener<string>) => {
+    if (listener) watcher.on("change", listener);
+    return watcher;
+  });
+  watchProject(window, dir);
+
+  const name = basename(dir);
+  watcher.emit("change", "rename", name);
+  await writeFile(join(dir, "notes.txt"), "outside edit");
+  watcher.emit("change", "change", "notes.txt");
+  await waitFor("notes.txt");
+  expect(changed).toEqual(["notes.txt"]);
+
+  const file = join(dir, name);
+  await writeFile(file, "created");
+  watcher.emit("change", "rename", name);
+  await waitFor(name);
+
+  changed = [];
+  await writeFile(file, "edited");
+  watcher.emit("change", "change", name);
+  await waitFor(name);
+
+  changed = [];
+  await rm(file);
+  watcher.emit("change", "rename", name);
+  await waitFor(name);
+});
+
 describe("watchProject", () => {
+  beforeEach(async () => {
+    watchProject(window, dir);
+    await settle(100);
+  });
+
   it("reports a file someone else writes", async () => {
     await writeFile(join(dir, "index.tsx"), "export const stage = 1;\n", "utf8");
     await waitFor("index.tsx");

@@ -4,7 +4,7 @@
 
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { PROVIDER_IDS, isProviderId } from "@diffusionstudio/ai-providers/catalog";
+import { PROVIDER_IDS, isProviderId, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
 import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
 import { tempPathFor } from "../atomic";
 
@@ -31,8 +31,16 @@ type SecureStorage = {
 
 export const isCredentialProvider = isProviderId;
 
+/** A keyless provider (on-device Apple) stores only its policy: no ciphertext, no key to mask. */
+export const isKeyless = (provider: CredentialProvider): boolean => providerCatalog[provider].keyless;
+
+function availableOn(provider: CredentialProvider, platform: NodeJS.Platform): boolean {
+  const { platforms } = providerCatalog[provider] as { platforms?: readonly string[] };
+  return !platforms || platforms.includes(platform);
+}
+
 function summarize(provider: CredentialProvider, entry: StoredCredential): CredentialSummary {
-  return { provider, enabled: entry.enabled, masked: "••••••••" };
+  return { provider, enabled: entry.enabled, masked: isKeyless(provider) ? "" : "••••••••" };
 }
 
 function credentialPrefix(provider: CredentialProvider, policy: Omit<StoredCredential, "ciphertext">): string {
@@ -52,7 +60,7 @@ function parseVault(contents: string): VaultFile {
   }
   for (const [provider, entry] of Object.entries(file.providers)) {
     if (!isCredentialProvider(provider) || !entry || typeof entry.ciphertext !== "string" ||
-        !entry.ciphertext || typeof entry.enabled !== "boolean" || typeof entry.allowLocalAgents !== "boolean") {
+        (!entry.ciphertext && !isKeyless(provider)) || typeof entry.enabled !== "boolean" || typeof entry.allowLocalAgents !== "boolean") {
       throw new Error("Invalid credential vault");
     }
   }
@@ -126,7 +134,9 @@ export class CredentialVault {
       storageAvailable: this.storageAvailable(),
       providers: PROVIDER_IDS.flatMap((provider) => {
         const entry = providers[provider];
-        return entry ? [summarize(provider, entry)] : [];
+        if (entry) return [summarize(provider, entry)];
+        // A keyless provider needs nothing saved, so it is always listed (off) where it can run.
+        return isKeyless(provider) && availableOn(provider, this.platform) ? [{ provider, enabled: false, masked: "" }] : [];
       }),
       allowLocalAgents: Object.fromEntries(
         PROVIDER_IDS.map((provider) => [provider, providers[provider]?.allowLocalAgents ?? false]),
@@ -159,7 +169,7 @@ export class CredentialVault {
 
   save(provider: CredentialProvider, key: string): Promise<CredentialSummary> {
     return this.update(({ providers }) => {
-      if (!validKey(key)) throw new Error("Invalid credential");
+      if (isKeyless(provider) || !validKey(key)) throw new Error("Invalid credential");
       const previous = providers[provider];
       if (previous) this.decrypt(provider, previous);
       const entry = this.encrypt(provider, key, {
@@ -173,6 +183,12 @@ export class CredentialVault {
 
   private setPolicy(provider: CredentialProvider, policy: Partial<Omit<StoredCredential, "ciphertext">>): Promise<void> {
     return this.update(({ providers }) => {
+      if (isKeyless(provider)) {
+        if (!availableOn(provider, this.platform)) throw new Error("Provider is not available on this platform");
+        const entry = (providers[provider] ??= { ciphertext: "", enabled: false, allowLocalAgents: false });
+        Object.assign(entry, policy);
+        return;
+      }
       const entry = providers[provider];
       if (!entry) throw new Error("Credential is not configured");
       const { enabled, allowLocalAgents } = entry;
@@ -196,6 +212,6 @@ export class CredentialVault {
     await this.queue;
     const entry = (await this.load()).providers[provider];
     if (!entry?.enabled || (source !== "desktop" && (source !== "local-agent" || !entry.allowLocalAgents))) return null;
-    return this.decrypt(provider, entry);
+    return isKeyless(provider) ? "" : this.decrypt(provider, entry);
   }
 }

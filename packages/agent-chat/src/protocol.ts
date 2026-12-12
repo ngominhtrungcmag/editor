@@ -7,7 +7,7 @@
 // a project lives. The host owns all state; the UI is a view over a snapshot
 // (`chats.open`) plus the events that follow it.
 
-export type HarnessId = "claude" | "codex" | "antigravity";
+export type HarnessId = "claude" | "codex" | "antigravity" | "opencode2" | "pi" | "local";
 
 /** The single dropdown's value: which harness, and which of its models. */
 export type ModelRef = { harness: HarnessId; model: string; effort?: string };
@@ -166,10 +166,13 @@ export const HARNESS_LABELS: Record<HarnessId, string> = {
   claude: "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
+  opencode2: "OpenCode 2",
+  pi: "Pi",
+  local: "Local model",
 };
 
-export const HARNESS_IDS: readonly HarnessId[] = ["claude", "codex", "antigravity"];
+export const HARNESS_IDS: readonly HarnessId[] = ["claude", "codex", "antigravity", "opencode2", "pi", "local"];
 
 export function isHarnessId(value: unknown): value is HarnessId {
-  return value === "claude" || value === "codex" || value === "antigravity";
+  return value === "claude" || value === "codex" || value === "antigravity" || value === "opencode2" || value === "pi" || value === "local";
 }

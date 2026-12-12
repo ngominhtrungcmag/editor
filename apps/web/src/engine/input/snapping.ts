@@ -12,11 +12,11 @@
  * pointer's own is.
  */
 
-import { Not, Or } from 'koota';
 import {
-	ChildOf, Computed, Culled, Geometry, Group, Hidden, Root, Scale,
+	Computed, Culled, Geometry, Group, Hidden, Root, Scale,
 	entityLocalMat, entityQuad, entityWorldMat, getParentEntity, getSelection,
 	getSelectionMask, isStage, quadCenter, store,
+	childrenOf,
 } from '@diffusionstudio/runtime';
 
 import { Hud, Pointer } from '../traits';
@@ -59,7 +59,7 @@ export function snapshotSelectionTransforms(world: World): void {
 		});
 
 		if (entity.has(Group)) {
-			for (const child of world.query(Or(Geometry, Group), ChildOf(entity))) {
+			for (const child of childrenOf(world, entity).filter(c => c.has(Geometry) || c.has(Group))) {
 				snapshot(child);
 			}
 		}
@@ -129,7 +129,7 @@ export function snapshotSnapCandidates(world: World): void {
 	const only = selection.size === 1 ? [...selection][0]! : null;
 	const parent = (only === null ? null : getParentEntity(only)) ?? world.get(Root)!;
 
-	for (const sibling of world.query(Or(Geometry, Group), ChildOf(parent), Not(Culled), Not(Hidden))) {
+	for (const sibling of childrenOf(world, parent).filter(c => (c.has(Geometry) || c.has(Group)) && !c.has(Culled) && !c.has(Hidden))) {
 		if (selection.has(sibling)) continue;
 		addNode(sibling);
 	}

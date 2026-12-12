@@ -11,11 +11,11 @@ import { track } from "@/lib/analytics";
  * `forge.config.ts`), which is what lets GitHub's `/releases/latest/download/`
  * alias resolve to the newest build.
  */
-const RELEASES = "https://github.com/diffusionstudio/editor/releases/latest/download/";
+const RELEASES = "https://github.com/ngominhtrungcmag/editor/releases/latest/download/";
 
 const DOWNLOADS = {
-  macos: { url: `${RELEASES}Diffusion-Studio-arm64.dmg`, label: "macOS" },
-  windows: { url: `${RELEASES}Diffusion-Studio-x64-Setup.exe`, label: "Windows" },
+  macos: { url: `${RELEASES}Orbital-Studio-arm64.dmg`, label: "macOS" },
+  windows: { url: `${RELEASES}Orbital-Studio-x64-Setup.exe`, label: "Windows" },
 } as const;
 
 export type DesktopAppPlatform = keyof typeof DOWNLOADS;
@@ -60,7 +60,7 @@ export function downloadDesktopApp(source: DesktopAppDownloadSource) {
   if (!platform) {
     toast("Available for macOS and Windows", {
       description:
-        "The desktop app ships for macOS and Windows. Open Diffusion Studio on one of those to install it.",
+        "The desktop app ships for macOS and Windows. Open Orbital Studio on one of those to install it.",
     });
     return;
   }

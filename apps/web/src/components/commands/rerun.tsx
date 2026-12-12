@@ -3,9 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createMemo } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 import { Separator } from "@/components/ui/separator";
 import { useCommand, useCommands } from "@/context/commands";
 import { useGenerate } from "@/components/genai/use-generate";
+import { canRerun } from "@/components/genai/byok-models";
 import { useGenerationRecords } from "@/components/genai/use-generation-records";
 import { useMediaSelection } from "@/components/genai/selection";
 import {
@@ -25,7 +27,7 @@ export function RerunCommand() {
     group: "Generate",
     icon: "rerun",
     keywords: ["regenerate", "again", "retry"],
-    available: () => media().some((entry) => entry.asset?.job !== undefined),
+    available: () => media().some((entry) => canRerun(byokOnly(), entry.asset)),
     bar: RerunBar,
   });
 
@@ -36,13 +38,19 @@ export function RerunCommand() {
 function RerunBar() {
   const { close } = useCommands();
   const { media } = useMediaSelection();
-  const { firstJob } = useGenerationRecords();
-  const { rerun } = useGenerate();
+  const { firstJob, byokInput } = useGenerationRecords();
+  const { rerun, rerunByok } = useGenerate();
 
   // The node whose job `firstJob` is, once that is fetched.
-  const generated = createMemo(() => media().find((entry) => entry.asset?.job !== undefined)?.node);
+  const generated = createMemo(() => media().find((entry) => canRerun(byokOnly(), entry.asset))?.node);
 
   const confirm = () => {
+    const own = byokInput();
+    if (own) {
+      void rerunByok(own);
+      close();
+      return;
+    }
     const job = firstJob();
     if (!job) return;
     rerun(job.request);
@@ -56,10 +64,10 @@ function RerunBar() {
         verb="Rerun"
         empty="Select a generated image or video"
       />
-      <ActionBarCredits credits={firstJob()?.credits} />
+      <ActionBarCredits credits={firstJob()?.credits} byok="Billed by your provider" />
       <Separator orientation="vertical" class="min-h-5" />
       <ActionBarCancel onCancel={close} />
-      <ActionBarConfirm disabled={!firstJob()} onConfirm={confirm} hint="Rerun" />
+      <ActionBarConfirm disabled={!firstJob() && !byokInput()} onConfirm={confirm} hint="Rerun" />
     </ActionBar>
   );
 }

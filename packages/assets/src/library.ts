@@ -67,6 +67,7 @@ export class AssetLibrary {
 	private inflight = new Map<string, Promise<Asset>>();
 	private saveTimer: ReturnType<typeof setTimeout> | undefined;
 	private saving: Promise<void> = Promise.resolve();
+	private loading: Promise<void> = Promise.resolve();
 	private dirty = false;
 	private disposed = false;
 
@@ -154,7 +155,16 @@ export class AssetLibrary {
 	 * source changed since they were recorded (by size or mtime) are probed
 	 * again. Safe to call again: it reconciles rather than replaces.
 	 */
-	public async load(): Promise<void> {
+	public load(): Promise<void> {
+		this.loading = this.loading.catch(() => {}).then(() => this.loadManifest());
+		return this.loading;
+	}
+
+	public whenLoaded(): Promise<void> {
+		return this.loading;
+	}
+
+	private async loadManifest(): Promise<void> {
 		await this.flush();
 		const manifest = normalizeManifest(await this.fs.readManifest());
 		this.declared = new Set(manifest.folders);
@@ -553,14 +563,19 @@ export class AssetLibrary {
 	}
 
 	/** Writes the manifest if anything changed. Writes are serialized. */
-	public flush(): Promise<void> {
+	public flush(strict = false): Promise<void> {
 		clearTimeout(this.saveTimer);
-		if (!this.dirty) return this.saving;
+		if (!this.dirty) return strict ? this.saving : this.saving.catch(() => {});
 		this.dirty = false;
 		this.saving = this.saving
+			.catch(() => {})
 			.then(() => this.fs.writeManifest(this.manifest()))
-			.catch((error: unknown) => console.error('[assets] could not write the manifest:', error));
-		return this.saving;
+			.catch((error: unknown) => {
+				this.dirty = true;
+				console.error('[assets] could not write the manifest:', error);
+				throw error;
+			});
+		return strict ? this.saving : this.saving.catch(() => {});
 	}
 
 	/** Writes what is pending and stops. */

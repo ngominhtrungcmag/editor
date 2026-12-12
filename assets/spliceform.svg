@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128" role="img" aria-labelledby="name">
+  <title id="name">Spliceform Studio</title>
+  <rect width="64" height="64" rx="15" fill="#F43F46"/>
+  <path fill="#FFF" d="M23 13h26l-6 9H25l-4 6h17l-6 9H12v-8zm17 14h12v8L41 51H15l6-9h18l4-6H34z"/>
+</svg>

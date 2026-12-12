@@ -4,11 +4,12 @@
 
 import { Cache, ChildOf, Computed, Name, Playback } from '../traits';
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import { isStage, isScene } from './predicates';
 // Direct module, not the utils barrel: utils/time reaches back into this file.
 import { sortByItemIndex } from '../utils/sort';
 
-import type { Entity, World, QueryParameter } from 'koota';
+import type { Entity, World } from 'koota';
 
 export function getParentEntity(entity: Entity | null | undefined): Entity | null {
 	if (!entity) return null;
@@ -16,7 +17,7 @@ export function getParentEntity(entity: Entity | null | undefined): Entity | nul
 }
 
 export function getEntityChildren(world: World, parent: Entity): Entity[] {
-	return [...world.query(ChildOf(parent))].sort(sortByItemIndex);
+	return childrenOf(world, parent).sort(sortByItemIndex);
 }
 
 /**
@@ -67,11 +68,11 @@ export function getSceneAncestor(entity: Entity): Entity | null {
 	return null;
 }
 
-export function getSiblingEntities(world: World, entity: Entity, ...traits: QueryParameter[]): Entity[] {
+export function getSiblingEntities(world: World, entity: Entity, match: (sibling: Entity) => boolean = () => true): Entity[] {
 	const parent = getParentEntity(entity);
 	if (parent === null) return [];
 
-	return [...world.query(ChildOf(parent), ...traits)];
+	return childrenOf(world, parent).filter(match);
 }
 
 export function getEntityTree(world: World, root: Entity): Entity[] {
@@ -80,7 +81,7 @@ export function getEntityTree(world: World, root: Entity): Entity[] {
 	const walk = (entity: Entity): Entity[] => {
 		tree.push(entity);
 
-		for (const child of world.query(ChildOf(entity))) {
+		for (const child of childrenOf(world, entity)) {
 			walk(child);
 		}
 

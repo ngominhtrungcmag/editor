@@ -8,7 +8,7 @@ import { isAbsolute, resolve } from "node:path";
 import { Argument, Command } from "commander";
 import { z } from "zod";
 import { version } from "../../../package.json";
-import { MCP_URL, toolByName } from "@diffusionstudio/dapi";
+import { MCP_URL, byokDefaultModel, toolByName } from "@diffusionstudio/dapi";
 import { APP_NAME, call, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
 import { runProxy } from "./mcp-proxy";
 import { isByokCall, rejectCloudOnly } from "./byok-client";
@@ -235,7 +235,7 @@ program
   .command("generate")
   .alias("gen")
   .description(describe("generate"))
-  .addArgument(new Argument("<model>", field("generate", "model")).choices(toolByName("generate").input.shape.model.options))
+  .addArgument(new Argument("[model]", `${field("generate", "model")}; with --provider it may be left out: the provider's default model runs`).choices(toolByName("generate").input.shape.model.options))
   .argument(
     "[fields]",
     `the model's other fields as one JSON object, e.g. '{"aspectRatio":"16:9","images":[{"path":"./ref.png"}]}'; a { "path" } that exists relative to the working directory is sent as its absolute path; an "audio" field also takes { "scene": "<id>" }, the scene's mix`,
@@ -248,7 +248,10 @@ program
   .option("--provider <provider>", field("generate", "provider"))
   .option("--max-credits <n>", field("generate", "maxCredits"), numeric)
   .option("--estimate", field("generate", "estimate"))
-  .action((model: ToolInput<"generate">["model"], fields: string | undefined, opts: { prompt?: string; provider?: ToolInput<"generate">["provider"]; output?: string; maxCredits?: number; estimate?: boolean }) => {
+  .action((named: ToolInput<"generate">["model"] | undefined, fields: string | undefined, opts: { prompt?: string; provider?: ToolInput<"generate">["provider"]; output?: string; maxCredits?: number; estimate?: boolean }) => {
+    // A provider's default model is the first its catalog lists.
+    const model = named ?? (opts.provider === undefined ? undefined : (byokDefaultModel(opts.provider).id as ToolInput<"generate">["model"]));
+    if (model === undefined) fail("a model is required (or --provider, for its default model).");
     const parsed = fields === undefined ? {} : json(fields, "fields");
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) fail("fields must be a JSON object.");
     // BYOK refuses Cloud-only flags before any path is resolved.

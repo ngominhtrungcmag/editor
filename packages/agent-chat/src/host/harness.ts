@@ -20,9 +20,9 @@ import type {
 } from "../protocol";
 import type { HostEnv } from "./env";
 
-export type ResumeCursor = { claude: { sessionId: string } } | { codex: { threadId: string } } | { antigravity: { sessionId: string } };
+export type ResumeCursor = { claude: { sessionId: string } } | { codex: { threadId: string } } | { antigravity: { sessionId: string } } | { opencode2: { sessionId: string } } | { pi: { sessionId: string } } | { local: { threadId: string } };
 
-export type McpConfig = { name: "diffusion"; url: string };
+export type McpConfig = { name: "diffusion"; url: string; cli?: string };
 
 export type Emit = (event: ChatEvent) => void;
 

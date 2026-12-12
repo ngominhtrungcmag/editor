@@ -62,6 +62,7 @@ export class AudioDecoder {
 	private readonly asset: AudioAsset | VideoAsset;
 	private readonly mutex = new AsyncMutex();
 	private readonly audioNodes = new Set<AudioBufferSourceNode>();
+	private generation = 0;
 
 	private iterator: AsyncGenerator<WrappedAudioBuffer, void, unknown> | null = null;
 	private firstBuffer: WrappedAudioBuffer | null = null;
@@ -156,16 +157,18 @@ export class AudioDecoder {
 
 		const { relativeFrom, relativeTo } = options;
 
+		const generation = this.generation;
 		const release = await this.mutex.acquire();
 
-		const firstTs = this.firstBuffer?.timestamp ?? Number.POSITIVE_INFINITY;
-		const lastTs = this.lastBuffer?.timestamp ?? Number.NEGATIVE_INFINITY;
-		const isBufferOutOfRange = relativeFrom < firstTs || lastTs < relativeFrom - 1;
-
 		try {
+			if (generation !== this.generation) return;
+			const firstTs = this.firstBuffer?.timestamp ?? Number.POSITIVE_INFINITY;
+			const lastTs = this.lastBuffer?.timestamp ?? Number.NEGATIVE_INFINITY;
+			const isBufferOutOfRange = relativeFrom < firstTs || lastTs < relativeFrom - 1;
 			if (this.iterator == null || this.stretcher == null || isBufferOutOfRange) {
 				// Close the previous iterator so its pre-decoded AudioSamples get released.
 				await this.iterator?.return();
+				if (generation !== this.generation) return;
 				this.iterator = this.sink.buffers(relativeFrom);
 				this.firstBuffer = null;
 				this.lastBuffer = null;
@@ -174,6 +177,7 @@ export class AudioDecoder {
 
 			while (true) {
 				const nextBuffer = (await this.iterator.next()).value;
+				if (generation !== this.generation) return;
 				// Use the actual decoded sample rate if available
 				const sampleRate = nextBuffer?.buffer.sampleRate ?? this.asset.sampleRate;
 				const numberOfChannels = nextBuffer?.buffer.numberOfChannels ?? this.asset.channels;
@@ -228,8 +232,7 @@ export class AudioDecoder {
 	}
 
 	public reset() {
-		if (!this.iterator) return;
-
+		this.generation++;
 		this.iterator?.return();
 		this.iterator = null;
 		this.firstBuffer = null;

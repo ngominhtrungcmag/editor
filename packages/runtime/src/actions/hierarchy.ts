@@ -14,6 +14,8 @@ import { ChildOf, Geometry, Group, AdjustmentLayer, ItemIndex, Selected, Root } 
 import { getEntityTree, getParentNode } from '../queries/hierarchy';
 import { assert } from '../utils/assert';
 import { sortByItemIndex } from '../utils/sort';
+import { isNodeEntity } from '../queries/predicates';
+import { childrenOf } from '../world/children';
 
 import type { Entity, World } from 'koota';
 
@@ -44,9 +46,7 @@ export function removeChild(world: World, entity: Entity, parent: Entity): void 
 export function reorderEntity(world: World, entity: Entity, target: ReorderTarget): void {
 	const parent = getParentNode(entity);
 	if (parent === null) return;
-	const siblings = [...world.query(
-		ChildOf(parent), Or(Geometry, Group, AdjustmentLayer),
-	)].sort(sortByItemIndex);
+	const siblings = childrenOf(world, parent).filter(isNodeEntity).sort(sortByItemIndex);
 	const index = siblings.indexOf(entity);
 	if (index === -1) return;
 	const newIndex = resolveReorderIndex(target, siblings.length);
@@ -80,9 +80,7 @@ export function reorderSelection(world: World, target: ReorderTarget): void {
 	}
 
 	for (const [parent, selected] of byParent) {
-		const siblings = [...world.query(
-			ChildOf(parent), Or(Geometry, Group, AdjustmentLayer),
-		)].sort(sortByItemIndex);
+		const siblings = childrenOf(world, parent).filter(isNodeEntity).sort(sortByItemIndex);
 		const selectedOrdered = siblings.filter(entity => selected.has(entity));
 		const rest = siblings.filter(entity => !selected.has(entity));
 

@@ -43,7 +43,7 @@ export function EditorPage() {
   const world = useWorld();
   const engine = useEngineContext();
 
-  // Once per mount: this session's BYOK jobs bound to the open project are imported or resumed into its library.
+  // Once per mount: recover BYOK jobs bound to the open project's library.
   let recovered = false;
   let editorAlive = true;
   onCleanup(() => (editorAlive = false));

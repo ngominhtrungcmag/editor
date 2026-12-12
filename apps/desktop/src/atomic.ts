@@ -37,10 +37,10 @@ export function tempPathFor(path: string): string {
  * Writes `text` to `path` as one step: a temp file beside it, renamed over it.
  * A failed write takes its temp file with it.
  */
-export async function writeFileAtomic(path: string, text: string): Promise<void> {
+export async function writeFileAtomic(path: string, text: string, mode?: number): Promise<void> {
   const temp = tempPathFor(path);
   try {
-    await writeFile(temp, text, "utf8");
+    await writeFile(temp, text, mode === undefined ? "utf8" : { encoding: "utf8", mode, flag: "wx" });
     await rename(temp, path);
   } catch (error) {
     await unlink(temp).catch(() => { });

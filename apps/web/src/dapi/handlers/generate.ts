@@ -7,6 +7,7 @@ import { getAssetFile, getLibrary } from "@diffusionstudio/runtime";
 import { DapiError, generatedPath, isByokJobId, isLocalJobId, isLocalModel } from "@diffusionstudio/dapi";
 
 import { api } from "@/lib/api";
+import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
 import { uploadFile } from "@/lib/uploads";
 import { encodeSceneAudio, hasAudio } from "@/engine/scene-audio";
 import { resolveAsset } from "../lib/assets";
@@ -33,6 +34,8 @@ export const generate: ToolHandler<"generate"> = async (args, ctx) => {
     return startLocalJob(args, destination(args.output, ctx.session()), ctx);
   }
 
+  // BYOK-only mode: the Cloud is never called, not even for an estimate.
+  if (byokOnly()) throw new DapiError("unsupported", CLOUD_OFF);
   const { output, maxCredits, estimate, ...request } = args;
   await requireSignIn();
 
@@ -67,6 +70,7 @@ export const job: ToolHandler<"job"> = async ({ id, cancel }, ctx) => {
     return localJob(id, cancel ?? false);
   }
 
+  if (byokOnly()) throw new DapiError("unsupported", CLOUD_OFF);
   await requireSignIn();
 
   try {

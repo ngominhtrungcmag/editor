@@ -171,6 +171,8 @@
 }
 
 [data-kb-theme="dark"] {
+  --opencode-icon-shade: #4b4b4b;
+  --opencode-icon-ink: #eee;
   --canvas: hsla(0, 0%, 9%, 1);
   --background: hsla(0, 0%, 7%, 1);
   --sidebar: var(--background);

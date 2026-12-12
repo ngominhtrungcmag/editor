@@ -2,10 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Match, Switch } from "solid-js";
+import { For, Match, Show, Switch, createSignal } from "solid-js";
 import { toast } from "somoto";
 
 import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem, RadioGroupItemControl, RadioGroupItemIndicator, RadioGroupItemInput, RadioGroupItemLabel, RadioGroupLabel } from "@/components/ui/radio-group";
+import { byokOnly, canChooseSource, setByokOnly } from "@/lib/byok-mode";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
 import { DashboardAiProvidersSection } from "./ai-providers-section";
@@ -165,11 +167,56 @@ function DashboardPermissionsSection() {
   );
 }
 
+function DashboardAiSourceSection() {
+  const [error, setError] = createSignal<string>();
+  const choose = async (on: boolean) => {
+    if (on === byokOnly()) return;
+    setError(undefined);
+    try {
+      await setByokOnly(on);
+      if (on) toast.info("AI source is BYOK. Add a key in Settings > AI Providers to generate.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The AI source could not be changed.");
+    }
+  };
+  const options = [
+    { value: "cloud", label: "Diffusion Studio Cloud", hint: "Subscription and credits." },
+    { value: "byok", label: "My own keys (BYOK)", hint: "Billed by your providers. Cloud, credits and upgrade prompts are off." },
+  ];
+  return (
+    <DashboardSurfaceSection title="AI source">
+      <RadioGroup value={byokOnly() ? "byok" : "cloud"} onChange={(value) => void choose(value === "byok")} class="gap-2">
+        <RadioGroupLabel class="sr-only">AI source</RadioGroupLabel>
+        <For each={options}>
+          {(o) => (
+            <RadioGroupItem value={o.value} class="items-start gap-2">
+              <RadioGroupItemInput />
+              <RadioGroupItemControl class="mt-0.5">
+                <RadioGroupItemIndicator />
+              </RadioGroupItemControl>
+              <div class="flex flex-col">
+                <RadioGroupItemLabel class="text-sm">{o.label}</RadioGroupItemLabel>
+                <span class="text-xs text-muted-foreground">{o.hint}</span>
+              </div>
+            </RadioGroupItem>
+          )}
+        </For>
+        <p role="alert" class="text-xs text-destructive empty:hidden">{error()}</p>
+      </RadioGroup>
+    </DashboardSurfaceSection>
+  );
+}
+
 export function DashboardSettingsView() {
   return (
     <DashboardScrollView>
+      <Show when={canChooseSource()}>
+        <DashboardAiSourceSection />
+      </Show>
       <DashboardPermissionsSection />
-      <DashboardAiProvidersSection />
+      <Show when={byokOnly()}>
+        <DashboardAiProvidersSection />
+      </Show>
     </DashboardScrollView>
   );
 }

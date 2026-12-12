@@ -10,8 +10,9 @@
 import { hydrateEnv } from "./env";
 import { AgentHost } from "./host";
 import { ClaudeHarness } from "./claude";
-import { AntigravityHarness } from "./antigravity";
-import { CodexHarness } from "./codex";
+import { PiHarness } from "./pi";
+import { AcpHarness, AntigravityHarness } from "./antigravity";
+import { CodexHarness, LocalHarness } from "./codex";
 import { DEFAULT_ORIGINS, startServer } from "./server";
 import { ChatStore } from "./store";
 
@@ -54,7 +55,7 @@ export async function createAgentHost(config: AgentHostConfig): Promise<RunningA
   const store = new ChatStore(config.dataDir);
   const agentHost = new AgentHost({
     store,
-    harnesses: config.harnesses ?? [new ClaudeHarness(), new CodexHarness(), new AntigravityHarness()],
+    harnesses: config.harnesses ?? [new ClaudeHarness(), new CodexHarness(), new AntigravityHarness(), new AcpHarness("opencode2"), new PiHarness(), new LocalHarness()],
     env,
     mcp: config.mcp,
     instructions: config.instructions,
@@ -88,8 +89,8 @@ export { AgentHost, HostError } from "./host";
 export { ChatStore } from "./store";
 export { FakeHarness } from "./fake";
 export { ClaudeHarness } from "./claude";
-export { CodexHarness } from "./codex";
-export { AntigravityHarness } from "./antigravity";
+export { CodexHarness, LocalHarness } from "./codex";
+export { AcpHarness, AntigravityHarness } from "./antigravity";
 export { hydrateEnv, inheritedEnv, which, resolveBinary, killTree } from "./env";
 export type { Harness, HarnessSession, McpConfig, ResumeCursor, OpenOptions } from "./harness";
 export type { HostEnv } from "./env";

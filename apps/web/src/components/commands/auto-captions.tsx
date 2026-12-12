@@ -3,6 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useCommand } from "@/context/commands";
+import { appleCan } from "@/lib/apple-ai";
+import { byokOnly } from "@/lib/byok-mode";
 import { useAutoCaptions } from "@/components/genai/use-auto-captions";
 
 export function AutoCaptionsCommand() {
@@ -14,7 +16,7 @@ export function AutoCaptionsCommand() {
     group: "Media",
     icon: "captions",
     keywords: ["auto-captions", "subtitles", "transcribe"],
-    available: () => !!scene(),
+    available: () => (!byokOnly() || appleCan("transcribe")) && !!scene(),
     run: generate,
   });
 

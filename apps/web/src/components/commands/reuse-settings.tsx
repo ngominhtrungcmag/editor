@@ -3,29 +3,34 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { toast } from "somoto";
+import { byokOnly } from "@/lib/byok-mode";
 import { api } from "@/lib/api";
 import { useCommand } from "@/context/commands";
 import { usePromptInput } from "@/context/prompt-input";
 import { useMediaSelection } from "@/components/genai/selection";
-import { toConfig } from "@/components/genai/requests";
+import { canRerun, cloudJob, inputToConfig } from "@/components/genai/byok-models";
+import { fitToModel, toConfig } from "@/components/genai/requests";
 
 /**
  * Opens the prompt box with the settings the first selected generated image
  * was made with. The job is fetched on pick rather than kept up with the
- * selection, which this command is mounted for the whole time.
+ * selection, which this command is mounted for the whole time. A BYOK asset
+ * carries its request itself.
  */
 export function ReuseSettingsCommand() {
   const { openPromptInput } = usePromptInput();
   const { imageMedia } = useMediaSelection();
 
-  const jobId = () => imageMedia().find((entry) => entry.asset?.job !== undefined)?.asset?.job;
+  const first = () => imageMedia().find((entry) => canRerun(byokOnly(), entry.asset))?.asset;
 
   const reuse = async () => {
-    const id = jobId();
-    if (!id) return;
+    const asset = first();
+    if (!asset) return;
 
     try {
-      const config = toConfig((await api.jobs.get.query({ id })).request);
+      const own = asset.byok && inputToConfig(asset.byok);
+      const id = cloudJob(asset);
+      const config = byokOnly() ? own && fitToModel(own) : id ? toConfig((await api.jobs.get.query({ id })).request) : undefined;
       if (!config) {
         toast("No generation config found", { description: "This asset wasn't generated with a prompt." });
         return;
@@ -42,7 +47,7 @@ export function ReuseSettingsCommand() {
     group: "Generate",
     icon: "reuse-settings",
     keywords: ["prompt", "config"],
-    available: () => jobId() !== undefined,
+    available: () => first() !== undefined,
     run: () => void reuse(),
   });
 

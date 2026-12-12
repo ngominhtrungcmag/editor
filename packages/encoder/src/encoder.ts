@@ -9,17 +9,17 @@ import {
 	AudioSampleSource,
 	canEncodeVideo,
 } from 'mediabunny';
-import { Not } from 'koota';
 import {
 	setActive, framesToSeconds,
 	assert, store, isScene,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
 	AudioBus, AudioBusHandle,
-	ChildOf, Geometry, Paint, Workarea, Playback,
+	Geometry, Paint, Workarea, Playback,
 	AudioPlayback, Computed,
 	Position, Offset, Rotation, Scale, Skew,
 	Time, FrameRate, RenderSurface, AudioEngine, Root,
 	FramePromises,
+	childrenOf,
 } from '@diffusionstudio/runtime';
 
 import { TargetBuffer } from './buffer';
@@ -36,7 +36,7 @@ import type { ExportResult } from './types';
  * else under it is a caller that has not finished preparing the world.
  */
 export function captureScene(world: World): Entity {
-	const roots = [...world.query(ChildOf(world.get(Root)!))];
+	const roots = childrenOf(world, world.get(Root)!);
 	assert(roots.length === 1, `A capture world holds one scene, this one holds ${roots.length}`);
 
 	const scene = roots[0]!;
@@ -158,7 +158,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		bitrate: audioBitrate,
 	});
 
-	const sceneFills = [...world.query(Paint, Not(Geometry), ChildOf(scene))];
+	const sceneFills = childrenOf(world, scene).filter(c => c.has(Paint) && !c.has(Geometry));
 
 	const videoSource = new CanvasSource(canvas, {
 		codec: videoCodec,

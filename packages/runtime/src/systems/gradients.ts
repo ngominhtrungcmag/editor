@@ -7,7 +7,8 @@
 // render system moves in).
 
 import { store } from '../world/store';
-import { ChildOf, ColorStop, Computed } from '../traits';
+import { childrenOf } from '../world/children';
+import { ColorStop, Computed } from '../traits';
 import { colorToCss } from '../utils/color';
 
 import type { Entity, World } from 'koota';
@@ -17,7 +18,7 @@ type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 function addStopsTo(world: World, fill: Entity, gradient: CanvasGradient): void {
 	const computed = store(world, Computed);
-	const stops = [...world.query(ColorStop, ChildOf(fill))]
+	const stops = childrenOf(world, fill).filter(c => c.has(ColorStop))
 		.map(stop => {
 			const raw = computed.stopOffset[stop.id()]!;
 			return {

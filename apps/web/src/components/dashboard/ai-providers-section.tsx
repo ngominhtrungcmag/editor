@@ -4,7 +4,7 @@
 
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 import { BYOK_PROVIDER_IDS, byokCatalog } from "@diffusionstudio/dapi";
-import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createResource, createSignal, on, onMount } from "solid-js";
 
 import {
   AlertDialog,
@@ -17,13 +17,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
 import { TextField, TextFieldInput, TextFieldLabel } from "@/components/ui/text-field";
+import { appleStatus, appleStatusFailed, refreshAppleAi } from "@/lib/apple-ai";
 import { mainBridge } from "@/lib/ipc";
 
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
+import type { AppleStatus } from "@/lib/apple-ai";
 import type { CredentialStatus } from "@desktop/main-channels";
 import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
-import { folderName } from "@/lib/byok";
+import { folderName, refreshByokEnabled } from "@/lib/byok";
 
 type AgentStatus = { supported: boolean; listening: boolean };
 type LastTest = { text: string; error: boolean; at: string };
@@ -42,7 +44,7 @@ function ProviderRow(props: {
   onTested(test: LastTest): void;
   onChanged(): void;
 }) {
-  const { displayName, model } = { displayName: byokCatalog[props.provider].displayName, model: byokCatalog[props.provider].model };
+  const { displayName, model } = { displayName: byokCatalog[props.provider].displayName, model: byokCatalog[props.provider].models[0] };
   const summary = () => props.status.providers.find((entry) => entry.provider === props.provider);
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal<{ text: string; error?: boolean }>();
@@ -224,17 +226,108 @@ function ProviderRow(props: {
   );
 }
 
-/** This session's jobs: provider, model, state, the project they save to, and what went wrong. */
+/** What this Mac can do on-device, in words; the reason when it can't. */
+export function appleAvailability(status: AppleStatus | undefined, failed: boolean): string {
+  if (failed) return "Could not read what this Mac supports.";
+  if (!status) return "Checking this Mac...";
+  if (!status.supported) return "Available only on a Mac with the desktop app's Apple helper.";
+  const can = [status.speech && "voice", status.removeBackground && "remove background", status.transcribe && "captions"].filter(Boolean);
+  const missing = [!status.speech && "voice", !status.removeBackground && "remove background", !status.transcribe && "captions"].filter(Boolean);
+  return [
+    can.length ? `Available on this Mac: ${can.join(", ")}.` : "Nothing is available on this Mac.",
+    missing.length ? `Requires a newer macOS for: ${missing.join(", ")} (macOS 26).` : "",
+  ].join(" ");
+}
+
+/** Apple on this Mac: no key, only a switch; free and on-device, so there is nothing to test or remove. */
+function AppleRow(props: { provider: ByokProvider; status: CredentialStatus; agent?: AgentStatus; onChanged(): void }) {
+  const displayName = byokCatalog[props.provider].displayName;
+  const enabled = () => props.status.providers.find((entry) => entry.provider === props.provider)?.enabled ?? false;
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string>();
+  const act = async (run: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await run();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The request failed.");
+    } finally {
+      setBusy(false);
+      props.onChanged();
+      void refreshAppleAi();
+    }
+  };
+  const supported = () => appleStatus()?.supported === true;
+  return (
+    <div class="flex flex-col gap-3">
+      <DashboardInfoActionRow
+        layout="inline"
+        title={displayName}
+        description={
+          <>
+            Free, runs on this Mac. No key needed.
+            <br />
+            <span id="apple-availability">{appleAvailability(appleStatus(), appleStatusFailed())}</span>
+            {supported() ? <> · {enabled() ? "Enabled" : "Disabled"}</> : null}
+          </>
+        }
+        action={
+          <Toggle
+            checked={enabled()}
+            disabled={busy() || !supported()}
+            onChange={(on) => act(() => mainBridge.call(MAIN_CHANNELS.CREDENTIALS_ENABLE, { provider: props.provider, enabled: on }))}
+            class="flex shrink-0 items-center"
+          >
+            <SwitchInput aria-label={`Enable ${displayName}`} aria-describedby="apple-availability" />
+            <SwitchControl variant="compact">
+              <SwitchThumb variant="compact" />
+            </SwitchControl>
+          </Toggle>
+        }
+      />
+      <Show when={supported()}>
+        <DashboardInfoActionRow
+          layout="inline"
+          title="Allow CLI and MCP agents"
+          description={
+            props.agent && !props.agent.supported
+              ? "Agents can use BYOK only on macOS in this release"
+              : "Agents run jobs through the macOS private socket."
+          }
+          action={
+            <Toggle
+              checked={props.status.allowLocalAgents[props.provider]}
+              disabled={busy() || !enabled() || props.agent?.supported === false}
+              onChange={(allowed) => act(() => mainBridge.call(MAIN_CHANNELS.CREDENTIALS_AGENT_ACCESS, { provider: props.provider, allowed }))}
+              class="flex shrink-0 items-center"
+            >
+              <SwitchInput aria-label={`Allow CLI and MCP agents to use ${displayName}`} />
+              <SwitchControl variant="compact">
+                <SwitchThumb variant="compact" />
+              </SwitchControl>
+            </Toggle>
+          }
+        />
+      </Show>
+      <div aria-live="polite">
+        <Show when={error()}>{(text) => <p role="alert" class="text-xs text-destructive">{text()}</p>}</Show>
+      </div>
+    </div>
+  );
+}
+
+/** Editor jobs, including fal jobs restored on startup. */
 function JobsList() {
   const [jobs, { refetch }] = createResource(() => mainBridge.call(MAIN_CHANNELS.BYOK_JOBS, undefined));
   const state = (job: ByokJobView) =>
-    job.pendingProject ? `Waiting for ${folderName(job.pendingProject)} to be reopened` : job.status === "succeeded" ? "Imported" : job.status;
+    job.error?.code === "submit-unknown" ? "Submission unknown" :
+      job.pendingProject ? `Waiting for ${folderName(job.pendingProject)} to be reopened` : job.status === "succeeded" ? "Imported" : job.status;
   return (
     <div class="flex flex-col gap-2">
       <DashboardInfoActionRow
         layout="inline"
-        title="This session's BYOK jobs"
-        description="Jobs from this editor since the app started."
+        title="BYOK jobs"
         action={
           <Button variant="secondary" disabled={jobs.loading} onClick={() => void refetch()}>
             Refresh
@@ -245,7 +338,7 @@ function JobsList() {
         <p role="alert" class="text-xs text-destructive">Could not load jobs.</p>
       </Show>
       <Show when={!jobs.error && jobs.latest?.length === 0}>
-        <p class="text-xs text-muted-foreground">No BYOK jobs yet this session.</p>
+        <p class="text-xs text-muted-foreground">No BYOK jobs.</p>
       </Show>
       <ul class="flex flex-col gap-2">
         <For each={jobs.latest}>
@@ -262,6 +355,7 @@ function JobsList() {
               </Show>
               {" "}· {new Date(job.createdAt).toLocaleString()}
               <Show when={job.error}>{(error) => <span class="text-destructive"> · {error().message}</span>}</Show>
+              <Show when={job.note}>{(note) => <span> · {note()}</span>}</Show>
             </li>
           )}
         </For>
@@ -273,6 +367,8 @@ function JobsList() {
 /** Bring-your-own-key providers: keys are kept by the desktop app and only masked summaries reach here. */
 export function DashboardAiProvidersSection() {
   const [status, { refetch }] = createResource(() => (window.desktop ? mainBridge.call(MAIN_CHANNELS.CREDENTIALS_STATUS, undefined) : null));
+  onMount(() => void refreshAppleAi());
+  createEffect(on(status, () => void refreshByokEnabled(), { defer: true }));
   const [agent] = createResource(() => (window.desktop ? mainBridge.call(MAIN_CHANNELS.BYOK_AGENT_STATUS, undefined).catch(() => undefined) : undefined));
   // Kept here so the last result outlives the row's refetches.
   const [tests, setTests] = createSignal<Partial<Record<ByokProvider, LastTest>>>({});
@@ -281,7 +377,7 @@ export function DashboardAiProvidersSection() {
     <DashboardSurfaceSection title="AI Providers">
       <Switch>
         <Match when={!window.desktop}>
-          <p class="text-xs text-muted-foreground">Using your own provider keys needs the Diffusion Studio desktop app.</p>
+          <p class="text-xs text-muted-foreground">Using your own provider keys needs the Orbital Studio desktop app.</p>
         </Match>
         <Match when={status.error}>
           <p role="alert" class="text-xs text-destructive">Could not load provider settings.</p>
@@ -295,7 +391,9 @@ export function DashboardAiProvidersSection() {
                 </p>
               </Show>
               <For each={BYOK_PROVIDER_IDS}>
-                {(provider) => (
+                {(provider) => byokCatalog[provider].keyless ? (
+                  <AppleRow provider={provider} status={current()} agent={agent()} onChanged={() => void refetch()} />
+                ) : (
                   <ProviderRow
                     provider={provider}
                     status={current()}

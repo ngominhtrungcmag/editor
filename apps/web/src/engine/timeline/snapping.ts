@@ -12,7 +12,6 @@
 
 import {
 	AdjustmentLayer,
-	ChildOf,
 	ClipDragOrigin,
 	Computed,
 	Geometry,
@@ -22,6 +21,7 @@ import {
 	getActiveEntity,
 	getParentEntity,
 	store,
+	childrenOf, isNodeEntity,
 } from '@diffusionstudio/runtime';
 import { Or } from 'koota';
 
@@ -118,7 +118,7 @@ function descendantsOf(world: World, entity: Entity): Entity[] {
 	const found: Entity[] = [];
 
 	const walk = (parent: Entity): void => {
-		for (const child of world.query(NODES, ChildOf(parent))) {
+		for (const child of childrenOf(world, parent).filter(isNodeEntity)) {
 			found.push(child);
 			walk(child);
 		}

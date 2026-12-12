@@ -3,17 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-	AdjustmentLayer,
-	ChildOf,
 	Computed,
-	Geometry,
-	Group,
 	Hovering,
 	Sequential,
 	buildTimelineLayers,
 	store,
+	childrenOf, isNodeEntity,
 } from '@diffusionstudio/runtime';
-import { Or } from 'koota';
 
 import { getNodeHeight, getRowTransform, getSubtreeHeight } from '../layout';
 import { getResolution, getViewport, pixelsToFrames } from '../view';
@@ -130,7 +126,7 @@ function renderRow(
 
 	// A clip being dragged is drawn after the ones it is passing over, so it
 	// stays on top of them for as long as it is moving.
-	const children = [...world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(node.entity))];
+	const children = childrenOf(world, node.entity).filter(isNodeEntity);
 
 	for (const child of children) {
 		if (!isDragging(child)) renderClip(world, scene, surface, child, row);

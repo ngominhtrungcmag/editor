@@ -91,6 +91,7 @@ export function fitToModel(config: GenerationConfig): GenerationConfig {
       ? fitToRange(config.duration, option.durationRange)
       : pick(config.duration, durationsAt(option, resolution), 6),
     resolution,
+    generateAudio: config.generateAudio,
     voice: pick(config.voice, option.voices?.map((voice) => voice.value)),
     imageRefIds: option.references ? config.imageRefIds?.slice(0, option.references) : undefined,
     startFrameImageId: frame("start", config.startFrameImageId),

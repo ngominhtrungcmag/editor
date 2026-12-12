@@ -4,6 +4,7 @@
 
 import { useSearchParams } from "@solidjs/router";
 import { Match, Show, Switch, createEffect, createMemo, createResource, createSignal, onMount } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 
 import { DashboardAccountView } from "@/components/dashboard/account-view";
 import { DashboardAiCreditsView } from "@/components/dashboard/ai-credits-view";
@@ -171,7 +172,9 @@ export function DashboardPage() {
               <DashboardSidebarItem active={view() === "account"} onClick={() => setView("account")} icon="user" label="Account" />
               <DashboardSidebarItem active={view() === "settings"} onClick={() => setView("settings")} icon="settings" label="General" />
               <DashboardSidebarItem active={view() === "mcp"} onClick={() => setView("mcp")} icon="ai-mcp-cli" label="MCP & CLI" />
-              <DashboardSidebarItem active={view() === "ai-credits"} onClick={() => setView("ai-credits")} icon="ai-credits" label="AI credits" />
+              <Show when={!byokOnly()}>
+                <DashboardSidebarItem active={view() === "ai-credits"} onClick={() => setView("ai-credits")} icon="ai-credits" label="AI credits" />
+              </Show>
               <DashboardSidebarItem active={view() === "billing"} onClick={() => setView("billing")} icon="billing" label="Billing" />
               <DashboardSidebarItem active={view() === "help"} onClick={() => setView("help")} icon="help" label="Help" />
             </DashboardSidebarSection>
@@ -192,7 +195,7 @@ export function DashboardPage() {
           <Match when={view() === "projects" || view() === "drafts"}>
             <DashboardProjectsView scope={projectScope()} />
           </Match>
-          <Match when={view() === "ai-credits"}>
+          <Match when={view() === "ai-credits" && !byokOnly()}>
             <DashboardAiCreditsView />
           </Match>
           <Match when={view() === "billing"}>

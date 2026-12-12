@@ -3,9 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, isByokJobId, isByokProvider, isDapiError, tools } from "@diffusionstudio/dapi";
+import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, LOCAL_MODEL_IDS, isByokJobId, isLocalJobId, isByokProvider, isDapiError, tools } from "@diffusionstudio/dapi";
+import { BYOK_REFUSES_CLOUD, CLOUD_REFUSES_BYOK } from "../ai-source";
 import { deliver } from "../ai-providers/deliver";
 import { ByokSocketServer } from "./byok-socket";
+import { readImages } from "./byok-images";
 import { mainHandlers } from "./handlers";
 import { DapiHttpServer } from "./http";
 import { instructions } from "./docs";
@@ -14,6 +16,7 @@ import { serveCatalog } from "./tools-session";
 
 import type { TrackProps } from "@diffusionstudio/api-contract";
 import type { ByokTarget, GenerationResult, LogEntry } from "@diffusionstudio/dapi";
+import type { AiSource } from "../main-channels";
 import type { ByokGateway } from "../ai-providers/gateway";
 import type { AppWindow, MainContext, MainToolName } from "./handler";
 import type { RendererHost } from "./renderer-calls";
@@ -37,6 +40,25 @@ function isByokRequest(tool: string, args: unknown): boolean {
   return (tool === "generate" && provider !== undefined) || (tool === "job" && isByokJobId(id));
 }
 
+/**
+ * The AI source is a billing boundary: refused here, before any renderer,
+ * network or credential use, whatever the catalog showed when the session opened.
+ */
+function refuseByokMode(source: AiSource, tool: string, args: unknown, transport: Transport, transcribeOk = false): void {
+  const byokRequest = isByokRequest(tool, args);
+  if (source === "cloud") {
+    if (byokRequest && transport === "socket") throw new DapiError("unsupported", CLOUD_REFUSES_BYOK);
+    return;
+  }
+  if (byokRequest) return; // the TCP rule is runByok's
+  if (tool === "transcribe" && transcribeOk) return; // on-device Apple, enabled: never reaches the Cloud
+  const { model, id } = args as { model?: unknown; id?: unknown };
+  // On-device models never reach the Cloud, so they stay available.
+  const local =
+    (tool === "generate" && (LOCAL_MODEL_IDS as readonly unknown[]).includes(model)) || (tool === "job" && typeof id === "string" && isLocalJobId(id));
+  if (!local && ["generate", "job", "transcribe", "listen"].includes(tool)) throw new DapiError("unsupported", BYOK_REFUSES_CLOUD);
+}
+
 export type DapiServerDeps = {
   version: string;
   /** The app's console buffer, for `logs` and `report`. */
@@ -52,6 +74,10 @@ export type DapiServerDeps = {
   onToolCall?(props: TrackProps): void;
   /** Runs BYOK jobs, for sessions on the private socket. */
   byok: ByokGateway;
+  /** The current AI source, read at every call; Cloud when omitted. */
+  aiSource?(): AiSource;
+  /** BYOK mode: whether on-device transcription is on and available (Apple enabled, macOS offers it). */
+  byokTranscribe?(): Promise<boolean>;
   /** Test-only override for the macOS per-user temporary root the socket lives under. */
   socketRoot?: string;
 };
@@ -152,13 +178,15 @@ export class DapiServer {
     this.instructionsText ??= instructions(this.deps.docsDir);
     // `name` is the machine identity, and matches the key we write into agent
     // configs; `title` is what a client shows a person.
-    const session = new McpServer({ name: SERVER_NAME, title: "Diffusion Studio", version: this.deps.version }, { instructions: this.instructionsText });
+    const session = new McpServer({ name: SERVER_NAME, title: "Orbital Studio", version: this.deps.version }, { instructions: this.instructionsText });
+    const source = () => this.deps.aiSource?.() ?? "cloud";
     serveCatalog(session, async (tool, args, signal) => {
       const release = this.deps.window.hold();
       const startedAt = performance.now();
       // The failure's code (`not-found`, `busy`, …), never its message: messages name the user's files.
       let error: string | undefined;
       try {
+        refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true);
         if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal);
         return await (tool.environment === "main" ?
           this.runInMain(tool.name as MainToolName, args, signal)
@@ -178,7 +206,7 @@ export class DapiServer {
           duration_ms: Math.round(performance.now() - startedAt),
         });
       }
-    });
+    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false));
     return session;
   }
 
@@ -195,6 +223,7 @@ export class DapiServer {
         args,
         source: "local-agent",
         target: () => this.renderer.call("byok_target", { output: args.output }, signal) as Promise<ByokTarget>,
+        images: (target, spec) => readImages(args.images, target, spec),
       });
     } else {
       result = await byok.job(args.id as string, "local-agent", { cancel: args.cancel === true });

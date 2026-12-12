@@ -86,9 +86,9 @@ export const RESOLUTION_OPTIONS: { value: Resolution; label: string }[] = [
 export const DEFAULT_RESOLUTION: Partial<Record<PromptMode, Resolution>> = { IMAGE: "1K", VIDEO: "720p" };
 
 /** A voice the prompt box offers, with a sample to preview it by. */
-export type VoiceOption = { value: string; label: string; thumbnail: string; description: string; previewUrl: string };
+export type VoiceOption = { value: string; label: string; thumbnail: string; description: string; previewUrl?: string };
 
-const voiceThumbnail = (n: number) => new URL(`../../assets/images/voice-thumbnails/${n % 18}.png`, import.meta.url).href;
+export const voiceThumbnail = (n: number) => new URL(`../../assets/images/voice-thumbnails/${n % 18}.png`, import.meta.url).href;
 
 export const ELEVENLABS_VOICE_OPTIONS: VoiceOption[] = [
   {

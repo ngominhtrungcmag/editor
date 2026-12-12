@@ -26,12 +26,14 @@ import {
   topupCredits,
 } from "@/lib/checkout";
 import { track } from "@/lib/analytics";
+import { byokOnly } from "@/lib/byok-mode";
 import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 
 const [open, setOpen] = createSignal(false);
 
 export function showUpgradeDialog() {
+  if (byokOnly()) return;
   setOpen(true);
 
   if (window.desktop) {
@@ -90,9 +92,9 @@ function ProUpgradeContent() {
   return (
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-1">
-        <img src="/mark-macos-small.png" alt="Diffusion Studio Logo Mark" class="size-12" />
+        <img src="/mark-macos-small.png" alt="Orbital Studio Logo Mark" class="size-12" />
         <h2 class="mt-2 text-sm leading-5 font-450 text-foreground">
-          Upgrade Diffusion Studio
+          Upgrade Orbital Studio
         </h2>
         <p class="text-xs text-muted-foreground">
           Pick a plan to keep creating with AI.

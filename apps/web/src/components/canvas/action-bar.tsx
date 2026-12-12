@@ -7,6 +7,7 @@
 // what bars share; what goes between them is each bar's own.
 
 import { Match, Show, Switch, onCleanup, onMount } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
 import { Name } from "@diffusionstudio/runtime";
 import { Button } from "@/components/ui/button";
@@ -100,9 +101,12 @@ function NodeName(props: { node: Entity }) {
 }
 
 /** What confirming costs, once that is known. */
-export function ActionBarCredits(props: { credits: number | undefined }) {
+export function ActionBarCredits(props: { credits: number | undefined; /** BYOK mode: what to say instead of a price. */ byok?: string }) {
   return (
-    <Show when={props.credits !== undefined}>
+    <Show
+      when={!byokOnly() && props.credits !== undefined}
+      fallback={<Show when={byokOnly() && props.byok}><span class="pr-2 text-xs text-muted-foreground whitespace-nowrap">{props.byok}</span></Show>}
+    >
       <span class="flex items-center pr-2 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
         <Icon name="ai-credits-small" />
         {props.credits!.toLocaleString()}

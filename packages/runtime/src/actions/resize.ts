@@ -5,9 +5,10 @@
 // Resize and layout actions (was api/resize.ts).
 
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import { ConstraintType } from '../constants';
 import {
-	ChildOf, Group, Size, Position, Constraint, ConstraintCache,
+	Group, Size, Position, Constraint, ConstraintCache,
 	KeepAspectRatio, Sequential, Computed,
 	Host,
 } from '../traits';
@@ -99,7 +100,7 @@ export function propagateSize(world: World, entity: Entity) {
 	computed.width[entity.id()] = Math.round(size.width);
 	computed.height[entity.id()] = Math.round(size.height);
 
-	for (const child of world.query(ChildOf(entity), Size)) {
+	for (const child of childrenOf(world, entity).filter(c => c.has(Size))) {
 		propagateSize(world, child);
 	}
 }
@@ -121,11 +122,11 @@ function resolveConstraintOffsetsAgainst(world: World, entity: Entity, dims: Ent
 
 	// Sequential children are transparent: resolve their children against the
 	// same spatial parent.
-	for (const child of world.query(ChildOf(entity), Sequential)) {
+	for (const child of childrenOf(world, entity).filter(c => c.has(Sequential))) {
 		resolveConstraintOffsetsAgainst(world, child, dims);
 	}
 
-	for (const child of world.query(ChildOf(entity), Constraint)) {
+	for (const child of childrenOf(world, entity).filter(c => c.has(Constraint))) {
 		if (child.has(Sequential)) continue;
 
 		const cid = child.id();

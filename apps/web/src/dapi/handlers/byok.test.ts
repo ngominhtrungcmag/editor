@@ -33,7 +33,7 @@ const A = "/projects/a";
 const B = "/projects/b";
 const JOB = "byok:job-1";
 
-const sessionAt = (dir: string) => ({ project: { dir: () => dir }, world: {} }) as unknown as EditorSession;
+const sessionAt = (dir: string, id = "original") => ({ project: { dir: () => dir, id: () => id }, world: {} }) as unknown as EditorSession;
 const ctxWith = (session: EditorSession | null) =>
   ({
     session: () => session,
@@ -62,6 +62,8 @@ function fakeLibrary() {
     }),
     update: vi.fn((asset: Stored, patch: Partial<Stored>) => Object.assign(asset, patch)),
     relink: vi.fn(),
+    flush: vi.fn(async (_strict: boolean) => {}),
+    whenLoaded: vi.fn(async () => {}),
     fs: { write: vi.fn() },
   };
 }
@@ -81,6 +83,7 @@ function request(projectDir: string, path: string | null, count = 1): ByokImport
     path,
     provider: "google",
     model: "gemini-3.8-flash-tts",
+    input: { model: "gemini-3.8-flash-tts", prompt: "hello" },
     files: Array.from({ length: count }, (_, i) => ({ filename: count > 1 ? `image-${i}.png` : "speech.wav", mediaType: "audio/wav", bytes: new Uint8Array([i + 1]) })),
   };
 }
@@ -106,6 +109,19 @@ describe("byokTarget", () => {
 });
 
 describe("byokImport", () => {
+  it("checks the project id and treats a failed manifest write as a retryable import", async () => {
+    const recovered = { ...request(A, null), projectId: "original" };
+    await expect(byokImport(recovered, ctxWith(sessionAt(A, "replacement")))).rejects.toMatchObject({ code: "no-project" });
+    expect(library.store).not.toHaveBeenCalled();
+
+    library.flush.mockRejectedValueOnce(new Error("write failed"));
+    await expect(byokImport(recovered, ctxWith(sessionAt(A)))).rejects.toThrow("write failed");
+    await expect(byokImport(recovered, ctxWith(sessionAt(A)))).resolves.toHaveLength(1);
+    expect(library.flush).toHaveBeenLastCalledWith(true);
+    expect(library.store).toHaveBeenCalledOnce();
+    expect(library.records[0]?.path).toBe("image-job-1.wav");
+  });
+
   it.each([
     ["no project open", null],
     ["another project open", sessionAt(B)],
@@ -123,6 +139,8 @@ describe("byokImport", () => {
       { folder: "b-roll", name: "fox-2.png" },
     ]);
     expect(library.records.every((record) => record.job === JOB)).toBe(true);
+    // The request is kept on the asset, for rerun and reuse.
+    expect(library.records.every((record) => (record as { byok?: unknown }).byok !== undefined)).toBe(true);
     expect(imported).toEqual([
       { filename: "image-0.png", path: `${A}/assets/b-roll/fox-1.png`, src: "b-roll/fox-1.png" },
       { filename: "image-1.png", path: `${A}/assets/b-roll/fox-2.png`, src: "b-roll/fox-2.png" },

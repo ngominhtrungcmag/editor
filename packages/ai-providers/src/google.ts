@@ -6,12 +6,13 @@ import { randomUUID } from "node:crypto";
 import { providerCatalog } from "./catalog.js";
 import { ProviderError } from "./errors.js";
 import { type HttpRequest, readJson, requireSuccess } from "./http.js";
-import { MAX_MEDIA_BYTES, wavOutput } from "./media.js";
+import { MAX_MEDIA_BYTES, mp3Output, wavOutput } from "./media.js";
 import type { ProviderAdapter } from "./types.js";
 import { boundedText, generationInput, object, option, providerKey } from "./validation.js";
 
 const provider = "google";
-const { id: model, input: fields } = providerCatalog.google.model;
+const { id: model, input: fields } = providerCatalog.google.models[0];
+const [, music] = providerCatalog.google.models;
 const api = "https://generativelanguage.googleapis.com/v1beta";
 
 function lastAudio(body: unknown): unknown {
@@ -59,11 +60,15 @@ export function googleAdapter(request: HttpRequest): ProviderAdapter {
     },
     async submit(raw, options) {
       const key = providerKey(provider, options);
-      const input = generationInput(raw, model, fields);
+      const isMusic = object(raw)?.model === music.id;
+      const selectedModel = isMusic ? music.id : model;
+      const input = generationInput(raw, selectedModel, isMusic ? music.input : fields);
       const prompt = boundedText(input.prompt, fields.prompt.maxLength);
       const voice = option(input.voice, fields.voice);
       const style = input.style === undefined ? undefined : boundedText(input.style, fields.style.maxLength);
-      const body = JSON.stringify({
+      const body = JSON.stringify(isMusic ? {
+        model: music.id, input: prompt, response_format: { type: "audio" },
+      } : {
         model,
         input: [
           {
@@ -84,7 +89,7 @@ export function googleAdapter(request: HttpRequest): ProviderAdapter {
         `${api}/interactions`,
         {
           method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          headers: { "content-type": "application/json", "x-goog-api-key": key, ...(isMusic ? { "Api-Revision": "2026-05-20" } : {}) },
           body,
           signal: options.signal,
         },
@@ -93,22 +98,25 @@ export function googleAdapter(request: HttpRequest): ProviderAdapter {
             throw new ProviderError("invalid-credential", response.status);
           requireSuccess(response);
           const json = await readJson(response, signal, Math.ceil(MAX_MEDIA_BYTES / 3) * 4 + 1024 * 1024);
+          const audio = lastAudio(json);
+          if (isMusic && (typeof audio !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)))
+            throw new ProviderError("invalid-response");
           return {
             provider,
-            model,
+            model: selectedModel,
             id: `google:${randomUUID()}`,
             status: "completed",
-            outputs: [wavOutput(lastAudio(json))],
+            outputs: [isMusic ? mp3Output(Buffer.from(audio as string, "base64")) : wavOutput(audio)],
           };
         },
       );
     },
     async poll(job) {
-      if (job?.provider !== provider || job.model !== model) throw new ProviderError("invalid-input");
+      if (job?.provider !== provider || (job.model !== model && job.model !== music.id)) throw new ProviderError("invalid-input");
       throw new ProviderError("unavailable");
     },
     async cancel(job) {
-      if (job?.provider !== provider || job.model !== model) throw new ProviderError("invalid-input");
+      if (job?.provider !== provider || (job.model !== model && job.model !== music.id)) throw new ProviderError("invalid-input");
       return "unavailable";
     },
   };

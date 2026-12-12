@@ -16,7 +16,6 @@
 import { Keyframe as KeyframeElement, KeyframeTrack as KeyframeTrackElement, trackPropertyPath } from "@diffusionstudio/reconciler";
 import {
   Cache,
-  ChildOf,
   Keyframe,
   KeyframeTrack,
   FrameRate,
@@ -30,6 +29,7 @@ import {
   getPropertyPaths,
   Paint,
   PaintType,
+	childrenOf,
 } from "@diffusionstudio/runtime";
 
 import type { AnimatableProperty } from "@diffusionstudio/jsx";
@@ -40,7 +40,7 @@ import type { DocumentEditor } from "./editor";
 export function findKeyframeTrack(world: World, target: Entity, property: AnimatableProperty): Entity | null {
   const path = trackPropertyPath(target, property);
   if (!path) return null;
-  for (const track of world.query(KeyframeTrack, ChildOf(target))) {
+  for (const track of childrenOf(world, target).filter((c) => c.has(KeyframeTrack))) {
     if (track.get(KeyframeTrack)!.property === path) return track;
   }
   return null;
@@ -189,7 +189,7 @@ function paintProperties(paint: Entity): AnimatableProperty[] {
  */
 export function findPaintKeyframeTracks(world: World, paint: Entity): Entity[] {
   const paths: (string | undefined)[] = paintProperties(paint).map((property) => trackPropertyPath(paint, property));
-  return [...world.query(KeyframeTrack, ChildOf(paint))].filter((track) => paths.includes(track.get(KeyframeTrack)!.property));
+  return childrenOf(world, paint).filter((track) => track.has(KeyframeTrack) && paths.includes(track.get(KeyframeTrack)!.property));
 }
 
 /**

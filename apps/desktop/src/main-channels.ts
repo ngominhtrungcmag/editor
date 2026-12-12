@@ -87,6 +87,9 @@ export const MAIN_CHANNELS = {
   CREDENTIALS_REMOVE: "credentials:remove",
   CREDENTIALS_AGENT_ACCESS: "credentials:agent-access",
   CREDENTIALS_TEST: "credentials:test",
+  APPLE_AI_STATUS: "apple-ai:status",
+  APPLE_REMOVE_BACKGROUND: "apple-ai:remove-background",
+  APPLE_TRANSCRIBE: "apple-ai:transcribe",
   BYOK_GENERATE: "byok:generate",
   BYOK_JOB: "byok:job",
   BYOK_JOBS: "byok:jobs",
@@ -95,6 +98,9 @@ export const MAIN_CHANNELS = {
   // Main→Renderer events
   AUTH_CALLBACK: "auth:callback",
   CHECKOUT_CALLBACK: "checkout:callback",
+  AI_SOURCE_GET: "ai-source:get",
+  AI_SOURCE_SET: "ai-source:set",
+  AI_SOURCE_CHANGED: "ai-source:changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
 } as const;
@@ -191,6 +197,9 @@ export type CliUninstallResult =
   | { status: "cancelled" }
   | { status: "error"; error: string };
 
+/** Where AI runs: Diffusion Studio Cloud, or the user's own provider keys. App-wide; they never mix. */
+export type AiSource = "cloud" | "byok";
+
 export type MainChannel = (typeof MAIN_CHANNELS)[keyof typeof MAIN_CHANNELS];
 
 // Events fed by a `diffusion://` deep link. Main routes each link to exactly
@@ -203,7 +212,31 @@ export type MainRequestMap = {
     request: { url: string };
     response: void;
   };
+  [MAIN_CHANNELS.AI_SOURCE_GET]: { request: void; response: AiSource };
+  /** Rejects while a BYOK job is queued or running. */
+  [MAIN_CHANNELS.AI_SOURCE_SET]: { request: { source: AiSource }; response: AiSource };
   [MAIN_CHANNELS.CREDENTIALS_STATUS]: { request: void; response: CredentialStatus };
+  /** On-device Apple AI: `supported` is false off macOS or without the helper; each flag is what this Mac's OS offers. */
+  [MAIN_CHANNELS.APPLE_AI_STATUS]: {
+    request: void;
+    response: {
+      supported: boolean;
+      enabled: boolean;
+      speech: boolean;
+      removeBackground: boolean;
+      transcribe: boolean;
+      upscale: boolean;
+      upscaleFactors: number[];
+      macos: string | null;
+    };
+  };
+  /** PNG with alpha. Refused unless AI source is BYOK, Apple is enabled and the capability exists. */
+  [MAIN_CHANNELS.APPLE_REMOVE_BACKGROUND]: { request: { bytes: Uint8Array; mediaType: string }; response: { bytes: Uint8Array } };
+  /** Segments in seconds. Same refusals as remove-background. */
+  [MAIN_CHANNELS.APPLE_TRANSCRIBE]: {
+    request: { bytes: Uint8Array; mediaType: string; locale?: string };
+    response: { locale: string; segments: { start: number; end: number; text: string }[] };
+  };
   [MAIN_CHANNELS.CREDENTIALS_SAVE]: {
     request: { provider: CredentialProvider; key: string };
     response: CredentialSummary;
@@ -429,6 +462,7 @@ export type MainRequestChannel = keyof MainRequestMap;
 export type MainEventMap = {
   [MAIN_CHANNELS.AUTH_CALLBACK]: { url: string };
   [MAIN_CHANNELS.CHECKOUT_CALLBACK]: { url: string };
+  [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };

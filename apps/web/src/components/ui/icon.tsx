@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import antigravityIcon from "@/assets/antigravity.svg?url";
 import { cx } from "@/lib/cva";
 import type { Component, JSX } from "solid-js";
 
@@ -25,8 +26,12 @@ export function Icon(props: IconProps) {
   return (
     <>
       {(() => {
+        const className = cx("size-[25px] shrink-0", props.class);
+        if (props.name === "agent.google-antigravity") {
+          return <img src={antigravityIcon} alt="" class={className} />;
+        }
         const IconComponent = getIcon();
-        return IconComponent ? <IconComponent class={cx("size-[25px] shrink-0", props.class)} /> : null;
+        return IconComponent ? <IconComponent class={className} /> : null;
       })()}
     </>
   )

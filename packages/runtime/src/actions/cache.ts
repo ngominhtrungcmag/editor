@@ -6,15 +6,14 @@
 // KeyframeTrack.target are derived state, so they are written through stores
 // without change events; the app observes the authoring writes instead.
 
-import { Not, Or } from 'koota';
-
 import { store } from '../world/store';
 import {
-	ChildOf, Cache,
+	Cache,
 	Geometry, Group, AdjustmentLayer, ClipPath, Mask, Paint, Stroke, Shadow, Effect,
 	TextRange, KeyframeTrack, Keyframe, Animation,
 } from '../traits';
-import { isStage } from '../queries/predicates';
+import { isStage, isNodeEntity } from '../queries/predicates';
+import { childrenOf } from '../world/children';
 import { getParentNode } from '../queries/hierarchy';
 import { sortByFrame, sortByItemIndex } from '../utils/sort';
 import { resetAnimatedValues } from '../systems/motion';
@@ -34,22 +33,20 @@ export function rebuildCaches(world: World, entity: Entity, parent: Entity | nul
 
 	const cache = store(world, Cache);
 	const pid = parent.id();
-	const collect = (...params: Parameters<World['query']>) =>
-		[...world.query(...params)].filter(e => e !== exclude);
+	const children = childrenOf(world, parent).filter(e => e !== exclude);
+	const collect = (match: (e: Entity) => boolean) => children.filter(match);
 
 	if (entity.has(Geometry) || entity.has(Group) || entity.has(AdjustmentLayer)) {
-		cache.children[pid] = collect(
-			Or(Geometry, Group, AdjustmentLayer), ChildOf(parent),
-		).sort(sortByItemIndex);
+		cache.children[pid] = collect(isNodeEntity).sort(sortByItemIndex);
 	}
 
 	if (entity.has(ClipPath)) {
-		cache.clipPaths[pid] = collect(ClipPath, ChildOf(parent))
+		cache.clipPaths[pid] = collect(e => e.has(ClipPath))
 			.sort(sortByItemIndex);
 	}
 
 	if (entity.has(Mask)) {
-		cache.masks[pid] = collect(Mask, ChildOf(parent))
+		cache.masks[pid] = collect(e => e.has(Mask))
 			.sort(sortByItemIndex);
 	}
 
@@ -63,12 +60,12 @@ export function rebuildCaches(world: World, entity: Entity, parent: Entity | nul
 	}
 
 	if (entity.has(Keyframe)) {
-		cache.keyframes[pid] = collect(Keyframe, ChildOf(parent))
+		cache.keyframes[pid] = collect(e => e.has(Keyframe))
 			.sort(sortByFrame);
 	}
 
 	if (entity.has(Animation)) {
-		cache.animations[pid] = collect(Animation, ChildOf(parent))
+		cache.animations[pid] = collect(e => e.has(Animation))
 			.sort(sortByItemIndex);
 		resetAnimatedValues(world, parent);
 	}
@@ -78,27 +75,27 @@ export function rebuildCaches(world: World, entity: Entity, parent: Entity | nul
 	// the outline's own. The paints under a stroke are filed here too, under
 	// the stroke, which draws them through its line.
 	if (entity.has(Paint) && !entity.has(Geometry) && !entity.has(Stroke)) {
-		cache.fills[pid] = collect(Paint, Not(Geometry), Not(Stroke), ChildOf(parent))
+		cache.fills[pid] = collect(e => e.has(Paint) && !e.has(Geometry) && !e.has(Stroke))
 			.sort(sortByItemIndex);
 	}
 
 	if (entity.has(Stroke)) {
-		cache.strokes[pid] = collect(Stroke, ChildOf(parent))
+		cache.strokes[pid] = collect(e => e.has(Stroke))
 			.sort(sortByItemIndex);
 	}
 
 	if (entity.has(Effect)) {
-		cache.effects[pid] = collect(Effect, ChildOf(parent), Not(Shadow))
+		cache.effects[pid] = collect(e => e.has(Effect) && !e.has(Shadow))
 			.sort(sortByItemIndex);
 	}
 
 	if (entity.has(Shadow)) {
-		cache.shadows[pid] = collect(Shadow, ChildOf(parent), Not(Effect))
+		cache.shadows[pid] = collect(e => e.has(Shadow) && !e.has(Effect))
 			.sort(sortByItemIndex);
 	}
 
 	if (entity.has(TextRange)) {
-		cache.textRanges[pid] = collect(TextRange, ChildOf(parent))
+		cache.textRanges[pid] = collect(e => e.has(TextRange))
 			.sort(sortByItemIndex);
 	}
 }
@@ -138,13 +135,9 @@ export function evictFromCaches(world: World, entity: Entity, parent: Entity | n
 	}
 }
 
-function isNodeEntity(entity: Entity): boolean {
-	return entity.has(Geometry) || entity.has(Group) || entity.has(AdjustmentLayer);
-}
-
 /** Whether a KeyframeTrack sits under `entity`, short of any nested node. */
 function carriesKeyframeTrack(world: World, entity: Entity): boolean {
-	for (const child of world.query(ChildOf(entity))) {
+	for (const child of childrenOf(world, entity)) {
 		if (child.has(KeyframeTrack)) return true;
 		if (isNodeEntity(child)) continue;
 		if (carriesKeyframeTrack(world, child)) return true;
@@ -178,7 +171,7 @@ export function aggregateKeyframeTracks(world: World, node: Entity | null, exclu
 	const tracks: Entity[] = [];
 
 	const walk = (entity: Entity) => {
-		for (const child of world.query(ChildOf(entity))) {
+		for (const child of childrenOf(world, entity)) {
 			if (child === exclude) continue;
 			if (child.has(KeyframeTrack)) {
 				keyframeTrack.target[child.id()] = getParentNode(child);

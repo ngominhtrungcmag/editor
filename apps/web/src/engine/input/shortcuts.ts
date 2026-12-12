@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 import {
 	AdjustmentLayer,
-	ChildOf,
 	Computed,
 	Culled,
 	FrameRate,
@@ -33,8 +32,9 @@ import {
 	stopPlayback,
 	store,
 	togglePlayback,
+	childrenOf, isNodeEntity,
 } from '@diffusionstudio/runtime';
-import { Not, Or } from 'koota';
+import { Or } from 'koota';
 
 import { claimClipboard, hasMedia, readClipboardMedia } from '@/lib/clipboard';
 import { pasteClipboardMedia } from '../asset-actions';
@@ -446,7 +446,7 @@ export function selectAll(world: World): void {
 	const root = world.get(Root);
 	if (!root) return;
 
-	const entities = [...world.query(NODES, ChildOf(root), Not(Hidden), Not(Culled))];
+	const entities = childrenOf(world, root).filter(c => isNodeEntity(c) && !c.has(Hidden) && !c.has(Culled));
 	if (entities.length) getDocumentEditor(world).select(entities);
 }
 
@@ -484,7 +484,7 @@ export function selectChildren(world: World): void {
 	const children = new Set<Entity>();
 
 	const collect = (parent: Entity): void => {
-		for (const child of world.query(NODES, ChildOf(parent), Not(Hidden), Not(Culled))) {
+		for (const child of childrenOf(world, parent).filter(c => isNodeEntity(c) && !c.has(Hidden) && !c.has(Culled))) {
 			if (isSequence(child)) collect(child);
 			else children.add(child);
 		}

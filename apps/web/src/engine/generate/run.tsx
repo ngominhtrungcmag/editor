@@ -24,6 +24,7 @@ import { assetName } from '@diffusionstudio/assets';
 import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
+import { appleRemoveBackground } from '@/lib/apple-ai';
 import { byokErrorCode, runByok } from '@/lib/byok';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
@@ -95,7 +96,7 @@ export interface ByokRun {
 const BYOK_ETA_SECONDS = 30;
 
 /** The library assets a BYOK job imported; main may be ahead of the library's watcher, so wait briefly. */
-async function importedAssets(library: AssetLibrary, job: ByokJobView): Promise<(Asset | undefined)[]> {
+export async function importedAssets(library: AssetLibrary, job: ByokJobView): Promise<(Asset | undefined)[]> {
 	const lookup = () => job.assets.map((file) => (file.src ? library.get(file.src) : undefined));
 	for (let attempt = 0; attempt < 10 && lookup().some((asset) => !asset); attempt++) {
 		await new Promise((resolve) => setTimeout(resolve, 500));
@@ -186,13 +187,16 @@ export async function generate(
 
 /**
  * Runs `request` over the media `media` shows (see the module comment);
- * `request` is handed the uploaded input.
+ * `request` is handed the uploaded input. With `local`, the bytes go to
+ * Apple's on-device tool instead (BYOK mode: nothing is uploaded) and its
+ * result is in the library.
  */
 export async function transform(
 	world: World,
 	media: NodeMedia,
 	title: string,
 	request: (input: AssetRef) => GenerateRequestInput,
+	local?: LocalTool,
 ): Promise<void> {
 	const library = world.get(Library);
 	const input = library?.get(media.paint.get(AssetId)?.value ?? '');
@@ -206,12 +210,17 @@ export async function transform(
 	const paint = media.paint === media.node ? undefined : media.paint.get(Source)?.value;
 
 	try {
-		const job = await runJob(request(await uploadAsset(library, input)), progress.update);
-		if (job.status !== 'succeeded') throw new Error(jobFailure(job));
+		let result: Asset;
+		if (local) {
+			result = await local(library, input, await library.file(input));
+		} else {
+			const job = await runJob(request(await uploadAsset(library, input)), progress.update);
+			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
 
-		const [file] = job.assets;
-		if (!file) throw new Error('The model returned nothing.');
-		const result = await storeResult(library, job, file);
+			const [file] = job.assets;
+			if (!file) throw new Error('The model returned nothing.');
+			result = await storeResult(library, job, file);
+		}
 
 		const node = placeholder?.entity();
 		if (node) overlay(world, node, paint, result);
@@ -222,6 +231,24 @@ export async function transform(
 		placeholder?.release();
 	}
 }
+
+/** A tool run on this Mac in BYOK mode: the media's bytes in, the result stored in the library. */
+export type LocalTool = (library: AssetLibrary, input: Asset, file: Blob) => Promise<Asset>;
+
+export const removeBackgroundLocally: LocalTool = async (library, input, file) => {
+	const png = await appleRemoveBackground(new Uint8Array(await file.arrayBuffer()), file.type);
+	return library.store(new Blob([png as BlobPart], { type: 'image/png' }), { name: `${stem(input)} (no background).png` });
+};
+
+/** Apple's upscale, run as a BYOK job so its input is kept on the result (for rerun). */
+export const upscaleLocally = (projectDir: string, scale: number): LocalTool => async (library, input, file) => {
+	const images = [{ bytes: new Uint8Array(await file.arrayBuffer()), mediaType: input.mimeType, src: input.path }];
+	const job = await runByok('apple', { model: 'apple-upscale', images, scale }, projectDir, () => {}, new AbortController().signal, () => true);
+	if (job.status !== 'succeeded') throw Object.assign(new Error(job.error?.message ?? 'The upscale failed.'), { code: job.error?.code });
+	const [asset] = job.pendingProject ? [] : await importedAssets(library, job);
+	if (!asset) throw new Error('The upscaled image is not in the library yet.');
+	return asset;
+};
 
 /** Uploads made this session, by library asset id: an input is sent once. */
 const uploads = new Map<string, Promise<AssetRef>>();

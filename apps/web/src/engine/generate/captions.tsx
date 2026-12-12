@@ -14,6 +14,8 @@ import { Caption, getEntityTree, Library, Shimmering } from '@diffusionstudio/ru
 import { assetName } from '@diffusionstudio/assets';
 import { toast } from 'somoto';
 
+import { appleTranscribe } from '@/lib/apple-ai';
+import { byokOnly } from '@/lib/byok-mode';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
 
@@ -22,6 +24,7 @@ import { encodeSceneAudio, hasAudio } from '../scene-audio';
 import { shimmer } from './shimmer';
 
 import type { AssetLibrary } from '@diffusionstudio/assets';
+import type { Job } from '@diffusionstudio/api-contract';
 import type { Entity, World } from 'koota';
 
 const TITLE = 'Caption generation failed';
@@ -53,21 +56,27 @@ export async function generateCaptions(world: World, scene: Entity, dir?: string
 	getDocumentEditor(world).deselect(scene);
 
 	try {
-		const audio = await uploadFile(await encodeSceneAudio(world, scene, dir));
-		const job = await runJob({ model: 'universal-3.5-pro', audio }, () => {});
-		if (job.status !== 'succeeded') throw new Error(jobFailure(job));
+		const sound = await encodeSceneAudio(world, scene, dir);
+		let job: Job | undefined;
+		let transcript: { words: unknown[] }[];
+		if (byokOnly()) {
+			transcript = await appleTranscribe(sound);
+		} else {
+			job = await runJob({ model: 'universal-3.5-pro', audio: await uploadFile(sound) }, () => {});
+			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
 
-		const [file] = job.assets;
-		if (!file) throw new Error('The transcription returned nothing.');
-		const response = await fetch(file.url);
-		if (!response.ok) throw new Error(`Could not download the transcript (${response.status})`);
-		const transcript = await response.json() as { words: unknown[] }[];
+			const [file] = job.assets;
+			if (!file) throw new Error('The transcription returned nothing.');
+			const response = await fetch(file.url);
+			if (!response.ok) throw new Error(`Could not download the transcript (${response.status})`);
+			transcript = await response.json() as { words: unknown[] }[];
+		}
 		if (!transcript.some((segment) => segment.words.length > 0)) {
 			throw new Error('No speech detected. The audio does not appear to contain recognizable speech.');
 		}
 
 		const blob = new Blob([JSON.stringify(transcript)], { type: 'application/json' });
-		const asset = library.update(await library.store(blob, { name: captionsName(library) }), { job: job.id });
+		const asset = library.update(await library.store(blob, { name: captionsName(library) }), job ? { job: job.id } : {});
 
 		const editor = getDocumentEditor(world);
 		const existing = getEntityTree(world, scene).find((entity) => entity !== scene && entity.has(Caption));

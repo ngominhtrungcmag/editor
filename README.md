@@ -6,7 +6,7 @@
 
 <p align="center">A code-first video editor. An independent fork of <a href="https://github.com/diffusionstudio/editor">Diffusion Studio</a>.</p>
 
-Edit videos with Codex, Claude Code, OpenCode, or Pi. Refine any output in a fully featured editing environment.
+Edit videos with Codex, Claude Code, OpenCode 2, or Pi. Refine any output in a fully featured editing environment.
 
 Every edit you make is written to real code, so the agent always sees the latest version. A headless mode is available too.
 

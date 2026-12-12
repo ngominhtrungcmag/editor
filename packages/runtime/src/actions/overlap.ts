@@ -5,11 +5,10 @@
 // Sequential overlap resolution (was api/overlap.ts). Lives in actions, not
 // queries: it trims, deletes, and splits clips via the overwrite model.
 
-import { Or } from 'koota';
-
 import { store } from '../world/store';
+import { childrenOf } from '../world/children';
 import {
-	ChildOf, Geometry, Group, Sequential, Computed,
+	Geometry, Group, Sequential, Computed,
 } from '../traits';
 import { isGroup } from '../queries/predicates';
 import { getEntityTree, getParentNode } from '../queries/hierarchy';
@@ -52,7 +51,7 @@ export function resolveSequentialOverlaps(world: World, dragged: Entity[]): void
 
 		// Snapshot the sibling list before mutating: resolution deletes, trims,
 		// and clones, all of which change the live query result.
-		const siblings = [...world.query(Or(Geometry, Group), ChildOf(parent))]
+		const siblings = childrenOf(world, parent).filter(c => c.has(Geometry) || c.has(Group))
 			.filter(sibling => !ignore.has(sibling));
 
 		for (const sibling of siblings) {
@@ -91,14 +90,14 @@ function resolveEntityOverlap(
 			return;
 		}
 
-		const children = [...world.query(Or(Geometry, Group), ChildOf(entity))]
+		const children = childrenOf(world, entity).filter(c => c.has(Geometry) || c.has(Group))
 			.filter(child => !ignore.has(child));
 		for (const child of children) {
 			resolveEntityOverlap(world, child, occStart, occEnd, ignore);
 		}
 
 		// If every child was removed, the group is now empty: drop it too.
-		const remaining = world.query(Or(Geometry, Group), ChildOf(entity));
+		const remaining = childrenOf(world, entity).filter(c => c.has(Geometry) || c.has(Group));
 		if (remaining.length === 0) deleteEntity(world, entity);
 		return;
 	}

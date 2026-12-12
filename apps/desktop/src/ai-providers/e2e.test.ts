@@ -25,8 +25,8 @@ vi.mock("electron", () => ({ ipcMain: { on: vi.fn() }, app: {}, shell: {}, Brows
 const APP = "app://diffusion/index.html";
 const A = "/projects/a";
 const B = "/projects/b";
-const speech = { provider: "google", model: byokCatalog.google.model.id, prompt: "Hello" };
-const drawing = { provider: "fal", model: byokCatalog.fal.model.id, prompt: "A tree", outputFormat: "png" };
+const speech = { provider: "google", model: byokCatalog.google.models[0].id, prompt: "Hello" };
+const drawing = { provider: "fal", model: byokCatalog.fal.models[0].id, prompt: "A tree", outputFormat: "png" };
 const UNKNOWN = "byok:00000000-0000-4000-8000-000000000000";
 
 type Reply = { isError?: boolean; content: unknown; structuredContent?: any };
@@ -37,6 +37,7 @@ let temp: string;
 let server: DapiServer;
 let gateway: ByokGateway;
 let fetcher: ReturnType<typeof vi.fn<FetchLike>>;
+let aiSource: "cloud" | "byok" = "byok";
 let credential: ReturnType<typeof vi.fn<(provider: ByokProvider, source: ByokSource) => Promise<string | null>>>;
 let render: ReturnType<typeof vi.fn>;
 let open: string | null;
@@ -84,6 +85,7 @@ beforeEach(async () => {
   imports = [];
   stored = [];
   clients = [];
+  aiSource = "byok";
   gateway = makeGateway();
   server = new DapiServer({
     version: "0",
@@ -91,6 +93,7 @@ beforeEach(async () => {
     docsDir: null,
     window: { hold: () => () => {} } as never,
     byok: gateway,
+    aiSource: () => aiSource,
     socketRoot: temp,
   });
   render = vi.fn(async (tool: string) =>
@@ -299,6 +302,7 @@ describe("BYOK over the private socket, end to end", () => {
   });
 
   it("refuses BYOK on the legacy TCP session while a Cloud tool still forwards to the renderer", async () => {
+    aiSource = "cloud"; // TCP never runs BYOK, in either mode
     const submit = vi.spyOn(gateway, "submit");
     const poll = vi.spyOn(gateway, "job");
     const client = await tcp();

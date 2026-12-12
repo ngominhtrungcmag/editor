@@ -3,6 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useCommand } from "@/context/commands";
+import { byokOnly } from "@/lib/byok-mode";
+import { byokEnabled } from "@/lib/byok";
+import { byokCloudOptions, cloudJob } from "@/components/genai/byok-models";
 import { usePromptInput } from "@/context/prompt-input";
 import { useMediaSelection } from "@/components/genai/selection";
 import { restoreConfig } from "@/components/genai/saved-config";
@@ -18,7 +21,9 @@ export function MakeVideoCommand() {
     group: "Generate",
     icon: "film-video-export",
     keywords: ["animate", "image to video"],
-    available: () => imageMedia().some((entry) => entry.asset?.job !== undefined),
+    available: () => byokOnly()
+      ? byokCloudOptions("VIDEO", byokEnabled()).length > 0 && imageMedia().length > 0
+      : imageMedia().some((entry) => cloudJob(entry.asset) !== undefined),
     run: () => openPromptInput(restoreConfig("VIDEO")),
   });
 

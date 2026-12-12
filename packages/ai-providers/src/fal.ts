@@ -5,14 +5,18 @@
 import { providerCatalog } from "./catalog.js";
 import { ProviderError } from "./errors.js";
 import { readBytes, readJson, requireSuccess, type HttpRequest } from "./http.js";
-import { imageOutput, MAX_MEDIA_BYTES } from "./media.js";
+import { imageOutput, MAX_MEDIA_BYTES, mp4Output } from "./media.js";
 import type { ProviderAdapter, ProviderJobRef } from "./types.js";
-import { boundedText, generationInput, object, option, providerKey } from "./validation.js";
+import { boundedText, generationInput, inputImages, object, option, flag, providerKey } from "./validation.js";
 
 const provider = "fal";
-const { id: model, input: fields } = providerCatalog.fal.model;
+const [textToImage, edit, video] = providerCatalog.fal.models;
+const fields = textToImage.input; // numImages and outputFormat limits are shared by both models
 const queue = "https://queue.fal.run";
-const queueRoots = ["fal-ai/flux-2", model];
+const videoEndpoints = [video.id, `${video.id}/image-to-video`, `${video.id}/first-last-frame-to-video`] as const;
+const queueRoots = (model: string) => model === video.id
+  ? ["fal-ai/veo3.1", ...videoEndpoints]
+  : ["fal-ai/flux-2", model];
 const mediaHosts = new Set(["fal.media", "v3.fal.media", "v3b.fal.media"]);
 const validId = (id: unknown): id is string =>
   typeof id === "string" && id.length >= 1 && id.length <= 200 && !/[^A-Za-z0-9_-]/.test(id);
@@ -22,17 +26,18 @@ function queueUrl(
   id: string,
   suffix: "" | "/status" | "/cancel",
   code: "invalid-input" | "invalid-response",
+  model: string,
 ): string {
   if (
     typeof value !== "string" ||
-    !queueRoots.some((root) => value === `${queue}/${root}/requests/${id}${suffix}`)
+    !queueRoots(model).some((root) => value === `${queue}/${root}/requests/${id}${suffix}`)
   ) {
     throw new ProviderError(code);
   }
   return value;
 }
 
-function mediaUrl(value: unknown): string {
+function mediaUrl(value: unknown, video: boolean): string {
   if (typeof value !== "string" || value.length > 4096) throw new ProviderError("invalid-response");
   let url: URL;
   try {
@@ -42,7 +47,8 @@ function mediaUrl(value: unknown): string {
   }
   if (
     url.protocol !== "https:" ||
-    !mediaHosts.has(url.hostname) ||
+    !(mediaHosts.has(url.hostname) ||
+      (video && url.hostname === "storage.googleapis.com" && url.pathname.startsWith("/falserverless/"))) ||
     url.username ||
     url.password ||
     url.port ||
@@ -65,20 +71,67 @@ function imageCount(value: unknown): number {
   return value;
 }
 
-function falJob(job: ProviderJobRef): Extract<ProviderJobRef, { provider: "fal" }> {
-  if (job?.provider !== provider || job.model !== model || !validId(job.id) || !job.queue)
+export function validateFalJob(job: ProviderJobRef): Extract<ProviderJobRef, { provider: "fal" }> {
+  if (job?.provider !== provider || ![textToImage.id, edit.id, video.id].some((id) => id === job.model) || !validId(job.id) || !job.queue)
     throw new ProviderError("invalid-input");
-  const { id } = job;
+  const { id, model } = job;
+  if (model === video.id && job.queue.numImages !== 1) throw new ProviderError("invalid-input");
   return {
     provider,
     model,
     id,
     queue: {
-      statusUrl: queueUrl(job.queue.statusUrl, id, "/status", "invalid-input"),
-      responseUrl: queueUrl(job.queue.responseUrl, id, "", "invalid-input"),
-      cancelUrl: queueUrl(job.queue.cancelUrl, id, "/cancel", "invalid-input"),
+      statusUrl: queueUrl(job.queue.statusUrl, id, "/status", "invalid-input", model),
+      responseUrl: queueUrl(job.queue.responseUrl, id, "", "invalid-input", model),
+      cancelUrl: queueUrl(job.queue.cancelUrl, id, "/cancel", "invalid-input", model),
       numImages: imageCount(job.queue.numImages),
-      outputFormat: option(job.queue.outputFormat, fields.outputFormat),
+      outputFormat: model === video.id
+        ? option(job.queue.outputFormat, { default: "mp4", values: ["mp4"] })
+        : option(job.queue.outputFormat, fields.outputFormat),
+    },
+  };
+}
+
+function videoInput(raw: unknown) {
+  const spec = video.input;
+  const input = generationInput(raw, video.id, spec);
+  const duration = spec.duration.values.find((seconds) => seconds === (input.duration ?? spec.duration.default));
+  if (duration === undefined) throw new ProviderError("invalid-input");
+  const resolution = option(input.resolution, spec.resolution);
+  if (resolution === "1080p" && duration !== 8) throw new ProviderError("invalid-input");
+  const frames = input.images === undefined ? [] : inputImages(input.images, spec.images).map(dataUri);
+  return {
+    endpoint: videoEndpoints[frames.length]!,
+    body: {
+      prompt: boundedText(input.prompt, spec.prompt.maxLength),
+      aspect_ratio: option(input.aspectRatio, spec.aspectRatio),
+      resolution,
+      duration: `${duration}s`,
+      generate_audio: flag(input.generateAudio),
+      auto_fix: false,
+      ...(frames.length === 2 ? { first_frame_url: frames[0], last_frame_url: frames[1] } : { image_url: frames[0] }),
+    },
+  };
+}
+
+const dataUri = ({ bytes, mediaType }: { bytes: Uint8Array; mediaType: string }) =>
+  `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}`;
+
+function imageInput(raw: unknown) {
+  const editing = object(raw)?.model === edit.id;
+  const model = editing ? edit.id : textToImage.id;
+  const spec = editing ? edit.input : textToImage.input;
+  const input = generationInput(raw, model, spec);
+  const numImages = imageCount(input.numImages === undefined ? fields.numImages.default : input.numImages);
+  const outputFormat = option(input.outputFormat, spec.outputFormat);
+  return {
+    model, endpoint: model, numImages, outputFormat,
+    body: {
+      prompt: boundedText(input.prompt, spec.prompt.maxLength),
+      image_size: editing && input.imageSize === undefined ? undefined : option(input.imageSize, fields.imageSize),
+      num_images: numImages,
+      output_format: outputFormat,
+      image_urls: editing ? inputImages(input.images, edit.input.images).map(dataUri) : undefined,
     },
   };
 }
@@ -94,22 +147,12 @@ export function falAdapter(request: HttpRequest): ProviderAdapter {
         authorization: `Key ${providerKey(provider, options)}`,
         "content-type": "application/json",
       };
-      const input = generationInput(raw, model, fields);
-      const prompt = boundedText(input.prompt, fields.prompt.maxLength);
-      const imageSize = option(input.imageSize, fields.imageSize);
-      const outputFormat = option(input.outputFormat, fields.outputFormat);
-      const numImages = imageCount(
-        input.numImages === undefined ? fields.numImages.default : input.numImages,
-      );
-      const body = JSON.stringify({
-        prompt,
-        image_size: imageSize,
-        num_images: numImages,
-        output_format: outputFormat,
-      });
+      const { model, endpoint, numImages, outputFormat, body } = object(raw)?.model === video.id
+        ? { ...videoInput(raw), model: video.id, numImages: 1, outputFormat: "mp4" as const }
+        : imageInput(raw);
       const value = await request(
-        `${queue}/${model}`,
-        { method: "POST", headers, body, signal: options.signal },
+        `${queue}/${endpoint}`,
+        { method: "POST", headers, body: JSON.stringify(body), signal: options.signal },
         async (response, signal) => {
           requireSuccess(response);
           return object(await readJson(response, signal));
@@ -123,16 +166,16 @@ export function falAdapter(request: HttpRequest): ProviderAdapter {
         id,
         status: "queued",
         queue: {
-          statusUrl: queueUrl(value.status_url, id, "/status", "invalid-response"),
-          responseUrl: queueUrl(value.response_url, id, "", "invalid-response"),
-          cancelUrl: queueUrl(value.cancel_url, id, "/cancel", "invalid-response"),
+          statusUrl: queueUrl(value.status_url, id, "/status", "invalid-response", model),
+          responseUrl: queueUrl(value.response_url, id, "", "invalid-response", model),
+          cancelUrl: queueUrl(value.cancel_url, id, "/cancel", "invalid-response", model),
           numImages,
           outputFormat,
         },
       };
     },
     async poll(job, options) {
-      const ref = falJob(job);
+      const ref = validateFalJob(job);
       const headers = { authorization: `Key ${providerKey(provider, options)}` };
       const init = { method: "GET", headers, signal: options.signal };
       const status = await request(ref.queue.statusUrl, init, async (response, signal) => {
@@ -151,19 +194,20 @@ export function falAdapter(request: HttpRequest): ProviderAdapter {
         default:
           throw new ProviderError("invalid-response");
       }
+      const { outputFormat } = ref.queue;
       const images = await request(ref.queue.responseUrl, init, async (response, signal) => {
         requireSuccess(response);
-        return object(await readJson(response, signal))?.images;
+        const result = object(await readJson(response, signal));
+        return outputFormat === "mp4" ? [result?.video] : result?.images;
       });
       if (!Array.isArray(images) || images.length !== ref.queue.numImages)
         throw new ProviderError("invalid-response");
-      const { outputFormat } = ref.queue;
       const urls = images.map((raw) => {
         const image = object(raw);
-        if (image?.content_type !== undefined && image.content_type !== `image/${outputFormat}`) {
+        if (image?.content_type !== undefined && image.content_type !== (outputFormat === "mp4" ? "video/mp4" : `image/${outputFormat}`)) {
           throw new ProviderError("invalid-response");
         }
-        return mediaUrl(image?.url);
+        return mediaUrl(image?.url, outputFormat === "mp4");
       });
       const outputs = [];
       let remaining = MAX_MEDIA_BYTES;
@@ -177,12 +221,12 @@ export function falAdapter(request: HttpRequest): ProviderAdapter {
           },
         );
         remaining -= bytes.byteLength;
-        outputs.push(imageOutput(bytes, outputFormat));
+        outputs.push(outputFormat === "mp4" ? mp4Output(bytes) : imageOutput(bytes, outputFormat));
       }
       return { ...ref, status: "completed", outputs };
     },
     async cancel(job, options) {
-      const ref = falJob(job);
+      const ref = validateFalJob(job);
       const headers = { authorization: `Key ${providerKey(provider, options)}` };
       return request(
         ref.queue.cancelUrl,

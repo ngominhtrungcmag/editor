@@ -3,6 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useCommand } from "@/context/commands";
+import { appleCan } from "@/lib/apple-ai";
+import { byokOnly } from "@/lib/byok-mode";
 import { useTransforms } from "@/components/genai/use-transforms";
 import { TransformBar } from "./transform-bar";
 
@@ -15,6 +17,7 @@ export function RemoveBackgroundCommand() {
     group: "Media",
     icon: "ai.remove-background",
     keywords: ["cutout", "matte", "transparent"],
+    available: () => !byokOnly() || appleCan("removeBackground"),
     ready: () => targets("removeBackground").length > 0,
     run: () => run("removeBackground"),
     credits: () => price("removeBackground"),

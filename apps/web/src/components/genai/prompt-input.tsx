@@ -27,6 +27,7 @@ import {
   createEffect,
   createMemo,
   createResource,
+  on,
   createSignal,
   onCleanup,
   onMount,
@@ -36,7 +37,6 @@ import {
 } from "solid-js";
 
 import {
-  ASPECT_RATIO_DIMENSIONS,
   ASPECT_RATIO_OPTIONS,
   PROMPT_INPUT_MODE_OPTIONS,
   RESOLUTION_OPTIONS,
@@ -46,9 +46,14 @@ import {
   modelOptions,
   type AspectRatio,
   type PromptMode,
+  type VoiceOption,
 } from "./config";
-import { createDefaultConfig, fitToModel } from "./requests";
+import { byokVoiceDefault, byokVoiceModels, byokVoiceOptions, byokVoiceSubmit, voiceProviders } from "./byok-voice";
+import { byokCloudOptions, byokOption, byokProvidersForMode, byokRequest, byokTarget } from "./byok-models";
 import { byokCatalog } from "@diffusionstudio/dapi";
+import { createDefaultConfig, fitToModel, outputOf } from "./requests";
+import { toast } from "somoto";
+import { byokOnly } from "@/lib/byok-mode";
 import { byokModel, describeByokError, enabledByokProviders, folderName } from "@/lib/byok";
 import { useNavigate } from "@solidjs/router";
 import { AUDIO_SIZE } from "@/engine/insert-asset";
@@ -56,7 +61,7 @@ import { useProject } from "@/context/project";
 import { loadConfig, saveConfig } from "./saved-config";
 import { createStoredSignal } from "@/lib/store";
 import { store } from "@/init";
-import { useGenerate } from "./use-generate";
+import { readByokImages, useGenerate } from "./use-generate";
 import { formatCost, priceOf, useDebounced } from "./use-estimate";
 import { PromptInputActions } from "./prompt-input-actions";
 import type { GenerationConfig } from "./types";
@@ -70,6 +75,8 @@ import { useBarKey } from "@/components/canvas/action-bar";
 import { isTopSlot } from "@/components/canvas/toolbar-slot";
 import { useLayout } from "@/context/layout";
 import { usePromptInput } from "@/context/prompt-input";
+import { hasHost } from "@/agent-chat/connection";
+import { draft, draftKey, setActiveChat, setDraftText, setSidebarTab } from "@/agent-chat/store";
 
 import type { ModelId, Resolution } from "@diffusionstudio/api-contract";
 import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
@@ -108,7 +115,7 @@ export function PromptInput(props: PromptInputProps) {
   const { images: selectedImages } = useMediaSelection();
   const { generate, runByok } = useGenerate();
   const { setPromptInputOpen } = usePromptInput();
-  const { toolbarSlot } = useLayout();
+  const { toolbarSlot, uiVisible, toggleUI } = useLayout();
 
   // Esc puts the box down, what was typed kept for next time: from the
   // prompt, once the recent prompts are dismissed, and from anywhere else
@@ -134,13 +141,32 @@ export function PromptInput(props: PromptInputProps) {
   const [providers] = createResource(() => enabledByokProviders().catch(() => []), { initialValue: [] });
   const [pickedProvider, setPickedProvider] = createSignal<ByokProvider>();
   const [fields, setFields] = createSignal<Record<string, unknown>>({});
-  const byok = () => providers().find((id) => id === pickedProvider());
-  const pickProvider = (id: string) => {
-    const next = providers().find((provider) => provider === id);
-    setPickedProvider(next);
-    setFields(next ? byokDefaults(next) : {});
-    setByokNote(undefined);
+  // BYOK mode: Image and Audio are the Cloud's menus over the models the enabled providers offer (the edit
+  // model once images are attached); Voice lists the providers that speak. None of it exists in Cloud mode.
+  const cloudLike = () => byokOnly() && (mode() === "IMAGE" || mode() === "AUDIO" || mode() === "VIDEO");
+  const musicProviders = () => (["elevenlabs", "google"] as const).filter((id) => providers().includes(id));
+  const [musicProvider, setMusicProvider] = createSignal<ByokProvider>();
+  const availableProviders = () => {
+    const preferred = musicProvider() ?? musicProviders()[0];
+    const enabled = providers();
+    return mode() === "AUDIO" && preferred && enabled.includes(preferred)
+      ? [preferred, ...enabled.filter((id) => id !== preferred)]
+      : enabled;
   };
+  const byokPick = () => (cloudLike() ? byokTarget(config().model, effectiveImageRefIds().length, availableProviders()) : undefined);
+  const candidates = () => (byokOnly() && mode() === "VOICE" ? voiceProviders(providers()) : []);
+  const byok = () => (cloudLike() ? byokPick()?.provider : candidates().find((id) => id === pickedProvider()) ?? candidates()[0]);
+  const byokVoice = () => byokOnly() && mode() === "VOICE";
+  const byokVoiceList = createMemo(() => byokVoiceModels(providers()));
+  const unavailable = () => byokOnly() && !providers.loading && !byok();
+  const providerNames = () => byokProvidersForMode(mode()).map((id) => byokCatalog[id].displayName).join(", ");
+  const providerStatus = () => providerNames()
+    ? `Enable in Settings > AI Providers: ${providerNames()}`
+    : "No BYOK provider is available for this mode.";
+  createEffect(on(byok, (next) => {
+    setFields(next ? { ...byokDefaults(next), ...(byokVoiceDefault(next) && { voice: byokVoiceDefault(next) }) } : {});
+    setByokNote(undefined);
+  }));
 
   /** Shallow-merge updates into the current config. */
   const patch = (updates: Partial<GenerationConfig>) => {
@@ -151,8 +177,16 @@ export function PromptInput(props: PromptInputProps) {
   const prompt = () => config().prompt;
 
   /** The model and the settings it takes: what the prompt box offers. */
-  const option = createMemo(() => modelOption(config().model) ?? defaultModelOption(mode()));
-  const options = createMemo(() => modelOptions(mode()));
+  const option = createMemo(() => {
+    const cloud = modelOption(config().model) ?? defaultModelOption(mode());
+    return byokOnly() ? byokOption(cloud, availableProviders()) ?? { ...cloud, references: 0, frames: undefined, resolutions: undefined } : cloud;
+  });
+  const options = createMemo(() => (byokOnly() ? byokCloudOptions(mode(), availableProviders()) : modelOptions(mode())));
+  // A saved config may name a model the enabled providers do not run.
+  createEffect(() => {
+    const ids = cloudLike() && !providers.loading ? options().map((o) => o.id) : [];
+    if (ids.length && !ids.includes(config().model)) handleModelChange(ids[0]);
+  });
 
   /** What generating costs as set: the price on the generate button. */
   const settledConfig = useDebounced(config);
@@ -207,6 +241,10 @@ export function PromptInput(props: PromptInputProps) {
 
   const effectiveStartFrameId = createMemo(() => frameId("start"));
   const effectiveEndFrameId = createMemo(() => frameId("end"));
+  const byokRefs = () => mode() === "VIDEO"
+    ? [effectiveStartFrameId(), effectiveEndFrameId()].filter((id): id is string => id !== null)
+    : effectiveImageRefIds();
+  const missingStartFrame = () => byokOnly() && mode() === "VIDEO" && !!effectiveEndFrameId() && !effectiveStartFrameId();
 
   const [recentPrompts, setRecentPrompts] = createStoredSignal(
     store.define<string[]>("prompt-input.recent-prompts", []),
@@ -314,13 +352,62 @@ export function PromptInput(props: PromptInputProps) {
     setRecentPrompts([]);
   };
 
-  const submitByok = (provider: ByokProvider) => {
-    const model = byokModel(provider);
+  const askAgent = () => {
+    const text = prompt().trim();
+    const provider = byok();
+    if (!text || !project.dir() || (byokOnly() && !provider) || missingStartFrame()) return;
+
+    const lib = library();
+    const file = (id: string | null) => {
+      const asset = id ? lib?.get(id) : undefined;
+      return asset ? { path: asset.path } : undefined;
+    };
+    const images = (provider ? byokRefs() : effectiveImageRefIds()).map(file).filter((image) => image !== undefined);
+    const references = images.length ? images : undefined;
+    const { model, aspectRatio, count, duration, resolution, voice } = config();
+    const pick = provider && cloudLike() ? byokRequest(config(), images.length, availableProviders()) : undefined;
+    const input = provider
+      ? {
+          ...Object.fromEntries(Object.entries(pick?.input ?? fields()).filter(([, value]) => value !== "")),
+          provider,
+          model: pick?.model.id ?? byokModel(provider).id,
+          voice: byokVoice() ? byokVoiceSubmit(provider, fields().voice) : undefined,
+          prompt: text,
+          images: references,
+        }
+      : {
+          model, prompt: text, aspectRatio, count, duration, resolution, voice, images: references,
+          startFrame: file(effectiveStartFrameId()), endFrame: file(effectiveEndFrameId()),
+        };
+    const request = [
+      "Verify the editor is open to this chat's project, then create media using these inputs with the Diffusion MCP generate tool or the editor CLI. Poll the job and tell me where the result is saved.",
+      ...(provider ? ["Use the selected provider. If agent access is disabled, tell me which AI Providers setting to enable."] : []),
+      JSON.stringify(input, null, 2),
+    ].join("\n\n");
+    const key = draftKey(project.id(), null);
+    const existing = draft(key).text;
+    setDraftText(key, existing.trim() ? `${existing}\n\n${request}` : request);
+    setActiveChat(project.id(), null);
+    if (!uiVisible()) toggleUI();
+    setSidebarTab("chat");
+    close();
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("[data-chat-composer]")?.focus());
+  };
+
+  const submitByok = async (provider: ByokProvider) => {
     const text = prompt().trim();
     const dir = project.dir();
     if (byokRun()) return;
-    if (text.length > model.input.prompt.maxLength) {
-      setByokNote({ error: true, text: `The prompt is longer than ${model.input.prompt.maxLength} characters.` });
+    if (missingStartFrame()) {
+      setByokNote({ error: true, text: "Add a start frame to use an end frame." });
+      return;
+    }
+    const refs = byokRefs();
+    const pick = cloudLike() ? byokRequest({ ...config(), prompt: text }, refs.length, availableProviders()) : undefined;
+    const model = pick?.model ?? byokModel(provider);
+    const maxLength = (model.input as { prompt: { maxLength: number } }).prompt.maxLength;
+    if (text.length > maxLength) {
+      setByokNote({ error: true, text: `The prompt is longer than ${maxLength} characters.` });
       return;
     }
     if (!dir) {
@@ -328,26 +415,31 @@ export function PromptInput(props: PromptInputProps) {
       return;
     }
 
-    const input: Record<string, unknown> = { ...fields(), model: model.id, prompt: text };
+    const input: Record<string, unknown> = pick?.input ?? { ...fields(), model: model.id, prompt: text };
+    if (input.voice !== undefined) input.voice = byokVoiceSubmit(provider, input.voice);
     for (const key of Object.keys(input)) if (input[key] === "") delete input[key];
-    const audio = model.capability === "text-to-speech";
     const controller = new AbortController();
     setByokRun(controller);
     setByokNote(undefined);
     setByokStatus("Submitting");
+    const lib = library();
+    if (pick && refs.length && lib) {
+      try {
+        input.images = await readByokImages(lib, refs.map((id) => lib.get(id)!));
+      } catch (error) {
+        setByokRun(undefined);
+        setByokStatus("");
+        setByokNote({ error: true, text: `A reference image could not be read: ${error instanceof Error ? error.message : "unknown error"}` });
+        return;
+      }
+    }
     let last: ByokJobView["status"] | undefined;
     const where = folderName(dir);
+    const output = (pick && outputOf(config())) || { kind: "audio" as const, count: 1, size: { ...AUDIO_SIZE }, title: `${model.displayName} failed` };
     patch({ prompt: "" });
     resizeTextarea();
 
-    runByok(
-      {
-        kind: audio ? "audio" : "image",
-        count: audio ? 1 : Number(input.numImages ?? 1),
-        size: audio ? { ...AUDIO_SIZE } : ASPECT_RATIO_DIMENSIONS["16:9"]!,
-        title: `${model.displayName} failed`,
-      },
-      {
+    runByok(output, {
         provider,
         input,
         projectDir: dir,
@@ -373,9 +465,14 @@ export function PromptInput(props: PromptInputProps) {
   };
 
   const handleSubmit = async () => {
-    if (!hasPromptText()) return;
+    if (!hasPromptText() || (byokOnly() && providers.loading)) return;
     const provider = byok();
     if (provider) return submitByok(provider);
+    // BYOK-only never falls back to the Cloud.
+    if (byokOnly()) {
+      toast.error(providerStatus());
+      return;
+    }
 
     const currentConfig = { ...config(), prompt: prompt().trim() };
 
@@ -512,7 +609,7 @@ export function PromptInput(props: PromptInputProps) {
       onDrop={handleDrop}
     >
       <PromptInputActions />
-      <Show when={!byok()}>
+      <Show when={!byokOnly() || cloudLike()}>
       <Switch>
         <Match when={maxImageReferences() > 0}>
           <div class="flex w-full items-start gap-2 overflow-x-auto">
@@ -671,30 +768,14 @@ export function PromptInput(props: PromptInputProps) {
         </div>
       </Show>
       <Show when={byok()}>
-        <div class="px-1 text-xs text-muted-foreground">Saves to {folderName(project.dir())}</div>
+        {(provider) => (
+          <div class="px-1 text-xs text-muted-foreground">
+            {byokCatalog[provider()].displayName} · Saves to {folderName(project.dir())}
+          </div>
+        )}
       </Show>
       <div class="flex min-h-4 w-full items-center justify-between">
         <div class="flex min-w-0 items-center gap-1 overflow-x-auto pr-1">
-          <Show when={providers().length > 0}>
-            <PromptInputCompactMenu
-              aria-label="Select provider"
-              menuLabel="Provider"
-              value={() => byok() ?? "cloud"}
-              options={[
-                { value: "cloud", label: "Diffusion Studio Cloud", triggerLabel: "Cloud" },
-                ...providers().map((id) => ({
-                  value: id,
-                  label: `${byokCatalog[id].displayName} (${byokModel(id).displayName})`,
-                  triggerLabel: byokCatalog[id].displayName,
-                })),
-              ]}
-              onChange={pickProvider}
-            />
-          </Show>
-          <Show
-            when={!byok()}
-            fallback={<ByokSettings provider={byok()!} values={fields()} onChange={(key, value) => setFields((prev) => ({ ...prev, [key]: value }))} />}
-          >
           <PromptInputCompactMenu
             aria-label="Select prompt mode"
             menuLabel="Generate"
@@ -716,14 +797,44 @@ export function PromptInput(props: PromptInputProps) {
           </Tooltip>
           <Show when={settingsVisible()}>
             <Separator orientation="vertical" class="min-h-5" />
-            <Show when={options().length > 1}>
+            <Show when={byokVoice() && byok()}>
+              <ModelMenu
+                searchPlaceholder="Search in voice models"
+                options={byokVoiceList()}
+                credits={() => undefined}
+                value={() => byokModel(byok()!).id}
+                onChange={(id) => setPickedProvider(byokVoiceList().find((m) => m.id === id)?.provider)}
+              />
+              <VoiceMenu
+                options={byokVoiceOptions(byok()!)}
+                value={() => String(fields().voice ?? "")}
+                onChange={(voice) => setFields((prev) => ({ ...prev, voice }))}
+              />
+            </Show>
+            <Show when={!byokVoice()}>
+            <Show when={options().length > (byokOnly() ? 0 : 1)}>
               <ModelMenu
                 searchPlaceholder={`Search in ${modeLabel()} models`}
                 options={options()}
-                credits={defaultPrice}
+                credits={byokOnly() ? () => undefined : defaultPrice}
                 value={modelAccessor}
                 onChange={handleModelChange}
               />
+            </Show>
+            <Show when={byokOnly() && config().model === "elevenlabs-music" && musicProviders().length > 1}>
+              <PromptInputCompactMenu
+                menuLabel="Music provider"
+                value={() => byok() ?? ""}
+                options={musicProviders().map((id) => ({ value: id, label: byokCatalog[id].displayName }))}
+                onChange={(id) => setMusicProvider(id as ByokProvider)}
+              />
+            </Show>
+            <Show when={byok() && mode() === "VIDEO"}>
+              <label class="flex shrink-0 items-center gap-1 px-1 text-xs text-muted-foreground">
+                <input type="checkbox" checked={config().generateAudio ?? false}
+                  onChange={(event) => patch({ generateAudio: event.currentTarget.checked })} />
+                Audio
+              </label>
             </Show>
             <Show when={aspectRatioOptions().length > 0}>
               <PromptInputCompactMenu
@@ -774,15 +885,34 @@ export function PromptInput(props: PromptInputProps) {
             <Show when={option().voices}>
               {(voices) => <VoiceMenu options={voices()} value={voiceAccessor} onChange={(v) => patch({ voice: v })} />}
             </Show>
-          </Show>
+            </Show>
           </Show>
         </div>
+        <Show when={hasHost()}>
+          <Button
+            variant="ghost"
+            class="ml-auto mr-1 gap-1 text-muted-foreground focus-ring"
+            disabled={!prompt().trim() || !project.dir() || (byokOnly() && !byok()) || missingStartFrame()}
+            onClick={askAgent}
+          >
+            <Icon name="ask-chat" />
+            Ask Agent
+          </Button>
+        </Show>
+        <Show
+          when={!unavailable()}
+          fallback={
+            <span role="status" class="min-w-0 text-right text-xs text-muted-foreground">
+              {providerStatus()}
+            </span>
+          }
+        >
         <Tooltip>
           <TooltipTrigger
             as={Button}
             variant="default"
             size="icon-square"
-            disabled={!hasPromptText() || !!byokRun()}
+            disabled={!hasPromptText() || !!byokRun() || (byokOnly() && providers.loading)}
             onClick={handleSubmit}
           >
             <Icon name="arrow-right" class="-rotate-90" />
@@ -794,7 +924,7 @@ export function PromptInput(props: PromptInputProps) {
             </div>
             <Show
               when={!byok()}
-              fallback={<span class="font-normal text-muted-foreground">Cost unavailable</span>}
+              fallback={<span class="font-normal text-muted-foreground">{byok() === "apple" ? "Free, on this Mac" : "Billed by your provider"}</span>}
             >
               <Show when={credits() !== undefined}>
                 <span class="font-normal text-muted-foreground">
@@ -804,6 +934,7 @@ export function PromptInput(props: PromptInputProps) {
             </Show>
           </TooltipContent>
         </Tooltip>
+        </Show>
       </div>
       <Show when={isDragging()}>
         <div class="absolute inset-0 z-20 rounded-xl bg-background border border-primary p-2 overflow-hidden">
@@ -819,52 +950,9 @@ export function PromptInput(props: PromptInputProps) {
 }
 
 /** A price after a label, in a row with a gap: · ⊕ 46. Nothing without one. */
-/** The fields of a BYOK provider's model, all from the catalog: a menu for choices or a range, text otherwise. */
-function ByokSettings(props: { provider: ByokProvider; values: Record<string, unknown>; onChange(key: string, value: unknown): void }) {
-  return (
-    <For each={byokFields(props.provider)}>
-      {([key, spec]) => {
-        const label = key[0].toUpperCase() + key.slice(1).replace(/([A-Z])/g, " $1").toLowerCase();
-        const options = () =>
-          spec.values?.map((value) => ({ value, label: value })) ??
-          (spec.min !== undefined && spec.max !== undefined
-            ? Array.from({ length: spec.max - spec.min + 1 }, (_, i) => ({ value: String(spec.min! + i), label: String(spec.min! + i) }))
-            : undefined);
-        return (
-          <Show
-            when={options()}
-            fallback={
-              <input
-                type="text"
-                aria-label={label}
-                placeholder={label}
-                maxLength={spec.maxLength}
-                class="h-8 w-32 rounded-md bg-transparent px-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:bg-input"
-                value={String(props.values[key] ?? "")}
-                onInput={(event) => props.onChange(key, event.currentTarget.value)}
-                onKeyDown={(event) => event.stopPropagation()}
-              />
-            }
-          >
-            {(items) => (
-              <PromptInputCompactMenu
-                aria-label={`Select ${label.toLowerCase()}`}
-                menuLabel={label}
-                value={() => String(props.values[key] ?? "")}
-                options={items()}
-                onChange={(value) => props.onChange(key, spec.min === undefined ? value : Number(value))}
-              />
-            )}
-          </Show>
-        );
-      }}
-    </For>
-  );
-}
-
 function CreditsTag(props: { credits: number | undefined }) {
   return (
-    <Show when={props.credits}>
+    <Show when={!byokOnly() && props.credits}>
       {(credits) => (
         <>
           <Icon name="dot" class="size-3 text-muted-foreground" />
@@ -1164,9 +1252,9 @@ function DurationRangeMenu(props: DurationRangeMenuProps) {
 
 type ModelMenuProps = {
   searchPlaceholder: string;
-  options: { id: ModelId; name: string; description: string; icon: string }[];
+  options: { id: string; name: string; description: string; icon: string }[];
   /** A model's price at its default settings, when it has one. */
-  credits(model: ModelId): number | undefined;
+  credits(model: string): number | undefined;
   value: Accessor<string>;
   onChange(value: string): void;
 }
@@ -1344,7 +1432,7 @@ function ModelMenu(props: ModelMenuProps) {
 }
 
 type VoiceMenuProps = {
-  options: { value: string; label: string; thumbnail: string; description: string; previewUrl: string }[];
+  options: VoiceOption[];
   value: Accessor<string>;
   onChange(value: string): void;
 }
@@ -1467,11 +1555,13 @@ function VoiceMenu(props: VoiceMenuProps) {
                     <div
                       class="group/thumb relative grid size-8 rounded-full overflow-hidden shrink-0 place-items-center"
                       onClick={(e) => {
+                        if (!option.previewUrl) return;
                         e.stopPropagation();
                         togglePreview(option.value);
                       }}
                     >
                       <img src={option.thumbnail} alt={option.label} class="w-full h-full object-cover" />
+                      <Show when={option.previewUrl}>
                       <div
                         class="absolute inset-0 grid place-items-center rounded-full bg-black/0 transition-colors group-hover/thumb:bg-black/60"
                         classList={{ "bg-black/60": isPlaying() }}
@@ -1481,6 +1571,7 @@ function VoiceMenu(props: VoiceMenuProps) {
                           class={cx("text-white transition-opacity group-hover/thumb:opacity-100", isPlaying() ? "opacity-100" : "opacity-0")}
                         />
                       </div>
+                      </Show>
                     </div>
                     <div class="min-w-0 flex-1 text-muted-foreground">
                       <div

@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Button } from "@/components/ui/button";
+import { byokOnly } from "@/lib/byok-mode";
 import { For, Show, Match, Switch, createMemo, createResource, createSignal, type Accessor } from "solid-js";
 import {
   formatAspectRatio,
@@ -113,7 +114,7 @@ export function AssetInfoPanel() {
 }
 
 export function useAssetMetadataRows(asset: Accessor<Asset | undefined>) {
-  const [job] = createResource(() => asset()?.job, (id) => api.jobs.get.query({ id }));
+  const [job] = createResource(() => (byokOnly() ? undefined : asset()?.job), (id) => api.jobs.get.query({ id }));
 
   return createMemo(() => {
     const a = asset();

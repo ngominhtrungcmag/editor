@@ -5,6 +5,7 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createStore } from "solid-js/store";
 import { api } from "@/lib/api";
+import { byokOnly } from "@/lib/byok-mode";
 
 import type { GenerateRequestInput, ModelId, ModelInfo } from "@diffusionstudio/api-contract";
 import type { GenerationConfig } from "./types";
@@ -36,7 +37,7 @@ const pending = new Set<string>();
  * is back. A request the API couldn't price is asked again on a later read.
  */
 export function priceOf(config: GenerationConfig): number | undefined {
-  const request = estimateRequest(config);
+  const request = byokOnly() ? undefined : estimateRequest(config);
   if (!request) return undefined;
   const key = JSON.stringify(request);
   const credits = prices[key];
@@ -63,6 +64,7 @@ let catalogRequested = false;
  * the price list is in, and for a model priced by something else.
  */
 export function chargeOf(model: ModelId, seconds?: number): number | undefined {
+  if (byokOnly()) return undefined;
   if (!catalogRequested) {
     catalogRequested = true;
     api.models.list.query().then(setCatalog, () => (catalogRequested = false));

@@ -5,7 +5,7 @@
 import { app, dialog, shell, type BrowserWindow } from "electron";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { watch, type FSWatcher } from "node:fs";
+import { existsSync, watch, type FSWatcher } from "node:fs";
 import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -616,7 +616,7 @@ const EMPTY_MANIFEST = { version: 1, folders: [], assets: [] };
  */
 const readme = (displayName: string): string => `# ${displayName}
 
-A Diffusion Studio project: a video composition authored as code. The folder is
+An Orbital Studio project: a video composition authored as code. The folder is
 a plain npm package whose entry file is a [Solid](https://www.solidjs.com)
 component; the app compiles it and renders every element into an editable node
 on the canvas.
@@ -717,9 +717,9 @@ All of them talk to the running app, except \`fonts\`.
 
 ## Reference
 
-- [JSX reference](https://github.com/diffusionstudio/editor/blob/main/docs/reference/jsx/README.md): elements, timing, paints, captions
-- [Tool reference](https://github.com/diffusionstudio/editor/blob/main/docs/reference/tools/README.md): every tool and command, its options and its output
-- [Examples](https://github.com/diffusionstudio/editor/tree/main/docs/examples): runnable compositions to read
+- [JSX reference](https://github.com/ngominhtrungcmag/editor/blob/main/docs/reference/jsx/README.md): elements, timing, paints, captions
+- [Tool reference](https://github.com/ngominhtrungcmag/editor/blob/main/docs/reference/tools/README.md): every tool and command, its options and its output
+- [Examples](https://github.com/ngominhtrungcmag/editor/tree/main/docs/examples): runnable compositions to read
 `;
 
 // ---------------------------------------------------------------------------
@@ -971,18 +971,23 @@ const babelOptions = (file: string, filename: string, projectPlugins: PluginItem
 /**
  * Plugins contributed by the project's own babel config (`babel.config.js` or `.babelrc` at the root).
  */
-async function projectBabelPlugins(root: string, entry: string): Promise<PluginItem[]> {
+async function projectBabelPlugins(root: string, entry: string): Promise<PluginItem[] | undefined> {
   const { loadPartialConfigAsync } = load<Babel>("@babel/core");
   const partial = await loadPartialConfigAsync({ root, filename: join(root, entry), babelrc: true });
-  if (!partial?.hasFilesystemConfig()) return [];
+  if (!partial?.hasFilesystemConfig()) return undefined;
   if (partial.options.presets?.length) {
     console.warn(`[projects] babel config in ${root}: presets are not supported here and were ignored`);
   }
   return partial.options.plugins ?? [];
 }
 
+// Project plugins may read inputs outside the source file.
+const builtinTransforms = new Map<string, { source: string; code: string }>();
+const MAX_BUILTIN_TRANSFORMS = 64;
+const MAX_TRANSFORM_BYTES = 256 * 1024;
+
 /** Runs project sources (not node_modules) through Solid's universal JSX transform. */
-function solidLoader(root: string, projectPlugins: PluginItem[]): Plugin {
+function solidLoader(root: string, projectPlugins?: PluginItem[]): Plugin {
   const { transformAsync } = load<Babel>("@babel/core");
   return {
     name: "solid-universal",
@@ -995,8 +1000,24 @@ function solidLoader(root: string, projectPlugins: PluginItem[]): Plugin {
         const source = await readFile(args.path, "utf8");
         // The project-relative name is half of every element's id, so it is
         // spelled the one way both directions of ./source spell it.
-        const result = await transformAsync(source, babelOptions(name.split(sep).join("/"), args.path, projectPlugins));
-        return { contents: result?.code ?? "", loader: "js" };
+        const key = JSON.stringify([root, args.path]);
+        const cached = projectPlugins === undefined ? builtinTransforms.get(key) : undefined;
+        if (cached?.source === source) {
+          builtinTransforms.delete(key);
+          builtinTransforms.set(key, cached);
+          return { contents: cached.code, loader: "js" };
+        }
+
+        const result = await transformAsync(source, babelOptions(name.split(sep).join("/"), args.path, projectPlugins ?? []));
+        const code = result?.code ?? "";
+        if (projectPlugins === undefined && (source.length + code.length) * 2 <= MAX_TRANSFORM_BYTES) {
+          builtinTransforms.delete(key);
+          builtinTransforms.set(key, { source, code });
+          if (builtinTransforms.size > MAX_BUILTIN_TRANSFORMS) {
+            builtinTransforms.delete(builtinTransforms.keys().next().value!);
+          }
+        }
+        return { contents: code, loader: "js" };
       });
     },
   };
@@ -1030,7 +1051,7 @@ export async function compileProject(dir: string): Promise<CompileResult> {
 
   // A config that fails to evaluate (or names a plugin that isn't installed)
   // is the project's error, reported like any other compile failure.
-  let projectPlugins: PluginItem[];
+  let projectPlugins: PluginItem[] | undefined;
   try {
     projectPlugins = await projectBabelPlugins(root, entry);
   } catch (error) {
@@ -1141,7 +1162,7 @@ export async function writeManifest(dir: string, manifest: unknown): Promise<voi
   const finish = startWrite(dir);
   try {
     const path = join(dir, MANIFEST_FILE);
-    const text = `# Diffusion Studio asset library. Edited by the app; hand edits are read on the next load.
+    const text = `# Orbital Studio asset library. Edited by the app; hand edits are read on the next load.
 ${stringifyYaml(manifest, { lineWidth: 0 })}`;
     noteContent(path, text);
     await writeFileAtomic(path, text);
@@ -1396,6 +1417,11 @@ const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 export function watchProject(window: BrowserWindow | null, dir: string): void {
   if (watchers.has(dir)) return;
 
+  // macOS can report the root's basename for a change to the root itself.
+  // Remember an absent namesake so those events dedupe like any other path.
+  const rootNamesake = join(dir, basename(dir));
+  const rootNamesakeExists = existsSync(rootNamesake);
+
   // Events are answered one at a time: answering one means reading the file
   // back, and two reads in flight could settle out of order, leaving `known`
   // holding the older of two contents — and with it a change that would then
@@ -1424,6 +1450,7 @@ export function watchProject(window: BrowserWindow | null, dir: string): void {
       })
       .catch(() => { });
   });
+  if (!rootNamesakeExists) known.set(rootNamesake, ABSENT);
   watcher.on("error", () => unwatchProject(dir));
   watchers.set(dir, watcher);
 }

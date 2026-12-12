@@ -6,12 +6,20 @@
 // the desktop main-process gateway, the CLI and the MCP proxy. Browser-safe:
 // only the provider catalog, never adapters or credentials.
 
-import { PROVIDER_IDS, isProviderId, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
+import { PROVIDER_IDS, defaultModel, findModel, isProviderId, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
 import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
 import { DapiError } from "./errors";
 import type { DapiErrorCode } from "./errors";
 
-export { PROVIDER_IDS as BYOK_PROVIDER_IDS, isProviderId as isByokProvider, providerCatalog as byokCatalog };
+export {
+  PROVIDER_IDS as BYOK_PROVIDER_IDS,
+  isProviderId as isByokProvider,
+  providerCatalog as byokCatalog,
+  /** The provider's default model: the first one its catalog lists. */
+  defaultModel as byokDefaultModel,
+  /** The provider's model with this id, or undefined. */
+  findModel as byokFindModel,
+};
 export type { ProviderId as ByokProvider };
 
 /** Every BYOK job id: this prefix and a UUID, allocated by the main process. */
@@ -21,11 +29,24 @@ export function isByokJobId(id: unknown): id is string {
   return typeof id === "string" && id.startsWith(BYOK_JOB_PREFIX);
 }
 
-/** The model id each provider runs, from the catalog. */
-export const BYOK_MODEL_IDS = PROVIDER_IDS.map((provider) => providerCatalog[provider].model.id);
+/** Every model id the providers run, from the catalog. */
+export const BYOK_MODEL_IDS = PROVIDER_IDS.flatMap((provider) => providerCatalog[provider].models.map((model) => model.id));
 
 /** Request fields BYOK models take besides `model` and `prompt`, from the catalog. */
-export const BYOK_FIELDS = ["style", "voice", "imageSize", "numImages", "outputFormat"] as const;
+export const BYOK_FIELDS = ["style", "voice", "imageSize", "numImages", "outputFormat", "images", "duration", "aspectRatio", "resolution", "generateAudio", "loop", "scale"] as const;
+
+/**
+ * An input image as the editor hands it to main: its bytes and type, and the
+ * library path (`src`) when it came from the project's library.
+ */
+export type ByokImage = { bytes: Uint8Array; mediaType: string; src?: string };
+
+/**
+ * What a job was asked to do, for rerun and reuse: the model id and the
+ * request's own fields. Never a key, never image bytes: `images` holds
+ * library paths, and only when every image came from the library.
+ */
+export type ByokInput = { model: string; prompt?: string; images?: string[]; [field: string]: unknown };
 
 /**
  * Cloud-only flags a BYOK request must not carry. Checked before any file is
@@ -84,6 +105,8 @@ export type ByokJobView = {
   projectDir?: string;
   /** When the job was submitted, ms since the epoch. */
   createdAt: number;
+  /** The request, without keys or image bytes. */
+  input: ByokInput;
   /** BYOK cost is not verified in this milestone. */
   cost: "unavailable";
   /** Saved files: library `src` and absolute `path` once imported. */
@@ -99,9 +122,12 @@ export type ByokJobView = {
 export type ByokImportRequest = {
   jobId: string;
   projectDir: string;
+  projectId?: string;
   path: string | null;
   provider: ProviderId;
   model: string;
+  /** The request that made the files, to store on the imported asset. */
+  input: ByokInput;
   files: { filename: string; mediaType: string; bytes: Uint8Array }[];
 };
 

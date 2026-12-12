@@ -9,6 +9,7 @@
 // one, and says which nodes are under the pointer.
 
 import { createSignal, For, Show, splitProps } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 import { useWorld } from "@diffusionstudio/koota-solid";
 import {
   ContextMenu,
@@ -289,7 +290,7 @@ function MenuSections(props: MenuSectionsProps) {
         <Show when={command.shortcut}>
           {(keys) => <ContextMenuShortcut>{keys().join("")}</ContextMenuShortcut>}
         </Show>
-        <Show when={command.credits?.()}>
+        <Show when={!byokOnly() && command.credits?.()}>
           {(credits) => (
             <ContextMenuShortcut class="flex items-center tracking-normal tabular-nums">
               <Icon name="ai-credits-small" class="-my-1" />

@@ -3,6 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 export { ProviderError, type ProviderErrorCode } from "./errors.js";
+export type { AppleSpeak, AppleUpscale } from "./apple.js";
+export { sniffImage } from "./validation.js";
+export { validateFalJob } from "./fal.js";
+export { imageOutput, MAX_MEDIA_BYTES, mp4Output } from "./media.js";
 export { createProviderRegistry, type ProviderRegistryOptions } from "./registry.js";
 export type {
   CancelResult,

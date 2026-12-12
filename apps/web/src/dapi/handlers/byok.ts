@@ -7,7 +7,7 @@
 // listed over MCP.
 
 import { getLibrary } from "@diffusionstudio/runtime";
-import { DapiError, generatedPath } from "@diffusionstudio/dapi";
+import { BYOK_JOB_PREFIX, DapiError, generatedPath } from "@diffusionstudio/dapi";
 
 import { destination, storeAt } from "../lib/outputs";
 
@@ -30,22 +30,30 @@ export async function byokImport(request: ByokImportRequest, ctx: ToolContext): 
   const { jobId, projectDir, path, files } = request;
   const open = () => {
     const session = ctx.session();
-    if (!session || session.project.dir() !== projectDir) {
+    if (!session || session.project.dir() !== projectDir || (request.projectId && session.project.id() !== request.projectId)) {
       throw new DapiError("no-project", `The result belongs to the project at ${projectDir}; reopen it to receive the files.`);
     }
     return session;
   };
   const session = open();
   const library = getLibrary(session.world);
+  if (request.projectId) {
+    await library.whenLoaded();
+    open();
+  }
   // Oldest first: the files were stored in order, so a retry after a partial import carries on.
   const assets = library.list().filter((asset) => asset.job === jobId).reverse();
   for (const [i, file] of files.entries()) {
     if (i < assets.length) continue;
     open(); // right before storing, after any wait
-    const name = path === null ? file.filename : generatedPath(path, file.filename, i, files.length);
+    // A replay needs the same default destination even if the file made it to disk before the manifest.
+    const output = path ?? (request.projectId ? `image-${jobId.slice(BYOK_JOB_PREFIX.length)}` : file.filename);
+    const name = generatedPath(output, file.filename, i, files.length);
     const asset = await storeAt(library, name, new Blob([file.bytes as BlobPart], { type: file.mediaType }));
-    assets.push(library.update(asset, { job: jobId }));
+    open();
+    assets.push(library.update(asset, { job: jobId, byok: request.input }));
   }
+  if (request.projectId) await library.flush(true);
   const dir = session.project.dir();
   return assets.slice(0, files.length).map((asset, i) => ({ filename: files[i]!.filename, path: `${dir}/${asset.source}`, src: asset.path }));
 }

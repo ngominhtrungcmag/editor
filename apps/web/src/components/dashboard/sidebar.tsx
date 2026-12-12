@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show, type JSX } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/context/auth";
@@ -55,7 +56,7 @@ export function DashboardSidebarHeader() {
       <Icon name="diffusion-logo-large" class="text-muted-foreground" />
       <div class="flex w-full flex-col items-start gap-1 text-muted-foreground">
         <p class="w-full text-2xl leading-5 font-450 text-muted-foreground">
-          Diffusion Studio
+          Orbital Studio
         </p>
         <div class="flex w-full items-center py-0.5">
           <p class="w-full overflow-hidden text-xxs whitespace-nowrap text-ellipsis text-muted-foreground opacity-50">
@@ -75,7 +76,7 @@ export function DashboardSidebarTitleBar() {
   return (
     <div class="flex h-10 shrink-0 items-center gap-2 pl-3 pr-4">
       <Icon name="diffusion-logo" class="shrink-0 text-muted-foreground" />
-      <p class="min-w-0 flex-1 truncate text-xs font-450 text-muted-foreground">Diffusion Studio</p>
+      <p class="min-w-0 flex-1 truncate text-xs font-450 text-muted-foreground">Orbital Studio</p>
       <p class="shrink-0 text-xxs text-muted-foreground">v{APP_VERSION}</p>
     </div>
   );
@@ -193,9 +194,11 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
           <span class="truncate text-xs font-450 text-foreground">
             {displayName()}
           </span>
-          <span class="truncate text-xxs text-muted-foreground">
-            {planLabel()}
-          </span>
+          <Show when={!byokOnly()}>
+            <span class="truncate text-xxs text-muted-foreground">
+              {planLabel()}
+            </span>
+          </Show>
         </div>
         <Icon name="settings" class="shrink-0 text-muted-foreground" />
       </button>

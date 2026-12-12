@@ -5,9 +5,9 @@
 export { generateCaptions } from './captions';
 export { topMedia } from './media';
 export { findPlacement, PLACEMENT_GAP } from './placement';
-export { generate, transform, uploadAsset } from './run';
+export { generate, removeBackgroundLocally, transform, uploadAsset, upscaleLocally } from './run';
 export { trackPlaceholder } from './placeholder';
 
 export type { MediaPaintType, NodeMedia } from './media';
-export type { ByokRun, GenerationOutput } from './run';
+export type { ByokRun, GenerationOutput, LocalTool } from './run';
 export type { GenerationState, Placeholder } from './placeholder';

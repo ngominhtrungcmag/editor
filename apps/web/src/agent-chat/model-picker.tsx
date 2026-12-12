@@ -32,9 +32,8 @@ import type { HarnessId, HarnessInfo, ModelRef } from "@diffusionstudio/agent-ch
 import { effortOptions } from "./effort";
 import { chatState, ensureConnected, modelLabel, refreshHarnesses } from "./store";
 
-/** The icons `lib/agents.ts` used, by harness. */
 export const harnessIcon = (harness: HarnessId | null | undefined): string =>
-  harness === "claude" ? "claude-code" : harness === "codex" ? "codex" : harness === "antigravity" ? "agent.google-antigravity" : "fx";
+  harness === "claude" ? "agent.claude-code" : harness === "codex" ? "agent.codex" : harness === "antigravity" ? "agent.google-antigravity" : harness === "opencode2" ? "agent.opencode" : harness === "pi" ? "agent.pi" : harness === "local" ? "mac-device" : "fx";
 
 function unavailableLabel(harness: HarnessInfo): string {
   switch (harness.status) {
@@ -67,7 +66,12 @@ export function ModelPicker(props: ModelPickerProps) {
         aria-label="Choose the agent and model"
         class={cx("text-muted-foreground hover:bg-muted data-[expanded]:bg-muted", props.class)}
       >
-        <span class="max-w-40 truncate">{modelLabel(props.value)}</span>
+        <span class="flex min-w-0 items-center gap-1">
+          <Show when={props.value}>
+            {(model) => <Icon name={harnessIcon(model().harness)} class="size-5" />}
+          </Show>
+          <span class="max-w-40 truncate">{modelLabel(props.value)}</span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent class="w-48">

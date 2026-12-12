@@ -21,6 +21,7 @@ import type { Engine } from "@/engine";
  */
 export type OpenProject = {
   dir: () => string;
+  id: () => string;
 };
 
 /** What only an open project can offer: the world drawing it, the engine running it, and which project that is. */

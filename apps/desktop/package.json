@@ -1,17 +1,18 @@
 {
   "name": "@diffusionstudio/desktop",
   "private": true,
-  "version": "0.216.0",
+  "productName": "Orbital Studio",
+  "version": "0.216.1-beta.1",
   "license": "MPL-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/diffusionstudio/editor.git"
+    "url": "https://github.com/ngominhtrungcmag/editor.git"
   },
   "main": "dist/main.js",
   "scripts": {
     "build:preload": "esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.js",
     "build:main": "esbuild src/main.ts --bundle --platform=node --format=cjs --loader:.png=binary --external:electron --external:esbuild --external:@babel/core --external:@babel/preset-typescript --external:babel-preset-solid --outfile=dist/main.js",
-    "build:native": "node scripts/build-native.mjs",
+    "build:native": "node scripts/build-native.mjs && node scripts/build-apple-ai.mjs",
     "build": "npm run check && npm run build:main && npm run build:preload && npm run build:agent-host && npm run build:native",
     "build:web": "npm --prefix ../web run build:desktop",
     "stage:cli": "npm --prefix ../cli run build && node scripts/stage-cli.mjs",

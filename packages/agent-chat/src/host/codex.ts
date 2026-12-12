@@ -73,9 +73,24 @@ function threadIdOf(result: unknown): string | null {
   return record.thread?.id ?? record.threadId ?? record.id ?? null;
 }
 
-function spawnAppServer(binary: string, cwd: string, env: Record<string, string>, mcpUrl: string | null): ChildProcess {
+/** Codex's built-in open-source providers (`model_provider` in config.toml). */
+export type LocalProvider = "ollama" | "lmstudio";
+
+/** "ollama/qwen3:8b" → { provider, name }; null for anything else. */
+export function parseLocalModel(id: string): { provider: LocalProvider; name: string } | null {
+  const match = /^(ollama|lmstudio)\/(.+)$/.exec(id);
+  return match ? { provider: match[1] as LocalProvider, name: match[2]! } : null;
+}
+
+export function spawnArgs(mcpUrl: string | null, provider?: LocalProvider): string[] {
   const args = ["app-server", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"];
+  if (provider) args.push("-c", `model_provider="${provider}"`);
   if (mcpUrl) args.push("-c", `mcp_servers.diffusion.url="${mcpUrl}"`);
+  return args;
+}
+
+function spawnAppServer(binary: string, cwd: string, env: Record<string, string>, mcpUrl: string | null, provider?: LocalProvider): ChildProcess {
+  const args = spawnArgs(mcpUrl, provider);
   const shell = needsShell(binary);
   return spawn(shell ? `"${binary}"` : binary, shell ? args.map(quoteArg) : args, {
     cwd,
@@ -147,17 +162,19 @@ class CodexSession implements HarnessSession {
   private readonly child: ChildProcess;
   private readonly peer: JsonRpcPeer;
   private threadId: string;
+  private readonly provider?: LocalProvider;
   private turn: Turn | null = null;
   private questions: QuestionBox | null = null;
   private interrupting = false;
   private closed = false;
 
-  constructor(policy: Policy, child: ChildProcess, peer: JsonRpcPeer, threadId: string) {
+  constructor(policy: Policy, child: ChildProcess, peer: JsonRpcPeer, threadId: string, provider?: LocalProvider) {
+    this.provider = provider;
     this.policy = policy;
     this.child = child;
     this.peer = peer;
     this.threadId = threadId;
-    this.resume = { codex: { threadId } };
+    this.resume = provider ? { local: { threadId } } : { codex: { threadId } };
     peer.onNotification = (method, params) => this.onNotification(method, params);
     peer.onRequest = (method, params) => this.onRequest(method, params);
     peer.onClose = () => {
@@ -166,14 +183,17 @@ class CodexSession implements HarnessSession {
     };
   }
 
-  static async start(options: OpenOptions, policy: Policy, binary: string, version: string): Promise<CodexSession> {
-    const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null);
+  static async start(options: OpenOptions, policy: Policy, binary: string, version: string, provider?: LocalProvider): Promise<CodexSession> {
+    const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null, provider);
     const peer = new JsonRpcPeer(child);
     try {
       await initialize(peer, version);
-      const resumeId = options.resume && "codex" in options.resume ? options.resume.codex.threadId : null;
-      const threadId = await CodexSession.openThread(peer, options, policy, resumeId);
-      return new CodexSession(policy, child, peer, threadId);
+      const cursor = options.resume;
+      const resumeId = cursor && (provider ? "local" in cursor && cursor.local.threadId : "codex" in cursor && cursor.codex.threadId) || null;
+      // The server takes the bare model name; the provider rides on the spawn.
+      const opened = provider ? { ...options, model: parseLocalModel(options.model)?.name ?? options.model } : options;
+      const threadId = await CodexSession.openThread(peer, opened, policy, resumeId);
+      return new CodexSession(policy, child, peer, threadId, provider);
     } catch (error) {
       await killTree(child);
       throw error;
@@ -228,6 +248,15 @@ class CodexSession implements HarnessSession {
   async send(text: string, selection: TurnModel, emit: Emit): Promise<TurnOutcome> {
     if (this.turn) throw new Error("A turn is already running");
     if (this.closed) throw new Error("Codex exited");
+    if (this.provider) {
+      const wanted = parseLocalModel(selection.model);
+      if (wanted?.provider !== this.provider) {
+        const text = `This chat runs on ${LOCAL_LABELS[this.provider]}. Start a new chat to use another provider.`;
+        emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "error", text } });
+        return { status: "failed", error: text };
+      }
+      selection = { ...selection, model: wanted.name };
+    }
     this.interrupting = false;
     this.questions = new QuestionBox(emit);
     return new Promise<TurnOutcome>((resolve, reject) => {
@@ -505,5 +534,62 @@ export class CodexHarness implements Harness {
       });
     }
     return CodexSession.start(options, this.policy, binary, this.version);
+  }
+}
+
+const LOCAL_LABELS: Record<LocalProvider, string> = { ollama: "Ollama", lmstudio: "LM Studio" };
+
+/** Short GET for the probes; null when the server does not answer. */
+async function getJson(url: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(1500)]) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+function ollamaBase(env: HostEnv): string {
+  const host = (env.env.OLLAMA_HOST ?? process.env.OLLAMA_HOST ?? "").trim();
+  if (!host) return "http://127.0.0.1:11434";
+  const url = /^https?:\/\//.test(host) ? host : `http://${host}`;
+  // 0.0.0.0 is a bind address, not somewhere to connect.
+  return url.replace(/\/$/, "").replace("//0.0.0.0", "//127.0.0.1");
+}
+
+/** Codex over a local server (Ollama, LM Studio): the Codex harness with a built-in open-source provider. */
+export class LocalHarness implements Harness {
+  readonly id = "local" as const;
+  private readonly version: string;
+  private readonly policy: Policy = { full: true };
+
+  constructor(version = "0.0.0") {
+    this.version = version;
+  }
+
+  async probe(env: HostEnv, signal: AbortSignal): Promise<HarnessInfo> {
+    const label = HARNESS_LABELS.local;
+    if (!resolveBinary("codex", env)) return { id: this.id, label, status: "not-installed", detail: "Needs the Codex CLI", models: [] };
+    const [ollama, lmstudio] = await Promise.all([
+      getJson(`${ollamaBase(env)}/api/tags`, signal) as Promise<{ models?: { name?: string }[] } | null>,
+      getJson("http://127.0.0.1:1234/v1/models", signal) as Promise<{ data?: { id?: string }[] } | null>,
+    ]);
+    const models = [
+      ...(ollama?.models ?? []).flatMap((row) => (row.name ? [{ id: `ollama/${row.name}`, label: `${row.name} · Ollama` }] : [])),
+      ...(lmstudio?.data ?? []).flatMap((row) => (row.id ? [{ id: `lmstudio/${row.id}`, label: `${row.id} · LM Studio` }] : [])),
+    ];
+    if (!models.length) {
+      const running = ollama || lmstudio;
+      return { id: this.id, label, status: "error", detail: running ? "No models installed. Pull one, e.g. qwen3-coder" : "Start Ollama or LM Studio", models: [] };
+    }
+    return { id: this.id, label, status: "ready", detail: "Tool use needs a model that supports tools (e.g. qwen3-coder, gpt-oss)", models, defaultModel: models[0]!.id };
+  }
+
+  async open(options: OpenOptions): Promise<HarnessSession> {
+    const binary = resolveBinary("codex", options.env);
+    if (!binary) throw new Error("Codex is not installed");
+    const parsed = parseLocalModel(options.model);
+    if (!parsed) throw new Error(`Unknown local model "${options.model}"`);
+    return CodexSession.start(options, this.policy, binary, this.version, parsed.provider);
   }
 }

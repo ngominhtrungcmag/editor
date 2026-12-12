@@ -3,6 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useCommand } from "@/context/commands";
+import { byokOnly } from "@/lib/byok-mode";
+import { byokEnabled } from "@/lib/byok";
+import { canEditImages } from "@/components/genai/byok-models";
 import { usePromptInput } from "@/context/prompt-input";
 import { useMediaSelection } from "@/components/genai/selection";
 import { restoreConfig } from "@/components/genai/saved-config";
@@ -18,7 +21,7 @@ export function EditWithPromptCommand() {
     group: "Generate",
     icon: "ai.edit-with-prompt",
     keywords: ["image", "prompt", "ai"],
-    available: () => imageMedia().length > 0,
+    available: () => (!byokOnly() || canEditImages(byokEnabled())) && imageMedia().length > 0,
     run: () => openPromptInput(restoreConfig("IMAGE")),
   });
 

@@ -61,6 +61,14 @@ export function registerByokIpc(
     const data = plain(request, ["provider", "input", "target"]);
     if (!isByokProvider(data.provider)) throw invalid();
     const input = record(data.input);
+    // The editor's input images: bytes and type, and the library path they came from; the gateway and adapter check the rest.
+    if (input.images !== undefined) {
+      if (!Array.isArray(input.images) || input.images.length > 8) throw invalid();
+      for (const image of input.images) {
+        const { src } = plain(image, ["bytes", "mediaType"], ["src"]);
+        if (src !== undefined && typeof src !== "string") throw invalid();
+      }
+    }
     const bound = target(data.target);
     const result = await gateway.submit({ provider: data.provider, args: input, source: "desktop", target: () => Promise.resolve(bound) });
     return deliver(gateway, result);

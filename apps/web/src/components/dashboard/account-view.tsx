@@ -4,6 +4,7 @@
 
 import { useSearchParams } from "@solidjs/router";
 import { Show, createEffect, createSignal } from "solid-js";
+import { byokOnly } from "@/lib/byok-mode";
 import { toast } from "somoto";
 import type { EmailPreferences } from "@diffusionstudio/api-contract";
 
@@ -690,7 +691,9 @@ export function DashboardAccountView() {
       <DashboardAccountLoginSecuritySection />
       <DashboardAccountActiveSessionsSection />
       <DashboardAccountLinkedAccountsSection />
-      <DashboardAccountPlanSection />
+      <Show when={!byokOnly()}>
+        <DashboardAccountPlanSection />
+      </Show>
       <DashboardAccountEmailPreferencesSection />
       <DashboardAccountDangerZoneSection />
     </DashboardScrollView>

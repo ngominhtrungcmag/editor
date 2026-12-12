@@ -4,6 +4,7 @@
 
 
 import { store } from './store';
+import { trackChildren } from './children';
 import {
 	ChildOf, Culled, Sequential, Group, Scene, Audio, Paint, AssetId,
 	Delay, Trim, PlaybackRate, SourceFrameRate, Keyframe, ItemIndex,
@@ -35,7 +36,8 @@ import type { Entity, Trait, World } from 'koota';
  * unhook explicitly).
  */
 export function observeWorld(world: World): () => void {
-	const subs: (() => void)[] = [];
+	// The children index goes first so every ChildOf observer below reads it current.
+	const subs: (() => void)[] = [trackChildren(world)];
 
 	// ── Structure ─────────────────────────────────────────────
 
