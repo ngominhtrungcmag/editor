@@ -79,7 +79,7 @@ export class CredentialVault {
     this.platform = platform;
   }
 
-  private storageAvailable(): boolean {
+  storageAvailable(): boolean {
     try {
       if (!this.storage.isEncryptionAvailable()) return false;
       if (this.platform !== "linux") return true;

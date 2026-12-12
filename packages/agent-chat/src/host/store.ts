@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { emptyTranscript, reduce } from "../reduce";
 
-import type { ChatEvent, ChatSummary } from "../protocol";
+import { isHarnessId, type HarnessId, type ChatEvent, type ChatSummary } from "../protocol";
 import type { Transcript } from "../reduce";
 import type { ResumeCursor } from "./harness";
 
@@ -21,10 +21,22 @@ export type ChatMeta = ChatSummary & { cwd: string; resume: ResumeCursor | null 
 
 export class ChatStore {
   private readonly root: string;
+  private readonly disabledDir: string;
   private readonly writes = new Map<string, Promise<void>>();
 
   constructor(dataDir: string) {
     this.root = join(dataDir, "chats");
+    this.disabledDir = join(dataDir, "disabled-agents");
+  }
+
+  async disabledAgents(): Promise<Set<HarnessId>> {
+    await mkdir(this.disabledDir, { recursive: true });
+    return new Set((await readdir(this.disabledDir)).filter(isHarnessId));
+  }
+
+  setAgentEnabled(id: HarnessId, enabled: boolean): Promise<void> {
+    const file = join(this.disabledDir, id);
+    return this.serialize(file, () => enabled ? rm(file, { force: true }) : writeFile(file, ""));
   }
 
   private dir(chatId: string): string {

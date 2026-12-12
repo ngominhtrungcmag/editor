@@ -37,9 +37,14 @@ Verified on `feat/byok` with mocked providers only. No live Google or fal reques
 | Generator: provider list refreshed on open, "Saves to <project>", live status (aria-live), errors with an action (role=alert); a paid submit is never retried from the UI | Implemented | Typecheck, lint, build, `describeByokError` tests. Not yet exercised by hand in the running app |
 | Settings: agent-socket state and platform support, last test result with time, focus and announcements after save/remove, "This session's BYOK jobs" list | Done | Exercised in the dev app (isolated profile, mock keychain, no provider calls): save, replace, enable/disable, agent access, fal test, remove dialog, empty jobs list. Fixed: enabled/disabled text not updating, focus lost after save/remove |
 
+## Reliability and agent settings
+
+- Safe GET requests retry up to twice within the original timeout. Paid submissions are sent once. See [local diagnostics](CLI-MCP.md#local-diagnostics) and [provider smoke checks](SMOKE.md).
+- Desktop Settings → Agents lists Claude Code, Codex, Antigravity, OpenCode 2 and Pi. Disabling an agent blocks new turns and keeps chat history. Local model selection stays in the composer.
+
 ## Limits
 
-- macOS only for CLI/MCP BYOK. The editor path works wherever the vault has secure storage; standalone web BYOK is not supported.
+- CLI/MCP BYOK supports macOS and has experimental Linux support. Linux tests exercised Unix sockets on macOS with a simulated platform. Native Linux and Windows checks are pending. See [platform gates](PLATFORMS.md). The editor path works wherever the vault has secure storage; standalone web BYOK is not supported.
 - fal jobs targeting a project library recover across restart for both editor and opted-in agent calls. The private checkpoint holds the queue reference and original project ID and path. It excludes credentials, auth headers, prompts and input bytes. Completed media stays until import or expiry, with up to 24 MiB of media per job, 8 jobs, and a 7-day TTL. Other providers and fal jobs targeting disk still expire on restart.
 - fal keys cannot be checked without a paid request: "Test connection" says so.
 - BYOK cost is not verified and is always reported as unavailable.
@@ -49,4 +54,4 @@ Verified on `feat/byok` with mocked providers only. No live Google or fal reques
 
 Editor: Settings → AI Providers → paste the key → Save → Test connection. In the AI Generator pick the provider; the result lands in the project library and on the canvas.
 
-CLI and MCP (macOS, after enabling "Allow CLI and MCP agents" for the provider): see [CLI-MCP.md](CLI-MCP.md).
+CLI and MCP (macOS or experimental Linux, after enabling "Allow CLI and MCP agents" for the provider): see [CLI-MCP.md](CLI-MCP.md).

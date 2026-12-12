@@ -17,11 +17,12 @@ export const logs = defineTool({
   title: "App logs",
   description: `Recent console output from the running app (what the devtools console shows: page logs, worker logs, uncaught errors), oldest first. The app buffers the last 2000 entries across reloads and project switches, so this replaces relaunching with ELECTRON_ENABLE_LOGGING=1 when debugging renderer-side behavior. Filters apply before tail; messages longer than ${LOG_MESSAGE_MAX} characters are cut. To follow work in progress, poll with since set to the last entry's ts.`,
   input: z.object({
+    byok: z.boolean().optional().describe("only local agent BYOK diagnostics on the private socket"),
     tail: z.int().min(1).optional().describe(`return only the last n entries (default: ${LOG_TAIL})`),
     level: LogLevel.optional().describe("minimum level to include: debug, info, warning, or error"),
     since: z.number().optional().describe("only entries logged after this unix time in milliseconds; pass the last entry's ts to get only new ones"),
     contains: z.string().min(1).optional().describe("only entries whose message contains this (case-insensitive)"),
   }),
-  output: z.object({ entries: z.array(LogEntry) }),
+  output: z.object({ entries: z.array(LogEntry), diagnostics: z.array(z.string()).optional() }),
   environment: "main",
 });

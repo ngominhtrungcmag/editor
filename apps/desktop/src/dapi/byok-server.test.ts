@@ -18,6 +18,9 @@ import type { FetchLike } from "@diffusionstudio/ai-providers";
 
 vi.mock("electron", () => ({ ipcMain: { on: vi.fn() }, app: {}, shell: {}, BrowserWindow: class {}, clipboard: {}, dialog: {} }));
 
+const secureStorage = vi.hoisted(() => vi.fn(() => true));
+vi.mock("../credentials", () => ({ credentialVault: () => ({ storageAvailable: secureStorage }) }));
+
 const speech = { model: byokCatalog.google.models[0].id, prompt: "Hello", provider: "google" };
 let temp: string;
 let server: DapiServer;
@@ -51,6 +54,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   await (server as unknown as { socket: { stop(): Promise<void> } | null }).socket?.stop();
   await rm(temp, { recursive: true });
 });
@@ -70,6 +75,7 @@ describe("BYOK on the local TCP endpoint", () => {
     const poll = vi.spyOn(gateway, "job");
     const client = await tcpClient();
     for (const call of [
+      { name: "logs", arguments: { byok: true } },
       { name: "generate", arguments: speech },
       { name: "job", arguments: { id: "byok:00000000-0000-4000-8000-000000000000" } },
     ]) {
@@ -112,7 +118,17 @@ function rpc(socket: string, body: object, session?: string): Promise<{ session?
 }
 
 describe("BYOK on the private socket", () => {
-  it("answers a generate end to end, writing the speech to the requested file", async () => {
+  it("keeps the Linux socket closed without secure credential storage", async () => {
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
+    secureStorage.mockReturnValueOnce(false);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await (server as unknown as { startSocket(): Promise<void> }).startSocket();
+    expect(server.byokSocketListening).toBe(false);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("secure credential storage"));
+  });
+
+  it.each(["darwin", "linux"])("answers a generate end to end on %s, writing the speech to the requested file", async (platform) => {
+    vi.stubGlobal("process", Object.create(process, { platform: { value: platform } }));
     source = "byok";
     await (server as unknown as { startSocket(): Promise<void> }).startSocket();
     const socket = (server as unknown as { socket: { socketPath: string } }).socket.socketPath;
@@ -134,6 +150,10 @@ describe("BYOK on the private socket", () => {
     expect(Buffer.from(await readFile(join(temp, "out", "voice.wav")))).toEqual(wav);
     expect(render.mock.calls.map(([tool]) => tool)).toEqual(["byok_target"]);
     expect(JSON.stringify(call.json)).not.toContain(KEY);
+
+    const diagnostics = await rpc(socket, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "logs", arguments: { byok: true } } }, init.session);
+    expect(diagnostics.json.result.structuredContent).toEqual({ entries: [], diagnostics: gateway.diagnostics("local-agent") });
+    expect(gateway.diagnostics("local-agent")).toHaveLength(1);
 
     // The id is still known: polling it never reaches the renderer.
     const poll = await rpc(socket, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "job", arguments: { id: job.id } } }, init.session);

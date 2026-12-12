@@ -13,15 +13,28 @@ type ByokSocketPaths = { directory: string; socket: string };
 const DIRECTORY = "diffusionstudio";
 const SOCKET = "byok.sock";
 
-export function byokSocketPaths(testRoot?: string): ByokSocketPaths {
-  if (testRoot === undefined && process.platform !== "darwin") {
-    throw new Error("BYOK Unix sockets are supported only on macOS");
+export function supportsByokSocket(): boolean {
+  return process.platform === "darwin" || process.platform === "linux";
+}
+
+function runtimeRoot(): string {
+  if (!supportsByokSocket()) throw new Error("BYOK via the CLI and MCP requires macOS or Linux");
+  if (process.platform === "linux") {
+    const root = process.env.XDG_RUNTIME_DIR;
+    if (!root || !isAbsolute(root) || resolve(root) !== root) {
+      throw new Error("BYOK requires an absolute, canonical XDG_RUNTIME_DIR");
+    }
+    return root;
   }
-  const root = testRoot ?? execFileSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], {
+  return execFileSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], {
     encoding: "utf8",
     env: {},
     timeout: 1_000,
   }).trim();
+}
+
+export function byokSocketPaths(testRoot?: string): ByokSocketPaths {
+  const root = testRoot ?? runtimeRoot();
   const directory = join(privateTempRoot(root), DIRECTORY);
   return { directory, socket: join(directory, SOCKET) };
 }

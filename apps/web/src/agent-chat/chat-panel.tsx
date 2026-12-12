@@ -185,7 +185,7 @@ export function ChatPanel() {
         onAttachments={(attachments) => setDraftAttachments(key(), attachments)}
         running={running()}
         waiting={waiting()}
-        blocked={blockedReason()}
+        blocked={blockedReason(model())}
         model={model()}
         onModel={handleModel}
         onEffort={handleEffort}

@@ -37,6 +37,8 @@ export const harnessIcon = (harness: HarnessId | null | undefined): string =>
 
 function unavailableLabel(harness: HarnessInfo): string {
   switch (harness.status) {
+    case "disabled":
+      return "Disabled";
     case "not-installed":
       return "Not installed";
     case "signed-out":

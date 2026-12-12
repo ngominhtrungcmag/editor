@@ -157,6 +157,32 @@ function falDone() {
   fetcher.mockResolvedValueOnce(new Response(Uint8Array.from(png)));
 }
 
+describe("Desktop BYOK over IPC", () => {
+  it.each([
+    { model: "eleven_multilingual_v2", prompt: "Hello", filename: "speech.mp3" },
+    { model: "music_v1", prompt: "Soft piano", duration: 3, filename: "music.mp3" },
+    { model: "eleven_text_to_sound_v3", prompt: "Bell", duration: 1, filename: "sound-effect.mp3" },
+    { model: "eleven_text_to_sound_v2", prompt: "Bell", duration: 1, filename: "sound-effect.mp3" },
+  ])("imports $model once into the bound library without agent access", async ({ filename, ...input }) => {
+    agentOptIn = false;
+    const mp3 = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfb]);
+    fetcher.mockResolvedValueOnce(new Response(mp3));
+    const job = await desktop(MAIN_CHANNELS.BYOK_GENERATE, { provider: "elevenlabs", input, target });
+    expect(job).toMatchObject({
+      status: "succeeded", provider: "elevenlabs", model: input.model, cost: "unavailable",
+      assets: [{ filename, path: `${A}/assets/${filename}` }],
+    });
+    const refreshed = await desktop(MAIN_CHANNELS.BYOK_JOB, { id: job.id });
+    expect(refreshed.assets).toEqual(job.assets);
+    expect(stored).toEqual([A]);
+    expect(imports).toMatchObject([{
+      jobId: job.id, projectDir: A, provider: "elevenlabs", files: [{ filename, mediaType: "audio/mpeg", bytes: mp3 }],
+    }]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expectNoKey(job, refreshed, imports);
+  });
+});
+
 describe("BYOK over the private socket, end to end", () => {
   it("generates Google speech, succeeded with cost unavailable, imported into the bound project", async () => {
     fetcher.mockResolvedValueOnce(googleOk());

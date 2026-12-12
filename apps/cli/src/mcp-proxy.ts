@@ -5,33 +5,50 @@
 // `diffusion mcp`: the entry point for agents that only run stdio servers (Claude
 // Desktop). A message pipe between stdio and the app's HTTP endpoint: each
 // side is an SDK transport, so session handling and SSE framing are theirs,
-// and nothing here looks inside a message. Stdout belongs to the protocol;
+// and the proxy blocks BYOK calls before TCP. Stdout belongs to the protocol;
 // anything for a human goes to stderr.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { MCP_URL } from "@diffusionstudio/dapi";
-import { validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { supportsByokSocket, validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
 import { APP_NAME, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
-import { byokSocketPath, socketAppears, socketTransport } from "./byok-client";
+import { byokSocketPath, isByokCall, socketAppears, socketTransport } from "./byok-client";
 
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 
 /**
- * On macOS the private socket, when the app has made one, carries the whole
+ * On macOS and Linux the private socket, when the app has made one, carries the whole
  * session (Cloud, local and BYOK); a socket that fails validation is fatal.
  * Without one, the legacy TCP endpoint, where the app refuses BYOK.
  */
-export async function chooseUpstream(): Promise<StreamableHTTPClientTransport> {
-  if (process.platform === "darwin") {
+type Upstream = { transport: StreamableHTTPClientTransport; privateSocket: boolean };
+
+export async function chooseUpstream(): Promise<Upstream> {
+  if (supportsByokSocket() && (process.platform !== "linux" || process.env.XDG_RUNTIME_DIR)) {
     const socket = byokSocketPath();
     if (await socketAppears(socket)) {
       validateByokSocket(socket);
-      return socketTransport(socket);
+      return { transport: socketTransport(socket), privateSocket: true };
     }
     console.error("[diffusion mcp] BYOK socket not found: using the legacy endpoint, BYOK is unavailable");
   }
-  return new StreamableHTTPClientTransport(new URL(MCP_URL));
+  return { transport: new StreamableHTTPClientTransport(new URL(MCP_URL)), privateSocket: false };
+}
+
+export function forwardMessage(upstream: Upstream, stdio: Pick<StdioServerTransport, "send">, message: JSONRPCMessage): Promise<void> {
+  if (!upstream.privateSocket && "method" in message && message.method === "tools/call") {
+    const { name, arguments: args } = message.params ?? {};
+    if (typeof name === "string" && isByokCall(name, args)) {
+      if (!("id" in message)) return Promise.resolve();
+      return stdio.send({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32000, message: "BYOK requires a private socket. Check the desktop app and restart diffusion mcp." },
+      });
+    }
+  }
+  return upstream.transport.send(message);
 }
 
 export async function runProxy(): Promise<void> {
@@ -46,7 +63,8 @@ export async function runProxy(): Promise<void> {
     await waitForApp();
   }
 
-  const upstream = await chooseUpstream();
+  const route = await chooseUpstream();
+  const upstream = route.transport;
   const stdio = new StdioServerTransport();
 
   const fail = (error: Error): void => {
@@ -55,7 +73,7 @@ export async function runProxy(): Promise<void> {
   };
 
   upstream.onmessage = (message: JSONRPCMessage) => void stdio.send(message).catch(fail);
-  stdio.onmessage = (message: JSONRPCMessage) => void upstream.send(message).catch(fail);
+  stdio.onmessage = (message: JSONRPCMessage) => void forwardMessage(route, stdio, message).catch(fail);
   upstream.onerror = (error) => console.error(`[diffusion mcp] ${error.message}`);
   stdio.onerror = (error) => console.error(`[diffusion mcp] ${error.message}`);
   // The app went away (quit, or the session was closed): the agent sees EOF.

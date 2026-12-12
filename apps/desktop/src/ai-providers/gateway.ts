@@ -52,6 +52,7 @@ type Entry = {
   error?: ByokJobView["error"];
   note?: string;
   pendingProject?: string;
+  polling?: AbortController;
   busy?: Promise<ByokResult>;
 };
 
@@ -102,6 +103,37 @@ export class ByokGateway {
   private readonly deps: GatewayDeps;
   private readonly jobs = new Map<string, Entry>();
   private recoveryTimer?: ReturnType<typeof setInterval>;
+
+  private readonly events: { source: ByokSource; line: string }[] = [];
+
+  diagnostics(source: ByokSource): string[] {
+    return this.events.filter((event) => event.source === source).map((event) => event.line);
+  }
+
+  private async measure<T extends ProviderJob | string>(
+    source: ByokSource, provider: ByokProvider, model: string | null,
+    operation: "submit" | "poll" | "cancel" | "validate", call: () => Promise<T>,
+  ): Promise<T> {
+    const start = performance.now();
+    let status = "failed";
+    let httpStatus: number | undefined;
+    try {
+      const result = await call();
+      status = typeof result === "string" ? result : result.status;
+      return result;
+    } catch (error) {
+      if (error instanceof ProviderError) {
+        status = error.code;
+        httpStatus = error.status;
+      }
+      throw error;
+    } finally {
+      const latencyMs = Math.round(performance.now() - start);
+      const line = JSON.stringify({ provider, model, operation, status, httpStatus, latencyMs });
+      this.events.push({ source, line });
+      if (this.events.length > 100) this.events.shift();
+    }
+  }
 
   constructor(deps: GatewayDeps) {
     this.deps = deps;
@@ -186,7 +218,8 @@ export class ByokGateway {
     let submitted: ProviderJob;
     try {
       // No abort signal: a caller that goes away must not leave a paid request half-sent.
-      submitted = await this.adapter(provider).submit(input, { credential: { provider, key } });
+      submitted = await this.measure(source, provider, model.id, "submit", () =>
+        this.adapter(provider).submit(input, { credential: { provider, key } }));
     } catch (error) {
       const failure = providerFailure(error, provider);
       if (recovery && failure.reason !== "submit-unknown") await this.deps.recovery!.remove(id).catch(() => undefined);
@@ -215,7 +248,10 @@ export class ByokGateway {
     const entry = this.jobs.get(id);
     if (!entry || entry.source !== source || (entry.recovery && this.deps.recovery!.expired(entry.recovery))) throw notFound();
     // Concurrent calls share one poll. A foreground caller can settle media downloaded by a background poll.
-    if (options.cancel) await entry.busy?.catch(() => undefined);
+    if (options.cancel) {
+      entry.polling?.abort();
+      await entry.busy?.catch(() => undefined);
+    }
     const shared = entry.busy;
     const result = await this.run(entry, options.cancel === true, false);
     return shared && entry.files && entry.pendingProject ? this.run(entry, false, false) : result;
@@ -252,7 +288,8 @@ export class ByokGateway {
   async validateCredential(provider: ByokProvider): Promise<"valid" | "invalid" | "unavailable"> {
     const key = await this.key(provider, "desktop");
     try {
-      return await this.adapter(provider).validateCredential({ credential: { provider, key } });
+      return await this.measure("desktop", provider, null, "validate", () =>
+        this.adapter(provider).validateCredential({ credential: { provider, key } }));
     } catch (error) {
       throw providerFailure(error);
     }
@@ -285,11 +322,15 @@ export class ByokGateway {
     if (entry.files || entry.status === "succeeded") return background ? this.result(entry) : this.settle(entry);
     if (!entry.ref || entry.status === "failed" || entry.status === "canceled") return this.result(entry);
 
-    const options = { credential: { provider: entry.provider, key: await this.key(entry.provider, entry.source) } };
+    const ref = entry.ref;
+    const { provider, model, source } = entry;
+    const controller = new AbortController();
+    if (!cancel) entry.polling = controller;
     const adapter = this.adapter(entry.provider);
     try {
+      const options = { credential: { provider, key: await this.key(provider, source) }, signal: controller.signal };
       if (cancel) {
-        const outcome = await adapter.cancel(entry.ref, options);
+        const outcome = await this.measure(source, provider, model, "cancel", () => adapter.cancel(ref, options));
         if (outcome === "cancelled") {
           entry.status = "canceled";
           await this.finishRecovery(entry);
@@ -301,7 +342,7 @@ export class ByokGateway {
         }
         if (outcome === "unavailable") throw new ProviderError("unavailable");
       }
-      this.apply(entry, await adapter.poll(entry.ref, options));
+      this.apply(entry, await this.measure(source, provider, model, "poll", () => adapter.poll(ref, options)));
     } catch (error) {
       if (error instanceof ProviderError && FATAL.has(error.code)) {
         entry.status = "failed";
@@ -309,7 +350,10 @@ export class ByokGateway {
         await this.finishRecovery(entry);
         return this.result(entry);
       }
+      if (error instanceof ByokError) throw error;
       throw providerFailure(error);
+    } finally {
+      entry.polling = undefined;
     }
     if (entry.recovery && entry.files) {
       entry.pendingProject = entry.recovery.target.projectDir;

@@ -4,6 +4,7 @@
 
 import { isAbsolute } from "node:path";
 import { BYOK_JOB_PREFIX, isByokProvider } from "@diffusionstudio/dapi";
+import { supportsByokSocket } from "@diffusionstudio/dapi/byok-socket";
 import { MAIN_CHANNELS } from "../main-channels";
 import { providerRequest, trustedSender } from "../credentials/ipc";
 import { deliver } from "./deliver";
@@ -79,6 +80,11 @@ export function registerByokIpc(
     if (typeof id !== "string" || !id.startsWith(BYOK_JOB_PREFIX) || (cancel !== undefined && typeof cancel !== "boolean")) throw invalid();
     return deliver(gateway, await gateway.job(id, "desktop", { cancel }));
   });
+  bridge.handle(MAIN_CHANNELS.BYOK_DIAGNOSTICS, (request, event) => {
+    authorize(event);
+    if (request !== undefined) throw invalid();
+    return gateway.diagnostics("desktop");
+  });
   bridge.handle(MAIN_CHANNELS.BYOK_JOBS, (request, event) => {
     authorize(event);
     if (request !== undefined) throw invalid();
@@ -87,7 +93,7 @@ export function registerByokIpc(
   bridge.handle(MAIN_CHANNELS.BYOK_AGENT_STATUS, (request, event) => {
     authorize(event);
     if (request !== undefined) throw invalid();
-    return { supported: process.platform === "darwin", listening: agentListening() };
+    return { supported: supportsByokSocket(), listening: agentListening() };
   });
   bridge.handle(MAIN_CHANNELS.CREDENTIALS_TEST, async (request, event) => {
     authorize(event);

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// BYOK reaches the app only over its private Unix socket (macOS): never over
+// BYOK reaches the app only over its private Unix socket (macOS or Linux): never over
 // the TCP endpoint, never with a key. Every connection re-validates the
 // socket first, and any failure is an error, not a fallback.
 
@@ -15,12 +15,10 @@ import { MCP_PATH, isByokJobId, byokCloudOnlyFlag } from "@diffusionstudio/dapi"
 import { byokSocketPaths, validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
 import { version } from "../../../package.json";
 
-export const BYOK_UNSUPPORTED = "BYOK via the CLI and MCP is supported on macOS only in this release";
-
-/** A generate request with a provider, or a poll of a BYOK job id. */
+/** Operations restricted to the private BYOK socket. */
 export function isByokCall(name: string, input: unknown): boolean {
-  const args = (input ?? {}) as { provider?: unknown; id?: unknown };
-  return (name === "generate" && args.provider !== undefined) || (name === "job" && isByokJobId(args.id));
+  const args = (input ?? {}) as { byok?: boolean; provider?: unknown; id?: unknown };
+  return (name === "logs" && args.byok === true) || (name === "generate" && args.provider !== undefined) || (name === "job" && isByokJobId(args.id));
 }
 
 /** Cloud-only flags are refused before any file, upload, launch or network use. */
@@ -30,7 +28,6 @@ export function rejectCloudOnly(args: { estimate?: unknown; maxCredits?: unknown
 }
 
 export function byokSocketPath(): string {
-  if (process.platform !== "darwin") throw new Error(BYOK_UNSUPPORTED);
   return byokSocketPaths().socket;
 }
 

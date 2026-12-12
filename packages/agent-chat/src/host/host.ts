@@ -92,6 +92,7 @@ export class AgentHost {
   private readonly chats = new Map<string, Chat>();
   private readonly connections = new Set<Connection>();
   private readonly harnessById = new Map<HarnessId, Harness>();
+  private disabled = new Set<HarnessId>();
   private readonly probes = new Map<HarnessId, { info: HarnessInfo; at: number }>();
   private probing: Promise<HarnessInfo[]> | null = null;
   private probeAbort: AbortController | null = null;
@@ -111,6 +112,7 @@ export class AgentHost {
 
   /** Loads the chat metas and settles anything a crash left running. */
   async start(): Promise<void> {
+    this.disabled = await this.options.store.disabledAgents();
     for (const meta of await this.options.store.list()) {
       const chat = this.register(meta);
       if (meta.status !== "idle") {
@@ -182,7 +184,23 @@ export class AgentHost {
     const p = (params ?? {}) as MethodParams<M>;
     switch (method) {
       case "harnesses.list":
-        return this.listHarnesses((p as MethodParams<"harnesses.list">).refresh === true) as Promise<R>;
+        return this.listHarnesses((p as MethodParams<"harnesses.list">).refresh) as Promise<R>;
+      case "harnesses.enable": {
+        const { id, enabled } = p as MethodParams<"harnesses.enable">;
+        if (!isHarnessId(id) || !this.harnessById.has(id) || typeof enabled !== "boolean") {
+          throw new HostError("bad-request", "Invalid agent setting");
+        }
+        await this.options.store.setAgentEnabled(id, enabled);
+        this.probes.delete(id);
+        if (enabled) this.disabled.delete(id);
+        else this.disabled.add(id);
+        this.broadcast({ t: "harnesses", harnesses: this.harnessList() });
+        if (enabled) {
+          await this.probing;
+          if (!this.probes.has(id)) await this.probeAll();
+        }
+        return undefined as R;
+      }
       case "chats.list":
         return this.listChats(requireString(p, "projectId")) as R;
       case "chats.open":
@@ -229,14 +247,14 @@ export class AgentHost {
 
   private harnessList(): HarnessInfo[] {
     return HARNESS_IDS.filter((id) => this.harnessById.has(id)).map(
-      (id) => this.probes.get(id)?.info ?? { id, label: HARNESS_LABELS[id], status: "checking", models: [] },
+      (id) => this.probes.get(id)?.info ?? { id, label: HARNESS_LABELS[id], status: this.disabled.has(id) ? "disabled" : "checking", models: [] },
     );
   }
 
-  private async listHarnesses(refresh: boolean): Promise<HarnessInfo[]> {
+  private async listHarnesses(refresh?: boolean | "force"): Promise<HarnessInfo[]> {
     const oldest = Math.min(...[...this.probes.values()].map((entry) => entry.at), Infinity);
-    const stale = this.probes.size < this.harnessById.size || Date.now() - oldest > (this.options.probeMaxAgeMs ?? PROBE_MAX_AGE_MS);
-    if (refresh && stale) return this.probeAll();
+    const stale = this.probes.size + this.disabled.size < this.harnessById.size || Date.now() - oldest > (this.options.probeMaxAgeMs ?? PROBE_MAX_AGE_MS);
+    if (refresh === "force" || (refresh === true && stale)) return this.probeAll();
     if (this.probing) return this.probing;
     return this.harnessList();
   }
@@ -249,6 +267,7 @@ export class AgentHost {
       const env = await this.options.env;
       await Promise.all(
         [...this.harnessById.values()].map(async (harness) => {
+          if (this.disabled.has(harness.id)) return;
           let info: HarnessInfo;
           try {
             info = await harness.probe(env, abort.signal);
@@ -261,7 +280,7 @@ export class AgentHost {
               models: [],
             };
           }
-          this.probes.set(harness.id, { info, at: Date.now() });
+          if (!this.disabled.has(harness.id)) this.probes.set(harness.id, { info, at: Date.now() });
         }),
       );
       const list = this.harnessList();
@@ -384,12 +403,13 @@ export class AgentHost {
       chat.subscribers.add(connection);
     }
 
-    const probe = this.probes.get(model.harness)?.info ?? (await this.probeAll()).find((info) => info.id === model.harness);
-    if (probe && probe.status !== "ready") {
+    if (!this.probes.has(model.harness) && !this.disabled.has(model.harness)) await this.probeAll();
+    const probe = this.probes.get(model.harness)?.info;
+    if (!probe || probe.status !== "ready") {
       if (!params.chatId) this.chats.delete(chat.meta.id);
-      throw new HostError("harness-unavailable", probe.detail ?? `${probe.label} is ${probe.status.replace("-", " ")}`);
+      throw new HostError("harness-unavailable", probe?.detail ?? `${HARNESS_LABELS[model.harness]} is ${probe?.status.replace("-", " ") ?? "unavailable"}`);
     }
-    const advertised = probe?.models.find((entry) => entry.id === model.model);
+    const advertised = probe.models.find((entry) => entry.id === model.model);
     if (model.effort && (!advertised?.efforts || !advertised.efforts.includes(model.effort))) {
       if (!params.chatId) this.chats.delete(chat.meta.id);
       throw new HostError("bad-request", `Reasoning effort "${model.effort}" is not supported by ${model.model}`);

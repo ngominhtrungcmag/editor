@@ -5,6 +5,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, LOCAL_MODEL_IDS, isByokJobId, isLocalJobId, isByokProvider, isDapiError, tools } from "@diffusionstudio/dapi";
 import { BYOK_REFUSES_CLOUD, CLOUD_REFUSES_BYOK } from "../ai-source";
+import { supportsByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { credentialVault } from "../credentials";
 import { deliver } from "../ai-providers/deliver";
 import { ByokSocketServer } from "./byok-socket";
 import { readImages } from "./byok-images";
@@ -33,11 +35,11 @@ const SERVER_NAME = "diffusion";
 type Transport = "tcp" | "socket";
 
 const BYOK_TCP_REFUSED =
-  "BYOK is served only on the private macOS socket: use the diffusion CLI or 'diffusion mcp'. The local TCP endpoint never runs BYOK.";
+  "BYOK is served only on the private macOS or Linux socket: use the diffusion CLI or 'diffusion mcp'. The local TCP endpoint never runs BYOK.";
 
 function isByokRequest(tool: string, args: unknown): boolean {
-  const { provider, id } = args as { provider?: unknown; id?: unknown };
-  return (tool === "generate" && provider !== undefined) || (tool === "job" && isByokJobId(id));
+  const { provider, id, byok } = args as { byok?: boolean; provider?: unknown; id?: unknown };
+  return (tool === "logs" && byok === true) || (tool === "generate" && provider !== undefined) || (tool === "job" && isByokJobId(id));
 }
 
 /**
@@ -78,7 +80,7 @@ export type DapiServerDeps = {
   aiSource?(): AiSource;
   /** BYOK mode: whether on-device transcription is on and available (Apple enabled, macOS offers it). */
   byokTranscribe?(): Promise<boolean>;
-  /** Test-only override for the macOS per-user temporary root the socket lives under. */
+  /** Test-only override for the per-user runtime directory the socket lives under. */
   socketRoot?: string;
 };
 
@@ -137,12 +139,15 @@ export class DapiServer {
         return false;
       },
     );
-    if (process.platform === "darwin") void this.startSocket();
+    if (supportsByokSocket()) void this.startSocket();
   }
 
   /** Agent BYOK needs this; without it BYOK is unavailable to agents and the rest of the app is unaffected. */
   private async startSocket(): Promise<void> {
     try {
+      if (process.platform === "linux" && !credentialVault().storageAvailable()) {
+        throw new Error("BYOK on Linux requires secure credential storage");
+      }
       const socket = new ByokSocketServer({ requestHandler: this.socketHttp.listener, root: this.deps.socketRoot });
       await socket.start();
       this.socket = socket;
@@ -212,9 +217,10 @@ export class DapiServer {
 
   // A BYOK request never reaches the renderer's Cloud handlers: over TCP it is
   // refused outright, on the socket it goes to the gateway.
-  private async runByok(name: string, args: Record<string, unknown>, transport: Transport, signal: AbortSignal): Promise<GenerationResult> {
+  private async runByok(name: string, args: Record<string, unknown>, transport: Transport, signal: AbortSignal): Promise<GenerationResult | { entries: []; diagnostics: string[] }> {
     if (transport !== "socket") throw new DapiError("unsupported", BYOK_TCP_REFUSED);
     const { byok } = this.deps;
+    if (name === "logs") return { entries: [], diagnostics: byok.diagnostics("local-agent") };
     let result;
     if (name === "generate") {
       if (!isByokProvider(args.provider)) throw new DapiError("invalid-input", "Unknown BYOK provider.");

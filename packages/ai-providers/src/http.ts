@@ -5,6 +5,13 @@
 import { ProviderError } from "./errors.js";
 import type { FetchLike } from "./types.js";
 
+function retryDelay(header: string | null, attempt: number) {
+  const backoff = 250 * 2 ** attempt;
+  if (!header) return backoff;
+  const wait = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Math.max(backoff, wait || 0);
+}
+
 export function createHttp(fetcher: FetchLike, timeoutMs: number) {
   return async function request<T>(
     url: string,
@@ -21,32 +28,45 @@ export function createHttp(fetcher: FetchLike, timeoutMs: number) {
       onAbort = () => reject(abortError());
       signal.addEventListener("abort", onAbort, { once: true });
     });
+    let backoff: ReturnType<typeof setTimeout> | undefined;
+    const deadline = Date.now() + timeoutMs;
+    // Only read requests may be replayed. All attempts share the original deadline.
+    const retries = (init.method ?? "GET") === "GET" ? 2 : 0;
     try {
-      return await Promise.race([
-        aborted,
-        (async () => {
-          let response: Response;
-          try {
-            response = await fetcher(url, { ...init, signal, redirect: "error", credentials: "omit" });
-          } catch {
-            throw new ProviderError("request-failed");
+      for (let attempt = 0; ; attempt++) {
+        if (signal.aborted) throw abortError();
+        let response: Response | undefined;
+        let wait: number;
+        try {
+          response = await Promise.race([
+            aborted,
+            fetcher(url, { ...init, signal, redirect: "error", credentials: "omit" }),
+          ]);
+          if (signal.aborted) throw abortError();
+          if (response.redirected || (response.status >= 300 && response.status < 400)) {
+            throw new ProviderError("request-failed", response.status);
           }
-          try {
-            if (signal.aborted) throw abortError();
-            if (response.redirected || (response.status >= 300 && response.status < 400)) {
-              throw new ProviderError("request-failed", response.status);
-            }
-            return await consume(response, signal);
-          } finally {
-            if (response.body && !response.body.locked) void response.body.cancel().catch(() => {});
-          }
-        })(),
-      ]);
+          return await Promise.race([aborted, consume(response, signal)]);
+        } catch (error) {
+          const transient = !response || response.status === 429 || response.status === 503
+            || (response.ok && error instanceof TypeError);
+          if (signal.aborted || attempt >= retries || !transient) throw error;
+          wait = retryDelay(response?.headers.get("retry-after") ?? null, attempt);
+          if (Date.now() + wait >= deadline) throw error;
+        } finally {
+          if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
+        }
+        await Promise.race([
+          aborted,
+          new Promise<void>((resolve) => { backoff = setTimeout(resolve, wait); }),
+        ]);
+      }
     } catch (error) {
       if (signal.aborted) throw abortError();
       if (error instanceof ProviderError) throw error;
       throw new ProviderError("request-failed");
     } finally {
+      clearTimeout(backoff);
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
     }

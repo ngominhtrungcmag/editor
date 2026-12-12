@@ -396,3 +396,31 @@ describe("input images and the recorded input", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+it("records only the caller's diagnostic fields, even on a provider failure", async () => {
+  const { fetcher, submit, gateway } = setup();
+  fetcher.mockResolvedValueOnce(new Response(KEY + google.prompt, { status: 429 }));
+  await expect(submit("google", google)).rejects.toMatchObject({ reason: "rate-limited" });
+  expect(gateway.diagnostics("local-agent")).toEqual([]);
+  expect(gateway.diagnostics("desktop").map((line) => JSON.parse(line))).toEqual([{
+    provider: "google", model: google.model, operation: "submit", status: "rate-limited",
+    httpStatus: 429, latencyMs: expect.any(Number),
+  }]);
+});
+
+it("interrupts the in-flight poll before sending cancel", async () => {
+  const { fetcher, submit, gateway } = setup();
+  fetcher.mockResolvedValueOnce(Response.json(falUrls));
+  const { job } = await submit("fal", fal);
+  const started = Promise.withResolvers<void>();
+  fetcher.mockImplementationOnce(async () => {
+    started.resolve();
+    return new Promise<Response>(() => {});
+  }).mockResolvedValueOnce(Response.json({}));
+  const poll = gateway.job(job.id, "desktop");
+  await started.promise;
+  const cancel = gateway.job(job.id, "desktop", { cancel: true });
+  await expect(poll).rejects.toThrow();
+  await expect(cancel).resolves.toMatchObject({ job: { status: "canceled" } });
+  expect(gateway.diagnostics("desktop").map((line) => JSON.parse(line).status)).toEqual(["queued", "aborted", "cancelled"]);
+});

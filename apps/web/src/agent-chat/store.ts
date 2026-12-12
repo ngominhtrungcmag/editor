@@ -434,11 +434,16 @@ export const CHAT_SIDEBAR_WIDTH = 340;
 export const leftSidebarWidth = (): number => (sidebarTab() === "chat" ? CHAT_SIDEBAR_WIDTH : ASSETS_SIDEBAR_WIDTH);
 
 /** For the empty state: why nothing can be sent right now, or null. */
-export function blockedReason(): string | null {
+export function blockedReason(model: ModelRef | null): string | null {
   if (state.connection === "unavailable") return "Chat runs in the desktop app.";
   if (state.connection !== "open") return "Connecting to the agent host…";
   if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code, Codex, Antigravity, OpenCode 2, Pi and local models…";
+  const selected = state.harnesses.find((agent) => agent.id === model?.harness);
+  if (selected && selected.status !== "ready") {
+    return selected.detail ?? `${selected.label} is ${selected.status.replace("-", " ")}. Check Settings → Agents.`;
+  }
   if (!readyHarnesses().length) {
+    if (state.harnesses.some((agent) => agent.status === "disabled")) return "No agent is ready. Check Settings → Agents.";
     const detail = state.harnesses.map((harness) => harness.detail).find(Boolean);
     return detail ? `No agent is ready. ${detail}.` : "Install OpenCode 2, Pi, Claude Code or Codex to chat.";
   }

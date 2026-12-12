@@ -13,6 +13,7 @@ import { DashboardSidebarCollections } from "@/components/dashboard/collections-
 import { DashboardGetDesktopApp } from "@/components/dashboard/get-desktop-app";
 import { DashboardHelpView } from "@/components/dashboard/help-view";
 import { DashboardHomeView } from "@/components/dashboard/home-view";
+import { DashboardAgentsView } from "@/components/dashboard/agents-view";
 import { DashboardMcpView } from "@/components/dashboard/mcp-view";
 import { DashboardProjectsView } from "@/components/dashboard/projects-view";
 import { DashboardSettingsView } from "@/components/dashboard/settings-view";
@@ -48,6 +49,7 @@ const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "billing",
   "account",
   "settings",
+  "agents",
   "mcp",
   "preferences",
   "help",
@@ -57,6 +59,7 @@ const DASHBOARD_VIEWS: readonly DashboardView[] = [
 const SETTINGS_VIEWS: readonly DashboardView[] = [
   "account",
   "settings",
+  "agents",
   "mcp",
   "ai-credits",
   "billing",
@@ -65,6 +68,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
 
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === "agents" && !window.desktop) return "settings";
   return DASHBOARD_VIEWS.find((v) => v === raw) ?? "home";
 }
 
@@ -171,6 +175,9 @@ export function DashboardPage() {
             <DashboardSidebarSection title="Settings">
               <DashboardSidebarItem active={view() === "account"} onClick={() => setView("account")} icon="user" label="Account" />
               <DashboardSidebarItem active={view() === "settings"} onClick={() => setView("settings")} icon="settings" label="General" />
+              <Show when={!!window.desktop}>
+                <DashboardSidebarItem active={view() === "agents"} onClick={() => setView("agents")} icon="ai-generate" label="Agents" />
+              </Show>
               <DashboardSidebarItem active={view() === "mcp"} onClick={() => setView("mcp")} icon="ai-mcp-cli" label="MCP & CLI" />
               <Show when={!byokOnly()}>
                 <DashboardSidebarItem active={view() === "ai-credits"} onClick={() => setView("ai-credits")} icon="ai-credits" label="AI credits" />
@@ -206,6 +213,9 @@ export function DashboardPage() {
           </Match>
           <Match when={view() === "settings"}>
             <DashboardSettingsView />
+          </Match>
+          <Match when={view() === "agents"}>
+            <DashboardAgentsView />
           </Match>
           <Match when={view() === "mcp"}>
             <DashboardMcpView />

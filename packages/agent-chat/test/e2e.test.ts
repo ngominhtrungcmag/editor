@@ -344,16 +344,37 @@ describe("agent chat end to end", () => {
     expect(sneaky.path.endsWith("evil.png")).toBe(true);
   });
 
-  it("refuses a harness that is not ready", async () => {
+  it("persists agent preferences and keeps disabled chats readable across clients", async () => {
+    const client = await connect();
+    const other = await connect();
+    const turn = { ...PROJECT, text: "hello", model: MODEL };
+    const { chatId } = await client.request("turn.send", turn);
+    await follow(client, chatId).until(idle);
+    await client.request("harnesses.enable", { id: "claude", enabled: false });
+    try {
+      expect(await new ChatStore(dir).disabledAgents()).toEqual(new Set(["claude"]));
+      expect(await other.request("harnesses.list", { refresh: "force" })).toMatchObject([{ status: "disabled" }]);
+      expect((await other.request("chats.open", { chatId })).items.length).toBeGreaterThan(0);
+      await expect(other.request("turn.send", { ...turn, chatId })).rejects.toMatchObject({ code: "harness-unavailable" });
+      await expect(other.request("turn.send", turn)).rejects.toMatchObject({ code: "harness-unavailable" });
+    } finally {
+      await client.request("harnesses.enable", { id: "claude", enabled: true });
+    }
+    expect(await other.request("harnesses.list", {})).toMatchObject([{ status: "ready" }]);
+    expect(await new ChatStore(dir).disabledAgents()).toEqual(new Set());
+  });
+
+  it("refreshes immediately and refuses a missing harness", async () => {
     const client = await connect();
     fake.probeStatus = "not-installed";
     try {
-      await client.request("harnesses.list", { refresh: true });
-      // The cache is fresh, so refresh is a no-op until it ages out; force the point.
+      expect(await client.request("harnesses.list", { refresh: "force" })).toMatchObject([{ status: "not-installed" }]);
+      await expect(client.request("turn.send", { ...PROJECT, projectId: "p2", text: "hello", model: MODEL })).rejects.toMatchObject({ code: "harness-unavailable" });
       const before = await client.request("chats.list", { projectId: "p2" });
       expect(before).toEqual([]);
     } finally {
       fake.probeStatus = "ready";
+      await client.request("harnesses.list", { refresh: "force" });
     }
   });
   it("refuses an effort the model does not advertise, without leaving a chat behind", async () => {

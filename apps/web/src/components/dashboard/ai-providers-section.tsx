@@ -36,6 +36,12 @@ const TEST_RESULTS = {
   unavailable: "Can't be verified without a paid request.",
 } as const;
 
+const pricingPages: Partial<Record<ByokProvider, string>> = {
+  google: "https://ai.google.dev/gemini-api/docs/pricing",
+  fal: "https://fal.ai/models/fal-ai/flux-2/klein/9b",
+  elevenlabs: "https://elevenlabs.io/pricing/api",
+};
+
 function ProviderRow(props: {
   provider: ByokProvider;
   status: CredentialStatus;
@@ -99,6 +105,9 @@ function ProviderRow(props: {
         description={
           <>
             {model.displayName} · {model.capability}
+            <Show when={pricingPages[props.provider]}>
+              {(url) => <> · <a href={url()} target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">View pricing</a></>}
+            </Show>
             <br />
             <Show when={summary()} fallback="Not configured">
               {(entry) => <>Saved {entry().masked} · {entry().enabled ? "Enabled" : "Disabled"}</>}
@@ -159,8 +168,8 @@ function ProviderRow(props: {
               title="Allow CLI and MCP agents"
               description={
                 props.agent && !props.agent.supported
-                  ? "Agents can use BYOK only on macOS in this release"
-                  : "Agents run jobs through the macOS private socket; they never see the key."
+                  ? "Agent access requires macOS or Linux."
+                  : "Agents run jobs through a private socket without seeing the key."
               }
               action={
                 <Toggle
@@ -180,7 +189,7 @@ function ProviderRow(props: {
             />
             <Show when={props.agent?.supported && !props.agent.listening}>
               <p role="alert" class="text-xs text-destructive">
-                The private socket for agents is not running, so agents can't reach BYOK. Restart the app to fix it.
+                The private socket is unavailable. On Linux, check XDG_RUNTIME_DIR and secure credential storage, then restart the app.
               </p>
             </Show>
             <div class="flex gap-2">
@@ -292,7 +301,7 @@ function AppleRow(props: { provider: ByokProvider; status: CredentialStatus; age
           title="Allow CLI and MCP agents"
           description={
             props.agent && !props.agent.supported
-              ? "Agents can use BYOK only on macOS in this release"
+              ? "Agent access requires macOS or Linux."
               : "Agents run jobs through the macOS private socket."
           }
           action={
@@ -319,6 +328,16 @@ function AppleRow(props: { provider: ByokProvider; status: CredentialStatus; age
 
 /** Editor jobs, including fal jobs restored on startup. */
 function JobsList() {
+  const [copyStatus, setCopyStatus] = createSignal("");
+  async function copyDiagnostics() {
+    try {
+      const lines = await mainBridge.call(MAIN_CHANNELS.BYOK_DIAGNOSTICS, undefined);
+      if (lines.length) await navigator.clipboard.writeText(lines.join("\n"));
+      setCopyStatus(lines.length ? "Diagnostics copied." : "No diagnostics this session.");
+    } catch {
+      setCopyStatus("Could not copy diagnostics.");
+    }
+  }
   const [jobs, { refetch }] = createResource(() => mainBridge.call(MAIN_CHANNELS.BYOK_JOBS, undefined));
   const state = (job: ByokJobView) =>
     job.error?.code === "submit-unknown" ? "Submission unknown" :
@@ -334,6 +353,10 @@ function JobsList() {
           </Button>
         }
       />
+      <div class="flex items-center gap-2">
+        <Button variant="secondary" onClick={copyDiagnostics}>Copy diagnostics</Button>
+        <span role="status" class="text-xs text-muted-foreground">{copyStatus()}</span>
+      </div>
       <Show when={jobs.error}>
         <p role="alert" class="text-xs text-destructive">Could not load jobs.</p>
       </Show>

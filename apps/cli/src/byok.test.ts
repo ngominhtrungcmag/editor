@@ -19,7 +19,7 @@ vi.mock("node:fs", async (original) => {
 
 vi.mock("@diffusionstudio/dapi/byok-socket", async (original) => {
   const actual = await original<typeof import("@diffusionstudio/dapi/byok-socket")>();
-  return { ...actual, byokSocketPaths: () => actual.byokSocketPaths(state.root) };
+  return { ...actual, byokSocketPaths: () => actual.byokSocketPaths(process.platform === "darwin" ? state.root : undefined) };
 });
 vi.mock("@diffusionstudio/dapi", async (original) => {
   const actual = await original<typeof import("@diffusionstudio/dapi")>();
@@ -28,7 +28,7 @@ vi.mock("@diffusionstudio/dapi", async (original) => {
 });
 
 import { call } from "./cli-client";
-import { chooseUpstream } from "./mcp-proxy";
+import { chooseUpstream, forwardMessage } from "./mcp-proxy";
 
 const request = { model: "fal-ai/flux-2/klein/9b", provider: "fal", prompt: "a fox" } as const;
 const received: { name?: string; arguments?: Record<string, unknown> }[] = [];
@@ -64,6 +64,7 @@ async function listen(server: Server, target: number | string): Promise<void> {
 
 beforeEach(async () => {
   state.root = realpathSync(mkdtempSync(join(tmpdir(), "byok-")));
+  vi.stubEnv("XDG_RUNTIME_DIR", state.root);
   tcpRequests = 0;
   const tcp = createHttp((_req, res) => {
     tcpRequests++;
@@ -75,6 +76,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   await Promise.all(servers.map((s) => new Promise((r) => s.close(r))));
   servers = [];
   rmSync(state.root, { recursive: true, force: true });
@@ -95,10 +98,37 @@ async function secureSocket(): Promise<string> {
 }
 
 describe("BYOK over the private socket", () => {
-  it("generates and polls over the socket, streaming SSE, with no TCP request", async () => {
+  it.each(["darwin", "linux"])("generates and polls over the %s socket, streaming SSE, with no TCP request", async (platform) => {
+    vi.stubGlobal("process", Object.create(process, { platform: { value: platform } }));
     await secureSocket();
+    expect((await chooseUpstream()).privateSocket).toBe(true);
     expect(await call("generate", request)).toMatchObject({ id: "byok:1", provider: "fal", cost: "unavailable" });
     expect(await call("job", { id: "byok:1" })).toMatchObject({ status: "queued" });
+    expect(tcpRequests).toBe(0);
+  });
+
+  it.each([undefined, "", "relative", "/tmp/../tmp"])("refuses invalid Linux runtime root %s before any BYOK connection", async (root) => {
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
+    vi.stubEnv("XDG_RUNTIME_DIR", root);
+    await expect(call("generate", request)).rejects.toThrow("XDG_RUNTIME_DIR");
+    expect(tcpRequests).toBe(0);
+  });
+
+  it("refuses Linux runtime roots with group access or symlinks", async () => {
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
+    const link = join(state.root, "link");
+    symlinkSync(state.root, link);
+    vi.stubEnv("XDG_RUNTIME_DIR", link);
+    await expect(chooseUpstream()).rejects.toThrow("not a private directory");
+    vi.stubEnv("XDG_RUNTIME_DIR", state.root);
+    chmodSync(state.root, 0o750);
+    await expect(call("generate", request)).rejects.toThrow("not a private directory");
+    expect(tcpRequests).toBe(0);
+  });
+
+  it("keeps Windows BYOK disabled", async () => {
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
+    await expect(call("generate", request)).rejects.toThrow("requires macOS or Linux");
     expect(tcpRequests).toBe(0);
   });
 
@@ -162,7 +192,7 @@ describe("generate command", () => {
   });
 });
 
-describe("generate command routing by model", () => {
+describe("BYOK command routing", () => {
   async function run(...args: string[]) {
     vi.resetModules();
     received.length = 0;
@@ -170,7 +200,7 @@ describe("generate command routing by model", () => {
     const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
     const error = vi.spyOn(console, "error").mockImplementation(() => { });
     const argv = process.argv;
-    process.argv = ["node", "diffusion", "generate", ...args];
+    process.argv = ["node", "diffusion", ...args];
     try {
       await import("./index").catch(() => { });
       await vi.waitFor(() => expect(received.length + exit.mock.calls.length).toBeGreaterThan(0));
@@ -180,32 +210,37 @@ describe("generate command routing by model", () => {
     return { log, exit, error };
   }
 
+  it("keeps report --byok local and never submits a GitHub issue", async () => {
+    await secureSocket();
+    await run("report", "--byok");
+    expect(received).toEqual([expect.objectContaining({ name: "logs", arguments: { byok: true } })]);
+    expect(tcpRequests).toBe(0);
+  });
+
   it("sends the named model of a provider over the socket", async () => {
     await secureSocket();
-    await run("music_v1", "--provider", "elevenlabs", "-p", "calm piano", '{"duration":20}');
+    await run("generate", "music_v1", "--provider", "elevenlabs", "-p", "calm piano", '{"duration":20}');
     expect(received[0]).toMatchObject({ name: "generate", arguments: { model: "music_v1", provider: "elevenlabs", prompt: "calm piano", duration: 20 } });
     expect(tcpRequests).toBe(0);
   });
 
   it("runs the provider's default model when none is named", async () => {
     await secureSocket();
-    await run("--provider", "elevenlabs", "-p", "Hello");
+    await run("generate", "--provider", "elevenlabs", "-p", "Hello");
     expect(received[0]!.arguments).toMatchObject({ model: "eleven_multilingual_v2", provider: "elevenlabs" });
   });
 
   it("needs a model or a provider", async () => {
-    const { exit, error } = await run("-p", "Hello");
+    const { exit, error } = await run("generate", "-p", "Hello");
     expect(exit).toHaveBeenCalledWith(1);
     expect(error.mock.calls.join()).toMatch(/model is required/);
   });
 });
 
 describe("mcp proxy upstream", () => {
-  const port = (transport: unknown) => (transport as { _url: URL })._url.port;
-
   it("uses the validated socket when it exists", async () => {
     await secureSocket();
-    expect(port(await chooseUpstream())).toBe("");
+    expect((await chooseUpstream()).privateSocket).toBe(true);
   });
 
   it("fails closed on an insecure socket", async () => {
@@ -215,7 +250,15 @@ describe("mcp proxy upstream", () => {
 
   it("uses TCP, saying so on stderr, when no socket appears", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => { });
-    expect(port(await chooseUpstream())).toBe(String(state.tcpPort));
+    const route = await chooseUpstream();
+    expect(route.privateSocket).toBe(false);
+    const send = vi.fn().mockResolvedValue(undefined);
+    for (const params of [{ name: "generate", arguments: request }, { name: "job", arguments: { id: job.id } }, { name: "logs", arguments: { byok: true } }]) {
+      await forwardMessage(route, { send }, { jsonrpc: "2.0", method: "tools/call", id: 1, params });
+    }
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ error: expect.objectContaining({ code: -32000 }) }));
+    expect(tcpRequests).toBe(0);
     expect(error).toHaveBeenCalledTimes(1);
   });
 });

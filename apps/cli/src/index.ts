@@ -310,11 +310,19 @@ program
   .command("report")
   .alias("issue")
   .description(describe("report"))
-  .argument("<title>", field("report", "title"))
+  .argument("[title]", field("report", "title"))
+  .option("--byok", "show local BYOK agent diagnostics without filing an issue")
   .option("-b, --body <text>", field("report", "body"))
   .option("-c, --commands <cmd...>", field("report", "commands"))
   .option("--logs <n>", field("report", "logs"), numeric)
-  .action((title: string, opts: Omit<ToolInput<"report">, "title">) => run("report", { title, ...opts }));
+  .action((title: string | undefined, { byok, ...opts }: Omit<ToolInput<"report">, "title"> & { byok?: boolean }) => {
+    if (byok) {
+      if (title !== undefined || Object.keys(opts).length) fail("Use report --byok alone.");
+      return run("logs", { byok: true });
+    }
+    if (!title) fail("A title is required to file an issue.");
+    return run("report", { title, ...opts });
+  });
 
 program
   .command("fonts")

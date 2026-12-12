@@ -12,7 +12,7 @@ export type HarnessId = "claude" | "codex" | "antigravity" | "opencode2" | "pi" 
 /** The single dropdown's value: which harness, and which of its models. */
 export type ModelRef = { harness: HarnessId; model: string; effort?: string };
 
-export type HarnessStatus = "ready" | "not-installed" | "signed-out" | "error" | "checking";
+export type HarnessStatus = "disabled" | "ready" | "not-installed" | "signed-out" | "error" | "checking";
 
 export type HarnessInfo = {
   id: HarnessId;
@@ -102,7 +102,8 @@ export type ChatSnapshot = {
 };
 
 export type MethodMap = {
-  "harnesses.list": { params: { refresh?: boolean }; result: HarnessInfo[] };
+  "harnesses.list": { params: { refresh?: boolean | "force" }; result: HarnessInfo[] };
+  "harnesses.enable": { params: { id: HarnessId; enabled: boolean }; result: void };
   "chats.list": { params: { projectId: string }; result: ChatSummary[] };
   "chats.open": { params: { chatId: string }; result: ChatSnapshot };
   "chats.close": { params: { chatId: string }; result: void };

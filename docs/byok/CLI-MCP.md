@@ -4,7 +4,7 @@ Bring-your-own-key generation (Google speech and music, fal images, edits and vi
 
 ## Requirements
 
-- macOS only in this release. Elsewhere BYOK fails with "BYOK via the CLI and MCP is supported on macOS only in this release".
+- macOS or experimental Linux. Linux requires a private, canonical XDG_RUNTIME_DIR owned by the current user (0700) and secure credential storage. See [platform verification](PLATFORMS.md). Windows agent access is unavailable.
 - The key is saved in Diffusion Studio under Settings, AI Providers, and agent access (CLI/MCP) is enabled for that provider. It is off by default. Without it, the app answers that the provider is not enabled.
 - Keys are never passed to the CLI or MCP and the CLI does not read keys from the environment.
 
@@ -43,7 +43,7 @@ Register the stdio proxy:
 { "mcpServers": { "diffusion": { "command": "diffusion", "args": ["mcp"] } } }
 ```
 
-On macOS the proxy uses the private socket for the whole session (Cloud, local and BYOK tools) when the app has created it. A socket that fails validation stops the proxy with an error. If the socket does not exist, the proxy uses the legacy TCP endpoint and says so once on stderr; BYOK is then unavailable. Agents that register the HTTP URL directly cannot use BYOK. Agents call `generate` with `provider` and `job` with a `byok:` id.
+On macOS and Linux the proxy uses the private socket for the whole session (Cloud, local and BYOK tools) when the app has created it. A socket that fails validation stops the proxy with an error. If the socket does not exist, the proxy uses the legacy TCP endpoint and says so once on stderr; BYOK is then unavailable. Agents that register the HTTP URL directly cannot use BYOK. Agents call `generate` with `provider` and `job` with a `byok:` id.
 
 ## Errors and limits
 
@@ -51,3 +51,9 @@ On macOS the proxy uses the private socket for the whole session (Cloud, local a
 - An unknown or expired `byok:` id is not found; it never reaches Cloud. App restart expires active BYOK jobs.
 - A paid submit is never retried automatically. Cancelling is a request to the provider, not proof the job stopped.
 - Not supported: Linux and Windows, web, persistent jobs, budgets, other providers or models.
+
+## Local diagnostics
+
+In BYOK mode, run `diffusion report --byok` alone to read agent events through the private socket. This command creates no GitHub issue. The ordinary `diffusion report <title>` publishes an issue. For editor events use **Settings → AI Providers → Copy diagnostics**.
+
+The app holds the last 100 operations in memory across both caller types and filters by caller type before returning them. Each JSON line includes provider, model when known, operation, status, latency in milliseconds and HTTP status when supplied by an adapter error. Credential values, prompts, project paths and provider response bodies are excluded.

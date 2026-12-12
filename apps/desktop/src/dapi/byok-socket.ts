@@ -16,7 +16,7 @@ import {
 
 type ByokSocketServerOptions = {
   requestHandler: RequestListener;
-  /** Test-only override for the macOS per-user temporary root. */
+  /** Test-only override for the per-user runtime directory. */
   root?: string;
 };
 

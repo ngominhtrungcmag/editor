@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createProviderRegistry, type FetchLike } from "@diffusionstudio/ai-providers";
 import { defaultModel, findModel, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
 
@@ -30,9 +30,9 @@ const wav = Buffer.from(
   "hex",
 );
 
-function setup() {
+function setup(timeoutMs = 50) {
   const fetcher = vi.fn<FetchLike>();
-  const providers = createProviderRegistry({ fetch: fetcher, timeoutMs: 50 });
+  const providers = createProviderRegistry({ fetch: fetcher, timeoutMs });
   return {
     fetcher,
     googleAdapter: providers.get("google")!,
@@ -378,6 +378,62 @@ describe("provider boundaries", () => {
       message: "The provider request failed.",
     });
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries fal polling and media downloads without replaying the submit", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    const { fetcher, falAdapter } = setup(5000);
+    fetcher.mockResolvedValueOnce(Response.json(urls))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ status: "COMPLETED" }))
+      .mockResolvedValueOnce(Response.json({ images: [{ url: media }] }))
+      .mockRejectedValueOnce(new TypeError("network"))
+      .mockResolvedValueOnce(new Response(png));
+    const job = await falAdapter.submit({ model: falModel, prompt: "A tree", outputFormat: "png" }, fal);
+    const poll = falAdapter.poll(job, fal);
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(poll).resolves.toMatchObject({ status: "completed" });
+    expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(["POST", "GET", "GET", "GET", "GET", "GET"]);
+    expectCall(fetcher, 6, media, { headers: {} });
+  });
+
+  it("honors Retry-After and stops after two credential retries", async () => {
+    const { fetcher, googleAdapter } = setup(5000);
+    fetcher.mockImplementation(async () => new Response(null, { status: 429, headers: { "Retry-After": "1" } }));
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    const exhausted = expect(googleAdapter.validateCredential(google)).rejects.toMatchObject({ code: "rate-limited", status: 429 });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    await exhausted;
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("never retries early when Retry-After exceeds the request budget", async () => {
+    const { fetcher, googleAdapter } = setup(5000);
+    fetcher.mockResolvedValueOnce(new Response(null, {
+      status: 503, headers: { "Retry-After": new Date(Date.now() + 60_000).toUTCString() },
+    }));
+    await expect(googleAdapter.validateCredential(google)).rejects.toMatchObject({ status: 503 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels credential backoff", async () => {
+    const { fetcher, googleAdapter } = setup(5000);
+    const controller = new AbortController();
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    const validation = googleAdapter.validateCredential({ ...google, signal: controller.signal });
+    await vi.advanceTimersByTimeAsync(100);
+    controller.abort();
+    await expect(validation).rejects.toMatchObject({ code: "aborted" });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("bounds stalled fetches, stalled bodies and oversized responses", async () => {

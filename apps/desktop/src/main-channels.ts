@@ -92,6 +92,7 @@ export const MAIN_CHANNELS = {
   APPLE_TRANSCRIBE: "apple-ai:transcribe",
   BYOK_GENERATE: "byok:generate",
   BYOK_JOB: "byok:job",
+  BYOK_DIAGNOSTICS: "byok:diagnostics",
   BYOK_JOBS: "byok:jobs",
   BYOK_AGENT_STATUS: "byok:agent-status",
 
@@ -268,9 +269,10 @@ export type MainRequestMap = {
     request: { id: string; cancel?: boolean };
     response: ByokJobView;
   };
-  /** This app session's editor (desktop-source) jobs, newest first; agents' jobs are never listed. */
+  [MAIN_CHANNELS.BYOK_DIAGNOSTICS]: { request: void; response: string[] };
+  /** Editor jobs, newest first, including restored fal jobs. */
   [MAIN_CHANNELS.BYOK_JOBS]: { request: void; response: ByokJobView[] };
-  /** Whether agents can reach BYOK: the private socket is macOS-only and may have failed to start. */
+  /** Whether agents can reach BYOK: the private socket requires macOS or Linux and may have failed to start. */
   [MAIN_CHANNELS.BYOK_AGENT_STATUS]: { request: void; response: { supported: boolean; listening: boolean } };
   // Where main sends events and as whom: on launch and every auth change.
   [MAIN_CHANNELS.ANALYTICS_CONFIGURE]: {
