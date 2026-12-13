@@ -1,0 +1,17 @@
+M2 baseline mixed-16
+M2 baseline mixed-128
+M2 baseline mixed-256
+M2 baseline mixed-512
+M2 baseline mixed-1000
+M2 baseline mixed-2000
+M2 baseline mixed-5000
+M2 baseline mixed-10000
+M2 baseline mixed-30fps
+M2 baseline mixed-4k
+M2 baseline static-1000
+M2 baseline pcm-1m
+M2 baseline pcm-5m
+M2 baseline pcm-15m
+M2 baseline pcm-30m
+M2 baseline pcm-mono-edges
+M2 baseline pcm-no-audio

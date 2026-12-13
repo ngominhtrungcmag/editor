@@ -1,0 +1,64 @@
+diff --git a/apps/web/src/engine/timeline/pointer.ts b/apps/web/src/engine/timeline/pointer.ts
+index 50f29bb..9e40c0b 100644
+--- a/apps/web/src/engine/timeline/pointer.ts
++++ b/apps/web/src/engine/timeline/pointer.ts
+@@ -62,6 +62,10 @@ export function createPointer(options: PointerOptions) {
+   } | null = null;
+ 
+   let shiftPressed = false;
++  let hitX: number | undefined;
++  let hitY: number | undefined;
++  let primaryID: string | null = null;
++  const passiveIDs = new Set<string>();
+ 
+   function down(event: PointerEvent) {
+     const rect = options.canvas?.getBoundingClientRect();
+@@ -165,24 +169,27 @@ export function createPointer(options: PointerOptions) {
+     const mouseX = position.currentX * window.devicePixelRatio;
+     const mouseY = position.currentY * window.devicePixelRatio;
+ 
+-    const matches = hitRegions.prev.filter(({ minX, minY, maxX, maxY }) => (
+-      mouseX >= minX &&
+-      mouseX < maxX &&
+-      mouseY >= minY &&
+-      mouseY < maxY
+-    ));
+-
+-    const lastMatch = matches.findLast(({ passthrough }) => !passthrough);
++    // All regions drawn at these coordinates share the previous frame's hits.
++    if (!Object.is(hitX, mouseX) || !Object.is(hitY, mouseY)) {
++      hitX = mouseX;
++      hitY = mouseY;
++      primaryID = null;
++      passiveIDs.clear();
++      for (const { minX, minY, maxX, maxY, id, passthrough } of hitRegions.prev) {
++        if (mouseX >= minX && mouseX < maxX && mouseY >= minY && mouseY < maxY) {
++          if (passthrough) passiveIDs.add(id);
++          else primaryID = id;
++        }
++      }
++    }
+ 
+-    let isPrimary = lastMatch?.id === regionData.id;
+-    let isPassive = matches.some(({ passthrough, id }) => passthrough && id == regionData.id);
+-    let hovering = isPrimary || isPassive;
++    let hovering = primaryID === regionData.id || passiveIDs.has(regionData.id);
+     let pressing = hovering && position?.state == 'pressing';
+     let pressed = hovering && position?.state == 'pressed';
+ 
+     // Track the region that was pressed down on
+     if (pressed) {
+-      pressRegionID = lastMatch?.id ?? null;
++      pressRegionID = primaryID;
+     }
+ 
+     // Assign dragging state after a distance threshold has been passed
+@@ -260,6 +267,8 @@ export function createPointer(options: PointerOptions) {
+   function reset() {
+     hitRegions.prev = [...hitRegions.next];
+     hitRegions.next.length = 0;
++    hitX = undefined;
++    hitY = undefined;
+ 
+     if (position?.state == 'lifted') {
+       position = {

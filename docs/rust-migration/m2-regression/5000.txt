@@ -1,0 +1,14 @@
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-0 3350
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-1 2895
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-2 2623
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-3 2638
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-4 2637
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-5 2580
+[BABEL] Note: The code generator has deoptimised the styling of <repo>/scripts/benchmarks/.run-NeVmt0/5000/index.tsx as it exceeds the max of 500KB.
+5000-6 2692

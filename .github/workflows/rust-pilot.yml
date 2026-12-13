@@ -1,0 +1,42 @@
+name: Rust math pilot
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'packages/rust-bridge/**'
+      - 'packages/runtime/src/math/**'
+      - 'scripts/rust/**'
+      - 'tests/parity/**'
+      - 'apps/web/src/index.tsx'
+      - '.github/workflows/rust-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: macos-latest
+    env:
+      SKIP_SIGN: '1'
+      VITE_SUPABASE_URL: https://example.invalid
+      VITE_SUPABASE_ANON_KEY: offline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - working-directory: rust
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
+          cargo test --workspace --locked
+          cargo install wasm-bindgen-cli --version 0.2.117 --locked
+      - run: npm run rust:test:parity
+      - run: npm run build
+      - run: npm run package --workspace=@diffusionstudio/desktop
+      - name: Offline packaged renderer
+        run: |
+          entry=$(find apps/desktop/out -path '*/Resources/app/web/index.html' -print -quit)
+          test -f "$entry"
+          node_modules/.bin/electron scripts/rust/smoke.cjs "$entry"

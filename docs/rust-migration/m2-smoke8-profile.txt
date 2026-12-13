@@ -1,0 +1,24 @@
+M2 profile smoke-mixed
+M2 smoke-mixed/allocation sampling stop Error: CDP HeapProfiler.stopSampling timed out
+    at Timeout.<anonymous> (<repo>/scripts/benchmarks/.m2-2APDD5/main.cjs:47263:5581)
+    at listOnTimeout (node:internal/timers:605:17)
+    at process.processTimers (node:internal/timers:541:7)
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Electron M2 failed (exit 1, signal null)
+
+1 !== 0
+
+    at file://<repo>/scripts/benchmarks/m2.mjs:164:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.15.0

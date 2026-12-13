@@ -1,0 +1,53 @@
+[
+  {
+    "count": 16,
+    "seed": 1729,
+    "fps": 30,
+    "seconds": 10,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "license": "MPL-2.0",
+    "generator": "scripts/benchmarks/corpus.mjs",
+    "capability": "TSX + SVG decode + PNG",
+    "sha256": {
+      "index.tsx": "436acf89bfcd96ac1d77178a66d7c78d4205c15c535f39a5f77734f7a20541d1",
+      "dot.svg": "bec1c6b10fc6841000a20e1366b8797bd885abcaceee2139de3b61e230b6e192"
+    }
+  },
+  {
+    "count": 128,
+    "seed": 1729,
+    "fps": 30,
+    "seconds": 10,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "license": "MPL-2.0",
+    "generator": "scripts/benchmarks/corpus.mjs",
+    "capability": "TSX + SVG decode + PNG",
+    "sha256": {
+      "index.tsx": "e733db003d9741548404bb029c4a3cfb4f6d14a753ec41dd605bf87ef693d2e8",
+      "dot.svg": "bec1c6b10fc6841000a20e1366b8797bd885abcaceee2139de3b61e230b6e192"
+    }
+  },
+  {
+    "count": 1000,
+    "seed": 1729,
+    "fps": 30,
+    "seconds": 10,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "license": "MPL-2.0",
+    "generator": "scripts/benchmarks/corpus.mjs",
+    "capability": "TSX + SVG decode + PNG",
+    "sha256": {
+      "index.tsx": "0e69a03dca6b53ef6f20b7c4b4b8fe69d176713c1032d1f8f55f7798dc35422e",
+      "dot.svg": "bec1c6b10fc6841000a20e1366b8797bd885abcaceee2139de3b61e230b6e192"
+    }
+  }
+]

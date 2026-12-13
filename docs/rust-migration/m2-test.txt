@@ -1,0 +1,108 @@
+
+> @diffusionstudio/editor@0.216.1-beta.1 test
+> npm run test --workspaces --if-present
+
+
+> @diffusionstudio/cli@0.216.1-beta.1 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/apps/cli
+
+
+ Test Files  1 passed (1)
+      Tests  22 passed (22)
+   Start at  10:04:34
+   Duration  3.68s (transform 129ms, setup 0ms, import 244ms, tests 3.35s, environment 0ms)
+
+
+> @diffusionstudio/desktop@0.216.1-beta.1 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/apps/desktop
+
+
+ Test Files  29 passed (29)
+      Tests  239 passed (239)
+   Start at  10:04:38
+   Duration  6.95s (transform 2.77s, setup 0ms, import 7.17s, tests 8.28s, environment 1ms)
+
+
+> @diffusionstudio/web@0.216.1-beta.1 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/apps/web
+
+
+ Test Files  14 passed (14)
+      Tests  98 passed (98)
+   Start at  10:04:45
+   Duration  832ms (transform 2.50s, setup 0ms, import 3.91s, tests 748ms, environment 1ms)
+
+
+> @diffusionstudio/agent-chat@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/packages/agent-chat
+
+
+ Test Files  10 passed (10)
+      Tests  63 passed (63)
+   Start at  10:04:46
+   Duration  865ms (transform 692ms, setup 0ms, import 1000ms, tests 2.03s, environment 0ms)
+
+
+> @diffusionstudio/ai-providers@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/packages/ai-providers
+
+
+ Test Files  1 passed (1)
+      Tests  52 passed (52)
+   Start at  10:04:47
+   Duration  332ms (transform 71ms, setup 0ms, import 100ms, tests 149ms, environment 0ms)
+
+
+> @diffusionstudio/dapi@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/packages/dapi
+
+
+ Test Files  3 passed (3)
+      Tests  52 passed (52)
+   Start at  10:04:47
+   Duration  286ms (transform 219ms, setup 0ms, import 366ms, tests 27ms, environment 0ms)
+
+
+> @diffusionstudio/reconciler@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/packages/reconciler
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  10:04:48
+   Duration  614ms (transform 393ms, setup 0ms, import 523ms, tests 10ms, environment 0ms)
+
+
+> @diffusionstudio/runtime@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.11 <repo>/packages/runtime
+
+
+ Test Files  4 passed (4)
+      Tests  11 passed (11)
+   Start at  10:04:49
+   Duration  508ms (transform 980ms, setup 0ms, import 1.38s, tests 94ms, environment 0ms)
+

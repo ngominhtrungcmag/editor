@@ -23,6 +23,7 @@
     "@diffusionstudio/koota-solid": "*",
     "@diffusionstudio/reconciler": "*",
     "@diffusionstudio/runtime": "*",
+    "@diffusionstudio/rust-bridge": "*",
     "@diffusionstudio/sam2": "*",
     "@kobalte/core": "^0.13.11",
     "@sentry/solid": "^10.51.0",

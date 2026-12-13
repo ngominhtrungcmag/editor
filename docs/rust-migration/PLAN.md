@@ -226,7 +226,7 @@ Tên public helper hiện tại như `compose2D`, `multiply2D`, `decompose2D`, `
 
 ## 6. Roadmap và backlog triển khai
 
-M0 → M1 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có thể song song sau M1 nếu không chạm cùng boundary. M6 thu thập trace từ M0 nhưng chỉ tối ưu sau khi có nguyên nhân. Các mốc là cổng chất lượng, không phải cam kết thời gian.
+M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có thể song song sau khi M1.5 đạt gate nếu không chạm cùng boundary. M6 thu thập trace từ M0 nhưng chỉ tối ưu sau khi có nguyên nhân. Các mốc là cổng chất lượng, không phải cam kết thời gian.
 
 ### M0 — Baseline, profiling và golden corpus
 
@@ -257,6 +257,18 @@ M0 → M1 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có thể song
 - [ ] M1.10: CI format/clippy/test, build WASM, TS parity, packaged smoke test trên môi trường khả dụng. Ghi các platform chưa test; không tuyên bố đã đạt đa nền tảng.
 
 **Gate:** toàn bộ mandatory parity pass, flag off không regression, flag on hoạt động trong editor đã build, fallback được kiểm thử, kết quả benchmark lưu được. Nếu Rust chưa nhanh hơn, M1 vẫn có thể hoàn thành ở trạng thái infrastructure-only, nhưng chưa được promote math stable.
+
+### M1.5 — Đo và tối ưu quá trình mount JSX/TSX bằng TypeScript
+
+[Baseline M0](BENCHMARKS.md) đo trung vị 0,8 / 28 / 10.464,7 ms cho span `reconcile` ở 16 / 128 / 1.000 hình chữ nhật. Span này bao trọn `mount(code, world)`, gồm cả đánh giá bundle. Ba kích thước chưa đủ để kết luận độ phức tạp hoặc quy lỗi cho SolidJS, Koota hay reconciler. Giữ `experimental.rust.math` mặc định tắt.
+
+- [ ] M1.5.01: Chạy lại baseline trước khi sửa. Giữ fixture và hash M0, thêm mốc 256/512 và một scene lồng nhóm có vòng lặp Solid. Đo riêng mount lần đầu và reload sau một thay đổi TSX. Lưu raw, SHA, môi trường và seed.
+- [ ] M1.5.02: Tách evaluate, khởi tạo document, render và dispose. Dùng CPU profile và bộ đếm để kiểm tra chi phí tạo entity, gắn con, observer, reactive update, duyệt cây và cập nhật cache. Không cộng trùng span lồng nhau. Xác nhận nguyên nhân bằng thí nghiệm có đối chứng, tắt instrumentation chi tiết khi đo hiệu năng.
+- [ ] M1.5.03: Thêm regression test trước khi sửa. Tối ưu nhỏ nhất tại nguyên nhân đã xác nhận trong TypeScript. Giữ thứ tự node, ID, semantics của props động, vòng lặp, observer và cleanup. Nếu chưa xác nhận được nguyên nhân, ghi HOLD.
+- [ ] M1.5.04: So trước/sau cùng input về cây scene, thứ tự timeline, PNG ở nhiều frame, sửa TSX → reload → chỉnh qua editor → ghi source → mở lại. Kiểm tra undo/redo, nhiều scene, dispose/remount và mount lỗi. Chạy workspace checks và diễn tập rollback.
+- [ ] M1.5.05: So sánh xen kẽ baseline/candidate cùng cấu hình release theo mục 8. Báo median, p95 khi đủ mẫu, RSS, raw và tổng thời gian vòng lặp. Cập nhật STATUS.md sau từng task và BENCHMARKS.md khi có số đo. Không ghi đè raw M0.
+
+**Gate:** Có bằng chứng nguyên nhân, parity bắt buộc và rollback PASS. Trên fixture 1.000 rect, median mount giảm ≥ 20% và median toàn vòng giảm ≥ 10%. Kiểm tra p95 không tăng quá 5% trên workload mục tiêu với ít nhất 20 mẫu đo mỗi bên. Kiểm tra cả scene nhỏ, vừa và lồng nhóm để phát hiện regression. Thiếu bằng chứng, lỗi chưa xử lý hoặc không đạt ngưỡng thì HOLD và dừng trước M2/M3. Không dùng kết quả mount để suy ra lợi ích playback hoặc export.
 
 ### M2 — Timeline, transform, animation và audio computation
 
@@ -574,4 +586,4 @@ Không chuyển Tauri, không rewrite renderer, không thay codec/provider.
 
 **Giới hạn của kế hoạch:** Các nguồn Microsoft và cấu trúc/một số file baseline Orbital Studio đã được kiểm tra, không phải audit đầy đủ repository. Chưa có checkout build, CPU/GPU profile, benchmark, corpus WhyGrain thực tế hay platform/codec support matrix được chạy trong phiên lập plan. Tên Orbital Oxide, kiến trúc bridge, milestone, flag, fixture, ADR và performance thresholds là quyết định đề xuất để maintainer xác nhận hoặc điều chỉnh dựa trên M0. Không có thay đổi, commit hay push vào repo trong quá trình xuất file này.
 
-**Next action:** Đặt tài liệu ở `docs/rust-migration/PLAN.md`, giao M0–M1 cho agent, nghiệm thu vertical slice trước khi đầu tư Rust GPU renderer.
+**Next action:** Xem [STATUS.md](STATUS.md) và triển khai riêng M1.5. Mục 14 là prompt gốc cho M0–M1, chỉ dùng khi cần tái lập hai milestone đó.

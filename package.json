@@ -20,7 +20,10 @@
     "postinstall": "patch-package",
     "lint": "npm run lint --workspaces --if-present",
     "check": "npm run check --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "rust:build:wasm": "node scripts/rust/build.mjs",
+    "rust:test:parity": "npm run rust:build:wasm && node scripts/rust/build.mjs --parity && node tests/parity/check.mjs",
+    "rust:bench": "node scripts/rust/build.mjs --parity && node scripts/benchmarks/math.mjs"
   },
   "devDependencies": {
     "patch-package": "^8.0.1"

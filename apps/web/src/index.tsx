@@ -8,6 +8,7 @@ import { render } from 'solid-js/web'
 import './index.css'
 import App from './app'
 import { initAnalytics } from './lib/analytics'
+import { store } from './init'
 import { restoreLastRoute } from './lib/persist-route'
 
 if (import.meta.env.PROD) {
@@ -41,3 +42,15 @@ initAnalytics()
 const root = document.getElementById('root')
 
 render(() => <App />, root!)
+
+// The pilot exercises synthetic batches only. Project transforms stay in TypeScript.
+try {
+  if (store.get<boolean>('experimental.rust.math') === true) {
+    void import('@diffusionstudio/rust-bridge/editor')
+      .then(({ checkMath }) => checkMath())
+      .then(result => console.info('experimental.rust.math', JSON.stringify(result)))
+      .catch(() => console.info('experimental.rust.math', 'typescript:load'))
+  }
+} catch {
+  // Unavailable storage leaves the experiment disabled.
+}

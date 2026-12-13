@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "status": "PASS",
+  "modes": {
+    "off": {
+      "mode": "off",
+      "loaderRequests": 0,
+      "diagnostics": [],
+      "blockedOrigins": [
+        "https://o4511326229889024.ingest.us.sentry.io"
+      ],
+      "pageErrors": [],
+      "secureContext": true
+    },
+    "on": {
+      "mode": "on",
+      "loaderRequests": 1,
+      "diagnostics": [
+        "{\"state\":\"active\",\"backend\":\"rust-wasm\",\"reason\":\"ready\",\"build\":\"c00cb33ad8d9389000f442fca763bd7f6093c5b5bfbc6cdfada88f04c1495ea4\",\"fallbacks\":0,\"verified\":true}"
+      ],
+      "blockedOrigins": [
+        "https://o4511326229889024.ingest.us.sentry.io"
+      ],
+      "pageErrors": [],
+      "secureContext": true
+    },
+    "failure": {
+      "mode": "failure",
+      "loaderRequests": 1,
+      "diagnostics": [
+        "{\"state\":\"fallback\",\"backend\":\"typescript\",\"reason\":\"load\",\"build\":\"none\",\"fallbacks\":1,\"verified\":true}"
+      ],
+      "blockedOrigins": [
+        "https://o4511326229889024.ingest.us.sentry.io"
+      ],
+      "pageErrors": [],
+      "secureContext": true
+    },
+    "rollback": {
+      "mode": "rollback",
+      "loaderRequests": 0,
+      "diagnostics": [],
+      "blockedOrigins": [
+        "https://o4511326229889024.ingest.us.sentry.io"
+      ],
+      "pageErrors": [],
+      "secureContext": true
+    }
+  },
+  "provenance": {
+    "head": "70204ee674e6110e811f9e8369691f08cd60a622",
+    "scriptSha256": "927b7f616d7f15b4ae51581aeefa3be445f9bf27a2921e24c1151bc5ceafe287",
+    "indexSha256": "04899ce454b8bdf00e7a855e6adecd4efb816a77f7082c88f754e858f21c249e",
+    "entry": "/assets/index-_MJHyYsl.js",
+    "loaderPath": "/assets/loader-DXc37Egb.js",
+    "playwright": "1.64.0-alpha-1790635538000",
+    "served": {
+      "index.html": "04899ce454b8bdf00e7a855e6adecd4efb816a77f7082c88f754e858f21c249e",
+      "assets/index-_MJHyYsl.js": "d746ca791542b1aa17d36431fd07c0368d16f5fb356ded5add3c99968f44d17e",
+      "assets/index-C5JX_-vs.css": "7b2e2bbae8d9f4339e7c89ddbf4ec9b5d3079b22b5bea444e3ead0742973ac1a",
+      "mark.svg": "8a69f1cc858087816ca8edeaba5baa3a076f71c1fbbdc9ab306373264a90caba",
+      "assets/Inter-VariableFont_opsz_wght-c8O0ljhh.ttf": "0be2399ea925f1f83ff974764761da9860ec50742ed29a5d4c1ffd0c5c7ac3a8",
+      "assets/editor-CDauJyWz.js": "ea20a391c1c4a59c077740d4644d0ba1bedcba4888e7a318ee69ccdbc8f8999b",
+      "assets/loader-DXc37Egb.js": "2495c6b0d17dca4d7ccfa23c0581ecb5d4e547876cdcfa49d1475f9e97d61780"
+    }
+  },
+  "environment": {
+    "chrome": "158.0.8127.108",
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v26.15.0"
+  }
+}

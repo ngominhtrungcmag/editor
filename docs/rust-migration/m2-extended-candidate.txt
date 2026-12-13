@@ -1,0 +1,28 @@
+M2 lifecycle first 35 cycles heap gate AssertionError [ERR_ASSERTION]: post-GC heap grew by more than 512 KiB
+    at <repo>/scripts/benchmarks/.m2-lifecycle-aogOcd/main.cjs:47263:4714 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Electron lifecycle smoke failed
+
+1 !== 0
+
+    at file://<repo>/scripts/benchmarks/m2-lifecycle.mjs:99:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.15.0

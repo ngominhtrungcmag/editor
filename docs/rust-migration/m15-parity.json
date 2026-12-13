@@ -1,0 +1,5265 @@
+{
+  "status": "PASS",
+  "provenance": {
+    "baselineSha": "70204ee674e6110e811f9e8369691f08cd60a622",
+    "candidateHead": "70204ee674e6110e811f9e8369691f08cd60a622",
+    "file": "packages/reconciler/src/document.ts",
+    "baselineBlob": "ad8cbcd653967e16dbb85e1e87f11bbf24f86bc6",
+    "candidateBlob": "b36b23e0e94240beb9557bb9cf45675290aba750",
+    "productionInputs": 203,
+    "bundles": {
+      "baseline.js": "b433929a082aa142d67cb4d215105b29be48d3d93cdc93fe5f6ac0f94f0d273f",
+      "candidate.js": "8b2355a634388276a5440553e1dadeeb74594256eaf123c9f2de4dad3e83eb6c",
+      "main.cjs": "44c3ba1f8fb3aae61ed58c54b8753c8d7ded964131f18f0065f1e2b7509132b4",
+      "preload.cjs": "b8bd7d762ebd946626d8efc9e5f97051875f02f535db46257842f5a2633f2845"
+    },
+    "minify": true,
+    "keepNames": true
+  },
+  "environment": {
+    "electron": "43.1.1",
+    "chrome": "150.0.7871.114",
+    "node": "24.18.0",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "fixtureSha256": "2450d93a8beaae904b57ba2ea9d7edca9aba9a6289c863eafe0310b6607a2116",
+  "arms": {
+    "baseline": {
+      "settings": {
+        "mathSetting": null,
+        "mathEnabled": false,
+        "emptyCount": 2
+      },
+      "original": {
+        "x": 25,
+        "tree": [
+          {
+            "id": 2,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 3,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 25,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 4,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 5,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 11,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 12,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 13,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 14,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 4,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 10,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 9,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 5,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 7,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 6,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 14,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 13,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 12,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "originalPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "82f716502ab407d41d087d8b464a6edf7d995c76d278e0ee11937b19e3347cd9",
+            "colored": 768
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c62a026f73b78f48ec4be18251cb920a558a1ae0ebb8b19e3c02584ad7040581",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "56f3c65bc48d1c0e014b9d1de729b79a3b468b0c8212075773a3c56302954423",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "reactive": {
+        "moved": {
+          "x": 25,
+          "tree": [
+            {
+              "id": 2,
+              "source": "index.tsx:main",
+              "name": "main",
+              "index": 0,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "source": "index.tsx:hero",
+                  "name": "hero",
+                  "index": 0,
+                  "position": {
+                    "x": 25,
+                    "y": 24
+                  },
+                  "children": []
+                },
+                {
+                  "id": 4,
+                  "source": "index.tsx:outer",
+                  "name": "outer",
+                  "index": 1,
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "children": [
+                    {
+                      "id": 8,
+                      "source": "index.tsx:row",
+                      "name": "b",
+                      "index": 0,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 10,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 0,
+                          "position": {
+                            "x": 115,
+                            "y": 66
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 20,
+                          "source": "index.tsx:cell",
+                          "name": "green",
+                          "index": 1,
+                          "position": {
+                            "x": 135,
+                            "y": 66
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 9,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 2,
+                          "position": {
+                            "x": 95,
+                            "y": 66
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": 15,
+                      "source": "index.tsx:row",
+                      "name": "c",
+                      "index": 1,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 16,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 0,
+                          "position": {
+                            "x": 115,
+                            "y": 103
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 17,
+                          "source": "index.tsx:cell",
+                          "name": "green",
+                          "index": 1,
+                          "position": {
+                            "x": 135,
+                            "y": 103
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 18,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 2,
+                          "position": {
+                            "x": 95,
+                            "y": 103
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": 5,
+                      "source": "index.tsx:row",
+                      "name": "a",
+                      "index": 2,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 7,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 0,
+                          "position": {
+                            "x": 115,
+                            "y": 21
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 19,
+                          "source": "index.tsx:cell",
+                          "name": "green",
+                          "index": 1,
+                          "position": {
+                            "x": 135,
+                            "y": 21
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 6,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 2,
+                          "position": {
+                            "x": 95,
+                            "y": 21
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 11,
+              "source": "index.tsx:second",
+              "name": "second",
+              "index": 1,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 12,
+                  "source": "index.tsx:marker",
+                  "name": "marker",
+                  "index": 0,
+                  "position": {
+                    "x": 35,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 13,
+                  "source": "index.tsx:early",
+                  "name": "early",
+                  "index": 1,
+                  "position": {
+                    "x": 80,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 14,
+                  "source": "index.tsx:middle",
+                  "name": "middle",
+                  "index": 2,
+                  "position": {
+                    "x": 120,
+                    "y": 60
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ],
+          "rows": [
+            [
+              {
+                "id": 4,
+                "name": "outer",
+                "kind": "geometry",
+                "expanded": true,
+                "expandable": true,
+                "children": [
+                  {
+                    "id": 5,
+                    "name": "a",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 6,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 19,
+                        "name": "green",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 7,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 15,
+                    "name": "c",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 18,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 17,
+                        "name": "green",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 16,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "name": "b",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 9,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 20,
+                        "name": "green",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 10,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 3,
+                "name": "hero",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ],
+            [
+              {
+                "id": 14,
+                "name": "middle",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 13,
+                "name": "early",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 12,
+                "name": "marker",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ]
+          ],
+          "heights": [
+            560,
+            120
+          ]
+        },
+        "restored": {
+          "x": 25,
+          "tree": [
+            {
+              "id": 2,
+              "source": "index.tsx:main",
+              "name": "main",
+              "index": 0,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "source": "index.tsx:hero",
+                  "name": "hero",
+                  "index": 0,
+                  "position": {
+                    "x": 25,
+                    "y": 24
+                  },
+                  "children": []
+                },
+                {
+                  "id": 4,
+                  "source": "index.tsx:outer",
+                  "name": "outer",
+                  "index": 1,
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "children": [
+                    {
+                      "id": 5,
+                      "source": "index.tsx:row",
+                      "name": "a",
+                      "index": 0,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 6,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 0,
+                          "position": {
+                            "x": 95,
+                            "y": 21
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 7,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 2,
+                          "position": {
+                            "x": 115,
+                            "y": 21
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": 8,
+                      "source": "index.tsx:row",
+                      "name": "b",
+                      "index": 2,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 9,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 0,
+                          "position": {
+                            "x": 95,
+                            "y": 66
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 10,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 2,
+                          "position": {
+                            "x": 115,
+                            "y": 66
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 11,
+              "source": "index.tsx:second",
+              "name": "second",
+              "index": 1,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 12,
+                  "source": "index.tsx:marker",
+                  "name": "marker",
+                  "index": 0,
+                  "position": {
+                    "x": 35,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 13,
+                  "source": "index.tsx:early",
+                  "name": "early",
+                  "index": 1,
+                  "position": {
+                    "x": 80,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 14,
+                  "source": "index.tsx:middle",
+                  "name": "middle",
+                  "index": 2,
+                  "position": {
+                    "x": 120,
+                    "y": 60
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ],
+          "rows": [
+            [
+              {
+                "id": 4,
+                "name": "outer",
+                "kind": "geometry",
+                "expanded": true,
+                "expandable": true,
+                "children": [
+                  {
+                    "id": 8,
+                    "name": "b",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 10,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 5,
+                    "name": "a",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 7,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 3,
+                "name": "hero",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ],
+            [
+              {
+                "id": 14,
+                "name": "middle",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 13,
+                "name": "early",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 12,
+                "name": "marker",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ]
+          ],
+          "heights": [
+            320,
+            120
+          ]
+        }
+      },
+      "reloaded": {
+        "x": 47,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 47,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "reloadedPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "2a53f187b34ddf860f3d9474a3a9c019a58dc03c80a38d4149ede83447ff3b70",
+            "colored": 768
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "a7864085a975848cb9d04353714e45c553d177a7f36dab69d15a4ae487e9def5",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "54dcc182d7667695dca318e3a1f0df89b684bad8613abb5aaf2a9ace22be9bbb",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "writes": [
+        {
+          "edits": [
+            {
+              "kind": "set",
+              "source": "index.tsx:hero",
+              "props": {
+                "x": 71
+              }
+            }
+          ],
+          "result": {
+            "skipped": []
+          },
+          "sourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93"
+        },
+        {
+          "edits": [
+            {
+              "kind": "set",
+              "source": "index.tsx:hero",
+              "props": {
+                "x": 47
+              }
+            }
+          ],
+          "result": {
+            "skipped": []
+          },
+          "sourceSha256": "129ab4d7e545307fccf26d49aa087c6b04e1f8cf8bf04e4ca18bfe1e44ef3fe9"
+        },
+        {
+          "edits": [
+            {
+              "kind": "set",
+              "source": "index.tsx:hero",
+              "props": {
+                "x": 71
+              }
+            }
+          ],
+          "result": {
+            "skipped": []
+          },
+          "sourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93"
+        }
+      ],
+      "edit": {
+        "x": 71,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 71,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "undo": {
+        "x": 47,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 47,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "redo": {
+        "x": 71,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 71,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "editedPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "9cbf917a70ccc069d6dc7a2435f94767b25e200347cf2e00a824ee864e4e6e45",
+            "colored": 664
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "9d3a4586e1affda383e7ff1d2ea2ea4cabf89c9827ce5bfc6dfb69ba324ca486",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "7a63a8e150b15329d5a3c8396c15e81ffa1005caefac4c547a68929cebedf578",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "reopened": {
+        "x": 71,
+        "tree": [
+          {
+            "id": 2,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 3,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 71,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 4,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 5,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 11,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 12,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 13,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 14,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 4,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 10,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 9,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 5,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 7,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 6,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 14,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 13,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 12,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "reopenedPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "9cbf917a70ccc069d6dc7a2435f94767b25e200347cf2e00a824ee864e4e6e45",
+            "colored": 664
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "9d3a4586e1affda383e7ff1d2ea2ea4cabf89c9827ce5bfc6dfb69ba324ca486",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "7a63a8e150b15329d5a3c8396c15e81ffa1005caefac4c547a68929cebedf578",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "editedSourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93",
+      "failure": {
+        "error": "mount-parity intentional render failure",
+        "empty": {
+          "liveEntities": 2,
+          "roots": 0,
+          "tickers": 0,
+          "documentRegistered": false
+        }
+      },
+      "memory": {
+        "samples": [
+          {
+            "cycles": 0,
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 365296,
+            "totalSize": 4718592,
+            "usedSize": 3776968,
+            "rssKiB": 119232
+          },
+          {
+            "cycles": 10,
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 364096,
+            "totalSize": 4456448,
+            "usedSize": 4007400,
+            "rssKiB": 120592
+          },
+          {
+            "cycles": 20,
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 364096,
+            "totalSize": 4980736,
+            "usedSize": 4147812,
+            "rssKiB": 121248
+          },
+          {
+            "cycles": 30,
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 364096,
+            "totalSize": 4718592,
+            "usedSize": 4108080,
+            "rssKiB": 121504
+          },
+          {
+            "cycles": 40,
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 364096,
+            "totalSize": 4718592,
+            "usedSize": 4178908,
+            "rssKiB": 121664
+          },
+          {
+            "cycles": 50,
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 364096,
+            "totalSize": 4980736,
+            "usedSize": 4239672,
+            "rssKiB": 121920
+          },
+          {
+            "cycles": "world destroyed",
+            "backingStorageSize": 951981,
+            "embedderHeapUsedSize": 360896,
+            "totalSize": 4718592,
+            "usedSize": 3739284,
+            "rssKiB": 121744
+          }
+        ],
+        "empty": {
+          "liveEntities": 2,
+          "roots": 0,
+          "tickers": 0,
+          "documentRegistered": false
+        },
+        "retainedGrowthBytes": 232272
+      }
+    },
+    "candidate": {
+      "settings": {
+        "mathSetting": null,
+        "mathEnabled": false,
+        "emptyCount": 2
+      },
+      "original": {
+        "x": 25,
+        "tree": [
+          {
+            "id": 2,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 3,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 25,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 4,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 5,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 11,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 12,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 13,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 14,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 4,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 10,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 9,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 5,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 7,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 6,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 14,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 13,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 12,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "originalPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "82f716502ab407d41d087d8b464a6edf7d995c76d278e0ee11937b19e3347cd9",
+            "colored": 768
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c62a026f73b78f48ec4be18251cb920a558a1ae0ebb8b19e3c02584ad7040581",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "56f3c65bc48d1c0e014b9d1de729b79a3b468b0c8212075773a3c56302954423",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "reactive": {
+        "moved": {
+          "x": 25,
+          "tree": [
+            {
+              "id": 2,
+              "source": "index.tsx:main",
+              "name": "main",
+              "index": 0,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "source": "index.tsx:hero",
+                  "name": "hero",
+                  "index": 0,
+                  "position": {
+                    "x": 25,
+                    "y": 24
+                  },
+                  "children": []
+                },
+                {
+                  "id": 4,
+                  "source": "index.tsx:outer",
+                  "name": "outer",
+                  "index": 1,
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "children": [
+                    {
+                      "id": 8,
+                      "source": "index.tsx:row",
+                      "name": "b",
+                      "index": 0,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 10,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 0,
+                          "position": {
+                            "x": 115,
+                            "y": 66
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 20,
+                          "source": "index.tsx:cell",
+                          "name": "green",
+                          "index": 1,
+                          "position": {
+                            "x": 135,
+                            "y": 66
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 9,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 2,
+                          "position": {
+                            "x": 95,
+                            "y": 66
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": 15,
+                      "source": "index.tsx:row",
+                      "name": "c",
+                      "index": 1,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 16,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 0,
+                          "position": {
+                            "x": 115,
+                            "y": 103
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 17,
+                          "source": "index.tsx:cell",
+                          "name": "green",
+                          "index": 1,
+                          "position": {
+                            "x": 135,
+                            "y": 103
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 18,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 2,
+                          "position": {
+                            "x": 95,
+                            "y": 103
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": 5,
+                      "source": "index.tsx:row",
+                      "name": "a",
+                      "index": 2,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 7,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 0,
+                          "position": {
+                            "x": 115,
+                            "y": 21
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 19,
+                          "source": "index.tsx:cell",
+                          "name": "green",
+                          "index": 1,
+                          "position": {
+                            "x": 135,
+                            "y": 21
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 6,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 2,
+                          "position": {
+                            "x": 95,
+                            "y": 21
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 11,
+              "source": "index.tsx:second",
+              "name": "second",
+              "index": 1,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 12,
+                  "source": "index.tsx:marker",
+                  "name": "marker",
+                  "index": 0,
+                  "position": {
+                    "x": 35,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 13,
+                  "source": "index.tsx:early",
+                  "name": "early",
+                  "index": 1,
+                  "position": {
+                    "x": 80,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 14,
+                  "source": "index.tsx:middle",
+                  "name": "middle",
+                  "index": 2,
+                  "position": {
+                    "x": 120,
+                    "y": 60
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ],
+          "rows": [
+            [
+              {
+                "id": 4,
+                "name": "outer",
+                "kind": "geometry",
+                "expanded": true,
+                "expandable": true,
+                "children": [
+                  {
+                    "id": 5,
+                    "name": "a",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 6,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 19,
+                        "name": "green",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 7,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 15,
+                    "name": "c",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 18,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 17,
+                        "name": "green",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 16,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "name": "b",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 9,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 20,
+                        "name": "green",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 10,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 3,
+                "name": "hero",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ],
+            [
+              {
+                "id": 14,
+                "name": "middle",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 13,
+                "name": "early",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 12,
+                "name": "marker",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ]
+          ],
+          "heights": [
+            560,
+            120
+          ]
+        },
+        "restored": {
+          "x": 25,
+          "tree": [
+            {
+              "id": 2,
+              "source": "index.tsx:main",
+              "name": "main",
+              "index": 0,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "source": "index.tsx:hero",
+                  "name": "hero",
+                  "index": 0,
+                  "position": {
+                    "x": 25,
+                    "y": 24
+                  },
+                  "children": []
+                },
+                {
+                  "id": 4,
+                  "source": "index.tsx:outer",
+                  "name": "outer",
+                  "index": 1,
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "children": [
+                    {
+                      "id": 5,
+                      "source": "index.tsx:row",
+                      "name": "a",
+                      "index": 0,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 6,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 0,
+                          "position": {
+                            "x": 95,
+                            "y": 21
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 7,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 2,
+                          "position": {
+                            "x": 115,
+                            "y": 21
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": 8,
+                      "source": "index.tsx:row",
+                      "name": "b",
+                      "index": 2,
+                      "position": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "children": [
+                        {
+                          "id": 9,
+                          "source": "index.tsx:cell",
+                          "name": "red",
+                          "index": 0,
+                          "position": {
+                            "x": 95,
+                            "y": 66
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": 10,
+                          "source": "index.tsx:cell",
+                          "name": "blue",
+                          "index": 2,
+                          "position": {
+                            "x": 115,
+                            "y": 66
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 11,
+              "source": "index.tsx:second",
+              "name": "second",
+              "index": 1,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 12,
+                  "source": "index.tsx:marker",
+                  "name": "marker",
+                  "index": 0,
+                  "position": {
+                    "x": 35,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 13,
+                  "source": "index.tsx:early",
+                  "name": "early",
+                  "index": 1,
+                  "position": {
+                    "x": 80,
+                    "y": 60
+                  },
+                  "children": []
+                },
+                {
+                  "id": 14,
+                  "source": "index.tsx:middle",
+                  "name": "middle",
+                  "index": 2,
+                  "position": {
+                    "x": 120,
+                    "y": 60
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ],
+          "rows": [
+            [
+              {
+                "id": 4,
+                "name": "outer",
+                "kind": "geometry",
+                "expanded": true,
+                "expandable": true,
+                "children": [
+                  {
+                    "id": 8,
+                    "name": "b",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 10,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 5,
+                    "name": "a",
+                    "kind": "geometry",
+                    "expanded": true,
+                    "expandable": true,
+                    "children": [
+                      {
+                        "id": 7,
+                        "name": "blue",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "name": "red",
+                        "kind": "geometry",
+                        "expanded": false,
+                        "expandable": false,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 3,
+                "name": "hero",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ],
+            [
+              {
+                "id": 14,
+                "name": "middle",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 13,
+                "name": "early",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              },
+              {
+                "id": 12,
+                "name": "marker",
+                "kind": "geometry",
+                "expanded": false,
+                "expandable": false,
+                "children": []
+              }
+            ]
+          ],
+          "heights": [
+            320,
+            120
+          ]
+        }
+      },
+      "reloaded": {
+        "x": 47,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 47,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "reloadedPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "2a53f187b34ddf860f3d9474a3a9c019a58dc03c80a38d4149ede83447ff3b70",
+            "colored": 768
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "a7864085a975848cb9d04353714e45c553d177a7f36dab69d15a4ae487e9def5",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "54dcc182d7667695dca318e3a1f0df89b684bad8613abb5aaf2a9ace22be9bbb",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "writes": [
+        {
+          "edits": [
+            {
+              "kind": "set",
+              "source": "index.tsx:hero",
+              "props": {
+                "x": 71
+              }
+            }
+          ],
+          "result": {
+            "skipped": []
+          },
+          "sourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93"
+        },
+        {
+          "edits": [
+            {
+              "kind": "set",
+              "source": "index.tsx:hero",
+              "props": {
+                "x": 47
+              }
+            }
+          ],
+          "result": {
+            "skipped": []
+          },
+          "sourceSha256": "129ab4d7e545307fccf26d49aa087c6b04e1f8cf8bf04e4ca18bfe1e44ef3fe9"
+        },
+        {
+          "edits": [
+            {
+              "kind": "set",
+              "source": "index.tsx:hero",
+              "props": {
+                "x": 71
+              }
+            }
+          ],
+          "result": {
+            "skipped": []
+          },
+          "sourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93"
+        }
+      ],
+      "edit": {
+        "x": 71,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 71,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "undo": {
+        "x": 47,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 47,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "redo": {
+        "x": 71,
+        "tree": [
+          {
+            "id": 14,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 13,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 71,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 12,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 11,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 4,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 3,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 2,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 12,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 6,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 11,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 9,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 13,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 2,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 3,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 4,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "editedPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "9cbf917a70ccc069d6dc7a2435f94767b25e200347cf2e00a824ee864e4e6e45",
+            "colored": 664
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "9d3a4586e1affda383e7ff1d2ea2ea4cabf89c9827ce5bfc6dfb69ba324ca486",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "7a63a8e150b15329d5a3c8396c15e81ffa1005caefac4c547a68929cebedf578",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "reopened": {
+        "x": 71,
+        "tree": [
+          {
+            "id": 2,
+            "source": "index.tsx:main",
+            "name": "main",
+            "index": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 3,
+                "source": "index.tsx:hero",
+                "name": "hero",
+                "index": 0,
+                "position": {
+                  "x": 71,
+                  "y": 24
+                },
+                "children": []
+              },
+              {
+                "id": 4,
+                "source": "index.tsx:outer",
+                "name": "outer",
+                "index": 1,
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "children": [
+                  {
+                    "id": 5,
+                    "source": "index.tsx:row",
+                    "name": "a",
+                    "index": 0,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 6,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 21
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 7,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 21
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": 8,
+                    "source": "index.tsx:row",
+                    "name": "b",
+                    "index": 1,
+                    "position": {
+                      "x": 0,
+                      "y": 0
+                    },
+                    "children": [
+                      {
+                        "id": 9,
+                        "source": "index.tsx:cell",
+                        "name": "red",
+                        "index": 0,
+                        "position": {
+                          "x": 95,
+                          "y": 66
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": 10,
+                        "source": "index.tsx:cell",
+                        "name": "blue",
+                        "index": 1,
+                        "position": {
+                          "x": 115,
+                          "y": 66
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 11,
+            "source": "index.tsx:second",
+            "name": "second",
+            "index": 1,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "children": [
+              {
+                "id": 12,
+                "source": "index.tsx:marker",
+                "name": "marker",
+                "index": 0,
+                "position": {
+                  "x": 35,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 13,
+                "source": "index.tsx:early",
+                "name": "early",
+                "index": 1,
+                "position": {
+                  "x": 80,
+                  "y": 60
+                },
+                "children": []
+              },
+              {
+                "id": 14,
+                "source": "index.tsx:middle",
+                "name": "middle",
+                "index": 2,
+                "position": {
+                  "x": 120,
+                  "y": 60
+                },
+                "children": []
+              }
+            ]
+          }
+        ],
+        "rows": [
+          [
+            {
+              "id": 4,
+              "name": "outer",
+              "kind": "geometry",
+              "expanded": true,
+              "expandable": true,
+              "children": [
+                {
+                  "id": 8,
+                  "name": "b",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 10,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 9,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 5,
+                  "name": "a",
+                  "kind": "geometry",
+                  "expanded": true,
+                  "expandable": true,
+                  "children": [
+                    {
+                      "id": 7,
+                      "name": "blue",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    },
+                    {
+                      "id": 6,
+                      "name": "red",
+                      "kind": "geometry",
+                      "expanded": false,
+                      "expandable": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "name": "hero",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ],
+          [
+            {
+              "id": 14,
+              "name": "middle",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 13,
+              "name": "early",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            },
+            {
+              "id": 12,
+              "name": "marker",
+              "kind": "geometry",
+              "expanded": false,
+              "expandable": false,
+              "children": []
+            }
+          ]
+        ],
+        "heights": [
+          320,
+          120
+        ]
+      },
+      "reopenedPng": {
+        "main": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "9cbf917a70ccc069d6dc7a2435f94767b25e200347cf2e00a824ee864e4e6e45",
+            "colored": 664
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "9d3a4586e1affda383e7ff1d2ea2ea4cabf89c9827ce5bfc6dfb69ba324ca486",
+            "colored": 768
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "7a63a8e150b15329d5a3c8396c15e81ffa1005caefac4c547a68929cebedf578",
+            "colored": 768
+          }
+        ],
+        "second": [
+          {
+            "frame": 0,
+            "timecode": "0f",
+            "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+            "colored": 324
+          },
+          {
+            "frame": 12,
+            "timecode": "12f",
+            "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+            "colored": 324
+          },
+          {
+            "frame": 24,
+            "timecode": "24f",
+            "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+            "colored": 324
+          }
+        ]
+      },
+      "editedSourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93",
+      "failure": {
+        "error": "mount-parity intentional render failure",
+        "empty": {
+          "liveEntities": 2,
+          "roots": 0,
+          "tickers": 0,
+          "documentRegistered": false
+        }
+      },
+      "memory": {
+        "samples": [
+          {
+            "cycles": 0,
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 365176,
+            "totalSize": 4718592,
+            "usedSize": 3761412,
+            "rssKiB": 118768
+          },
+          {
+            "cycles": 10,
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 363984,
+            "totalSize": 4456448,
+            "usedSize": 3991124,
+            "rssKiB": 120400
+          },
+          {
+            "cycles": 20,
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 363984,
+            "totalSize": 4718592,
+            "usedSize": 4054724,
+            "rssKiB": 121168
+          },
+          {
+            "cycles": 30,
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 363984,
+            "totalSize": 4718592,
+            "usedSize": 4073944,
+            "rssKiB": 121312
+          },
+          {
+            "cycles": 40,
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 363984,
+            "totalSize": 4718592,
+            "usedSize": 4135748,
+            "rssKiB": 121536
+          },
+          {
+            "cycles": 50,
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 363984,
+            "totalSize": 4980736,
+            "usedSize": 4226228,
+            "rssKiB": 121888
+          },
+          {
+            "cycles": "world destroyed",
+            "backingStorageSize": 951958,
+            "embedderHeapUsedSize": 360784,
+            "totalSize": 4980736,
+            "usedSize": 3726352,
+            "rssKiB": 121936
+          }
+        ],
+        "empty": {
+          "liveEntities": 2,
+          "roots": 0,
+          "tickers": 0,
+          "documentRegistered": false
+        },
+        "retainedGrowthBytes": 235104
+      }
+    }
+  },
+  "blockedNetworkRequests": [],
+  "parity": "PASS",
+  "rollback": {
+    "status": "PASS",
+    "state": {
+      "x": 71,
+      "tree": [
+        {
+          "id": 2,
+          "source": "index.tsx:main",
+          "name": "main",
+          "index": 0,
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "children": [
+            {
+              "id": 3,
+              "source": "index.tsx:hero",
+              "name": "hero",
+              "index": 0,
+              "position": {
+                "x": 71,
+                "y": 24
+              },
+              "children": []
+            },
+            {
+              "id": 4,
+              "source": "index.tsx:outer",
+              "name": "outer",
+              "index": 1,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "children": [
+                {
+                  "id": 5,
+                  "source": "index.tsx:row",
+                  "name": "a",
+                  "index": 0,
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "source": "index.tsx:cell",
+                      "name": "red",
+                      "index": 0,
+                      "position": {
+                        "x": 95,
+                        "y": 21
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": 7,
+                      "source": "index.tsx:cell",
+                      "name": "blue",
+                      "index": 1,
+                      "position": {
+                        "x": 115,
+                        "y": 21
+                      },
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": 8,
+                  "source": "index.tsx:row",
+                  "name": "b",
+                  "index": 1,
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "children": [
+                    {
+                      "id": 9,
+                      "source": "index.tsx:cell",
+                      "name": "red",
+                      "index": 0,
+                      "position": {
+                        "x": 95,
+                        "y": 66
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": 10,
+                      "source": "index.tsx:cell",
+                      "name": "blue",
+                      "index": 1,
+                      "position": {
+                        "x": 115,
+                        "y": 66
+                      },
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "source": "index.tsx:second",
+          "name": "second",
+          "index": 1,
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "children": [
+            {
+              "id": 12,
+              "source": "index.tsx:marker",
+              "name": "marker",
+              "index": 0,
+              "position": {
+                "x": 35,
+                "y": 60
+              },
+              "children": []
+            },
+            {
+              "id": 13,
+              "source": "index.tsx:early",
+              "name": "early",
+              "index": 1,
+              "position": {
+                "x": 80,
+                "y": 60
+              },
+              "children": []
+            },
+            {
+              "id": 14,
+              "source": "index.tsx:middle",
+              "name": "middle",
+              "index": 2,
+              "position": {
+                "x": 120,
+                "y": 60
+              },
+              "children": []
+            }
+          ]
+        }
+      ],
+      "rows": [
+        [
+          {
+            "id": 4,
+            "name": "outer",
+            "kind": "geometry",
+            "expanded": true,
+            "expandable": true,
+            "children": [
+              {
+                "id": 8,
+                "name": "b",
+                "kind": "geometry",
+                "expanded": true,
+                "expandable": true,
+                "children": [
+                  {
+                    "id": 10,
+                    "name": "blue",
+                    "kind": "geometry",
+                    "expanded": false,
+                    "expandable": false,
+                    "children": []
+                  },
+                  {
+                    "id": 9,
+                    "name": "red",
+                    "kind": "geometry",
+                    "expanded": false,
+                    "expandable": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": 5,
+                "name": "a",
+                "kind": "geometry",
+                "expanded": true,
+                "expandable": true,
+                "children": [
+                  {
+                    "id": 7,
+                    "name": "blue",
+                    "kind": "geometry",
+                    "expanded": false,
+                    "expandable": false,
+                    "children": []
+                  },
+                  {
+                    "id": 6,
+                    "name": "red",
+                    "kind": "geometry",
+                    "expanded": false,
+                    "expandable": false,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "name": "hero",
+            "kind": "geometry",
+            "expanded": false,
+            "expandable": false,
+            "children": []
+          }
+        ],
+        [
+          {
+            "id": 14,
+            "name": "middle",
+            "kind": "geometry",
+            "expanded": false,
+            "expandable": false,
+            "children": []
+          },
+          {
+            "id": 13,
+            "name": "early",
+            "kind": "geometry",
+            "expanded": false,
+            "expandable": false,
+            "children": []
+          },
+          {
+            "id": 12,
+            "name": "marker",
+            "kind": "geometry",
+            "expanded": false,
+            "expandable": false,
+            "children": []
+          }
+        ]
+      ],
+      "heights": [
+        320,
+        120
+      ]
+    },
+    "png": {
+      "main": [
+        {
+          "frame": 0,
+          "timecode": "0f",
+          "hash": "9cbf917a70ccc069d6dc7a2435f94767b25e200347cf2e00a824ee864e4e6e45",
+          "colored": 664
+        },
+        {
+          "frame": 12,
+          "timecode": "12f",
+          "hash": "9d3a4586e1affda383e7ff1d2ea2ea4cabf89c9827ce5bfc6dfb69ba324ca486",
+          "colored": 768
+        },
+        {
+          "frame": 24,
+          "timecode": "24f",
+          "hash": "7a63a8e150b15329d5a3c8396c15e81ffa1005caefac4c547a68929cebedf578",
+          "colored": 768
+        }
+      ],
+      "second": [
+        {
+          "frame": 0,
+          "timecode": "0f",
+          "hash": "00d4be7936675dc18b61cddafbe6b0aac40e68dcd59e5c2b8f2e6238a7113e18",
+          "colored": 324
+        },
+        {
+          "frame": 12,
+          "timecode": "12f",
+          "hash": "c5f966c4099c79610ad7b703f2607740451cb655d947f96e15ffaaa60f983322",
+          "colored": 324
+        },
+        {
+          "frame": 24,
+          "timecode": "24f",
+          "hash": "33b464088b2b844cc33ec1ab746124f727d06c5bb21c21518559c2328a7f91d3",
+          "colored": 324
+        }
+      ]
+    },
+    "sourceSha256": "0e9b3d56d10c3cdb313f138d4ad0492ce3dca0493c9f62da7b0d498c3c9e7d93"
+  },
+  "multisceneTickerCapture": {
+    "fixtureSha256": "180ee4dbe31c18f2e776050865ea9d719af053442e3ed9412701e7bd60058d1c",
+    "arms": {
+      "baseline": {
+        "message": "TypeError: Cannot read properties of undefined (reading 'add')",
+        "stack": [
+          "    at addTrait (renderer.js:19:4187)",
+          "    at Number.add (renderer.js:19:23803)",
+          "    at RuntimeDocument.setProperty (renderer.js:62:49281)",
+          "    at setProperty (renderer.js:62:67146)",
+          "    at Object.fn (renderer.js:62:66275)",
+          "    at runComputation (renderer.js:19:48309)",
+          "    at updateComputation (renderer.js:19:48058)",
+          "    at runTop (renderer.js:19:49769)",
+          "    at runQueue (renderer.js:19:50706)",
+          "    at renderer.js:19:50623"
+        ]
+      },
+      "candidate": {
+        "message": "TypeError: Cannot read properties of undefined (reading 'add')",
+        "stack": [
+          "    at addTrait (renderer.js:19:4187)",
+          "    at Number.add (renderer.js:19:23803)",
+          "    at RuntimeDocument.setProperty (renderer.js:62:49281)",
+          "    at setProperty (renderer.js:62:67206)",
+          "    at Object.fn (renderer.js:62:66335)",
+          "    at runComputation (renderer.js:19:48309)",
+          "    at updateComputation (renderer.js:19:48058)",
+          "    at runTop (renderer.js:19:49769)",
+          "    at runQueue (renderer.js:19:50706)",
+          "    at renderer.js:19:50623"
+        ]
+      }
+    },
+    "status": "SHARED_DEFECT"
+  }
+}

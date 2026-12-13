@@ -1,0 +1,70 @@
+
+> @diffusionstudio/editor@0.216.1-beta.1 build:desktop
+> npm run build --workspace=@diffusionstudio/desktop
+
+
+> @diffusionstudio/desktop@0.216.1-beta.1 build
+> npm run check && npm run build:main && npm run build:preload && npm run build:agent-host && npm run build:native
+
+
+> @diffusionstudio/desktop@0.216.1-beta.1 check
+> tsc --noEmit
+
+
+> @diffusionstudio/desktop@0.216.1-beta.1 build:main
+> esbuild src/main.ts --bundle --platform=node --format=cjs --loader:.png=binary --external:electron --external:esbuild --external:@babel/core --external:@babel/preset-typescript --external:babel-preset-solid --outfile=dist/main.js
+
+
+  dist/main.js  15.4mb ⚠️
+
+⚡ Done in 236ms
+
+> @diffusionstudio/desktop@0.216.1-beta.1 build:preload
+> esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.js
+
+
+  dist/preload.js  1.3kb
+
+⚡ Done in 8ms
+
+> @diffusionstudio/desktop@0.216.1-beta.1 build:agent-host
+> esbuild ../../packages/agent-chat/src/bin.ts --bundle --platform=node --format=esm --target=node20 --external:electron "--external:@anthropic-ai/claude-agent-sdk-*" --banner:js="import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" --outfile=dist/agent-host.mjs
+
+
+  dist/agent-host.mjs  1.8mb ⚠️
+
+⚡ Done in 63ms
+
+> @diffusionstudio/desktop@0.216.1-beta.1 build:native
+> node scripts/build-native.mjs && node scripts/build-apple-ai.mjs
+
+<repo>/apps/desktop/native/apple-ai/main.swift:52:7: warning: stored property 'synthesizer' of 'Sendable'-conforming class 'Speaker' has non-Sendable type 'AVSpeechSynthesizer'
+ 50 | 
+ 51 | final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+ 52 |   let synthesizer = AVSpeechSynthesizer()
+    |       `- warning: stored property 'synthesizer' of 'Sendable'-conforming class 'Speaker' has non-Sendable type 'AVSpeechSynthesizer'
+ 53 |   var file: AVAudioFile?
+ 54 |   var failure: String?
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFAudio.framework/Headers/AVSpeechSynthesis.h:227:12: note: class 'AVSpeechSynthesizer' does not conform to the 'Sendable' protocol
+225 | NS_SWIFT_NONSENDABLE
+226 | NS_CLASS_AVAILABLE(10_14, 7_0)
+227 | @interface AVSpeechSynthesizer : NSObject
+    |            `- note: class 'AVSpeechSynthesizer' does not conform to the 'Sendable' protocol
+228 | 
+229 | @property(nonatomic, weak, nullable) id<AVSpeechSynthesizerDelegate> delegate;
+<repo>/apps/desktop/native/apple-ai/main.swift:52:7: warning: stored property 'synthesizer' of 'Sendable'-conforming class 'Speaker' has non-Sendable type 'AVSpeechSynthesizer'
+ 50 | 
+ 51 | final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+ 52 |   let synthesizer = AVSpeechSynthesizer()
+    |       `- warning: stored property 'synthesizer' of 'Sendable'-conforming class 'Speaker' has non-Sendable type 'AVSpeechSynthesizer'
+ 53 |   var file: AVAudioFile?
+ 54 |   var failure: String?
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AVFAudio.framework/Headers/AVSpeechSynthesis.h:227:12: note: class 'AVSpeechSynthesizer' does not conform to the 'Sendable' protocol
+225 | NS_SWIFT_NONSENDABLE
+226 | NS_CLASS_AVAILABLE(10_14, 7_0)
+227 | @interface AVSpeechSynthesizer : NSObject
+    |            `- note: class 'AVSpeechSynthesizer' does not conform to the 'Sendable' protocol
+228 | 
+229 | @property(nonatomic, weak, nullable) id<AVSpeechSynthesizerDelegate> delegate;

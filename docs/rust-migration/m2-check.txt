@@ -1,0 +1,56 @@
+
+> @diffusionstudio/editor@0.216.1-beta.1 check
+> npm run check --workspaces --if-present
+
+
+> @diffusionstudio/cli@0.216.1-beta.1 check
+> tsc --noEmit
+
+
+> @diffusionstudio/desktop@0.216.1-beta.1 check
+> tsc --noEmit
+
+
+> @diffusionstudio/web@0.216.1-beta.1 check
+> tsc -p tsconfig.app.json --noEmit
+
+
+> @diffusionstudio/agent-chat@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/ai-providers@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/assets@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/dapi@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/encoder@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/jsx@0.216.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/koota-solid@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/reconciler@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/runtime@0.1.0 check
+> tsc --noEmit
+
+
+> @diffusionstudio/sam2@0.1.0 check
+> tsc --noEmit
+

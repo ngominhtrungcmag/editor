@@ -1,0 +1,17 @@
+M2 compare mixed-16
+M2 compare mixed-128
+M2 compare mixed-256
+M2 compare mixed-512
+M2 compare mixed-1000
+M2 compare mixed-2000
+M2 compare mixed-5000
+M2 compare mixed-10000
+M2 compare mixed-30fps
+M2 compare mixed-4k
+M2 compare static-1000
+M2 compare pcm-1m
+M2 compare pcm-5m
+M2 compare pcm-15m
+M2 compare pcm-30m
+M2 compare pcm-mono-edges
+M2 compare pcm-no-audio

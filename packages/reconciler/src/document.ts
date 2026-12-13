@@ -112,6 +112,14 @@ function detach(node: SceneNode): void {
 	syncChars(parent);
 }
 
+function attach(parent: SceneNode, node: SceneNode, anchor?: SceneNode): void {
+	detach(node);
+	const at = anchor === undefined ? -1 : parent.children.indexOf(anchor);
+	if (at === -1) parent.children.push(node);
+	else parent.children.splice(at, 0, node);
+	node.parent = parent;
+}
+
 const PAINT_TYPES: Record<string, PaintType> = {
 	solidPaint: PaintType.SOLID,
 	linearGradientPaint: PaintType.LINEAR_GRADIENT,
@@ -818,12 +826,13 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 
 	public setProperty(node: SceneNode, name: string, value: unknown): void {
 		if (!isSceneNode(node)) return;
+		const { entity } = node;
+		// Capture can destroy a scene while its Solid property effects are still mounted.
+		if (!entity.isAlive()) return;
 
 		if (!node.native && node.element instanceof Element) {
 			setDomProperty(node.element, name, value);
 		}
-
-		const { entity } = node;
 
 		// The stage and anything adopted from outside are no element of the
 		// project's, so nothing they are given is written down as one.
@@ -1701,17 +1710,26 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			throw new Error('Text cannot contain children.');
 		}
 
+		if (!parent.entity.isAlive()) {
+			if (parent === node || node.entity === this.stage.entity) return;
+			if (node.entity.isAlive() && (node.parent?.entity.isAlive() || getParentEntity(node.entity) !== null)) return;
+			for (let ancestor = parent.parent; ancestor !== null; ancestor = ancestor.parent) {
+				if (ancestor === node) throw new Error('Cannot parent entity into its own subtree');
+			}
+			// Capture prunes ECS entities while Solid still reconciles the scene.
+			attach(parent, node, anchor);
+			this.destroySubtree(node, true);
+			return;
+		}
+		if (!node.entity.isAlive()) return;
+
 		const candidate = (!parent.native || parent.tag === 'html' || parent.tag === 'htmlPaint')
 			? parent.element
 			: null;
 		const domContainer = candidate instanceof Element ? candidate : null;
 
 		if (isDomText(node)) {
-			detach(node);
-			const at = anchor === undefined ? -1 : parent.children.indexOf(anchor);
-			if (at === -1) parent.children.push(node);
-			else parent.children.splice(at, 0, node);
-			node.parent = parent;
+			attach(parent, node, anchor);
 
 			if (domContainer) {
 				const domAnchor = anchor?.element;
@@ -1731,11 +1749,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 				throw new Error('A composition element cannot be HTML content.');
 			}
 
-			detach(node);
-			const at = anchor === undefined ? -1 : parent.children.indexOf(anchor);
-			if (at === -1) parent.children.push(node);
-			else parent.children.splice(at, 0, node);
-			node.parent = parent;
+			attach(parent, node, anchor);
 
 			const domAnchor = anchor?.element;
 			domContainer.insertBefore(node.element, domAnchor?.parentNode === domContainer ? domAnchor : null);
@@ -1756,11 +1770,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			throw new Error('Cannot parent entity into its own subtree');
 		}
 
-		detach(node);
-		const at = anchor === undefined ? -1 : parent.children.indexOf(anchor);
-		if (at === -1) parent.children.push(node);
-		else parent.children.splice(at, 0, node);
-		node.parent = parent;
+		attach(parent, node, anchor);
 
 		if (getParentEntity(node.entity) !== parent.entity) {
 			// appendChild only takes top-level entities, so a move between two
@@ -1781,17 +1791,29 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 		let index = 0;
 		for (const sibling of parent.children) {
 			if (!sibling.native) continue;
+			// A scene pruned for capture still occupies its slot in the host tree.
+			const value = index++;
+			if (!sibling.entity.isAlive()) continue;
+			// Check before adding the trait so a new index still triggers cache upkeep.
+			if (Object.is(sibling.entity.get(ItemIndex)?.value, value)) continue;
 			sibling.entity.add(ItemIndex);
-			sibling.entity.set(ItemIndex, { value: index++ });
+			sibling.entity.set(ItemIndex, { value });
 		}
 	}
 
-	private destroySubtree(node: SceneNode): void {
+	private destroySubtree(node: SceneNode, keepTree = false): void {
 		for (const child of [...node.children]) {
-			this.destroySubtree(child);
+			// Capture can promote a descendant in ECS before discarding its host parent.
+			if (!node.entity.isAlive() && child.entity.isAlive() && getParentEntity(child.entity) !== null) {
+				if (!keepTree) child.parent = null;
+				continue;
+			}
+			this.destroySubtree(child, keepTree);
 		}
-		node.children.length = 0;
-		node.parent = null;
+		if (!keepTree) {
+			node.children.length = 0;
+			node.parent = null;
+		}
 		node.element?.remove();
 
 		if (node.entity.isAlive() && node.entity !== this.stage.entity) {
@@ -1804,7 +1826,14 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 	 * it has rather than the one the caller names: a move has already put it
 	 * in the new one by the time the renderer asks the old one to drop it.
 	 */
-	public removeNode(_parent: SceneNode, node: SceneNode): void {
+	public removeNode(parent: SceneNode, node: SceneNode): void {
+		if (!parent.entity.isAlive()) {
+			if (node.parent !== parent) return;
+			if (node.entity.isAlive() && getParentEntity(node.entity) !== null) {
+				detach(node);
+				return;
+			}
+		}
 		detach(node);
 
 		if (node.entity.has(Stage)) {

@@ -1,0 +1,3 @@
+M2 profile mixed-1000
+M2 profile static-1000
+M2 profile pcm-5m
