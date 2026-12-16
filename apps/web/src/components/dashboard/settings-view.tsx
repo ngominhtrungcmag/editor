@@ -2,12 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onMount } from "solid-js";
 import { toast } from "somoto";
 
+import { MAIN_CHANNELS } from "@desktop/main-channels";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem, RadioGroupItemControl, RadioGroupItemIndicator, RadioGroupItemInput, RadioGroupItemLabel, RadioGroupLabel } from "@/components/ui/radio-group";
+import { Switch as SettingSwitch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { byokOnly, canChooseSource, setByokOnly } from "@/lib/byok-mode";
+import { mainBridge } from "@/lib/ipc";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
 import { DashboardAiProvidersSection } from "./ai-providers-section";
@@ -167,13 +171,14 @@ function DashboardPermissionsSection() {
   );
 }
 
-function DashboardAiSourceSection() {
+function DashboardAiSourceSection(props: { onChoose(): void }) {
   const [error, setError] = createSignal<string>();
   const choose = async (on: boolean) => {
     if (on === byokOnly()) return;
     setError(undefined);
     try {
       await setByokOnly(on);
+      props.onChoose();
       if (on) toast.info("AI source is BYOK. Add a key in Settings > AI Providers to generate.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The AI source could not be changed.");
@@ -207,14 +212,66 @@ function DashboardAiSourceSection() {
   );
 }
 
-export function DashboardSettingsView() {
+function DashboardAnalyticsSection() {
+  const [enabled, setEnabled] = createSignal<boolean>();
+  const [saving, setSaving] = createSignal(false);
+  const [error, setError] = createSignal<string>();
+
+  onMount(() => {
+    void mainBridge.call(MAIN_CHANNELS.ANALYTICS_CONSENT_GET, undefined)
+      .then(setEnabled)
+      .catch(() => setError("Could not load the analytics preference."));
+  });
+
+  const save = async (value: boolean) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      setEnabled(await mainBridge.call(MAIN_CHANNELS.ANALYTICS_CONSENT_SET, value));
+    } catch {
+      setError("Could not save the analytics preference.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <DashboardSurfaceSection title="Analytics">
+      <SettingSwitch
+        checked={enabled() === true}
+        disabled={enabled() === undefined || saving()}
+        onChange={(value) => void save(value)}
+        class="flex items-center gap-4"
+      >
+        <div class="min-w-0 flex-1">
+          <SwitchLabel class="cursor-pointer">Allow local launch analytics</SwitchLabel>
+          <p id="local-analytics-description" class="text-xs text-muted-foreground">
+            Starting next launch, record one test event in memory. Nothing is sent. Turning this off clears the event immediately.
+          </p>
+        </div>
+        <SwitchInput aria-describedby="local-analytics-description" />
+        <SwitchControl class="peer-focus-visible/switch-input:ring-2 peer-focus-visible/switch-input:ring-ring">
+          <SwitchThumb />
+        </SwitchControl>
+      </SettingSwitch>
+      <p role="alert" class="text-xs text-destructive empty:hidden">{error()}</p>
+    </DashboardSurfaceSection>
+  );
+}
+
+export function DashboardSettingsView(props: { providersRequested: boolean }) {
+  const [sourceChosen, setSourceChosen] = createSignal(false);
+
   return (
     <DashboardScrollView>
       <Show when={canChooseSource()}>
-        <DashboardAiSourceSection />
+        <DashboardAiSourceSection onChoose={() => setSourceChosen(true)} />
+      </Show>
+      <Show when={isTauriDesktop()}>
+        <DashboardAnalyticsSection />
       </Show>
       <DashboardPermissionsSection />
-      <Show when={byokOnly()}>
+      <Show when={byokOnly() && (!isTauriDesktop() || props.providersRequested || sourceChosen())}>
         <DashboardAiProvidersSection />
       </Show>
     </DashboardScrollView>

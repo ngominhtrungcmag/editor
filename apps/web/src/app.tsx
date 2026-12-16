@@ -16,6 +16,7 @@ import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 import { EditorApi } from '@/dapi';
 import { renderOverlay } from '@/context/render';
+import { tauriExportBusy } from '@/lib/tauri-export-save';
 import { UpgradeDialog } from '@/components/upgrade-dialog';
 import { PurchaseSuccess } from '@/components/purchase-success';
 import { ScreenTooSmall } from '@/components/screen-too-small';
@@ -25,6 +26,7 @@ import { LoginPage } from '@/pages/login';
 import { AuthCallbackPage } from '@/pages/auth-callback';
 import { NotFoundPage } from '@/pages/not-found';
 import { DashboardPage } from '@/pages/dashboard';
+import { isTauriDesktop } from '@/lib/tauri-desktop';
 
 function AuthGate(props: { children: JSX.Element }) {
   const auth = useAuth();
@@ -45,11 +47,32 @@ function BootSplash() {
   const auth = useAuth();
 
   createEffect(() => {
-    if (auth.isLoading()) return;
+    if (!isTauriDesktop() && auth.isLoading()) return;
     document.getElementById('boot-splash')?.remove();
   });
 
   return null;
+}
+
+function DashboardRoute() {
+  const auth = useAuth();
+  if (!isTauriDesktop()) return <AuthGate><DashboardPage /></AuthGate>;
+
+  return (
+    <Show when={!auth.isLoading() && auth.isAuthenticated()} fallback={<DashboardPage localOnly />}>
+      <DashboardPage />
+    </Show>
+  );
+}
+
+function AccountOverlays() {
+  const auth = useAuth();
+  return (
+    <Show when={!isTauriDesktop() || auth.isAuthenticated()}>
+      <UpgradeDialog />
+      <PurchaseSuccess />
+    </Show>
+  );
 }
 
 function TitleBarColorMode() {
@@ -64,15 +87,15 @@ function TitleBarColorMode() {
   return null;
 }
 
-// A render goes on when the user closes the window, which only hides it;
-// main is told, so the hidden window is not torn down under it once idle.
 function ReportRendering() {
-  const rendering = createMemo(() => renderOverlay() !== null);
+  const rendering = createMemo(() => renderOverlay() !== null || tauriExportBusy());
+  let reported = Promise.resolve();
 
   createEffect(() => {
-    if (window.desktop) {
-      mainBridge.call(MAIN_CHANNELS.WINDOW_SET_BUSY, { busy: rendering() });
-    }
+    if (!window.desktop || (isTauriDesktop() && !window.__orbitalWindowUi)) return;
+    const busy = rendering();
+    reported = reported.then(() => mainBridge.call(MAIN_CHANNELS.WINDOW_SET_BUSY, { busy }))
+      .catch(() => console.warn("Could not report the desktop render status."));
   });
 
   return null;
@@ -102,22 +125,23 @@ function App() {
               <CommandPalette />
               <ReloadWindowCommand />
               <BootSplash />
-              <UpgradeDialog />
-              <PurchaseSuccess />
+              <AccountOverlays />
               <EditorApi />
             </CommandsProvider>
           </AuthProvider>
           <Toaster />
           <EnvironmentOverlays />
-          <PersistRoute />
-          <TitleBarColorMode />
           <ReportRendering />
+          <PersistRoute />
+          <Show when={!window.__TAURI__}>
+            <TitleBarColorMode />
+          </Show>
         </ColorModeProvider>
       )}
     >
       <Route path="/auth/callback" component={AuthCallbackPage} />
-      <Route path="/" component={() => <AuthGate><DashboardPage /></AuthGate>} />
-      <Route path="/projects/*ref" component={() => <AuthGate><ProjectPage /></AuthGate>} />
+      <Route path="/" component={DashboardRoute} />
+      <Route path="/projects/*ref" component={() => isTauriDesktop() ? <ProjectPage /> : <AuthGate><ProjectPage /></AuthGate>} />
       <Route path="*404" component={NotFoundPage} />
     </RouterComponent>
   );

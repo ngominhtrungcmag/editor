@@ -65,6 +65,11 @@ export type TimeWindow = { start?: number; end?: number };
 
 export type PreviewOptions = TimeWindow & { scale?: number };
 
+export type SilenceScanner = (peaks: Uint8ClampedArray, threshold: number, minPeaks: number) => Uint32Array;
+// Returns consecutive bin maxima or quantized bytes starting at floor(frameOffset / framesPerPeak).
+export type PeakReducer = (samples: Float32Array, channels: number, frameOffset: number, framesPerPeak: number) => Float64Array | Uint8Array;
+type WaveformOptions = PreviewOptions & { scanSilence?: SilenceScanner; reducePeaks?: PeakReducer };
+
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 4;
 
@@ -188,7 +193,7 @@ async function renderFilmstrip(asset: VideoAsset, input: Input, window: TimeWind
 
 // Render the audio track of a video or audio file as a loudness-over-time
 // waveform with a timestamp ruler and silent stretches highlighted.
-export async function waveformAsset(asset: Asset, options?: PreviewOptions): Promise<RenderedWaveform> {
+export async function waveformAsset(asset: Asset, options?: WaveformOptions): Promise<RenderedWaveform> {
 	assert(asset.type === "VIDEO" || asset.type === "AUDIO", "The waveform needs a video or audio asset.");
 	const blob = await getAssetFile(asset);
 	const scale = resolveScale(options?.scale);
@@ -200,14 +205,14 @@ export async function waveformAsset(asset: Asset, options?: PreviewOptions): Pro
 	}
 }
 
-async function renderWaveform(asset: VideoAsset | AudioAsset, input: Input, window: TimeWindow | undefined, scale: number): Promise<RenderedWaveform> {
+async function renderWaveform(asset: VideoAsset | AudioAsset, input: Input, options: WaveformOptions | undefined, scale: number): Promise<RenderedWaveform> {
 	const audioTrack = await input.getPrimaryAudioTrack();
 	assert(audioTrack, "No audio track found, so no waveform can be rendered.");
 	assert(
 		await audioTrack.canDecode(),
 		`This browser's audio decoder can't handle the "${audioTrack.getCodec() ?? "unknown"}" codec, so no waveform can be rendered.`,
 	);
-	const { start: windowStart, duration } = resolveWindow(asset.duration, window);
+	const { start: windowStart, duration } = resolveWindow(asset.duration, options);
 	const rulerFrameRate = asset.type === "VIDEO" ? asset.frameRate : AUDIO_RULER_FRAME_RATE;
 
 	const waveformHeightInTokens = Math.min(
@@ -239,9 +244,9 @@ async function renderWaveform(asset: VideoAsset | AudioAsset, input: Input, wind
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
 
 	const peaksPerSecond = Math.round(columnWidthInPixels / secondsPerColumn / WAVEFORM_SAMPLE_WIDTH);
-	const audioPeaks = await downsampleAudio(audioTrack, { peaksPerSecond, range: [windowStart, windowStart + duration] });
+	const audioPeaks = await downsampleAudio(audioTrack, { peaksPerSecond, range: [windowStart, windowStart + duration], reducePeaks: options?.reducePeaks });
 
-	const silentSpans = findSilentSpans(audioPeaks, peaksPerSecond);
+	const silentSpans = findSilentSpans(audioPeaks, peaksPerSecond, options?.scanSilence);
 	const silences = silentSpans.map((span) => ({
 		start: windowStart + span.start / peaksPerSecond,
 		end: windowStart + span.end / peaksPerSecond,
@@ -277,10 +282,19 @@ type WaveformLayout = {
 	waveformHeight: number;
 };
 
+const failedScanners = new WeakSet<SilenceScanner>();
+
 // Scan the peaks for runs at/below the silence threshold that last at least
 // SILENCE_MIN_SECONDS, returned as [start, end) peak-index spans.
-function findSilentSpans(audioPeaks: Uint8ClampedArray, peaksPerSecond: number): Array<{ start: number; end: number }> {
+export function findSilentSpans(audioPeaks: Uint8ClampedArray, peaksPerSecond: number, scanSilence?: SilenceScanner): Array<{ start: number; end: number }> {
 	const minSilencePeaks = Math.round(SILENCE_MIN_SECONDS * peaksPerSecond);
+	if (scanSilence && Number.isInteger(minSilencePeaks) && minSilencePeaks >= 0 && minSilencePeaks <= 0xffffffff && !failedScanners.has(scanSilence)) {
+		try {
+			return decodeSilentSpans(scanSilence(audioPeaks, SILENCE_THRESHOLD, minSilencePeaks), audioPeaks, minSilencePeaks);
+		} catch {
+			failedScanners.add(scanSilence);
+		}
+	}
 	const silentSpans: Array<{ start: number; end: number }> = [];
 	let runStart = -1;
 	for (let i = 0; i <= audioPeaks.length; i++) {
@@ -295,6 +309,26 @@ function findSilentSpans(audioPeaks: Uint8ClampedArray, peaksPerSecond: number):
 		}
 	}
 	return silentSpans;
+}
+
+function decodeSilentSpans(pairs: Uint32Array, peaks: Uint8ClampedArray, minPeaks: number) {
+	assert(pairs instanceof Uint32Array && pairs.length % 2 === 0, 'Invalid silence scan result');
+	const spans: Array<{ start: number; end: number }> = [];
+	let previousEnd = -1;
+	for (let i = 0; i < pairs.length; i += 2) {
+		const start = pairs[i];
+		const end = pairs[i + 1];
+		assert(
+			start > previousEnd && start < end && end <= peaks.length && end - start >= minPeaks
+			&& peaks[start] <= SILENCE_THRESHOLD && peaks[end - 1] <= SILENCE_THRESHOLD
+			&& (start === 0 || peaks[start - 1] > SILENCE_THRESHOLD)
+			&& (end === peaks.length || peaks[end] > SILENCE_THRESHOLD),
+			'Invalid silence span',
+		);
+		spans.push({ start, end });
+		previousEnd = end;
+	}
+	return spans;
 }
 
 // Draws a center-aligned waveform, then overlays the given silent stretches in red.
@@ -398,17 +432,22 @@ function drawRuler(ctx: Ctx2D, layout: RulerLayout) {
 type SamplerOptions = {
 	peaksPerSecond: number;
 	range?: [start: number, end: number]; // seconds; omitted = whole track
+	reducePeaks?: PeakReducer;
 }
+
+const failedPeakReducers = new WeakSet<PeakReducer>();
 
 async function downsampleAudio(track: InputAudioTrack, options: SamplerOptions) {
 	const sink = new AudioSampleSink(track);
 	const iterator = options.range ? sink.samples(...options.range) : sink.samples();
 	const framesPerPeak = track.sampleRate / options.peaksPerSecond;
+	const { reducePeaks } = options;
 
 	const peaks: number[] = [];
 	let frameCursor = 0; // frames consumed since the range start
 	let currentPeak = 0; // index of the peak currently being accumulated
-	let peakMax = 0;
+	let peakMax = 0; // reducer maxima are already scaled
+	let peakAbsMax = 0; // take the square root only when merging or emitting
 
 	for await (const sample of iterator) {
 		try {
@@ -419,15 +458,63 @@ async function downsampleAudio(track: InputAudioTrack, options: SamplerOptions) 
 			const numChannels = sample.numberOfChannels;
 			const numFrames = floats.length / numChannels;
 
+			// Bound the wasm-bindgen copy of a decoded block.
+			if (reducePeaks && !failedPeakReducers.has(reducePeaks) && floats.length <= 2 ** 22
+				&& Number.isInteger(numChannels) && numChannels > 0 && Number.isInteger(numFrames) && numFrames > 0
+				&& framesPerPeak > 0 && Number.isFinite(framesPerPeak)) {
+				const firstPeak = Math.floor(frameCursor / framesPerPeak);
+				const lastPeak = Math.floor((frameCursor + (numFrames - 1)) / framesPerPeak);
+				let maxima: ReturnType<PeakReducer> | undefined;
+				try {
+					const result = reducePeaks(floats, numChannels, frameCursor, framesPerPeak);
+					if (!(result instanceof Uint8Array || result instanceof Float64Array)
+						|| result.length !== lastPeak - firstPeak + 1
+						|| (result instanceof Float64Array && result.some((max) => max < 0))) {
+						throw new Error('Invalid peak block');
+					}
+					maxima = result;
+				} catch {
+					failedPeakReducers.add(reducePeaks);
+				}
+				if (maxima) {
+					peakMax = Math.max(peakMax, Math.sqrt(peakAbsMax));
+					peakAbsMax = 0;
+					while (currentPeak < firstPeak) {
+						peaks.push(Math.floor(255 * peakMax));
+						peakMax = 0;
+						currentPeak++;
+					}
+					if (maxima instanceof Uint8Array) {
+						// Boundary bytes round-trip through /255 and can merge with raw TS maxima.
+						peakMax = Math.max(peakMax, maxima[0] / 255);
+						if (maxima.length > 1) {
+							peaks.push(Math.floor(255 * peakMax));
+							for (let index = 1; index < maxima.length - 1; index++) peaks.push(maxima[index]);
+							peakMax = maxima[maxima.length - 1] / 255;
+						}
+					} else {
+						peakMax = Math.max(peakMax, maxima[0]);
+						for (let index = 1; index < maxima.length; index++) {
+							peaks.push(Math.floor(255 * peakMax));
+							peakMax = maxima[index];
+						}
+					}
+					currentPeak = lastPeak;
+					frameCursor += numFrames;
+					continue;
+				}
+			}
+
 			for (let frameIdx = 0; frameIdx < numFrames; frameIdx++) {
 				while (currentPeak < Math.floor(frameCursor / framesPerPeak)) {
-					peaks.push(Math.floor(255 * peakMax));
+					peaks.push(Math.floor(255 * Math.max(peakMax, Math.sqrt(peakAbsMax))));
 					peakMax = 0;
+					peakAbsMax = 0;
 					currentPeak++;
 				}
 
 				for (let ch = 0; ch < numChannels; ch++) {
-					peakMax = Math.max(peakMax, Math.sqrt(Math.abs(floats[frameIdx * numChannels + ch])));
+					peakAbsMax = Math.max(peakAbsMax, Math.abs(floats[frameIdx * numChannels + ch]));
 				}
 				frameCursor++;
 			}
@@ -437,7 +524,7 @@ async function downsampleAudio(track: InputAudioTrack, options: SamplerOptions) 
 	}
 
 	// Flush the final in-progress peak.
-	if (frameCursor > 0) peaks.push(Math.floor(255 * peakMax));
+	if (frameCursor > 0) peaks.push(Math.floor(255 * Math.max(peakMax, Math.sqrt(peakAbsMax))));
 
 	return Uint8ClampedArray.from(peaks);
 }

@@ -18,7 +18,10 @@ import {
   MIME_TYPES,
   getDefaultExportTemplate,
 } from "@/components/sidebar-right/inspector/export-templates";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { tauriExportBusy, withTauriExport } from "@/lib/tauri-export-save";
 
+import type { ExportResult, ImageExportResult, WritableFileTarget } from "@diffusionstudio/encoder";
 import type { Entity } from "koota";
 import type { JSX, Accessor } from "solid-js";
 
@@ -33,12 +36,46 @@ type ExportContextValue = {
 
 const ExportContext = createContext<ExportContextValue>();
 
+async function saveExport(
+  name: string,
+  format: string,
+  mimeType: string,
+  render: (target: FileSystemFileHandle | WritableFileTarget) => Promise<ExportResult | ImageExportResult>,
+): Promise<boolean> {
+  let started = false;
+  const run = (target: FileSystemFileHandle | WritableFileTarget) => {
+    started = true;
+    return render(target);
+  };
+
+  try {
+    const result = isTauriDesktop()
+      ? await withTauriExport(name, run)
+      : await run(await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{
+          description: format,
+          accept: { [mimeType]: [`.${format}`] } as Record<`${string}/${string}`, `.${string}`[]>,
+        }],
+      }));
+    if (result?.type === "error") throw result.error;
+    return result?.type === "success";
+  } catch (error) {
+    if (!started && (error as Error)?.name === "AbortError") return false;
+    if (started) console.error("Export failed:", error);
+    toast.error(started ? "Export failed" : "Failed to start export", {
+      description: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+}
+
 export function ExportProvider(props: { children: JSX.Element }) {
   const engine = useEngineContext();
   const world = useWorld();
   const project = useProject();
 
-  const exporting = () => !!renderOverlay();
+  const exporting = () => !!renderOverlay() || tauriExportBusy();
 
   const exportScene: ExportContextValue["exportScene"] = async (scene, config) => {
     if (!scene?.isAlive()) return;
@@ -75,44 +112,12 @@ export function ExportProvider(props: { children: JSX.Element }) {
 
     const name = project.name().replace(/\s+/g, "-").toLowerCase();
 
-    let target: FileSystemFileHandle;
-    try {
-      target = await window.showSaveFilePicker({
-        suggestedName: `${name}.${format}`,
-        types: [
-          {
-            description: format,
-            accept: {
-              [mimeType]: [`.${format}`],
-            } as Record<`${string}/${string}`, `.${string}`[]>,
-          },
-        ],
-      });
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-      toast.error("Failed to start export", {
-        description: (e as Error).message,
-      });
-      return;
-    }
-
-    try {
-      const result = await renderScene(engine, { scene, target, config, dir: project.dir(), source: "ui" });
-
-      if (result.type === "error") {
-        console.error("Export failed:", result.error);
-        toast.error("Export failed", {
-          description: result.error.message,
-        });
-      } else if (result.type === "success") {
-        toast("Export complete", {
-          description: "Your video has been successfully exported",
-        });
-      }
-    } catch (e) {
-      console.error("Export failed:", e);
-      toast.error("Export failed", {
-        description: (e as Error).message,
+    const saved = await saveExport(`${name}.${format}`, format, mimeType, (target) =>
+      renderScene(engine, { scene, target, config, dir: project.dir(), source: "ui" })
+    );
+    if (saved) {
+      toast("Export complete", {
+        description: "Your video has been successfully exported",
       });
     }
   };
@@ -143,42 +148,31 @@ export function ExportProvider(props: { children: JSX.Element }) {
 
     const name = project.name().replace(/\s+/g, "-").toLowerCase();
 
-    let target: FileSystemFileHandle;
-    try {
-      target = await window.showSaveFilePicker({
-        suggestedName: `${name}.png`,
-        types: [{ description: "png", accept: { "image/png": [".png"] } }],
-      });
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-      toast.error("Failed to start export", { description: (e as Error).message });
-      return;
-    }
+    let progress: ReturnType<typeof toast.loading> | undefined;
+    const saved = await saveExport(`${name}.png`, "png", "image/png", async (target) => {
+      progress = toast.loading("Exporting image...");
+      const capture = await createCapture(world, scene, { dir: project.dir() });
+      try {
+        const encoder = await createImageEncoder(capture.world, { frames: [frame], resolution: height });
+        const result = await encoder.render();
+        if (result.type !== "success") return result;
 
-    const progress = toast.loading("Exporting image...");
-    let capture: Awaited<ReturnType<typeof createCapture>> | undefined;
-    try {
-      capture = await createCapture(world, scene, { dir: project.dir() });
-      const encoder = await createImageEncoder(capture.world, { frames: [frame], resolution: height });
-      const result = await encoder.render();
-      if (result.type === "canceled") {
-        toast.dismiss(progress);
-        return;
+        const writer = (await target.createWritable()).getWriter();
+        try {
+          // Copied onto a plain ArrayBuffer, which is what a file write takes.
+          await writer.write({ type: "write", position: 0, data: new Uint8Array(result.data[0]!.png) });
+          await writer.close();
+        } finally {
+          writer.releaseLock();
+        }
+        return result;
+      } finally {
+        capture.dispose();
       }
-      if (result.type === "error") throw result.error;
-
-      const writable = await target.createWritable();
-      // Copied onto a plain ArrayBuffer, which is what a file write takes.
-      await writable.write(new Uint8Array(result.data[0]!.png));
-      await writable.close();
-      toast.dismiss(progress);
+    });
+    if (progress !== undefined) toast.dismiss(progress);
+    if (saved) {
       toast("Export complete", { description: "Your image has been successfully exported" });
-    } catch (e) {
-      console.error("Image export failed:", e);
-      toast.dismiss(progress);
-      toast.error("Export failed", { description: (e as Error).message });
-    } finally {
-      capture?.dispose();
     }
   };
 

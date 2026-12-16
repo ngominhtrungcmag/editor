@@ -6,6 +6,7 @@
 import { getAssetFile, getLibrary } from "@diffusionstudio/runtime";
 import { DapiError, generatedPath, isByokJobId, isLocalJobId, isLocalModel } from "@diffusionstudio/dapi";
 
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { api } from "@/lib/api";
 import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
 import { uploadFile } from "@/lib/uploads";
@@ -30,6 +31,12 @@ import type { Destination } from "../lib/outputs";
 export const generate: ToolHandler<"generate"> = async (args, ctx) => {
   // BYOK is the desktop main process's; this handler is Cloud and local only.
   if (args.provider !== undefined) throw new DapiError("unsupported", "BYOK runs only in the desktop app.");
+  if (isTauriDesktop()) {
+    if (!isLocalModel(args.model) || args.output !== undefined) {
+      throw new DapiError("unsupported", "Tauri DAPI supports local model jobs with the default project destination.");
+    }
+    ctx.requireSession();
+  }
   if (isLocalModel(args.model)) {
     return startLocalJob(args, destination(args.output, ctx.session()), ctx);
   }
@@ -67,9 +74,10 @@ export const generate: ToolHandler<"generate"> = async (args, ctx) => {
 export const job: ToolHandler<"job"> = async ({ id, cancel }, ctx) => {
   if (isByokJobId(id)) throw new DapiError("not-found", "BYOK job not found or expired; BYOK jobs do not survive an app restart.");
   if (isLocalJobId(id)) {
-    return localJob(id, cancel ?? false);
+    return localJob(id, cancel ?? false, ctx);
   }
 
+  if (isTauriDesktop()) throw new DapiError("unsupported", "Tauri DAPI only polls local jobs.");
   if (byokOnly()) throw new DapiError("unsupported", CLOUD_OFF);
   await requireSignIn();
 

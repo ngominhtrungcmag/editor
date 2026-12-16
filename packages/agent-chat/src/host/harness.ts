@@ -36,6 +36,9 @@ export type OpenOptions = {
   mcp: McpConfig | null;
   instructions?: string;
   env: HostEnv;
+  signal?: AbortSignal;
+  documentGeneration?: string;
+  privateAcp?: boolean;
   /** The first turn's emitter: for notices about how the session came up. */
   emit: Emit;
 };
@@ -46,8 +49,9 @@ export type TurnOutcome = { status: TurnStatus; error?: string };
 export interface HarnessSession {
   /** Persisted after every turn; what the next `open` resumes from. */
   readonly resume: ResumeCursor;
+  isCurrent?(signal: AbortSignal, documentGeneration?: string): Promise<boolean>;
   /** Runs one turn. Resolves when the turn has ended, whatever the outcome. */
-  send(text: string, model: TurnModel, emit: Emit): Promise<TurnOutcome>;
+  send(text: string, model: TurnModel, emit: Emit, signal?: AbortSignal, beforePrompt?: () => Promise<void>): Promise<TurnOutcome>;
   /** Answers (or skips, or cancels) a pending question. */
   respond(requestId: string, response: RequestResponse): void;
   /** Ends the running turn. Resolves once `send` has. */
@@ -57,7 +61,7 @@ export interface HarnessSession {
 
 export interface Harness {
   readonly id: HarnessId;
-  probe(env: HostEnv, signal: AbortSignal): Promise<HarnessInfo>;
+  probe(env: HostEnv, signal: AbortSignal, privateAcp?: boolean): Promise<HarnessInfo>;
   open(options: OpenOptions): Promise<HarnessSession>;
 }
 

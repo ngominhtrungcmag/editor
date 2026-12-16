@@ -5,8 +5,10 @@
 import { createEffect } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import { store } from "@/init";
+import { tauriGuestDashboardView } from "@/lib/tauri-desktop";
 
 const ROUTE_KEY = "last-route.v2";
+const TAURI_DASHBOARD_KEY = "last-tauri-dashboard.v1";
 
 // Query params that trigger one-shot UI (dialogs) and must not replay on relaunch.
 const TRANSIENT_PARAMS = ["checkout"];
@@ -26,13 +28,24 @@ function sanitizeRoute(route: string): string | null {
 }
 
 /**
- * Desktop loads index.html with a bare URL on every launch, so unlike the
- * browser the hash route (and the ?project= param inside it) is lost across
- * restarts. Restores the last saved route at boot — call before the router
- * mounts.
+ * Restore a desktop launch route before the router mounts. Tauri restores
+ * only a guest-safe dashboard view. Electron also remembers project routes.
  */
 export function restoreLastRoute() {
   if (window.location.hash) return;
+  if (window.__TAURI__) {
+    // Native project handoff owns the entire session URL.
+    if (new URLSearchParams(window.location.search).has("session")) return;
+    try {
+      const saved = store.get<unknown>(TAURI_DASHBOARD_KEY);
+      if (typeof saved === "string" && tauriGuestDashboardView(saved) === saved) {
+        window.location.hash = `/?dashboard=${saved}`;
+      }
+    } catch {
+      // Malformed or unavailable storage leaves the default dashboard in place.
+    }
+    return;
+  }
   const saved = store.get<string>(ROUTE_KEY);
   if (saved) window.location.hash = saved;
 }
@@ -47,6 +60,21 @@ export function PersistRoute() {
 
   createEffect(() => {
     if (!window.desktop) return;
+    if (window.__TAURI__) {
+      const path = location.pathname;
+      const views = path === "/" ? new URLSearchParams(location.search).getAll("dashboard") : [];
+      const view = path.startsWith("/projects/") ? "projects"
+        : path === "/" ? tauriGuestDashboardView(views.length > 1 ? views : views[0])
+        : null;
+      if (view) {
+        try {
+          store.set(TAURI_DASHBOARD_KEY, view);
+        } catch {
+          // The dashboard can still be used without route storage.
+        }
+      }
+      return;
+    }
     const route = sanitizeRoute(location.pathname + location.search);
     if (route) {
       store.set(ROUTE_KEY, route);

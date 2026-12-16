@@ -10,6 +10,7 @@ import {
   createMemo,
   createSignal,
   onCleanup,
+  type JSX,
 } from "solid-js";
 import { isServer } from "solid-js/web";
 import { createElementSize } from "@solid-primitives/resize-observer";
@@ -41,6 +42,7 @@ import {
   setStoredEffort,
   setStoredModel,
   startChat,
+  stageDashboardChat,
   type Attachment,
 } from "@/agent-chat";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
@@ -48,6 +50,7 @@ import { track } from "@/lib/analytics";
 import {
   createProject,
   isDesktop,
+  isTauriDesktop,
   projectKey,
   type ProjectInfo,
 } from "@/projects";
@@ -100,7 +103,18 @@ const FADE_MS = 500;
 const HOLD_MS = 2400;
 const PROMPT_MAX_HEIGHT_PX = 200;
 
-export function DashboardHomeView() {
+export function DashboardHomeHero(props: { title: string; children: JSX.Element }) {
+  return (
+    <div class="flex flex-1 flex-col items-center justify-center gap-6.5 px-6 py-8 pt-[15%]">
+      <h1 class="w-full text-center text-5xl leading-normal font-450 tracking-[0.0864px] text-muted-foreground">
+        {props.title}
+      </h1>
+      {props.children}
+    </div>
+  );
+}
+
+export function DashboardHomeView(props: { localOnly?: boolean }) {
   const navigate = useNavigate();
   const returnHere = useReturnHere();
 
@@ -144,7 +158,7 @@ export function DashboardHomeView() {
   });
 
   const recentProjects = createMemo(() =>
-    [...(projects() ?? [])].sort(
+    [...(projects.error ? [] : projects() ?? [])].sort(
       (a, b) => parseTimestamp(b.modifiedAt) - parseTimestamp(a.modifiedAt),
     ),
   );
@@ -157,18 +171,18 @@ export function DashboardHomeView() {
     return "";
   };
 
-  const canSubmit = () => prompt().trim().length > 0 && !busy() && model() !== null;
+  const canSubmit = () => !props.localOnly && prompt().trim().length > 0 && !busy() && model() !== null;
 
   /**
    * The folder the agent will work in: the chosen recent project or, with none
    * chosen, a fresh project under the application folder.
    */
-  const resolveTarget = async (): Promise<ProjectInfo | null> => {
+  const resolveTarget = async (beforeSwitch?: (project: ProjectInfo, setChatHandoff?: (id: string) => void) => Promise<void>): Promise<ProjectInfo | null> => {
     const current = target();
     // A project off the list is its record; the folder is looked at now.
-    if (current.kind === "project") return openProjectFromList(current.project);
+    if (current.kind === "project") return openProjectFromList(current.project, beforeSwitch);
 
-    return createProject();
+    return createProject(undefined, beforeSwitch);
   };
 
   const handleSubmit = async () => {
@@ -186,13 +200,22 @@ export function DashboardHomeView() {
     setBusy(true);
 
     try {
-      const project = await resolveTarget();
-      if (!project) return;
+      const start = (project: ProjectInfo) => startChat({ project, text, attachments: paths, model: ref });
+      const tauri = isTauriDesktop();
+      const project = await resolveTarget(tauri ? async (project, setChatHandoff) => {
+        if (ref.harness === "antigravity" || ref.harness === "opencode2") {
+          if (!setChatHandoff) throw new Error("The project chat handoff is unavailable.");
+          setChatHandoff(stageDashboardChat({ project, text, attachments: paths, model: ref }));
+        } else {
+          await start(project);
+        }
+      } : undefined);
+      if (!project || tauri) return;
 
       // The chat starts before the page switches: the host has the turn as
       // soon as it answers, and the editor lands with the reply streaming.
       // On failure the text survives as the project's draft (see startChat).
-      await startChat({ project, text, attachments: paths, model: ref });
+      await start(project);
       setPrompt("");
       setAttachments([]);
       setTarget({ kind: "new" });
@@ -248,10 +271,14 @@ export function DashboardHomeView() {
   };
 
   const openProject = async (project: ProjectInfo) => {
-    const found = await openProjectFromList(project);
-    if (!found) return;
-    track("project_opened");
-    navigate(projectRoute(projectKey(found)), { state: returnHere() });
+    try {
+      const found = await openProjectFromList(project);
+      if (!found) return;
+      track("project_opened");
+      if (!isTauriDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
+    } catch (error) {
+      toast.error("Could not open the project", { description: (error as Error).message });
+    }
   };
 
   const handleCreateProject = async () => {
@@ -263,7 +290,7 @@ export function DashboardHomeView() {
       if (!project) return;
       selection.clear();
       refetchProjects();
-      openProject(project);
+      if (!isTauriDesktop()) openProject(project);
     } catch (e) {
       toast.error("Failed to create project", {
         description: (e as Error).message,
@@ -279,12 +306,8 @@ export function DashboardHomeView() {
         class="flex min-h-0 flex-1 flex-col overflow-y-auto"
         onClick={clearSelection}
       >
-        <div class="flex flex-1 flex-col items-center justify-center gap-6.5 px-6 py-8 pt-[15%]">
-          <h1 class="w-full text-center text-5xl leading-normal font-450 tracking-[0.0864px] text-muted-foreground">
-            What should we edit?
-          </h1>
-
-          <div class="flex flex-col items-center">
+        <DashboardHomeHero title="What should we edit?">
+          <div class="flex flex-col items-center" inert={props.localOnly}>
             <div class="flex w-139 flex-col items-start rounded-t-xl border border-b-0 border-border bg-accent/50 px-1 pt-1 pb-0.5">
               <DropdownMenu placement="bottom-start">
                 <DropdownMenuTrigger
@@ -414,7 +437,7 @@ export function DashboardHomeView() {
               </Show>
             </div>
           </div>
-        </div>
+        </DashboardHomeHero>
 
         <div class="flex shrink-0 flex-col">
           <div class="flex items-end gap-6 px-6 pt-4 pb-3">
@@ -424,6 +447,15 @@ export function DashboardHomeView() {
           </div>
           {/* Measured without its padding, so the width is what the cards share. */}
           <div class="px-4 pb-4">
+            <Show when={projects.error}>
+              <div class="flex items-center gap-2 px-2 pb-2">
+                <p role="alert" class="text-xs text-destructive">Could not list local projects.</p>
+                <Button variant="secondary" onClick={() => void refetchProjects()}>Retry</Button>
+              </div>
+            </Show>
+            <Show when={projects.loading && !projects.error && !projects.latest}>
+              <p role="status" class="px-2 pb-2 text-xs text-muted-foreground">Loading projects…</p>
+            </Show>
             <div
               ref={setRecentGrid}
               data-slot="card-grid"

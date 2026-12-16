@@ -36,6 +36,8 @@ export const MAIN_CHANNELS = {
   APP_EDITORS_LIST: "app:editors-list",
   APP_OPEN_IN_EDITOR: "app:open-in-editor",
   ANALYTICS_CONFIGURE: "analytics:configure",
+  ANALYTICS_CONSENT_GET: "analytics:consent-get",
+  ANALYTICS_CONSENT_SET: "analytics:consent-set",
   AUTH_GET_PENDING_CALLBACK: "auth:get-pending-callback",
   CHECKOUT_GET_PENDING_CALLBACK: "checkout:get-pending-callback",
   WINDOW_IS_FULLSCREEN: "window:is-fullscreen",
@@ -279,6 +281,8 @@ export type MainRequestMap = {
     request: { apiUrl: string; token: string | null };
     response: void;
   };
+  [MAIN_CHANNELS.ANALYTICS_CONSENT_GET]: { request: void; response: boolean };
+  [MAIN_CHANNELS.ANALYTICS_CONSENT_SET]: { request: boolean; response: boolean };
   [MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK]: {
     request: void;
     response: string | null;

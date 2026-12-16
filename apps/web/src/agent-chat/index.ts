@@ -14,6 +14,7 @@ export {
   sidebarTab,
   setSidebarTab,
   startChat,
+  stageDashboardChat,
   currentModel,
   storedModel,
   setStoredModel,

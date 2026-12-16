@@ -10,17 +10,20 @@ import { imageOutput, MAX_MEDIA_BYTES, mp4Output, validateFalJob } from "@diffus
 import { isTempPath, writeFileAtomic } from "../atomic";
 
 import type { ProviderJobRef } from "@diffusionstudio/ai-providers";
-import type { ByokTarget } from "@diffusionstudio/dapi";
+import type { ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
 import type { ByokFile, ByokSource } from "./gateway";
 
 export type FalRef = Extract<ProviderJobRef, { provider: "fal" }>;
 export type RecoveryRecord = {
   id: string;
+  /** Older Electron records are always fal. */
+  provider?: ByokProvider;
+  terminal?: Pick<ByokJobView, "status" | "assets" | "error">;
   model: string;
   target: Extract<ByokTarget, { kind: "library" }> & { projectId: string };
   source: ByokSource;
   createdAt: number;
-  ref: FalRef | null;
+  ref: ProviderJobRef | null;
   files: ByokFile[] | null;
 };
 
@@ -133,6 +136,7 @@ export class FalRecovery {
 
   async write({ id, model, target: { projectDir, projectId, path }, source, createdAt, ref, files }: RecoveryRecord): Promise<void> {
     await this.ensureDirectory();
+    if (ref && ref.provider !== "fal") throw new Error("Invalid fal.ai recovery reference.");
     // Select provider fields explicitly. A completed adapter result also carries outputs.
     const upstream = ref && {
       id: ref.id,

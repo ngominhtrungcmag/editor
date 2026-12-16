@@ -1,0 +1,51 @@
+[package]
+name = "orbital-desktop-tauri2"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace]
+exclude = ["native-compile", "native-edit"]
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+packaged-smoke = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+base64 = "0.22"
+libc = "0.2"
+notify = "8"
+orbital-compile = { path = "native-compile" }
+orbital-edit = { path = "native-edit" }
+orbital-math = { path = "../../rust/crates/orbital-math" }
+rustix = { version = "1", features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
+tempfile = "3"
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1", features = ["io-util", "net", "time", "sync"] }
+url = "2"
+uuid = { version = "1", features = ["serde", "v4", "v5"] }
+yaml = { package = "serde_yaml", version = "0.9" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+block2 = "0.6"
+objc2 = "0.6"
+objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebView", "WKSnapshotConfiguration", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAlert", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSSecureTextField", "NSTextField", "NSControl", "NSView", "NSWindow", "NSResponder", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSString", "NSGeometry", "NSData", "NSDictionary", "NSError", "NSValue", "NSNotification", "NSOperation", "block2"] }
+
+[dev-dependencies]
+httparse = "1"
+ring = "0.17"
+semver = "1"

@@ -6,10 +6,11 @@
 import { getDocumentEditor } from '@/engine/editor';
 import { toast } from 'somoto';
 
-import { writeProject } from './host';
+import { compileProject, isTauriDesktop, registerProjectEditSaver, writeProject } from './host';
+import { drainTauriProject, registerTauriDrain, tauriProjectSwitching } from './pending';
 
 import type { EntityEdit, InsertEdit, MoveEdit, RemoveEdit, UnrollEdit, VariableEdit } from '@/engine/editor';
-import type { SourceEdit, WriteResult } from './host';
+import type { CompileResult, ProjectInfo, SourceEdit, WriteResult } from './host';
 import type { World } from 'koota';
 
 /**
@@ -20,8 +21,10 @@ import type { World } from 'koota';
 const DEBOUNCE = 120;
 
 class EditWriter {
-	private readonly dir: string;
+	private dir: string;
 	private readonly world: World;
+	private readonly unregisterSave?: () => void;
+	private readonly unregisterDrain?: () => void;
 
 	// Unrolls first: everything else addressed to what a loop rendered is
 	// addressed to the copies the unroll makes. Then inserts, in the order
@@ -51,15 +54,22 @@ class EditWriter {
 	private sent: UnrollEdit[] = [];
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private disposed = false;
+	private writing?: Promise<void>;
+	private writeError?: Error;
+	private saving?: Promise<ProjectInfo>;
 
 	public constructor(dir: string, world: World) {
 		this.dir = dir;
 		this.world = world;
+		if (isTauriDesktop()) {
+			this.unregisterSave = registerProjectEditSaver(dir, (save) => this.saveWithEdits(save));
+			this.unregisterDrain = registerTauriDrain(this.drain);
+		}
 	}
 
 	/** Records an edit; the write follows once edits stop arriving. */
 	public push(edit: EntityEdit): void {
-		if (this.disposed) return;
+		if (this.disposed || (this.unregisterSave && tauriProjectSwitching())) return;
 
 		if (edit.kind === 'unroll') {
 			this.unrolls.set(edit.source, edit);
@@ -101,12 +111,57 @@ class EditWriter {
 	}
 
 	/** Writes what is pending and stops. */
-	public dispose(): void {
+	public dispose(discardEdits = false): void {
+		if (this.disposed) return;
+		if (this.unregisterSave) {
+			this.unregisterSave();
+			this.disposed = true;
+			const release = () => this.unregisterDrain?.();
+			// Until the write settles, a close request still owes these edits to disk.
+			void this.drain().then(release, () => {
+				if (discardEdits) release();
+			});
+			return;
+		}
 		clearTimeout(this.timer);
 		// The last edits still belong in the file, even though the entities
 		// they came from are on their way out.
 		this.flush();
 		this.disposed = true;
+	}
+
+	/** Finishes queued Tauri writes, including any batch already in flight. */
+	public drain = async (): Promise<void> => {
+		for (;;) {
+			if (this.writeError) throw this.writeError;
+			if (this.saving) {
+				await this.saving.catch(() => {});
+				continue;
+			}
+			clearTimeout(this.timer);
+			this.flush();
+			if (!this.writing) return;
+			await this.writing;
+		}
+	};
+
+	private async saveWithEdits(save: () => Promise<ProjectInfo>): Promise<ProjectInfo> {
+		do {
+			await this.drain();
+		} while (this.saving);
+		this.saving = save()
+			.then((project) => {
+				this.dir = project.dir;
+				return project;
+			})
+			.finally(() => { this.saving = undefined; });
+		try {
+			return await this.saving;
+		} finally {
+			// Edits arriving during the save belong to the folder the host left open.
+			// Their write errors are shown separately after the folder has moved.
+			await this.drain().catch(() => {});
+		}
 	}
 
 	/**
@@ -164,6 +219,7 @@ class EditWriter {
 
 	private flush(): void {
 		this.timer = undefined;
+		if (this.writing || this.writeError || this.saving) return;
 		if (!this.unrolls.size && !this.inserts.size && !this.moves.size && !this.pending.size && !this.texts.size && !this.removes.size && !this.variables.size) return;
 
 		// Anything addressed through an element whose insert is still out
@@ -242,6 +298,22 @@ class EditWriter {
 		this.texts = heldTexts;
 		this.removes = heldRemoves;
 
+		if (this.unregisterSave) {
+			this.writing = writeProject(this.dir, edits)
+				.then((result) => {
+					if (result.error) throw new Error(result.error);
+					if (result.skipped.length) throw new Error(`The project host skipped ${result.skipped.length} source edit(s).`);
+					this.report(result);
+				})
+				.catch((error: unknown) => {
+					// A failed batch may have partly reached disk. Replaying it could overwrite a conflict.
+					this.writeError = new Error(message(error));
+					toast.error('Could not write to the project', { description: this.writeError.message });
+				})
+				.finally(() => { this.writing = undefined; });
+			return;
+		}
+
 		writeProject(this.dir, edits)
 			.then((result) => this.report(result))
 			.catch((error: unknown) => {
@@ -289,10 +361,10 @@ class EditWriter {
 			toast.error('Could not write to the project', { description: result.error });
 		}
 
-		if (this.disposed) return;
+		if (this.disposed && !this.unregisterSave) return;
 		const ids = result.ids ?? {};
-		const editor = getDocumentEditor(this.world);
-		editor.restamp(ids);
+		const editor = this.disposed ? undefined : getDocumentEditor(this.world);
+		editor?.restamp(ids);
 
 		// An unroll the write declined: the loop's entities go back to being the
 		// loop's, and to the source they had (which the writer refuses to write
@@ -301,34 +373,34 @@ class EditWriter {
 		const unrolled = new Set(result.unrolled ?? []);
 		for (const unroll of this.sent) {
 			if (unrolled.has(unroll.source)) continue;
-			editor.unsettle(unroll);
+			editor?.unsettle(unroll);
 			for (const pending of pendingsOf(unroll)) restored.add(pending);
 		}
 		this.sent = [];
 
-		// What piled up under a pending name while its write was out now
-		// belongs to the real one, or to nothing if the file would not have it.
-		const rename = (source: string): string | undefined => (this.inflight.has(source) ? ids[source] : source);
-		for (const source of [...this.pending.keys()]) {
-			const next = rename(source);
-			if (next === source) continue;
-			const props = this.pending.get(source)!;
-			this.pending.delete(source);
-			if (next) this.pending.set(next, { ...this.pending.get(next), ...props });
-		}
-		for (const source of [...this.texts.keys()]) {
-			const next = rename(source);
-			if (next === source) continue;
-			const text = this.texts.get(source)!;
-			this.texts.delete(source);
-			if (next) this.texts.set(next, text);
-		}
+		// Rebase from the original keys: a renamed source can take another queued source's old ID.
+		const rename = (source: string): string | undefined => ids[source] ?? (this.inflight.has(source) ? undefined : source);
+		const rebaseEntries = <T>(entries: Iterable<[string, T]>): [string, T][] => {
+			const rebased: [string, T][] = [];
+			for (const [source, value] of entries) {
+				const next = rename(source);
+				if (next !== undefined) rebased.push([next, value]);
+			}
+			return rebased;
+		};
+		this.pending = new Map(rebaseEntries(this.pending));
+		this.texts = new Map(rebaseEntries(this.texts));
+		this.unrolls = new Map(rebaseEntries(this.unrolls).map(([source, unroll]) => [source, {
+			...unroll,
+			source,
+			iterations: unroll.iterations.map((iteration) => Object.fromEntries(rebaseEntries(Object.entries(iteration)))),
+		}]));
 		for (const [source, insert] of [...this.inserts]) {
 			const parent = rename(insert.parent);
 			if (parent === undefined) {
 				// Its parent never made it into the file, so neither can it.
 				this.inserts.delete(source);
-				editor.discardPending(source);
+				editor?.discardPending(source);
 				continue;
 			}
 			// An anchor that did not make it just means "last".
@@ -336,33 +408,29 @@ class EditWriter {
 			const { before: _, ...rest } = insert;
 			this.inserts.set(source, { ...rest, parent, ...(before === undefined ? {} : { before }) });
 		}
-		for (const [source, move] of [...this.moves]) {
-			const next = rename(source);
+		const moves = new Map<string, MoveEdit>();
+		for (const [source, move] of rebaseEntries(this.moves)) {
 			const parent = rename(move.parent);
-			// Neither the element nor the place it was going made it into the
-			// file; the insert's own discard takes the entity with it.
-			if (next === undefined || parent === undefined) {
-				this.moves.delete(source);
-				continue;
-			}
+			if (parent === undefined) continue;
 			const before = move.before === undefined ? undefined : rename(move.before);
-			this.moves.delete(source);
-			this.moves.set(next, { ...move, source: next, parent, ...(before === undefined ? {} : { before }) });
+			const { before: _, ...rest } = move;
+			moves.set(source, { ...rest, source, parent, ...(before === undefined ? {} : { before }) });
 		}
-		for (const source of [...this.removes]) {
+		this.moves = moves;
+		const removes = new Set<string>();
+		for (const source of this.removes) {
 			const next = rename(source);
-			if (next === source) continue;
-			this.removes.delete(source);
 			// An element the file never had needs no removing from it.
-			if (next) this.removes.add(next);
+			if (next !== undefined) removes.add(next);
 		}
+		this.removes = removes;
 		for (const source of this.inflight) {
-			if (!ids[source] && !restored.has(source)) editor.discardPending(source);
+			if (!ids[source] && !restored.has(source)) editor?.discardPending(source);
 		}
 		this.inflight = new Set();
 
 		// What was held back has its names now.
-		if (this.inserts.size || this.moves.size || this.pending.size || this.texts.size || this.removes.size) this.schedule();
+		if (!this.disposed && (this.inserts.size || this.moves.size || this.pending.size || this.texts.size || this.removes.size || (this.unregisterSave && (this.unrolls.size || this.variables.size)))) this.schedule();
 	}
 }
 
@@ -386,6 +454,26 @@ const pendingsOf = (unroll: UnrollEdit): string[] => {
  */
 export function createEditWriter(dir: string, world: World): EditWriter {
 	return new EditWriter(dir, world);
+}
+
+/** Compiles the approved snapshot before the editor reads its project files. */
+export async function loadTauriProject(
+	dir: string,
+	writer: EditWriter | undefined,
+	discardEdits: boolean,
+	isCurrent: () => boolean,
+	loadApprovedFiles: () => Promise<void>,
+): Promise<CompileResult | 'unsaved-edits' | undefined> {
+	try {
+		await drainTauriProject(discardEdits ? writer?.drain : undefined);
+	} catch {
+		return isCurrent() ? 'unsaved-edits' : undefined;
+	}
+	if (!isCurrent()) return;
+	const result = await compileProject(dir);
+	if (!isCurrent()) return;
+	if (result.ok) await loadApprovedFiles();
+	return result;
 }
 
 export type { EditWriter };

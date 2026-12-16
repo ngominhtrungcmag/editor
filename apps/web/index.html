@@ -5,6 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/mark.svg" />
     <script>
       (function () {
+        if (window.location.origin === "http://tauri.localhost") {
+          console.info("orbital-boot: HTML script");
+        }
         try {
           var apply = function (mode) {
             var resolved =
@@ -71,6 +74,6 @@
       <img src="/mark.svg" alt="" width="48" height="48" />
     </div>
     <div id="root"></div>
-    <script type="module" src="/src/index.tsx"></script>
+    <script type="module" src="/src/lib/bootstrap.ts"></script>
   </body>
 </html>

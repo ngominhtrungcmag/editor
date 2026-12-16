@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { appleCan, cancelableAppleTool } from "@/lib/apple-ai";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { useWorld } from "@diffusionstudio/koota-solid";
 import { Library } from "@diffusionstudio/runtime";
 import { byokFindModel } from "@diffusionstudio/dapi";
@@ -60,7 +62,8 @@ export function useGenerate() {
     const model = provider && byokFindModel(provider, input.model);
     const dir = project.dir();
     if (!library || !provider || !model || !dir || !byokOnly()) return;
-    if (!byokEnabled().includes(provider)) {
+    const local = provider === "apple" && isTauriDesktop();
+    if (local ? !appleCan(model.capability === "image-upscale" ? "upscale" : "speech") : !byokEnabled().includes(provider)) {
       toast("Provider is off", { description: "Enable it in Settings > AI Providers to rerun this." });
       return;
     }
@@ -80,14 +83,15 @@ export function useGenerate() {
       : model.capability === "image-upscale"
         ? { kind: "image", count: 1, size: ASPECT_RATIO_DIMENSIONS["16:9"]!, title: "Upscale failed" }
         : { kind: "audio", count: 1, size: { ...AUDIO_SIZE }, title: `${model.displayName} failed` };
-    return generate(world, output, {
+    const run = (signal: AbortSignal) => generate(world, output, {
       provider,
       input: next,
       projectDir: dir,
-      signal: new AbortController().signal,
+      signal,
       onUpdate: () => {},
       onError: (text, code) => void toast.error(describeByokError(code, text, provider).text),
     });
+    return local ? cancelableAppleTool("Processing with Apple AI", run) : run(new AbortController().signal);
   };
 
   return { generate: run, rerun, runByok, rerunByok };

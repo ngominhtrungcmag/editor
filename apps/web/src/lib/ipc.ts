@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MAIN_WIRE } from "@desktop/main-channels";
+import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop/main-channels";
 import type {
   MainEvent,
   MainEventChannel,
@@ -12,6 +12,7 @@ import type {
   MainRequestChannel,
   MainRequestMap,
 } from "@desktop/main-channels";
+import { isTauriDesktop } from "./tauri-desktop";
 
 /** The reason (BYOK) or DapiError code main attached to a failed call, if any. */
 export function errorCode(error: unknown): string | undefined {
@@ -48,6 +49,15 @@ class MainBridge {
     });
 
     window.desktop.on(MAIN_WIRE.EVENT, (payload) => {
+      if (isTauriDesktop() && (payload as { channel?: string }).channel === "auth:tauri-ready") {
+        const handler = this.eventHandlers.get(MAIN_CHANNELS.AUTH_CALLBACK);
+        if (handler) {
+          void this.call(MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK, undefined).then((url) => {
+            if (url) handler({ url });
+          }).catch(() => {});
+        }
+        return;
+      }
       const envelope = payload as MainEvent;
       const handler = this.eventHandlers.get(envelope.channel);
       if (!handler) return;

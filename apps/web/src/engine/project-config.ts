@@ -27,7 +27,8 @@ import { Source } from '@diffusionstudio/runtime';
 import { parseSource } from '@diffusionstudio/jsx';
 import { useTrait, useWorld } from '@diffusionstudio/koota-solid';
 
-import { readProjectConfig, writeProjectConfig } from '@/projects/host';
+import { isTauriDesktop, readProjectConfig, writeProjectConfig } from '@/projects/host';
+import { registerTauriDrain } from '@/projects/pending';
 import { ProjectConfig as ProjectConfigTrait } from './traits';
 
 import type { VideoCodec, AudioCodec } from 'mediabunny';
@@ -150,6 +151,9 @@ export class ProjectConfig {
 	private readonly dir: string;
 	private raw: Record<string, unknown> = {};
 	private disposed = false;
+	private readonly unregisterDrain?: () => void;
+	private pending?: Record<string, unknown>;
+	private writing?: Promise<void>;
 	private readonly exports = createSignal<Record<string, ExportConfig>>({});
 	private readonly loadedSignal = createSignal(false);
 	private readonly initializedSignal = createSignal(false);
@@ -157,6 +161,7 @@ export class ProjectConfig {
 	public constructor(world: World, dir: string) {
 		this.world = world;
 		this.dir = dir;
+		if (isTauriDesktop()) this.unregisterDrain = registerTauriDrain(this.flush);
 	}
 
 	/** Reads the config from the project. */
@@ -229,15 +234,35 @@ export class ProjectConfig {
 	private async save(next: Record<string, unknown>): Promise<void> {
 		this.raw = next;
 		try {
-			await writeProjectConfig(this.dir, Object.keys(next).length ? next : null);
+			if (this.unregisterDrain) {
+				this.pending = next;
+				await this.flush();
+			} else {
+				await writeProjectConfig(this.dir, Object.keys(next).length ? next : null);
+			}
 		} catch (error) {
 			console.warn('Failed to write the project config', error);
 		}
 	}
 
+	private flush = async (): Promise<void> => {
+		while (this.writing || this.pending) {
+			if (!this.writing) {
+				const next = this.pending!;
+				this.writing = writeProjectConfig(this.dir, Object.keys(next).length ? next : null)
+					.then(() => {
+						if (this.pending === next) this.pending = undefined;
+					})
+					.finally(() => { this.writing = undefined; });
+			}
+			await this.writing;
+		}
+	};
+
 	/** Detaches the config from the world. */
 	public dispose(): void {
 		this.disposed = true;
+		if (this.unregisterDrain) void this.flush().then(this.unregisterDrain, () => {});
 		if (this.world.get(ProjectConfigTrait) === this) {
 			this.world.set(ProjectConfigTrait, null);
 		}
@@ -260,10 +285,10 @@ function exportToJson(settings: ExportConfig): ExportConfig {
  * Creates the config of the project at `dir`, attaches it to the world and
  * starts loading it. Returns it; `dispose` detaches it.
  */
-export function attachProjectConfig(world: World, dir: string): ProjectConfig {
+export function attachProjectConfig(world: World, dir: string, load = true): ProjectConfig {
 	const config = new ProjectConfig(world, dir);
 	world.set(ProjectConfigTrait, config);
-	void config.load();
+	if (load) void config.load();
 	return config;
 }
 

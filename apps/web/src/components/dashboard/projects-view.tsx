@@ -32,7 +32,7 @@ import { DashboardSearchPanel } from "./search-bar";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { Icon } from "../ui/icon";
 import { track } from "@/lib/analytics";
-import { isDesktop, openProjectFolder, pickProjectFolder, projectKey, type ProjectInfo } from "@/projects";
+import { isDesktop, isTauriDesktop, openProjectWithPicker, projectKey, type ProjectInfo } from "@/projects";
 
 import type { ProjectScope, ProjectSortOption } from "./types";
 
@@ -68,7 +68,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
 
   const scopedProjects = createMemo(() => {
     const scope = props.scope;
-    const entries = projects() ?? [];
+    const entries = projects.error ? [] : projects() ?? [];
     if (scope.kind === "drafts") return entries.filter((project) => project.draft);
     if (scope.kind === "collection") return entries.filter((project) => project.collectionId === scope.collection.id);
     return entries;
@@ -107,10 +107,14 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
   });
 
   const openProject = async (project: ProjectInfo) => {
-    const found = await openProjectFromList(project);
-    if (!found) return;
-    track('project_opened');
-    navigate(projectRoute(projectKey(found)), { state: returnHere() });
+    try {
+      const found = await openProjectFromList(project);
+      if (!found) return;
+      track("project_opened");
+      if (!isTauriDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
+    } catch (error) {
+      toast.error("Failed to open project", { description: (error as Error).message });
+    }
   };
 
   const handleDeleted = () => {
@@ -129,7 +133,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
       const project = await createNewProject(scopeCollectionId(props.scope));
       if (!project) return;
       refetchProjects();
-      openProject(project);
+      if (!isTauriDesktop()) openProject(project);
     } catch (e) {
       toast.error("Failed to create project", { description: (e as Error).message });
     } finally {
@@ -142,9 +146,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
     setPicking(true);
 
     try {
-      const dir = await pickProjectFolder();
-      if (!dir) return;
-      await openProjectFolder(dir, scopeCollectionId(props.scope));
+      await openProjectWithPicker(scopeCollectionId(props.scope));
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
     } finally {
@@ -203,6 +205,15 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
           </DashboardCardPreview>
           <DashboardCardMeta title="New project" />
         </DashboardCardButton>
+        <Show when={projects.error}>
+          <div class="col-span-full flex items-center gap-2 px-2">
+            <p role="alert" class="text-xs text-destructive">Could not list local projects.</p>
+            <Button variant="secondary" onClick={() => void refetchProjects()}>Retry</Button>
+          </div>
+        </Show>
+        <Show when={projects.loading && !projects.error && !projects.latest}>
+          <p role="status" class="col-span-full px-2 text-xs text-muted-foreground">Loading projects…</p>
+        </Show>
         <For each={sortedProjects()}>
           {(project) => (
             <DashboardProjectCard

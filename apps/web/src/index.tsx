@@ -7,11 +7,11 @@ import * as Sentry from '@sentry/solid'
 import { render } from 'solid-js/web'
 import './index.css'
 import App from './app'
-import { initAnalytics } from './lib/analytics'
+import { initAnalytics, isRendererTelemetryDisabled } from './lib/analytics'
 import { store } from './init'
 import { restoreLastRoute } from './lib/persist-route'
 
-if (import.meta.env.PROD) {
+if (import.meta.env.PROD && !isRendererTelemetryDisabled()) {
   Sentry.init({
     dsn: 'https://5786931d60606166d379cd2405683cb1@o4511326229889024.ingest.us.sentry.io/4511326232903680',
     sendDefaultPii: true,

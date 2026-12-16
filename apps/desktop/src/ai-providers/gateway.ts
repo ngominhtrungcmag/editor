@@ -23,7 +23,10 @@ export type GatewayDeps = {
   credential(provider: ByokProvider, source: ByokSource): Promise<string | null>;
   /** Stores files in the library of `request.projectDir`; rejects `no-project` when another project (or none) is open. */
   importOutputs(request: ByokImportRequest): Promise<ByokImportedFile[]>;
-  recovery?: FalRecovery;
+  recovery?: Pick<FalRecovery, "load" | "expired" | "reserve" | "write" | "remove"> & {
+    supports?(provider: ByokProvider): boolean;
+    complete?(record: RecoveryRecord, job: ByokJobView): Promise<void>;
+  };
   projectId?(dir: string): Promise<string | undefined>;
 };
 
@@ -43,6 +46,7 @@ type Entry = {
   ref: ProviderJobRef | null;
   recovery?: RecoveryRecord;
   checkpointed?: boolean;
+  checkpointWrite?: Promise<void>;
   target: ByokTarget;
   source: ByokSource;
   status: ByokJobView["status"];
@@ -76,7 +80,7 @@ function inputRecord(input: Record<string, unknown>): ByokInput {
 }
 const AMBIGUOUS = new Set(["request-failed", "timeout", "aborted"]);
 // A job that fails this way will fail again; the others (rate limit, network) are worth another poll.
-const FATAL = new Set(["invalid-response", "response-too-large", "invalid-input"]);
+const FATAL = new Set(["invalid-response", "response-too-large", "invalid-input", "job-failed"]);
 
 // What CLI/MCP callers saw before reasons existed for failures that are not a DapiError: the generic "error".
 // shortcut: cast, DapiErrorCode has no generic member; widen it if more callers branch on this.
@@ -88,7 +92,7 @@ const invalidInput = (message: string) => new ByokError("invalid-input", "invali
 function providerFailure(error: unknown, submitted?: ByokProvider): ByokError {
   if (!(error instanceof ProviderError)) return new ByokError(GENERIC, "provider-failed", "The provider request failed.");
   const ambiguous = submitted !== undefined && (
-    AMBIGUOUS.has(error.code) || (submitted === "fal" && (error.code === "invalid-response" || error.code === "response-too-large"))
+    AMBIGUOUS.has(error.code) || (submitted !== "apple" && (error.code === "invalid-response" || error.code === "response-too-large"))
   );
   const message = error.message + (ambiguous ? " The provider may have accepted and billed it; it was not retried." : "");
   if (error.code === "unavailable") return new ByokError("unsupported", "unsupported", message);
@@ -142,13 +146,27 @@ export class ByokGateway {
   async restore(): Promise<void> {
     for (const record of await this.deps.recovery?.load() ?? []) {
       const { id, ref, model, target, source, createdAt, files } = record;
+      const provider = record.provider ?? "fal";
+      const name = byokCatalog[provider].displayName;
       this.jobs.set(id, {
-        id, ref, model, target, source, createdAt, files, provider: "fal", recovery: record, checkpointed: true,
+        id, ref, model, target, source, createdAt, files, provider, recovery: record, checkpointed: true,
         input: { model }, assets: [], status: files ? "succeeded" : ref ? "queued" : "failed",
         pendingProject: files ? target.projectDir : undefined,
-        error: ref ? undefined : { code: "submit-unknown", message: "fal.ai may have accepted and billed the request. Check the fal.ai dashboard before trying again." },
+        error: ref ? undefined : { code: "submit-unknown", message: `${name} may have accepted and billed the request. Check the provider dashboard before trying again.` },
+        ...record.terminal,
       });
     }
+  }
+
+  async flushCheckpoints(): Promise<boolean> {
+    let durable = true;
+    for (const entry of this.jobs.values()) {
+      if (entry.recovery?.ref && !entry.checkpointed) {
+        await this.checkpoint(entry);
+        durable = durable && Boolean(entry.checkpointed);
+      }
+    }
+    return durable;
   }
 
   startRecovery(enabled: () => boolean, openProject: () => string | null): void {
@@ -163,7 +181,7 @@ export class ByokGateway {
 
   async recover(enabled: boolean, projectDir: string | null): Promise<void> {
     for (const entry of [...this.jobs.values()]) {
-      if (entry.recovery && !entry.busy && this.deps.recovery!.expired(entry.recovery)) {
+      if (entry.recovery && !entry.busy && !entry.checkpointWrite && this.deps.recovery!.expired(entry.recovery)) {
         this.jobs.delete(entry.id);
         await this.finishRecovery(entry).catch(() => this.jobs.set(entry.id, entry));
       }
@@ -171,7 +189,7 @@ export class ByokGateway {
     if (!enabled) return;
     await Promise.all([...this.jobs.values()].map(async (entry) => {
       if (!entry.recovery || entry.busy || this.deps.recovery!.expired(entry.recovery) ||
-          entry.status === "failed" || entry.status === "canceled") return;
+          entry.recovery.terminal || entry.status === "failed" || entry.status === "canceled") return;
       const importNow = entry.recovery.target.projectDir === projectDir;
       if (entry.files && entry.checkpointed && !importNow) return;
       await this.run(entry, false, !importNow).catch(() => undefined);
@@ -209,10 +227,11 @@ export class ByokGateway {
     const id = BYOK_JOB_PREFIX + randomUUID();
     const createdAt = Date.now();
     let recovery: RecoveryRecord | undefined;
-    if (provider === "fal" && target.kind === "library" && this.deps.recovery) {
+    if (target.kind === "library" && this.deps.recovery &&
+        (this.deps.recovery.supports?.(provider) ?? (provider === "fal"))) {
       const projectId = await this.deps.projectId?.(target.projectDir);
-      if (!projectId) throw invalidInput("Open the destination project before starting a fal.ai job.");
-      recovery = { id, model: model.id, target: { ...target, projectId }, source, createdAt, ref: null, files: null };
+      if (!projectId) throw invalidInput("Open the destination project before starting a paid job.");
+      recovery = { id, provider, model: model.id, target: { ...target, projectId }, source, createdAt, ref: null, files: null };
       await this.deps.recovery.reserve(recovery);
     }
     let submitted: ProviderJob;
@@ -233,12 +252,12 @@ export class ByokGateway {
       status: "queued", files: null, assets: [],
     };
     this.apply(entry, submitted);
-    if (recovery && submitted.provider === "fal") {
+    this.jobs.set(id, entry);
+    if (recovery) {
       recovery.ref = submitted;
       recovery.files = entry.files;
       await this.checkpoint(entry);
     }
-    this.jobs.set(id, entry);
     // The job id must reach the caller even if the import fails: the next poll retries it.
     return entry.files ? this.run(entry, false, false).catch(() => this.result(entry)) : this.result(entry);
   }
@@ -333,7 +352,7 @@ export class ByokGateway {
         const outcome = await this.measure(source, provider, model, "cancel", () => adapter.cancel(ref, options));
         if (outcome === "cancelled") {
           entry.status = "canceled";
-          await this.finishRecovery(entry);
+          await this.finishRecovery(entry, true);
           return this.result(entry);
         }
         if (outcome === "cancellation-requested") {
@@ -347,7 +366,7 @@ export class ByokGateway {
       if (error instanceof ProviderError && FATAL.has(error.code)) {
         entry.status = "failed";
         entry.error = { code: error.code === "invalid-input" ? "invalid-input" : "provider-failed", message: error.message };
-        await this.finishRecovery(entry);
+        await this.finishRecovery(entry, true);
         return this.result(entry);
       }
       if (error instanceof ByokError) throw error;
@@ -398,8 +417,8 @@ export class ByokGateway {
           input: entry.input,
           files,
         });
-        await this.finishRecovery(entry);
         entry.assets = imported;
+        await this.finishRecovery(entry, true);
         entry.files = null;
         entry.pendingProject = undefined;
       } catch (error) {
@@ -411,19 +430,32 @@ export class ByokGateway {
   }
 
   private async checkpoint(entry: Entry): Promise<void> {
-    if (!entry.recovery) return;
-    try {
-      await this.deps.recovery!.write(entry.recovery);
-      entry.checkpointed = true;
-      entry.note = undefined;
-    } catch {
-      entry.note = "Could not save this fal.ai job for restart recovery.";
-    }
+    const recovery = entry.recovery;
+    if (!recovery) return;
+    entry.checkpointWrite ??= (async () => {
+      try {
+        await this.deps.recovery!.write(recovery);
+        entry.checkpointed = true;
+        entry.note = undefined;
+      } catch {
+        entry.note = "Could not save this job for restart recovery.";
+      }
+    })().finally(() => { entry.checkpointWrite = undefined; });
+    await entry.checkpointWrite;
   }
 
-  private async finishRecovery(entry: Entry): Promise<void> {
+  private async finishRecovery(entry: Entry, terminal = false): Promise<void> {
     if (!entry.recovery) return;
-    await this.deps.recovery!.remove(entry.id);
+    const recovery = this.deps.recovery!;
+    if (terminal && recovery.complete) {
+      const job = this.result(entry).job;
+      await recovery.complete(entry.recovery, job);
+      entry.recovery = { ...entry.recovery, ref: null, files: null, terminal: {
+        status: job.status, assets: job.assets, error: job.error,
+      } };
+      return;
+    }
+    await recovery.remove(entry.id);
     entry.recovery = undefined;
   }
 

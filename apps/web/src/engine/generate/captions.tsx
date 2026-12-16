@@ -14,7 +14,9 @@ import { Caption, getEntityTree, Library, Shimmering } from '@diffusionstudio/ru
 import { assetName } from '@diffusionstudio/assets';
 import { toast } from 'somoto';
 
-import { appleTranscribe } from '@/lib/apple-ai';
+import { appleTranscribe, cancelableAppleTool } from '@/lib/apple-ai';
+import { isTauriDesktop } from '@/lib/tauri-desktop';
+import { trackTauriOperation } from '@/projects/pending';
 import { byokOnly } from '@/lib/byok-mode';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
@@ -45,6 +47,18 @@ function captionsName(library: AssetLibrary): string {
  * already being captioned is left to the run in flight.
  */
 export async function generateCaptions(world: World, scene: Entity, dir?: string): Promise<void> {
+	if (byokOnly() && isTauriDesktop()) {
+		try {
+			await trackTauriOperation(() => cancelableAppleTool('Transcribing with Apple AI', (signal) => captionScene(world, scene, dir, signal)));
+		} catch (error) {
+			toast.error(TITLE, { description: error instanceof Error ? error.message : String(error) });
+		}
+		return;
+	}
+	return captionScene(world, scene, dir);
+}
+
+async function captionScene(world: World, scene: Entity, dir?: string, signal?: AbortSignal): Promise<void> {
 	const library = world.get(Library);
 	if (!library || scene.has(Shimmering)) return;
 	if (!hasAudio(world, scene)) {
@@ -56,11 +70,14 @@ export async function generateCaptions(world: World, scene: Entity, dir?: string
 	getDocumentEditor(world).deselect(scene);
 
 	try {
-		const sound = await encodeSceneAudio(world, scene, dir);
+		const local = byokOnly();
+		const sound = await encodeSceneAudio(world, scene, dir, local && isTauriDesktop() ? 'mp4' : 'ogg');
+		if (local !== byokOnly()) throw new Error('The generation mode changed. Run Auto Captions again.');
 		let job: Job | undefined;
 		let transcript: { words: unknown[] }[];
-		if (byokOnly()) {
-			transcript = await appleTranscribe(sound);
+		if (local) {
+			transcript = await appleTranscribe(sound, undefined, signal);
+			signal?.throwIfAborted();
 		} else {
 			job = await runJob({ model: 'universal-3.5-pro', audio: await uploadFile(sound) }, () => {});
 			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
@@ -88,6 +105,7 @@ export async function generateCaptions(world: World, scene: Entity, dir?: string
 			if (captions) editor.select(captions);
 		}
 	} catch (error) {
+		if (signal?.aborted) return;
 		console.error(`[generate] ${TITLE}:`, error);
 		toast.error(TITLE, { description: error instanceof Error ? error.message : String(error) });
 	} finally {

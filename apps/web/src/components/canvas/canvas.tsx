@@ -2,12 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createComputed, createEffect, on } from "solid-js";
+import { createComputed, createEffect, on, onCleanup } from "solid-js";
 import { useWorld } from "@diffusionstudio/koota-solid";
-import { findSceneAt, screenToWorld, worldToLocal, Library, Root } from "@diffusionstudio/runtime";
+import { findSceneAt, screenToWorld, worldToLocal, Active, Library, Root, Scene, Source } from "@diffusionstudio/runtime";
 import { CameraController, EngineCanvas, nodesAt, panBy } from "@/engine";
 import { useLayout } from "@/context/layout";
 import { insertAsset } from "@/engine/insert-asset";
+import { bindFinderStage, isTauriDesktop } from "@/lib/tauri-desktop";
 import { droppedFiles, importFiles } from "@/engine/asset-actions";
 import { Toolbar } from "./toolbar";
 import { CanvasCommands, NodeContextMenu } from "@/components/commands";
@@ -22,6 +23,19 @@ export function Canvas() {
   const world = useWorld();
   const { uiVisible } = useLayout();
   let container!: HTMLDivElement;
+
+  let sceneRevision = 0;
+  if (isTauriDesktop() && window.desktop?.platform === "darwin") {
+    const changed = () => sceneRevision++;
+    const subscriptions = [
+      world.onQueryAdd([Active], changed), world.onQueryRemove([Active], changed),
+      world.onQueryAdd([Scene], changed), world.onQueryRemove([Scene], changed),
+    ];
+    onCleanup(() => {
+      changed();
+      for (const dispose of subscriptions) dispose();
+    });
+  }
 
   /**
    * Showing or hiding the panels moves the canvas's corner across the
@@ -68,18 +82,32 @@ export function Canvas() {
         x: localPt.x - size.width / 2,
         y: localPt.y - size.height / 2,
       });
-      if (!placed) toast("Nothing to insert into", { description: "Open a project first." });
+      return placed;
+    };
+    const placeWithFeedback = (asset: Asset) => {
+      if (!place(asset)) toast("Nothing to insert into", { description: "Open a project first." });
     };
 
     const assetIds = event.dataTransfer?.getData(ASSET_DRAG_TYPE)?.split(',').filter(Boolean) ?? [];
     for (const id of assetIds) {
       const asset = library.get(id);
-      if (asset) place(asset);
+      if (asset) placeWithFeedback(asset);
     }
 
     const files = droppedFiles(event);
     if (files.length) {
-      for (const asset of await importFiles(library, files, '')) place(asset);
+      const revision = sceneRevision;
+      const root = world.get(Root);
+      const finder = bindFinderStage(event, () => () => revision === sceneRevision
+        && world.get(Root) === root && world.get(Library) === library && !!parent?.get(Source)?.value
+        && findSceneAt(world, worldPt.x, worldPt.y) === scene);
+      if (finder) {
+        await importFiles(library, files, '', (asset) => {
+          if (!place(asset)) throw new Error("The Finder drop stage is unavailable.");
+        });
+      } else {
+        for (const asset of await importFiles(library, files, '')) placeWithFeedback(asset);
+      }
     }
   }
 
@@ -92,6 +120,7 @@ export function Canvas() {
     <div ref={container} class="relative size-full bg-background">
       <div
         class="absolute inset-0"
+        data-finder-stage
         on:drop={handleDropEvent}
         on:dragover={handleDragOver}
       >
@@ -100,7 +129,7 @@ export function Canvas() {
         <DesktopAppBanner />
         <NodeContextMenu class="size-full" pick={(event) => nodesAt(world, event)}>
           <EngineCanvas />
-          <SceneInitOverlay />
+          <SceneInitOverlay sceneRevision={() => sceneRevision} />
         </NodeContextMenu>
         <CameraController />
       </div>

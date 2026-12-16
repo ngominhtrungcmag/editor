@@ -76,7 +76,7 @@ type Chat = {
   seq: number;
   session: HarnessSession | null;
   idleTimer: ReturnType<typeof setTimeout> | null;
-  turn: { id: string; done: Promise<void>; interrupted: boolean } | null;
+  turn: { id: string; done: Promise<void>; abort: AbortController } | null;
   /** Items started in this turn and not yet completed, with their latest text. */
   open: Map<string, Item>;
   subscribers: Set<Connection>;
@@ -90,6 +90,8 @@ const PROBE_MAX_AGE_MS = 60 * 1000;
 export class AgentHost {
   private readonly options: AgentHostOptions;
   private readonly chats = new Map<string, Chat>();
+  private readonly deleting = new Map<string, Promise<void>>();
+  private readonly clearing = new Map<string, Promise<{ removed: string[]; failed: number }>>();
   private readonly connections = new Set<Connection>();
   private readonly harnessById = new Map<HarnessId, Harness>();
   private disabled = new Set<HarnessId>();
@@ -133,7 +135,7 @@ export class AgentHost {
       chats.map(async (chat) => {
         if (chat.idleTimer) clearTimeout(chat.idleTimer);
         if (chat.turn) {
-          chat.turn.interrupted = true;
+          chat.turn.abort.abort();
           chat.session?.respond(chat.transcript.pending?.id ?? "", "cancel");
           await chat.session?.interrupt().catch(() => {});
           await chat.turn.done.catch(() => {});
@@ -340,45 +342,95 @@ export class AgentHost {
     chat.loaded = true;
   }
 
+  private checkProject(projectId: string): void {
+    if (this.clearing.has(projectId)) throw new HostError("busy", "Chat history is being cleared");
+  }
+
+  private checkChat(chat: Chat): void {
+    if (this.chats.get(chat.meta.id) !== chat) throw new HostError("not-found", "The chat was deleted");
+    this.checkProject(chat.meta.projectId);
+    if (this.deleting.has(chat.meta.id)) throw new HostError("busy", "The chat is being deleted");
+  }
+
   private async openChat(connection: Connection, chatId: string): Promise<ChatSnapshot> {
     const chat = this.get(chatId);
+    this.checkChat(chat);
     await this.ensureLoaded(chat);
+    this.checkChat(chat);
     chat.subscribers.add(connection);
     return { chat: this.summary(chat), items: chat.transcript.items, seq: chat.seq, pending: chat.transcript.pending };
   }
 
-  private async deleteChat(chatId: string): Promise<void> {
+  private async deleteChat(chatId: string, clearing = false): Promise<void> {
     const chat = this.get(chatId);
-    if (chat.turn) await this.interrupt(chatId);
-    if (chat.idleTimer) clearTimeout(chat.idleTimer);
-    await chat.session?.close().catch(() => {});
-    chat.session = null;
-    this.chats.delete(chatId);
-    await this.options.store.remove(chatId);
+    if (!clearing) this.checkProject(chat.meta.projectId);
+    const pending = this.deleting.get(chatId);
+    if (pending) return pending;
+    const removal = Promise.resolve().then(async () => {
+      if (chat.turn) await this.interrupt(chatId);
+      if (chat.idleTimer) clearTimeout(chat.idleTimer);
+      await chat.session?.close();
+      chat.session = null;
+      await this.options.store.remove(chatId);
+      this.chats.delete(chatId);
+    }).finally(() => this.deleting.delete(chatId));
+    this.deleting.set(chatId, removal);
+    return removal;
   }
 
-  /** Deletes every chat of a project, stopping any that is running: its folder is gone. */
+  async clearChatHistory(projectId: string, verifyDisk = true): Promise<{ removed: string[]; failed: number }> {
+    const pending = this.clearing.get(projectId);
+    if (pending) return pending;
+    const clear = Promise.resolve().then(async () => {
+      const disk = new Map((verifyDisk ? await this.options.store.list(true) : []).map((meta) => [meta.id, meta]));
+      const ids = [...new Set([
+        ...[...disk.values()].filter((meta) => meta.projectId === projectId).map((meta) => meta.id),
+        ...[...this.chats.values()].filter((chat) => chat.meta.projectId === projectId).map((chat) => chat.meta.id),
+      ])];
+      const results = await Promise.allSettled(ids.map(async (id) => {
+        const persisted = disk.get(id);
+        const live = this.chats.get(id);
+        if (live && persisted && live.meta.projectId !== persisted.projectId) {
+          throw new Error("Conflicting chat project identities");
+        }
+        if (live) await this.deleteChat(id, true);
+        else await this.options.store.remove(id);
+      }));
+      const removed = ids.filter((_, index) => results[index].status === "fulfilled");
+      return { removed, failed: ids.length - removed.length };
+    }).finally(() => this.clearing.delete(projectId));
+    this.clearing.set(projectId, clear);
+    return clear;
+  }
+
+  /** Best-effort cleanup after the Electron project has already been trashed. */
   async deleteChats(projectId: string): Promise<void> {
-    const ids = [...this.chats.values()].filter((chat) => chat.meta.projectId === projectId).map((chat) => chat.meta.id);
-    await Promise.all(
-      ids.map((id) => this.deleteChat(id).catch((error: Error) => this.log(`delete ${id} failed: ${error.message}`))),
-    );
+    const { failed } = await this.clearChatHistory(projectId, false);
+    if (failed) this.log(`Could not delete ${failed} project chats`);
   }
 
   // ---------------------------------------------------------------------
   // Turns
 
-  private async send(connection: Connection, params: MethodParams<"turn.send">): Promise<{ chatId: string }> {
+  private async send(connection: Connection, params: MethodParams<"turn.send"> & { documentGeneration?: unknown }): Promise<{ chatId: string }> {
     const text = typeof params.text === "string" ? params.text : "";
     const projectId = requireString(params, "projectId");
+    this.checkProject(projectId);
     const cwd = requireString(params, "cwd");
     const model = validateModel(params.model);
+    const { documentGeneration } = params;
+    if (documentGeneration !== undefined && (typeof documentGeneration !== "string" ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(documentGeneration))) {
+      throw new HostError("bad-request", "Invalid project document generation");
+    }
     const attachments = Array.isArray(params.attachments) ? params.attachments.filter((a): a is string => typeof a === "string") : [];
     if (!text.trim() && attachments.length === 0) throw new HostError("bad-request", "Nothing to send");
 
     let chat: Chat;
     if (params.chatId) {
       chat = this.get(params.chatId);
+      if (chat.meta.projectId !== projectId) throw new HostError("not-found", "No chat in this project");
+      this.checkChat(chat);
       if (chat.meta.harness !== model.harness) throw new HostError("harness-mismatch", "A chat keeps the harness it started with");
       if (chat.turn) throw new HostError("busy", "A turn is already running");
       await this.ensureLoaded(chat);
@@ -404,6 +456,7 @@ export class AgentHost {
     }
 
     if (!this.probes.has(model.harness) && !this.disabled.has(model.harness)) await this.probeAll();
+    this.checkChat(chat);
     const probe = this.probes.get(model.harness)?.info;
     if (!probe || probe.status !== "ready") {
       if (!params.chatId) this.chats.delete(chat.meta.id);
@@ -415,37 +468,43 @@ export class AgentHost {
       throw new HostError("bad-request", `Reasoning effort "${model.effort}" is not supported by ${model.model}`);
     }
 
+    if (chat.turn) throw new HostError("busy", "A turn is already running");
     if (chat.idleTimer) clearTimeout(chat.idleTimer);
     chat.idleTimer = null;
 
-    // The project's folder moved since the session opened — a draft that was
-    // saved — and the session would go on working in the old one. Closed, it
-    // opens again in the new folder and resumes the same conversation: both
-    // harnesses find a session by its id, wherever it was started.
-    if (chat.session && chat.meta.cwd !== cwd) {
-      const session = chat.session;
-      chat.session = null;
-      await session.close().catch(() => {});
-    }
-
+    this.checkChat(chat);
+    const previous = chat.meta;
+    const closeSession = previous.cwd !== cwd;
     const turnId = randomUUID();
     const user: Item = { id: `u-${turnId.slice(0, 12)}`, kind: "user", text, ...(attachments.length ? { attachments } : {}) };
-    chat.meta = { ...chat.meta, cwd, model: model.model, ...(model.effort ? { effort: model.effort } : { effort: undefined }), status: "running", updatedAt: Date.now() };
-    await this.options.store.writeMeta(chat.meta);
-
     const emit = this.emitter(chat, turnId);
     let resolveDone!: () => void;
     const done = new Promise<void>((resolve) => (resolveDone = resolve));
-    chat.turn = { id: turnId, done, interrupted: false };
+    const abort = new AbortController();
+    chat.turn = { id: turnId, done, abort };
+    chat.meta = { ...previous, cwd, model: model.model, ...(model.effort ? { effort: model.effort } : { effort: undefined }), status: "running", updatedAt: Date.now() };
+    try {
+      await this.options.store.writeMeta(chat.meta);
+      this.checkChat(chat);
+      if (abort.signal.aborted) throw new HostError("busy", "The turn was interrupted before it started");
+    } catch (error) {
+      chat.meta = previous;
+      chat.turn = null;
+      resolveDone();
+      this.scheduleIdle(chat);
+      throw error;
+    }
     emit({ type: "chat.updated", chat: this.summary(chat) });
     emit({ type: "turn.started", turnId, model: model.model, user });
 
-    void this.runTurn(chat, turnId, withAttachments(text, attachments), model.model, model.effort, emit).finally(resolveDone);
+    void this.runTurn(chat, turnId, withAttachments(text, attachments), model.model, model.effort, emit, abort.signal, closeSession, documentGeneration)
+      .catch((error: Error) => this.log(`turn finalization failed: ${error.message}`)).finally(resolveDone);
     return { chatId: chat.meta.id };
   }
 
   private emitter(chat: Chat, turnId: string): Emit {
     return (event) => {
+      if (chat.turn?.id !== turnId) return;
       if (event.type === "turn.completed") event = { ...event, turnId };
       chat.transcript = reduce(chat.transcript, event);
       // Track what is still open, so an ended turn can close it out.
@@ -477,31 +536,37 @@ export class AgentHost {
     for (const subscriber of chat.subscribers) subscriber.send(message);
   }
 
-  private async runTurn(chat: Chat, turnId: string, text: string, model: string, effort: string | undefined, emit: Emit): Promise<void> {
+  private async runTurn(chat: Chat, turnId: string, text: string, model: string, effort: string | undefined, emit: Emit,
+    signal: AbortSignal, closeSession: boolean, documentGeneration?: string): Promise<void> {
     let outcome: TurnOutcome;
     try {
       if (!this.options.mcp && !chat.noticedNoMcp) {
         chat.noticedNoMcp = true;
         emit({ type: "item.completed", item: { id: `n-${turnId.slice(0, 12)}`, kind: "notice", level: "info", text: "Editor tools unavailable" } });
       }
-      const session = await this.ensureSession(chat, model, effort, emit);
+      const session = await this.ensureSession(chat, model, effort, emit, signal, closeSession, documentGeneration);
       const defaultEffort = this.probes.get(chat.meta.harness)?.info.models.find((entry) => entry.id === model)?.defaultEffort;
-      outcome = (await session.send(text, { model, effort, defaultEffort }, emit)) ?? { status: "completed" };
+      outcome = signal.aborted
+        ? { status: "interrupted" }
+        : (await session.send(text, { model, effort, defaultEffort }, emit, signal)) ?? { status: "completed" };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
-      outcome = chat.turn?.interrupted ? { status: "interrupted" } : { status: "failed", error: message };
-      if (!chat.turn?.interrupted) {
+      outcome = signal.aborted ? { status: "interrupted" } : { status: "failed", error: message };
+      if (!signal.aborted) {
         emit({ type: "item.completed", item: { id: `n-${turnId.slice(0, 12)}-err`, kind: "notice", level: "error", text: message } });
       }
     }
-    if (chat.turn?.interrupted && outcome.status === "completed") outcome = { status: "interrupted" };
+    if (signal.aborted && outcome.status === "completed") outcome = { status: "interrupted" };
     this.finalizeOpen(chat, outcome.status, emit);
     emit({ type: "turn.completed", turnId, status: outcome.status, ...(outcome.error ? { error: outcome.error } : {}) });
-    chat.turn = null;
     chat.meta = { ...chat.meta, status: "idle", resume: chat.session?.resume ?? chat.meta.resume, updatedAt: Date.now() };
-    await this.options.store.writeMeta(chat.meta);
-    emit({ type: "chat.updated", chat: this.summary(chat) });
-    this.scheduleIdle(chat);
+    try {
+      await this.options.store.writeMeta(chat.meta);
+      emit({ type: "chat.updated", chat: this.summary(chat) });
+    } finally {
+      chat.turn = null;
+      this.scheduleIdle(chat);
+    }
   }
 
   /** Whatever the harness left open is closed out so the log holds what was seen. */
@@ -520,8 +585,17 @@ export class AgentHost {
     chat.open.clear();
   }
 
-  private async ensureSession(chat: Chat, model: string, effort: string | undefined, emit: Emit): Promise<HarnessSession> {
-    if (chat.session) return chat.session;
+  private async ensureSession(chat: Chat, model: string, effort: string | undefined, emit: Emit,
+    signal: AbortSignal, closeSession: boolean, documentGeneration?: string): Promise<HarnessSession> {
+    const existing = chat.session;
+    if (existing) {
+      if (!closeSession && (!existing.isCurrent || await existing.isCurrent(signal, documentGeneration))) return existing;
+      chat.session = null;
+      // Scoped children must be retired before any replacement can open.
+      if (existing.isCurrent) await existing.close();
+      else await existing.close().catch(() => {});
+    }
+    signal.throwIfAborted();
     const harness = this.harnessById.get(chat.meta.harness);
     if (!harness) throw new HostError("harness-unavailable", `${HARNESS_LABELS[chat.meta.harness]} is not available`);
     const env = await this.options.env;
@@ -533,6 +607,8 @@ export class AgentHost {
       mcp: this.options.mcp,
       instructions: chatInstructions(chat.meta.cwd, this.options.instructions),
       env,
+      signal,
+      documentGeneration,
       emit,
     });
     chat.session = session;
@@ -556,7 +632,7 @@ export class AgentHost {
     const chat = this.get(chatId);
     const turn = chat.turn;
     if (!turn) return;
-    turn.interrupted = true;
+    turn.abort.abort();
     const pending = chat.transcript.pending;
     if (pending) chat.session?.respond(pending.id, "cancel");
     await chat.session?.interrupt().catch(() => {});

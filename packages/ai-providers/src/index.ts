@@ -6,7 +6,7 @@ export { ProviderError, type ProviderErrorCode } from "./errors.js";
 export type { AppleSpeak, AppleUpscale } from "./apple.js";
 export { sniffImage } from "./validation.js";
 export { validateFalJob } from "./fal.js";
-export { imageOutput, MAX_MEDIA_BYTES, mp4Output } from "./media.js";
+export { imageOutput, MAX_MEDIA_BYTES, mp3Output, mp4Output, wavOutput } from "./media.js";
 export { createProviderRegistry, type ProviderRegistryOptions } from "./registry.js";
 export type {
   CancelResult,

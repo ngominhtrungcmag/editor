@@ -3,10 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installTauriDesktop } from "./tauri-desktop";
 
 const byok = vi.hoisted(() => ({ on: true }));
+const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+vi.mock("./supabase", () => ({ supabase: { auth: { getSession } } }));
 vi.mock("./byok-mode", () => ({ byokOnly: () => byok.on, CLOUD_OFF: "cloud is off" }));
-vi.mock("./supabase", () => ({ supabase: undefined }));
 vi.mock("@/components/upgrade-dialog", () => ({ showUpgradeDialog: vi.fn() }));
 
 import { api } from "./api";
@@ -37,4 +39,34 @@ describe("tRPC BYOK guard", () => {
     expect(fetch).toHaveBeenCalled();
     byok.on = true;
   });
+});
+
+it("requires a real session before sending Tauri API requests", async () => {
+  vi.stubGlobal("window", { __TAURI__: { core: {}, event: { listen: async () => () => {} } } });
+  vi.stubGlobal("navigator", { platform: "MacIntel" });
+  await installTauriDesktop();
+  const fetch = vi.fn(async () => new Response(JSON.stringify([{ result: { data: {} } }])));
+  vi.stubGlobal("fetch", fetch);
+
+  getSession.mockResolvedValue({ data: { session: null } });
+  await expect(api.account.get.query()).rejects.toThrow("Sign in to use online services.");
+  delete window.desktop;
+  await expect(api.account.get.query()).rejects.toThrow("Sign in to use online services.");
+  expect(fetch).not.toHaveBeenCalled();
+
+  getSession.mockResolvedValue({ data: { session: { access_token: "test-session-token" } } });
+  await api.account.get.query();
+  expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    headers: expect.objectContaining({ Authorization: "Bearer test-session-token" }),
+  }));
+});
+
+it.each(["browser", "Electron"])("preserves existing API authentication behavior on %s", async (platform) => {
+  vi.stubGlobal("window", platform === "Electron" ? { desktop: {} } : {});
+  const fetch = vi.fn(async () => new Response(JSON.stringify([{ result: { data: {} } }])));
+  vi.stubGlobal("fetch", fetch);
+  getSession.mockResolvedValue({ data: { session: null } });
+
+  await api.account.get.query();
+  expect(fetch).toHaveBeenCalledOnce();
 });

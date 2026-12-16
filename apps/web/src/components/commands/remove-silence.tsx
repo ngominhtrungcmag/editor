@@ -10,6 +10,8 @@ import { useCommand, useCommands } from "@/context/commands";
 import { useSelection } from "@/engine/hooks";
 import { detectClipSilences, removeSilences, silenceTargets } from "@/engine/silence/remove";
 import { ActionBar, ActionBarCancel, ActionBarConfirm, ActionBarTarget } from "@/components/canvas/action-bar";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { trackTauriOperation } from "@/projects/pending";
 
 import type { Entity } from "koota";
 import type { ClipSilences } from "@/engine/silence/remove";
@@ -63,21 +65,31 @@ function useRemoveSilence() {
     const clips = targets();
     if (clips.length === 0) return;
 
-    const found: ClipSilences[] = [];
-    try {
-      for (const clip of clips) {
-        found.push({ clip, silences: await detectClipSilences(world, clip) });
+    const remove = async () => {
+      const found: ClipSilences[] = [];
+      try {
+        for (const clip of clips) {
+          found.push({ clip, silences: await detectClipSilences(world, clip) });
+        }
+      } catch (error) {
+        reportFailure("Silence detection failed:", error);
+        return;
       }
-    } catch (e) {
-      console.error("Silence detection failed:", e);
-      toast.error("Failed to remove silence", { description: (e as Error).message });
-      return;
-    }
+      removeSilences(world, found);
+    };
 
-    removeSilences(world, found);
+    if (!isTauriDesktop()) return remove();
+    await trackTauriOperation(remove).catch((error: unknown) => {
+      reportFailure("Silence removal failed:", error);
+    });
   };
 
   return { targets, run };
+}
+
+function reportFailure(message: string, error: unknown) {
+  console.error(message, error);
+  toast.error("Failed to remove silence", { description: error instanceof Error ? error.message : String(error) });
 }
 
 function sameEntities(a: Entity[], b: Entity[]): boolean {

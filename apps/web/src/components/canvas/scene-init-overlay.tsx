@@ -24,6 +24,7 @@ import { useEditor } from "@/engine";
 import { useProjectConfig } from "@/engine/project-config";
 import { droppedFiles, importFiles } from "@/engine/asset-actions";
 import { createScene, insertAssetsInNewScene } from "@/engine/new-scene";
+import { importFinderScene } from "./import-finder-scene";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
 
 import type { Rect } from "@diffusionstudio/runtime";
@@ -39,7 +40,7 @@ const DEFAULT_PRESET: LayoutPreset = { label: "Long-form 16:9", width: 1920, hei
  * scene lands exactly where the placeholder was. Only for a project whose
  * stage has never had anything on it: one emptied later stays empty.
  */
-export function SceneInitOverlay() {
+export function SceneInitOverlay(props: { sceneRevision(): number }) {
   const world = useWorld();
   const editor = useEditor();
   const root = world.get(Root)!;
@@ -152,7 +153,16 @@ export function SceneInitOverlay() {
     const files = droppedFiles(event);
 
     const assets = assetIds.map((id) => library.get(id)).filter((asset) => asset != null);
-    if (files.length) assets.push(...await importFiles(library, files, ''));
+    if (files.length) {
+      const overlay = overlayRef;
+      const finder = importFinderScene(event, world, library, files, props.sceneRevision,
+        () => !!showOverlay() && overlay === overlayRef && !!overlay?.isConnected, sceneOptions());
+      if (finder) {
+        await finder;
+        return;
+      }
+      assets.push(...await importFiles(library, files, ''));
+    }
     if (!assets.length) return;
 
     insertAssetsInNewScene(world, assets, sceneOptions());

@@ -32,6 +32,8 @@ import {
   deleteProject,
   forgetProject,
   isDesktop,
+  isTauriDesktop,
+  openTauriRecentProject,
   listProjects,
   locateProject,
   projectsRevision,
@@ -486,7 +488,7 @@ export function DashboardCardButton(props: DashboardCardButtonProps) {
       onDblClick={props.onDoubleClick}
       onKeyDown={handleKeyDown}
       class={cx(
-        "flex min-w-0 flex-col gap-3 rounded-xl px-1.5 pt-1.5 pb-3 text-left outline-none transition-colors select-none hover:bg-accent/50 group",
+        "flex min-w-0 flex-col gap-3 rounded-xl px-1.5 pt-1.5 pb-3 text-left outline-none transition-colors select-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group",
         props.active && "bg-primary/15 hover:bg-primary/15 ring-1 ring-inset ring-primary",
         props.class,
       )}
@@ -599,8 +601,9 @@ export async function createNewProject(collectionId?: string): Promise<ProjectIn
  * the list, or leave it be — a folder on a volume that is not mounted comes
  * back with the volume. Null unless there is a project to open.
  */
-export async function openProjectFromList(project: ProjectInfo): Promise<ProjectInfo | null> {
+export async function openProjectFromList(project: ProjectInfo, beforeSwitch?: (project: ProjectInfo) => Promise<void>): Promise<ProjectInfo | null> {
   if (!isDesktop()) return project;
+  if (isTauriDesktop()) return openTauriRecentProject(project, beforeSwitch);
 
   const current = await checkProject(project);
   if (current) return current;
@@ -629,11 +632,11 @@ export async function openProjectFromList(project: ProjectInfo): Promise<Project
 }
 
 /**
- * Moves `project` to the Trash, and drops the bundle we were holding for it —
- * the folder is gone, so the cached copy of it is stale.
+ * Removes the project from the dashboard and discards the cached bundle after Trash on Electron.
  */
-export async function trashProject(project: ProjectInfo): Promise<void> {
+export async function removeDashboardProject(project: ProjectInfo): Promise<void> {
   await deleteProject(project.dir);
+  if (isTauriDesktop()) return;
   forgetProjectBundle(project.id);
   track("project_deleted");
 }

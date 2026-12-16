@@ -5,6 +5,7 @@
 // BYOK Voice in the Cloud's prompt-box menus: the models and voices a user's
 // enabled providers offer, as the Cloud's ModelMenu and VoiceMenu list them.
 
+import { appleVoiceAvailable } from "@/lib/apple-ai";
 import { byokCatalog } from "@diffusionstudio/dapi";
 
 import { ELEVENLABS_VOICE_OPTIONS, GEMINI_VOICE_OPTIONS, MODEL_OPTIONS, voiceThumbnail } from "./config";
@@ -45,7 +46,7 @@ export function byokVoiceModels(enabled: readonly ByokProvider[]): ByokVoiceMode
 
 /** The voices the voice menu lists for a provider: its catalog's, shown as the Cloud shows them. */
 export function byokVoiceOptions(provider: ByokProvider): VoiceOption[] {
-  const values = catalogVoice(provider)?.values ?? [];
+  const values = (catalogVoice(provider)?.values ?? []).filter((voice) => provider !== "apple" || appleVoiceAvailable(voice));
   if (provider === "google") return GEMINI_VOICE_OPTIONS.filter((option) => values.includes(option.value));
   if (provider === "elevenlabs") {
     // The catalog names voices; the Cloud's options are keyed by id, so a name without one gets a plain entry.
@@ -61,7 +62,8 @@ export function byokVoiceDefault(provider: ByokProvider): string | undefined {
   const spec = catalogVoice(provider);
   if (!spec) return undefined;
   const options = byokVoiceOptions(provider);
-  return (provider === "elevenlabs" ? options.find((option) => option.label === spec.default) : options.find((option) => option.value === spec.default))?.value;
+  const selected = provider === "elevenlabs" ? options.find((option) => option.label === spec.default) : options.find((option) => option.value === spec.default);
+  return (selected ?? options[0])?.value;
 }
 
 /** What a request sends for a menu value: ElevenLabs takes the voice's name, not its id. */

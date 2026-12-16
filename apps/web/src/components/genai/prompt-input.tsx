@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/compon
 import { Separator } from "@/components/ui/separator";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { cx } from "@/lib/cva";
 import {
   For,
@@ -760,7 +761,7 @@ export function PromptInput(props: PromptInputProps) {
       </Show>
       <Show when={byokRun()}>
         <div class="flex items-center gap-2 px-1 text-xs">
-          <Show when={byokRun() && byok() && byokModel(byok()!).canCancel}>
+          <Show when={byokRun() && byok() && (byokModel(byok()!).canCancel || (isTauriDesktop() && byok() === "apple"))}>
             <Button variant="secondary" onClick={() => byokRun()?.abort()}>
               Cancel
             </Button>

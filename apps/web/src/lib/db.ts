@@ -126,16 +126,24 @@ async function retireRoots(db: idb.IDBPDatabase<GlobalDBSchema>, tx: UpgradeTran
  * replacing the copy the record held — or on record for the first time, filed
  * in `collectionId` when one is given.
  */
-export async function rememberProject(project: ProjectInfo, collectionId?: string): Promise<ProjectRecord> {
+export async function rememberProject(project: ProjectInfo, collectionId?: string, previousDir?: string): Promise<ProjectRecord> {
   const db = await dbPromise;
+  const tx = db.transaction('projects', 'readwrite');
   const now = new Date().toISOString();
-  const existing = await db.get('projects', project.dir);
+  const destination = await tx.store.get(project.dir);
+  const moved = previousDir && previousDir !== project.dir ? await tx.store.get(previousDir) : undefined;
+  if (moved && destination && destination.id !== project.id) {
+    throw new Error('The destination already belongs to another recent project.');
+  }
+  const existing = moved ?? destination;
 
   const record: ProjectRecord = existing
     ? { ...existing, ...project, lastOpenedAt: now }
     : { ...project, recordedAt: now, lastOpenedAt: now, cover: null, collectionId };
 
-  await db.put('projects', record);
+  if (moved) await tx.store.delete(moved.dir);
+  await tx.store.put(record);
+  await tx.done;
   return record;
 }
 

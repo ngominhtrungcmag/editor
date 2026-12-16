@@ -14,9 +14,13 @@ const FLUSH_INTERVAL_MS = 5_000;
 /** Events waiting for the next flush. */
 let queue: TrackedEvent[] = [];
 
+export function isRendererTelemetryDisabled(): boolean {
+  return import.meta.env.MODE === "tauri" || window.__TAURI__ !== undefined;
+}
+
 /** Starts sending. Dev builds are not tracked. */
 export function initAnalytics(): void {
-  if (import.meta.env.DEV) return;
+  if (import.meta.env.DEV || isRendererTelemetryDisabled()) return;
   // The desktop app's launch is recorded by main: once per launch, not per window.
   if (!window.desktop) {
     track("app_opened");
@@ -44,18 +48,18 @@ export function initAnalytics(): void {
 }
 
 /**
- * Desktop: tells main where events go and as whom. Call on launch and on
+ * Electron: tells main where events go and as whom. Call on launch and on
  * every auth change, token refreshes included; `null` when signed out.
  */
 export function setAnalyticsSession(token: string | null): void {
-  if (!window.desktop) return;
+  if (isRendererTelemetryDisabled() || !window.desktop) return;
   mainBridge
     .call(MAIN_CHANNELS.ANALYTICS_CONFIGURE, { apiUrl: import.meta.env.VITE_API_URL ?? '', token })
     .catch(() => { });
 }
 
 export function track(name: ClientEventName, props: TrackProps = {}): void {
-  if (import.meta.env.DEV) return;
+  if (import.meta.env.DEV || isRendererTelemetryDisabled()) return;
   // Undefined values would fail validation; JSON leaves them out.
   queue.push({
     id: crypto.randomUUID(),

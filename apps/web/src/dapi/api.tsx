@@ -8,6 +8,8 @@ import { useWorld } from "@diffusionstudio/koota-solid";
 import { Project } from "@diffusionstudio/runtime";
 import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
+import { rememberProject } from "@/lib/db";
+import { isTauriDesktop, tauriProjectRequest } from "@/lib/tauri-desktop";
 import { openProjectFolder } from "@/projects";
 import { projectRoute } from "@/hooks/use-project-route";
 import { useFullscreenState } from "@/hooks/use-fullscreen-state";
@@ -64,11 +66,29 @@ export function EditorApiProvider(props: { children: JSX.Element }) {
   const world = useWorld();
   const engine = useEngineContext();
 
+  let remembered: string | undefined;
   createEffect(() => {
     if (!window.desktop || project.id() !== world.get(Project)?.id) return;
 
-    setEditorSession({ world, project, engine });
+    const session = { world, project, engine };
+    setEditorSession(session);
     onCleanup(() => setEditorSession(null));
+    if (!isTauriDesktop()) return;
+
+    void import("@/agent-chat/store").then(({ activateDashboardChat }) => {
+      if (editorSession() === session) activateDashboardChat();
+    }).catch(() => console.error("Could not load the dashboard chat handoff."));
+
+    const dir = project.dir();
+    if (remembered !== dir) {
+      remembered = dir;
+      const id = project.id();
+      // DAPI opens from the native host. The old renderer is gone by the
+      // time the switch completes, so update Recent from the active editor.
+      void tauriProjectRequest("projects:current", undefined).then(async (info) => {
+        if (info?.id === id && info.dir === dir) await rememberProject(info);
+      }).catch(() => console.error("Could not update recent projects."));
+    }
   });
 
   return (

@@ -1,0 +1,82 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { mkdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { npm } from "../lib/npm.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const host = fileURLToPath(new URL("../../apps/desktop-tauri2/", import.meta.url));
+const sidecarStage = fileURLToPath(new URL("../../apps/desktop-tauri2/target/sidecars/", import.meta.url));
+export const sidecarExecutable = `orbital-agent-host-${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
+export const compileFlags = ["--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig"];
+const sidecarEntry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
+export const cliExecutable = sidecarExecutable.replace("orbital-agent-host", "orbital-cli");
+const appleExecutable = sidecarExecutable.replace("orbital-agent-host", "orbital-apple-ai");
+const appleSource = fileURLToPath(new URL("../../apps/desktop/native/apple-ai/main.swift", import.meta.url));
+const bundleCli = fileURLToPath(new URL("./bundle-cli.mjs", import.meta.url));
+const viteConfig = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
+const smokeViteConfig = fileURLToPath(new URL("./vite.smoke.config.ts", import.meta.url));
+const target = join(host, "target");
+const appBundle = join(target, "release/bundle/macos/Orbital Studio Tauri 2.app");
+const signLocal = fileURLToPath(new URL("./sign-local.mjs", import.meta.url));
+const commands = {
+  dev: ["dev", "--no-dev-server"],
+  build: ["build", "--no-bundle"],
+  make: ["build"],
+  smoke: ["build", "--features", "packaged-smoke"],
+};
+
+export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync) {
+  if (!Object.hasOwn(commands, mode)) {
+    throw new Error("Expected a Tauri command: dev, build, make, or smoke");
+  }
+  const smoke = mode === "smoke";
+  const buildTarget = smoke ? join(target, "smoke") : target;
+  const stage = smoke ? join(buildTarget, "sidecars") : sidecarStage;
+  const stagePath = smoke ? "target/smoke/sidecars" : "target/sidecars";
+  const config = { bundle: { externalBin: [`${stagePath}/orbital-agent-host`, `${stagePath}/orbital-cli`] } };
+  if (smoke) {
+    const { app } = JSON.parse(readFileSync(join(host, "tauri.conf.json"), "utf8"));
+    Object.assign(config, {
+      productName: "Orbital Studio Tauri 2 Smoke",
+      identifier: "studio.diffusion.orbital.tauri2.smoke",
+      build: { frontendDist: "target/smoke/web" },
+      app: { windows: app.windows.map((window) => ({ ...window, title: "Orbital Studio Tauri 2 Smoke", incognito: true })) },
+    });
+    config.bundle.macOS = { infoPlist: null };
+  }
+  const env = { ...process.env, CARGO_TARGET_DIR: buildTarget };
+  const cli = run("cargo", ["tauri", "--version"], { cwd: host, encoding: "utf8" });
+  if (!/^tauri-cli 2\./.test(cli)) throw new Error("Tauri 2 requires the Cargo tauri-cli version 2.");
+  const web = ["exec", "--workspace=@diffusionstudio/web", "--"];
+  runNpm([...web, "tsc", "-b"], { cwd: root });
+  const webOutput = smoke ? "target/smoke/web" : "web";
+  runNpm([...web, "vite", "build", "--config", smoke ? smokeViteConfig : viteConfig, "--mode", "tauri", "--base=./", `--outDir=../desktop-tauri2/${webOutput}`, "--emptyOutDir"], { cwd: root });
+  mkdir(stage, { recursive: true });
+  run("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", "swift-module-cache", "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI",
+      "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`,
+      appleSource, "-o", appleExecutable], { cwd: stage, stdio: "inherit" });
+  run("/usr/bin/codesign", ["--force", "--sign", "-", appleExecutable], { cwd: stage, stdio: "inherit" });
+  config.bundle.externalBin.push(`${stagePath}/orbital-apple-ai`);
+  run("bun", ["build", ...compileFlags, ...(smoke ? ["--define", "ORBITAL_TAURI2_SMOKE=true"] : []), sidecarEntry, "--outfile", sidecarExecutable], { cwd: stage, stdio: "inherit" });
+  run(process.execPath, [bundleCli, ...(smoke ? ["--smoke"] : [])], { cwd: stage, stdio: "inherit" });
+  run("bun", ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], { cwd: stage, stdio: "inherit" });
+  run("cargo", ["tauri", ...commands[mode], "--config", JSON.stringify(config)], { cwd: host, env, stdio: "inherit" });
+  if (mode === "make") run(process.execPath, [signLocal, appBundle], { cwd: host, stdio: "inherit" });
+  if (smoke) run(process.execPath, [
+    signLocal, join(buildTarget, "release/bundle/macos/Orbital Studio Tauri 2 Smoke.app"), "--smoke",
+  ], { cwd: host, stdio: "inherit" });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    launch(process.argv[2]);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = error.status || 1;
+  }
+}

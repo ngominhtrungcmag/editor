@@ -10,6 +10,7 @@ import { useWorld } from "@diffusionstudio/koota-solid";
 import { Generating, PaintType } from "@diffusionstudio/runtime";
 import { toast } from "somoto";
 import { appleCan, appleUpscaleFactor } from "@/lib/apple-ai";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { byokOnly } from "@/lib/byok-mode";
 import { removeBackgroundLocally, transform, upscaleLocally } from "@/engine/generate";
 import { useProject } from "@/context/project";
@@ -69,8 +70,17 @@ export function useTransforms() {
     // BYOK mode runs on this Mac; the library of the project open now receives the result.
     const local = !byokOnly() ? undefined : type === "removeBackground" ? removeBackgroundLocally : dir && factor ? upscaleLocally(dir, factor) : null;
     if (local === null) return void toast(tool.title, { description: "The project is being moved or this Mac reports no upscale factor." });
-    for (const entry of targets(type)) {
-      transform(world, entry, tool.title, (input) => tool.request(entry.type, input), local);
+    const selected = targets(type);
+    const apply = (entry: SelectedMedia) => transform(world, entry, tool.title, (input) => tool.request(entry.type, input), local);
+    if (local && isTauriDesktop()) {
+      void (async () => {
+        for (const entry of selected) {
+          if (!world.isInitialized || project.dir() !== dir) break;
+          await apply(entry);
+        }
+      })();
+    } else {
+      selected.forEach((entry) => void apply(entry));
     }
   };
 

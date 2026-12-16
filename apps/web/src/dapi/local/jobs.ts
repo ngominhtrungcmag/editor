@@ -6,7 +6,9 @@ import { z } from "zod";
 import { getLibrary } from "@diffusionstudio/runtime";
 import { DapiError, LOCAL_JOB_PREFIX, LOCAL_MODELS, generatedPath, isDapiError } from "@diffusionstudio/dapi";
 
-import { storeAt } from "../lib/outputs";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { trackTauriOperation } from "@/projects/pending";
+import { importGeneratedTauriFile, storeAt } from "../lib/outputs";
 import { localModels } from "./models";
 
 import type { World } from "koota";
@@ -54,6 +56,7 @@ type Entry = {
 
 /** Every local job started since the app loaded, by id. They live as long as the page: a reload forgets them. */
 const jobs = new Map<string, Entry>();
+const TAURI_JOB_LIMIT = 8;
 
 /**
  * Checks the request against the model's schema, settles the job with the
@@ -78,7 +81,17 @@ export async function startLocalJob(args: GenerateRequest, target: Destination, 
     throw new DapiError("invalid-input", z.prettifyError(parsed.error));
   }
   const plan = await localModels[model].prepare(parsed.data, ctx);
+  ctx.signal.throwIfAborted();
   const session = ctx.session();
+  if (isTauriDesktop()) {
+    if (!session || target.kind !== "library" || target.path !== null) {
+      throw new DapiError("unsupported", "Tauri local jobs require the active project library.");
+    }
+    if ([...jobs.values()].some(({ job }) => !hasEnded(job))) {
+      throw new DapiError("unsupported", "Wait for the current local job to finish.");
+    }
+    if (jobs.size >= TAURI_JOB_LIMIT) jobs.delete(jobs.keys().next().value!);
+  }
   const entry: Entry = {
     job: {
       id: `${LOCAL_JOB_PREFIX}${crypto.randomUUID()}`,
@@ -116,12 +129,15 @@ export async function startLocalJob(args: GenerateRequest, target: Destination, 
 }
 
 /** A local job as it stands, canceled first when `cancel`. */
-export function localJob(id: string, cancel: boolean): GenerationResult {
+export function localJob(id: string, cancel: boolean, ctx: ToolContext): GenerationResult {
   const entry = jobs.get(id);
   if (!entry) {
     throw new DapiError("not-found", `No local job ${id}: a local model's jobs live in the app, and are gone once it restarts or reloads.`);
   }
-  if (cancel && !hasEnded(entry.job)) {
+  if (isTauriDesktop() && ctx.session()?.world !== entry.world) {
+    throw new DapiError("not-found", "No local job with that id in the active project.");
+  }
+  if (cancel && !hasEnded(entry.job) && !(isTauriDesktop() && entry.job.phase === "finalizing")) {
     entry.controller.abort("Canceled.");
     end(entry.job, "canceled", { code: "CANCELED", message: "Canceled." });
   }
@@ -170,7 +186,10 @@ async function execute(entry: Entry, plan: LocalPlan, current: Accessor<EditorSe
     }
     start();
     Object.assign(job, { phase: "finalizing", progress: null, etaRemainingSeconds: null });
-    const assets = await save(entry, output.files, current);
+    const tauri = isTauriDesktop();
+    const assets = tauri && output.files.length > 0
+      ? await trackTauriOperation(() => save(entry, output.files, current, true))
+      : await save(entry, output.files, current, false);
     if (hasEnded(job)) return;
     job.assets = assets;
     job.details = { ...job.details, ...output.details };
@@ -193,23 +212,29 @@ async function execute(entry: Entry, plan: LocalPlan, current: Accessor<EditorSe
  * the model's name in its folder, next to anything already there — or held as
  * bytes for the server to write to disk.
  */
-async function save(entry: Entry, files: LocalFile[], current: Accessor<EditorSession | null>): Promise<JobFile[]> {
+async function save(entry: Entry, files: LocalFile[], current: Accessor<EditorSession | null>, tauri: boolean): Promise<JobFile[]> {
   const { target } = entry;
   const described = (file: LocalFile) => ({ filename: file.filename, mimeType: file.blob.type, size: file.blob.size });
   if (target.kind === "disk") {
     return Promise.all(files.map(async (file) => ({ ...described(file), bytes: new Uint8Array(await file.blob.arrayBuffer()) })));
   }
 
-  const session = current()!;
+  const session = current();
+  if (!session || session.world !== entry.world) {
+    throw new DapiError("no-project", "The project was closed before saving the local job.");
+  }
   const library = getLibrary(session.world);
   const saved: JobFile[] = [];
   for (const [i, file] of files.entries()) {
     const asset =
-      target.path === null
+      tauri
+        ? await importGeneratedTauriFile(library, `${file.folder ? `${file.folder}/` : ""}${file.filename}`, file.blob)
+        : target.path === null
         ? await library.store(file.blob, { folder: file.folder ?? "", name: file.filename })
         : await storeAt(library, generatedPath(target.path, file.filename, i, files.length), file.blob);
     saved.push({ ...described(file), path: `${session.project.dir()}/${asset.source}`, src: asset.path });
   }
+  if (tauri) await library.flush(true);
   return saved;
 }
 

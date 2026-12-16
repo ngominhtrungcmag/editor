@@ -24,22 +24,22 @@ export function hasAudio(world: World, scene: Entity): boolean {
 		&& (entity.has(Audio) || entity.get(Paint)?.value === PaintType.VIDEO));
 }
 
-/** The scene's audible mix as an Ogg/Opus file; `dir` is the project's folder, compiled fresh. */
-export async function encodeSceneAudio(world: World, scene: Entity, dir?: string): Promise<File> {
+/** The scene's audible mix; `dir` is the project's folder, compiled fresh. */
+export async function encodeSceneAudio(world: World, scene: Entity, dir?: string, format: 'ogg' | 'mp4' = 'ogg'): Promise<File> {
 	const capture = await createCapture(world, scene, { mode: 'offline-audio', dir });
 	try {
 		// The whole scene, not the workarea the encoder would otherwise keep to.
 		capture.node.remove(Workarea);
 		const encoder = await createEncoder(capture.world, {
-			format: 'ogg',
+			format,
 			video: { enabled: false },
-			audio: { enabled: true, codec: 'opus', sampleRate: 24000 },
+			audio: { enabled: true, codec: format === 'mp4' ? 'aac' : 'opus', sampleRate: 24000 },
 		});
 		const result = await encoder.render();
 		if (result.type !== 'success' || !result.data) {
 			throw new Error('Could not encode the scene audio.');
 		}
-		return new File([result.data], 'scene.ogg', { type: 'audio/ogg' });
+		return new File([result.data], `scene.${format}`, { type: `audio/${format}` });
 	} finally {
 		capture.dispose();
 	}
