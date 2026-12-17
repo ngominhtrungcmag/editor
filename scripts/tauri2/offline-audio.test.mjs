@@ -176,3 +176,22 @@ test("fractional frame boundaries retain the final sample after a failed write a
   await retry.writeThrough(Infinity);
   assert.deepEqual(chunks, Array.from({ length }, (_, i) => i));
 });
+
+test("emits only complete AAC blocks until the final PCM drain", async () => {
+  const audio = context(4111);
+  const frames = [];
+  let written = 0;
+  const stream = offlineAudioStream(audio, 2, async (chunk) => {
+    frames.push(chunk.length);
+    assert.equal(chunk.getChannelData(0)[0], written);
+    written += chunk.length;
+  }, 1024);
+  await stream.complete();
+  await stream.writeThrough(0.2);
+  assert.deepEqual(frames, [1024]);
+  await stream.writeThrough(100);
+  assert.deepEqual(frames, [1024, 1024, 1024, 1024]);
+  await stream.writeThrough(Infinity);
+  assert.deepEqual(frames, [1024, 1024, 1024, 1024, 15]);
+  assert.equal(written, audio.length);
+});

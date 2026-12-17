@@ -4,6 +4,7 @@ import { defineConfig, mergeConfig, type Plugin } from "vite";
 import webConfig from "../../apps/web/vite.config";
 
 const adapter = fileURLToPath(new URL("./html-paint.ts", import.meta.url));
+const aacMuxer = fileURLToPath(new URL("./aac-mp4.ts", import.meta.url));
 const audioAdapter = fileURLToPath(new URL("./offline-audio.ts", import.meta.url));
 const smokeFixture = fileURLToPath(new URL("./smoke-fixture.ts", import.meta.url));
 const patches = [
@@ -143,7 +144,7 @@ ${anchors[1]}`)
 `);
         adapted = replaceRange(adapted, "\t// Audio worklet streams", "\tconst emitProgress", `
   const audioClock = offlineAudioCtx
-    ? offlineAudioStream(offlineAudioCtx, numberOfChannels, (chunk) => audioSource.add(chunk))
+    ? offlineAudioStream(offlineAudioCtx, numberOfChannels, (chunk) => audioSource.add(chunk), aacMp4 ? AAC_BLOCK_FRAMES : undefined)
     : undefined;
 
   const tickFrame = async (target: World, id: number, timestamp: number) => {
@@ -185,11 +186,24 @@ ${anchors[1]}`)
           .replace("AudioBus, AudioBusHandle,", "Silent,")
           .replace("\n\tconst playback = store(world, Playback);", "")
           .replace("new AudioSampleSource(", "new AudioBufferSource(")
+          .replace("const buffer = await TargetBuffer.create(config.target);", `const aacMp4 = offlineAudioCtx && audioCodec === 'aac' &&
+    [32000, 44100, 48000].includes(sampleRate) && (containerFormat === 'mp4' || containerFormat === 'mov')
+    ? tauriAacMp4(containerFormat, config.target, sampleRate, offlineAudioCtx.length)
+    : undefined;
+  const buffer = await TargetBuffer.create(aacMp4?.target ?? config.target);`)
+          .replace("const format = await createOutputFormat(buffer, config.format);",
+            "const format = aacMp4?.format ?? await createOutputFormat(buffer, config.format);")
+          .replace("data: await buffer.close(containerFormat),", `data: await buffer.close(containerFormat).then(
+    (blob) => aacMp4 ? aacMp4.finish(blob) : blob),`)
+          .replace("await output.start();", `await output.start();
+      if (aacMp4) {
+        await audioSource.add(offlineAudioCtx!.createBuffer(numberOfChannels, AAC_BLOCK_FRAMES, sampleRate));
+      }`)
           .replace("await output.finalize();", "await output.finalize();\n\t\t\tif (canceled) return { type: 'canceled' };")
           .replace("\n\t\t\t\t\tAtomics.store(sharedUint32Array, 0, 2 ** 31 - 1);", "")
           .replace("error: e instanceof Error ? e : new Error('Unknown error'),\n\t\t\t};\n\t\t}",
             "error: e instanceof Error ? e : new Error('Unknown error'),\n\t\t\t};\n\t\t} finally {\n\t\t\taudioClock?.dispose();\n\t\t\tif (output.state === 'started') await output.cancel().catch(() => {});\n\t\t}");
-        adapted = `import { offlineAudioStream } from ${JSON.stringify(audioAdapter)};\n${adapted}`;
+        adapted = `import { offlineAudioStream } from ${JSON.stringify(audioAdapter)};\nimport { AAC_BLOCK_FRAMES, tauriAacMp4 } from ${JSON.stringify(aacMuxer)};\n${adapted}`;
         if (smoke) {
           const phases = [
             ["await output.start();", "starting output"],
