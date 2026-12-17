@@ -1,13 +1,13 @@
 # Build and verification
 
-Use Node 24.24 with npm and rustup on PATH. Stable npm ci and npm run build need no Rust. For the optional pilot from the repository root run
+Use Node 24.24 with npm and rustup on PATH. The browser-only build uses `npm run build:web_v1` and needs no Rust. For the optional pilot from the repository root run
 
 ```sh
 npm ci
 (cd rust && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features --locked -- -D warnings && cargo test --workspace --locked)
 rustup run 1.99.0 cargo install wasm-bindgen-cli --version 0.2.117 --locked
 npm run rust:test:parity
-npm run build
+npm run build:web_v1
 npm run --silent rust:bench > /tmp/math.json
 ```
 

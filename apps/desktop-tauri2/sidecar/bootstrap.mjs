@@ -45,12 +45,17 @@ function envelope(message) {
 
 export async function run(startChat, dispatch, cleanup) {
   let chat;
+  let shutdownId;
   try {
-    await serve();
+    shutdownId = await serve();
   } finally {
-    await chat?.stop();
-    await cleanup?.();
+    try {
+      await chat?.stop();
+    } finally {
+      await cleanup?.();
+    }
   }
+  if (shutdownId !== undefined) await send({ id: shutdownId, result: null });
 
   async function serve() {
     const input = frames(process.stdin);
@@ -87,13 +92,7 @@ export async function run(startChat, dispatch, cleanup) {
       if (!Number.isSafeInteger(id) || id <= lastId || typeof method !== "string" ||
           Object.hasOwn(request, "result") || Object.hasOwn(request, "error")) throw new Error();
       lastId = id;
-      if (method === "runtime.shutdown") {
-        await chat?.stop();
-        chat = undefined;
-        await cleanup?.();
-        await send({ id, result: null });
-        return;
-      }
+      if (method === "runtime.shutdown") return id;
       if ((method === "agent-chat.endpoint" || method === "agent-chat.clear-history") && startChat) {
         try {
           const clearing = method === "agent-chat.clear-history";

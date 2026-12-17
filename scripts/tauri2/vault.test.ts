@@ -453,20 +453,23 @@ test("private socket keeps MCP sessions and carries only scoped BYOK requests to
   const { listenByok } = await import("../../apps/desktop-tauri2/sidecar/private-byok");
   const { BYOK_PROFILE_DIRECTORY } = await import("../../apps/desktop-tauri2/sidecar/byok-path");
   const v2Root = join(directory, BYOK_PROFILE_DIRECTORY);
+  const previousRoot = join(directory, "orbital2");
   const v3Root = join(directory, "orbital");
   const modulePath = JSON.stringify(join(import.meta.dir, "../../apps/desktop-tauri2/sidecar/byok-path.ts"));
   const profile = Bun.spawnSync([process.execPath, "--eval",
-    `import { BYOK_PROFILE_DIRECTORY } from ${modulePath}; console.log(BYOK_PROFILE_DIRECTORY)`,
-  ], { env: { ORBITAL_TAURI2_SMOKE: "1" } });
+    `globalThis.ORBITAL_TAURI2_SMOKE = true; console.log((await import(${modulePath})).BYOK_PROFILE_DIRECTORY)`,
+  ], { env: {} });
   expect(profile.exitCode).toBe(0);
-  expect(profile.stdout.toString().trim()).toBe("orbital2-test");
+  expect(BYOK_PROFILE_DIRECTORY).toBe("orb-editor");
+  expect(profile.stdout.toString().trim()).toBe("orb-editor-test");
   const smokeRoot = join(directory, profile.stdout.toString().trim());
-  for (const root of [v2Root, v3Root, smokeRoot]) await mkdir(root, { mode: 0o700 });
+  for (const root of [v2Root, previousRoot, v3Root, smokeRoot]) await mkdir(root, { mode: 0o700 });
 
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { socketTransport } = await import("../../apps/cli/src/byok-client");
   const token = "f".repeat(64);
-  const v3Token = "e".repeat(64);
+  const previousToken = "e".repeat(64);
+  const v3Token = "c".repeat(64);
   const smokeToken = "d".repeat(64);
   const path = join(directory, "rpc");
   const seen: unknown[] = [];
@@ -475,7 +478,7 @@ test("private socket keeps MCP sessions and carries only scoped BYOK requests to
     for await (const chunk of req) chunks.push(chunk);
     const bearer = req.headers.authorization;
     const identity = new Map([
-      [`Bearer ${token}`, "v2"], [`Bearer ${v3Token}`, "v3"], [`Bearer ${smokeToken}`, "smoke"],
+      [`Bearer ${token}`, "v2"], [`Bearer ${previousToken}`, "previous"], [`Bearer ${v3Token}`, "v3"], [`Bearer ${smokeToken}`, "smoke"],
     ]).get(bearer ?? "");
     if (req.url !== "/agent" || !identity) {
       res.writeHead(403).end();
@@ -489,22 +492,29 @@ test("private socket keeps MCP sessions and carries only scoped BYOK requests to
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data }));
   });
   let running: Awaited<ReturnType<typeof listenByok>> | undefined;
+  let previous: Awaited<ReturnType<typeof listenByok>> | undefined;
   let v3: Awaited<ReturnType<typeof listenByok>> | undefined;
   let runningSmoke: Awaited<ReturnType<typeof listenByok>> | undefined;
   const smokeClient = new Client({ name: "fixture-smoke", version: "1" });
   const client = new Client({ name: "fixture-v2", version: "1" });
+  const previousClient = new Client({ name: "fixture-previous", version: "1" });
   const v3Client = new Client({ name: "fixture-v3", version: "1" });
   try {
     const listening = once(host, "listening");
     host.listen(path);
     await listening;
     running = await listenByok({ path, token, version: "1" }, v2Root);
+    previous = await listenByok({ path, token: previousToken, version: "1" }, previousRoot);
     v3 = await listenByok({ path, token: v3Token, version: "1" }, v3Root);
     runningSmoke = await listenByok({ path, token: smokeToken, version: "1" }, smokeRoot);
     const smokeSocket = byokSocketPaths(smokeRoot).socket;
     expect(validateByokSocket(smokeSocket).isSocket()).toBe(true);
     await smokeClient.connect(socketTransport(smokeSocket));
     const { socket } = byokSocketPaths(v2Root);
+    const previousSocket = byokSocketPaths(previousRoot).socket;
+    expect(socket).not.toBe(previousSocket);
+    expect(validateByokSocket(previousSocket).isSocket()).toBe(true);
+    await previousClient.connect(socketTransport(previousSocket));
     const v3Socket = byokSocketPaths(v3Root).socket;
     expect(socket).not.toBe(v3Socket);
     expect(validateByokSocket(v3Socket).isSocket()).toBe(true);
@@ -513,11 +523,14 @@ test("private socket keeps MCP sessions and carries only scoped BYOK requests to
     await client.connect(socketTransport(socket));
     const result = await client.callTool({ name: "logs", arguments: { byok: true } });
     expect(result.structuredContent).toMatchObject({ entries: [], diagnostics: ["fixture diagnostic", "byok:00000000-0000-0000-0000-000000000001 queued"] });
+    await previousClient.callTool({ name: "logs", arguments: { byok: true } });
     await v3Client.callTool({ name: "logs", arguments: { byok: true } });
     await smokeClient.callTool({ name: "logs", arguments: { byok: true } });
     expect(seen).toEqual([
       { channel: "byok:diagnostics", data: null, identity: "v2" },
       { channel: "byok:jobs", data: null, identity: "v2" },
+      { channel: "byok:diagnostics", data: null, identity: "previous" },
+      { channel: "byok:jobs", data: null, identity: "previous" },
       { channel: "byok:diagnostics", data: null, identity: "v3" },
       { channel: "byok:jobs", data: null, identity: "v3" },
       { channel: "byok:diagnostics", data: null, identity: "smoke" },
@@ -525,13 +538,15 @@ test("private socket keeps MCP sessions and carries only scoped BYOK requests to
     ]);
     const denied = await client.callTool({ name: "generate", arguments: { prompt: "no Cloud fallback" } });
     expect(denied.isError).toBe(true);
-    expect(seen).toHaveLength(6);
+    expect(seen).toHaveLength(8);
   } finally {
     await client.close();
+    await previousClient.close();
     await v3Client.close();
     await smokeClient.close();
     await runningSmoke?.stop();
     await running?.stop();
+    await previous?.stop();
     await v3?.stop();
     if (host.listening) await new Promise<void>((resolve) => host.close(() => resolve()));
     await rm(directory, { recursive: true, force: true });

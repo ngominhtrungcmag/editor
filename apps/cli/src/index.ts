@@ -100,7 +100,7 @@ const program = new Command();
 program
   .name("diffusion")
   .description(
-    `The Diffusion Studio CLI: understand and edit footage.
+    `The ${APP_NAME} CLI: understand and edit footage.
 Analyze video/audio/images and compose assets.
 Use for any media analysis or video editing task. No ffmpeg needed.`)
   .version(version);

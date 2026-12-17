@@ -319,8 +319,17 @@ export async function saveProject(dir: string, target: string): Promise<ProjectI
 	if (isTauriDesktop()) await drainTauriProject();
 	const save = () => mainBridge.call(MAIN_CHANNELS.PROJECTS_SAVE, { dir, target });
 	const project = await (editSavers.get(dir)?.(save) ?? save());
-	await moveProjectRecord(dir, project.dir);
-	await remember(project);
+	if (isTauriDesktop()) {
+		try {
+			await rememberProject(project, undefined, dir);
+			markProjectsChanged();
+		} catch (error) {
+			toast.error('Project saved, but Recent could not be updated', { description: String(error) });
+		}
+	} else {
+		await moveProjectRecord(dir, project.dir);
+		await remember(project);
+	}
 	storeSaveFolder(parentOf(project.dir));
 	return project;
 }
@@ -397,7 +406,7 @@ export async function resolveProject(ref: string): Promise<ProjectInfo | null> {
  * given an `index.tsx` holding an empty stage — and nothing else. Put on the
  * list, so it stays reachable by name or id across relaunches, filed in
  * `collectionId` when it is new to the list and one is given. How
- * `diffusion open <path>` lands anywhere on disk.
+ * `orbital open <path>` lands anywhere on disk.
  */
 export async function openProjectFolder(dir: string, collectionId?: string): Promise<ProjectInfo> {
 	if (!isDesktop()) throw new Error('Opening a project folder requires the desktop app.');

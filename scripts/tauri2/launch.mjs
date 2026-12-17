@@ -22,8 +22,11 @@ const bundleCli = fileURLToPath(new URL("./bundle-cli.mjs", import.meta.url));
 const viteConfig = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
 const smokeViteConfig = fileURLToPath(new URL("./vite.smoke.config.ts", import.meta.url));
 const target = join(host, "target");
+export const identifier = "studio.orbital.editor";
+export const smokeIdentifier = `${identifier}.smoke`;
 export const cutoverProduct = "Diffusion Studio";
 export const cutoverIdentifier = "studio.diffusion.editor";
+const verifyBundle = fileURLToPath(new URL("./verify-bundle.mjs", import.meta.url));
 const signLocal = fileURLToPath(new URL("./sign-local.mjs", import.meta.url));
 const minimumMacOS = "14.0";
 const commands = {
@@ -48,7 +51,7 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
     const { app } = JSON.parse(readFileSync(join(host, "tauri.conf.json"), "utf8"));
     Object.assign(config, {
       productName: "Orbital Studio Tauri 2 Smoke",
-      identifier: "studio.diffusion.orbital.tauri2.smoke",
+      identifier: smokeIdentifier,
       build: { frontendDist: "target/smoke/web" },
       app: { windows: app.windows.map((window) => ({ ...window, title: "Orbital Studio Tauri 2 Smoke", incognito: true })) },
     });
@@ -71,7 +74,10 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
   const web = ["exec", "--workspace=@diffusionstudio/web", "--"];
   runNpm([...web, "tsc", "-b"], { cwd: root });
   const webOutput = fixture ? `target/${fixture}/web` : "web";
-  runNpm([...web, "vite", "build", "--config", smoke ? smokeViteConfig : viteConfig, "--mode", "tauri", "--base=./", `--outDir=../desktop-tauri2/${webOutput}`, "--emptyOutDir"], cutover ? { cwd: root, env: { ...process.env, ORBITAL_TAURI2_CUTOVER: "1", VITE_TAURI_ELECTRON_CUTOVER: "true" } } : { cwd: root });
+  runNpm([...web, "vite", "build", "--config", smoke ? smokeViteConfig : viteConfig, "--mode", "tauri", "--base=./", `--outDir=../desktop-tauri2/${webOutput}`, "--emptyOutDir"], {
+    cwd: root,
+    env: { ...process.env, ORBITAL_TAURI2_CUTOVER: cutover ? "1" : "0", VITE_TAURI_ELECTRON_CUTOVER: String(cutover) },
+  });
   mkdir(stage, { recursive: true });
   run("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", "swift-module-cache", "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI",
       "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos${minimumMacOS}`,
@@ -82,14 +88,15 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
   run(process.execPath, [bundleCli, ...(smoke ? ["--smoke"] : cutover ? ["--cutover"] : [])], { cwd: stage, stdio: "inherit" });
   run(bun, ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], { cwd: stage, stdio: "inherit" });
   const command = cutover ? ["build", "--features", "custom-protocol,electron-cutover"] : commands[mode];
-  run("cargo", ["tauri", ...command, "--config", JSON.stringify(config)], { cwd: host, env, stdio: "inherit" });
-  if (mode === "make") run(process.execPath, [
-    signLocal, join(buildTarget, "release/bundle/macos", `${cutover ? cutoverProduct : "Orbital Studio Tauri 2"}.app`),
-    ...(cutover ? ["--cutover"] : []),
-  ], { cwd: host, stdio: "inherit" });
-  if (smoke) run(process.execPath, [
-    signLocal, join(buildTarget, "release/bundle/macos/Orbital Studio Tauri 2 Smoke.app"), "--smoke",
-  ], { cwd: host, stdio: "inherit" });
+  const packageLocally = mode === "make" || smoke;
+  run("cargo", ["tauri", ...command, ...(packageLocally ? ["--no-sign"] : []), "--config", JSON.stringify(config)], { cwd: host, env, stdio: "inherit" });
+  if (packageLocally) {
+    const product = smoke ? "Orbital Studio Tauri 2 Smoke" : cutover ? cutoverProduct : "Orbital Studio Tauri 2";
+    const bundle = join(buildTarget, "release/bundle/macos", `${product}.app`);
+    const flags = smoke ? ["--smoke"] : cutover ? ["--cutover"] : [];
+    run(process.execPath, [signLocal, bundle, ...flags], { cwd: host, stdio: "inherit" });
+    run(process.execPath, [verifyBundle, bundle, ...flags], { cwd: host, stdio: "inherit" });
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

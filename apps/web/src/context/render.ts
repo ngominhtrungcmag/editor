@@ -77,7 +77,8 @@ export async function renderScene(
 
   const audioOnly = config?.video?.enabled === false || config?.format === "ogg";
 
-  cancelActive = undefined;
+  let canceled = false;
+  cancelActive = () => { canceled = true; };
   setOverlay({ audioOnly, progress: 0, remaining: undefined });
 
   let logged = -1;
@@ -121,6 +122,8 @@ export async function renderScene(
       mode: audioOnly ? "offline-audio" : "offline-video",
     });
 
+    if (canceled) return { type: "canceled" };
+
     const encoder = await createEncoder(capture.world, {
       ...config,
       target,
@@ -143,6 +146,7 @@ export async function renderScene(
       },
     });
 
+    if (canceled) encoder.cancel();
     cancelActive = encoder.cancel;
     const result = await encoder.render();
 

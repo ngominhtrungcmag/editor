@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { cliExecutable, compileFlags, launch, sidecarExecutable } from "./launch.mjs";
 
 const local = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -21,11 +22,52 @@ test("loads the Tauri CLI transport directly in Node", async () => {
   assert.equal(typeof tauriTransport, "function");
 });
 
+test("release, smoke and cutover select distinct private roots under a synthetic temporary directory", { skip: process.platform !== "darwin" }, async (t) => {
+  const root = mkdtempSync("/private/tmp/orb-editor-profile-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const name of ["orbital2", "orbital2-test", "orb-editor", "orb-editor-test", "orb-editor-cut"]) {
+    mkdirSync(join(root, name), { mode: 0o700 });
+  }
+  for (const [mode, name] of [["release", "orb-editor"], ["smoke", "orb-editor-test"], ["cutover", "orb-editor-cut"]]) {
+    const { outputFiles: [bundle] } = await build({
+      stdin: {
+        contents: `export { tauriByokSocketPath } from ${JSON.stringify(local("apps/desktop-tauri2/sidecar/byok-path.ts"))};`,
+        resolveDir: local(""),
+      },
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "node",
+      define: {
+        ORBITAL_TAURI2_SMOKE: JSON.stringify(mode === "smoke"),
+        ORBITAL_TAURI2_CUTOVER: JSON.stringify(mode === "cutover"),
+      },
+    });
+    const result = spawnSync(process.execPath, ["--input-type=module"], {
+      encoding: "utf8",
+      input: `
+        import cp from "node:child_process";
+        import { syncBuiltinESMExports } from "node:module";
+        cp.execFileSync = (file, args) => {
+          if (file !== "/usr/bin/getconf" || args[0] !== "DARWIN_USER_TEMP_DIR") throw new Error("Unexpected child process");
+          return ${JSON.stringify(root)};
+        };
+        syncBuiltinESMExports();
+        const source = ${JSON.stringify("data:text/javascript;base64," + Buffer.from(bundle.text).toString("base64"))};
+        console.log((await import(source)).tauriByokSocketPath());
+      `,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), join(root, name, "diffusionstudio", "byok.sock"));
+  }
+});
+
 test("builds packaged web assets before running the local CLI", () => {
   for (const [mode, args] of [
     ["dev", ["dev", "--no-dev-server"]],
     ["build", ["build", "--no-bundle"]],
-    ["make", ["build", "--features", "custom-protocol"]],
+    ["make", ["build", "--features", "custom-protocol", "--no-sign"]],
   ]) {
     const calls = [];
     launch(mode, (...args) => { calls.push(args); return "tauri-cli 2.13.0"; },
@@ -37,7 +79,9 @@ test("builds packaged web assets before running the local CLI", () => {
     assert.deepEqual(calls, [
       ["cargo", ["tauri", "--version"], { cwd: local("apps/desktop-tauri2/"), encoding: "utf8" }],
       ["npm", [...web, "tsc", "-b"], { cwd }],
-      ["npm", [...web, "vite", "build", "--config", local("scripts/tauri2/vite.config.ts"), "--mode", "tauri", "--base=./", "--outDir=../desktop-tauri2/web", "--emptyOutDir"], { cwd }],
+      ["npm", [...web, "vite", "build", "--config", local("scripts/tauri2/vite.config.ts"), "--mode", "tauri", "--base=./", "--outDir=../desktop-tauri2/web", "--emptyOutDir"], {
+        cwd, env: { ...process.env, ORBITAL_TAURI2_CUTOVER: "0", VITE_TAURI_ELECTRON_CUTOVER: "false" },
+      }],
       ["xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", "swift-module-cache", "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI",
         "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`,
         local("apps/desktop/native/apple-ai/main.swift"), "-o", apple], stage],
@@ -55,10 +99,10 @@ test("builds packaged web assets before running the local CLI", () => {
         JSON.stringify({ bundle: { externalBin: ["target/sidecars/orbital-agent-host", "target/sidecars/orbital-cli", "target/sidecars/orbital-apple-ai"] } })], {
         cwd: local("apps/desktop-tauri2/"), env: { ...process.env, CARGO_TARGET_DIR: local("apps/desktop-tauri2/target"), MACOSX_DEPLOYMENT_TARGET: "14.0" }, stdio: "inherit",
       }],
-      ...(mode === "make" ? [[process.execPath, [
-        local("scripts/tauri2/sign-local.mjs"),
+      ...(mode === "make" ? ["sign-local", "verify-bundle"].map((script) => [process.execPath, [
+        local(`scripts/tauri2/${script}.mjs`),
         local("apps/desktop-tauri2/target/release/bundle/macos/Orbital Studio Tauri 2.app"),
-      ], { cwd: local("apps/desktop-tauri2/"), stdio: "inherit" }]] : []),
+      ], { cwd: local("apps/desktop-tauri2/"), stdio: "inherit" }]) : []),
     ]);
   }
 });
@@ -79,7 +123,7 @@ test("refuses to sign without the Apple AI helper", { skip: process.platform !==
   const binaries = join(contents, "MacOS");
   mkdirSync(binaries, { recursive: true });
   writeFileSync(join(contents, "Info.plist"),
-    "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>studio.diffusion.orbital.tauri2</string></dict></plist>");
+    "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>studio.orbital.editor</string></dict></plist>");
   for (const name of ["orbital-agent-host", "orbital-cli"]) writeFileSync(join(binaries, name), "");
   const result = spawnSync(process.execPath, [local("scripts/tauri2/sign-local.mjs"), app], { encoding: "utf8" });
   assert.ifError(result.error);
@@ -89,6 +133,9 @@ test("refuses to sign without the Apple AI helper", { skip: process.platform !==
 
 test("stages the smoke bundle separately and builds only its fixture frontend", () => {
   const base = JSON.parse(readFileSync(local("apps/desktop-tauri2/tauri.conf.json"), "utf8"));
+  assert.equal(base.identifier, "studio.orbital.editor");
+  assert.equal(base.productName, "Orbital Studio Tauri 2");
+  assert.equal(base.app.windows[0].title, "Orbital Studio");
   assert.equal(base.bundle.macOS.minimumSystemVersion, "14.0");
   const calls = [];
   launch("smoke", (file, args, options) => {
@@ -101,8 +148,9 @@ test("stages the smoke bundle separately and builds only its fixture frontend", 
   const cargo = calls.find(({ args }) => args.includes("packaged-smoke"));
   assert.equal(cargo.options.env.CARGO_TARGET_DIR, local("apps/desktop-tauri2/target/smoke"));
   assert.equal(cargo.options.env.MACOSX_DEPLOYMENT_TARGET, "14.0");
+  assert.ok(cargo.args.includes("--no-sign"));
   const config = JSON.parse(cargo.args.at(-1));
-  assert.equal(config.identifier, "studio.diffusion.orbital.tauri2.smoke");
+  assert.equal(config.identifier, "studio.orbital.editor.smoke");
   assert.equal(config.build.frontendDist, "target/smoke/web");
   assert.equal(config.app.windows[0].incognito, true);
   assert.equal(config.bundle.macOS.infoPlist, null);
@@ -130,7 +178,8 @@ test("defaults to Tauri 2 and keeps the explicit desktop routes", () => {
   assert.equal(scripts["build:desktop:electron"], "npm run build --workspace=@diffusionstudio/desktop");
   assert.equal(scripts["make:electron"], "npm run make --workspace=@diffusionstudio/desktop");
   assert.equal(scripts["dev:web_v1"], "npm run dev --workspace=@diffusionstudio/web");
-  assert.equal(scripts.build, "npm run build --workspace=@diffusionstudio/web");
+  assert.equal(scripts.build, "npm run build:desktop");
+  assert.equal(scripts["build:web_v1"], "npm run build --workspace=@diffusionstudio/web");
 });
 
 test("cutover changes the bundle, scheme and bundled CLI only after explicit opt-in", () => {
@@ -141,6 +190,7 @@ test("cutover changes the bundle, scheme and bundled CLI only after explicit opt
   };
   launch("make", run, () => {}, () => {}, true, resolveCompiler);
   const cargo = calls.find(({ args }) => args.includes("custom-protocol,electron-cutover"));
+  assert.ok(cargo.args.includes("--no-sign"));
   const config = JSON.parse(cargo.args.at(-1));
   assert.equal(config.productName, "Diffusion Studio");
   assert.equal(config.identifier, "studio.diffusion.editor");

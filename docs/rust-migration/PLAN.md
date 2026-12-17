@@ -552,11 +552,11 @@ npm ci
 npm run check
 npm run lint
 npm run test
+npm run build:web_v1
 npm run build
-npm run build:desktop
 ```
 
-`npm run build` là build web, không mặc nhiên bao gồm packaged Electron. Đọc scripts hiện hành, dùng `npm run make` hoặc workflow đóng gói đúng nền tảng khi kiểm tra release; ghi rõ lệnh và lỗi baseline. Nếu checkout chưa sạch, không tự reset/stash/xóa file người dùng.
+`npm run build` tạo binary Tauri 2. Dùng `npm run build:web_v1` cho bản web và `npm run build:desktop:electron` cho Electron. Đọc scripts hiện hành, dùng `npm run make` hoặc workflow đóng gói đúng nền tảng khi kiểm tra release; ghi rõ lệnh và lỗi baseline. Nếu checkout chưa sạch, không tự reset/stash/xóa file người dùng.
 
 ### 9.2 Lệnh Rust đề xuất sau khi M1 tạo cấu trúc
 

@@ -5,14 +5,15 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { cutoverIdentifier, cutoverProduct } from "./launch.mjs";
+import { cutoverIdentifier, cutoverProduct, identifier, smokeIdentifier } from "./launch.mjs";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const transport = path("../../apps/desktop-tauri2/sidecar/cli-transport.ts");
 const smoke = process.argv.includes("--smoke");
 const cutover = process.argv.includes("--cutover");
 if (smoke && cutover) throw new Error("Conflicting CLI identities");
-const profile = smoke ? "studio.diffusion.orbital.tauri2.smoke" : cutover ? cutoverIdentifier : "studio.diffusion.orbital.tauri2";
+const profile = smoke ? smokeIdentifier : cutover ? cutoverIdentifier : identifier;
+const command = cutover ? "diffusion" : smoke ? "orbital-smoke" : "orbital";
 const byokPath = path("../../apps/desktop-tauri2/sidecar/byok-path.ts");
 
 function replace(source, expected, replacement) {
@@ -34,7 +35,7 @@ await build({
       build.onLoad({ filter: /\/apps\/cli\/src\/(index|cli-client|mcp-proxy|byok-client)\.ts$/ }, async ({ path }) => {
         let source = await readFile(path, "utf8");
         if (path.endsWith("/index.ts")) {
-          if (!cutover) source = replace(source, '.name("diffusion")', '.name("diffusion-tauri2")');
+          if (!cutover) source = replace(source, '.name("diffusion")', `.name(${JSON.stringify(command)})`);
           source = replace(source, "Agents that speak Streamable HTTP should use ${MCP_URL} directly.",
             `Copy the MCP configuration from ${cutover ? cutoverProduct : "Orbital Studio"} for other agents.`);
           source = replace(source, `  const abs = resolve(ref);
@@ -53,11 +54,23 @@ await build({
         if (path.endsWith("/cli-client.ts")) {
           source = replace(source, "if (!socketExists(byokSocketPath()) && (await launchApp(true))) await waitForSocket();\n  return connectSocket();",
             'return connectSocket().catch(() => { throw new Error("Open AI Providers in Orbital Studio to start the private BYOK socket."); });');
-          source = replace(source, 'const args = background ? ["-g", "-a", APP_NAME, "--args", "--hidden"] : ["-a", APP_NAME];',
-            `const args = background ? ["-g", "-b", ${JSON.stringify(profile)}] : ["-b", ${JSON.stringify(profile)}];`);
+          const start = source.indexOf("function launchWin32(");
+          const end = source.indexOf("/**\n * Bridges the cold-start gap", start);
+          if (start === -1 || end === -1) throw new Error("Cannot isolate the Tauri CLI launcher");
+          source = source.slice(0, start) + `export function launchApp(background: boolean): Promise<boolean> {
+  if (process.platform !== "darwin") return Promise.resolve(false);
+  const args = background ? ["-g", "-b", ${JSON.stringify(profile)}, "--args", "--hidden"] : ["-b", ${JSON.stringify(profile)}];
+  return new Promise((res) => execFile("open", args, (err) => res(!err)));
+}
+
+` + source.slice(end);
           source = replace(source, 'export const APP_NAME = "Diffusion Studio";',
             `export const APP_NAME = ${JSON.stringify(cutover ? cutoverProduct : "Orbital Studio")};`);
         } else {
+          if (!cutover) {
+            source = replace(source, 'restart diffusion mcp.', `restart ${command} mcp.`);
+            source = source.replaceAll("[diffusion mcp]", `[${command} mcp]`);
+          }
           const start = source.indexOf("  if (supportsByokSocket()");
           const end = source.indexOf("  return { transport: tauriTransport()", start);
           if (start === -1 || end === -1) throw new Error("Cannot isolate the Tauri CLI transport");

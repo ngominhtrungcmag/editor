@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -244,21 +244,24 @@ test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isola
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "diffusion"), "v3 diffusion");
   writeFileSync(join(bin, "dapi"), "v3 dapi");
+  writeFileSync(join(bin, "diffusion-tauri2"), "previous Tauri");
   assert.deepEqual(await settings("cli:install"), { status: "installed" });
   assert.equal((await settings("cli:status")).managed, true);
-  assert.equal(realpathSync(join(bin, "diffusion-tauri2")), exe);
-  assert.equal(realpathSync(join(bin, "dapi-tauri2")), exe);
+  assert.equal(realpathSync(join(bin, "orbital")), exe);
   assert.deepEqual(await settings("cli:uninstall"), { status: "removed" });
   assert.equal(readFileSync(join(bin, "diffusion"), "utf8"), "v3 diffusion");
   assert.equal(readFileSync(join(bin, "dapi"), "utf8"), "v3 dapi");
-  writeFileSync(join(bin, "dapi-tauri2"), "existing");
+  assert.equal(readFileSync(join(bin, "diffusion-tauri2"), "utf8"), "previous Tauri");
+  writeFileSync(join(bin, "orbital"), "existing");
   assert.equal((await settings("cli:install")).status, "error");
   assert.equal((await settings("cli:status")).managed, false);
   assert.deepEqual(await settings("cli:uninstall"), { status: "absent" });
   const { config: claude } = (await settings("mcp:status")).agents.find(({ id }) => id === "claude-desktop");
   mkdirSync(dirname(claude), { recursive: true });
   const v3 = { command: "/synthetic/v3/orbital-cli", args: ["mcp"] };
-  writeFileSync(claude, JSON.stringify({ mcpServers: { diffusion: v3 } }));
+  const previous = { command: "/synthetic/previous/orbital-cli", args: ["mcp"] };
+  const legacy = { diffusion: v3, "diffusion-tauri2": previous };
+  writeFileSync(claude, JSON.stringify({ mcpServers: legacy }));
   assert.deepEqual(await settings("mcp:apply", { add: ["claude-desktop"], remove: [] }), {
     added: ["claude-desktop"], removed: [], failures: [],
   });
@@ -266,7 +269,7 @@ test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isola
   assert.deepEqual(await settings("mcp:apply", { add: [], remove: ["claude-desktop"] }), {
     added: [], removed: ["claude-desktop"], failures: [],
   });
-  assert.deepEqual(JSON.parse(readFileSync(claude)).mcpServers, { diffusion: v3 });
+  assert.deepEqual(JSON.parse(readFileSync(claude)).mcpServers, legacy);
   const moreAgents = ["antigravity", "windsurf", "opencode2", "codex"];
   const { config: codex } = (await settings("mcp:status")).agents.find(({ id }) => id === "codex");
   mkdirSync(dirname(codex), { recursive: true });
@@ -276,7 +279,7 @@ test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isola
   const configured = (await settings("mcp:status")).agents.filter((agent) => moreAgents.includes(agent.id));
   assert.equal(configured.filter((agent) => agent.connected).length, moreAgents.length);
   const openCode = configured.find((agent) => agent.id === "opencode2");
-  assert.deepEqual(JSON.parse(readFileSync(openCode.config)).mcp.servers["diffusion-tauri2"], { type: "local", command: [exe, "mcp"] });
+  assert.deepEqual(JSON.parse(readFileSync(openCode.config)).mcp.servers.orbital, { type: "local", command: [exe, "mcp"] });
   assert.deepEqual((await settings("mcp:apply", { add: [], remove: moreAgents })).removed, moreAgents);
   assert.deepEqual(JSON.parse(readFileSync(openCode.config)).mcp.servers, {});
   assert.equal(readFileSync(codex, "utf8"), v3Toml);
@@ -285,7 +288,7 @@ test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isola
   assert.throws(() => readFileSync(sheet.details.image), { code: "ENOENT" });
 });
 
-test("both compiled CLI aliases issue MCP calls and propagate renderer errors", { timeout: 30000 }, async (t) => {
+test("compiled Orbital CLI selects its own discovery profile and propagates renderer errors", { timeout: 30000 }, async (t) => {
   const bun = resolveBun();
   mkdirSync(stage, { recursive: true });
   const home = mkdtempSync(join(stage, "cli-test-"));
@@ -328,27 +331,65 @@ test("both compiled CLI aliases issue MCP calls and propagate renderer errors", 
     await import("./orbital-cli.mjs");
   `);
   execFileSync(bun, ["build", ...compileFlags, "fixture.mjs", "--outfile", cli], { cwd: home });
-  const discovery = join(home, "Library/Application Support/studio.diffusion.orbital.tauri2/mcp");
+  const discovery = join(home, "Library/Application Support/studio.orbital.editor/mcp");
   mkdirSync(discovery, { recursive: true, mode: 0o700 });
   writeFileSync(join(discovery, "endpoint.json"), JSON.stringify({
     url, authorization: auth,
   }), { mode: 0o600 });
   const env = { ...process.env, HOME: home };
   writeFileSync(join(home, "voice.wav"), "fixture");
-  for (const alias of ["diffusion", "dapi"]) {
-    const executable = join(home, alias);
-    symlinkSync(cli, executable);
-    const run = (...args) => promisify(execFile)(executable, args, { env, cwd: home });
-    assert.deepEqual(JSON.parse((await run("open", "--background", home)).stdout), { id: "fixture", name: "Fixture", dir: home });
-    await assert.rejects(run("open", "--background", join(home, "denied")), { code: 1, stderr: /Project access was declined/ });
-    assert.deepEqual(JSON.parse((await run("waveform", "./voice.wav")).stdout), { path: "/fixture/preview.png", silences: [] });
-    await assert.rejects(run("report", "--byok"), { code: 1, stderr: /start the private BYOK socket/ });
+  const executable = join(home, "orbital");
+  symlinkSync(cli, executable);
+  const run = (...args) => promisify(execFile)(executable, args, { env, cwd: home });
+  assert.match((await run("--help")).stdout, /Usage: orbital .*The Orbital Studio CLI/s);
+  assert.deepEqual(JSON.parse((await run("open", "--background", home)).stdout), { id: "fixture", name: "Fixture", dir: home });
+  await assert.rejects(run("open", "--background", join(home, "denied")), { code: 1, stderr: /Project access was declined/ });
+  assert.deepEqual(JSON.parse((await run("waveform", "./voice.wav")).stdout), { path: "/fixture/preview.png", silences: [] });
+  const previous = join(home, "Library/Application Support/studio.diffusion.orbital.tauri2/mcp");
+  mkdirSync(previous, { recursive: true, mode: 0o700 });
+  renameSync(join(discovery, "endpoint.json"), join(previous, "endpoint.json"));
+  for (const id of ["studio.diffusion.editor", "studio.orbital.editor.smoke"]) {
+    const legacy = join(home, "Library/Application Support", id, "mcp");
+    mkdirSync(legacy, { recursive: true, mode: 0o700 });
+    writeFileSync(join(legacy, "endpoint.json"), JSON.stringify({ url, authorization: auth }), { mode: 0o600 });
   }
+  await assert.rejects(run("waveform", "./voice.wav"), { code: 1, stderr: /Orbital Studio is not running/ });
   const calls = readFileSync(callLog, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const expected = [
     { name: "open", arguments: { dir: home } },
     { name: "open", arguments: { dir: join(home, "denied") } },
     { name: "waveform", arguments: { path: "voice.wav" } },
   ];
-  assert.deepEqual(calls, [...expected, ...expected]);
+  assert.deepEqual(calls, expected);
+
+  const launcher = join(home, "open");
+  const launchLog = join(home, "open.log");
+  writeFileSync(launcher, `#!/bin/sh
+printf '%s\\n' "$@" > "$ORBITAL_TEST_LAUNCH"
+exec /bin/cp -p "$ORBITAL_TEST_ENDPOINT" "$ORBITAL_TEST_DISCOVERY"
+`, { mode: 0o700 });
+  const proxy = spawn(executable, ["mcp"], {
+    cwd: home,
+    env: { ...env, PATH: `${home}:${env.PATH}`, ORBITAL_TEST_LAUNCH: launchLog,
+      ORBITAL_TEST_ENDPOINT: join(previous, "endpoint.json"), ORBITAL_TEST_DISCOVERY: join(discovery, "endpoint.json") },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const exited = once(proxy, "close");
+  t.after(async () => {
+    proxy.kill();
+    await exited;
+  });
+  const diagnostics = [];
+  proxy.stderr.on("data", (data) => diagnostics.push(data));
+  const responses = createInterface({ input: proxy.stdout })[Symbol.asyncIterator]();
+  proxy.stdin.write(JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } },
+  }) + "\n");
+  const response = await responses.next();
+  assert.equal(response.done, false, Buffer.concat(diagnostics).toString());
+  assert.equal(JSON.parse(response.value).result.serverInfo.name, "fixture");
+  assert.equal(readFileSync(launchLog, "utf8"), "-g\n-b\nstudio.orbital.editor\n--args\n--hidden\n");
+  proxy.stdin.end();
+  assert.deepEqual(await exited, [0, null]);
 });

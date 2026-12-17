@@ -6,8 +6,10 @@ pub const SCHEME: &str = if cfg!(feature = "electron-cutover") {
 
 pub const MCP_NAME: &str = if cfg!(feature = "electron-cutover") {
     "diffusion"
+} else if cfg!(feature = "packaged-smoke") {
+    "orbital-smoke"
 } else {
-    "diffusion-tauri2"
+    "orbital"
 };
 
 pub fn is_protocol_link(url: &str) -> bool {

@@ -14,7 +14,7 @@
     "dev:desktop": "node scripts/tauri2/launch.mjs dev",
     "dev:desktop:tauri2": "node scripts/tauri2/launch.mjs dev",
     "dev:desktop:electron": "node scripts/dev-desktop.mjs",
-    "build": "npm run build --workspace=@diffusionstudio/web",
+    "build": "npm run build:desktop",
     "build:web_v1": "npm run build --workspace=@diffusionstudio/web",
     "build:desktop": "node scripts/tauri2/launch.mjs build",
     "build:desktop:tauri2": "node scripts/tauri2/launch.mjs build",

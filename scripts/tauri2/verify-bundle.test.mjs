@@ -6,14 +6,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyBundle } from "./verify-bundle.mjs";
 
 const main = "orbital-desktop-tauri2";
 const binaries = [main, "orbital-agent-host", "orbital-cli", "orbital-apple-ai"];
-const id = "studio.diffusion.orbital.tauri2";
+const id = "studio.orbital.editor";
 const teamId = "ABCD123456";
 const appVersion = readFileSync(new URL("../../apps/desktop-tauri2/Cargo.toml", import.meta.url), "utf8")
   .match(/^version = "([^"]+)"/m)[1];
@@ -29,12 +29,22 @@ function fixture(t) {
   const macOS = join(app, "Contents", "MacOS");
   const resources = join(app, "Contents", "Resources");
   mkdirSync(macOS, { recursive: true });
-  mkdirSync(resources);
+  const config = JSON.parse(readFileSync(new URL("../../apps/desktop-tauri2/tauri.conf.json", import.meta.url), "utf8"));
+  for (const name of ["icon.icns", ...Object.values(config.bundle.resources)]) {
+    const path = join(resources, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "resource");
+  }
   writeFileSync(join(app, "Contents", "Info.plist"), "");
   for (const name of binaries) writeFileSync(join(macOS, name), header, { mode: 0o755 });
   const plist = {
     CFBundlePackageType: "APPL",
     CFBundleIdentifier: id,
+    CFBundleURLTypes: [{
+      CFBundleURLName: `${id}.auth`,
+      CFBundleTypeRole: "Viewer",
+      CFBundleURLSchemes: ["orbital-tauri2"],
+    }],
     CFBundleExecutable: main,
     CFBundleShortVersionString: appVersion,
     CFBundleVersion: appVersion,
@@ -44,7 +54,7 @@ function fixture(t) {
   const mock = {
     archs: () => "x86_64 arm64",
     commands: () => [build(), dependency("/usr/lib/libSystem.B.dylib")],
-    signature: (name) => `Identifier=${name === basename(app) ? id : name}\nSignature=adhoc`,
+    signature: (name) => `Identifier=${name === basename(app) ? plist.CFBundleIdentifier : name}\nSignature=adhoc`,
     verify: () => {},
     entitlements: () => "",
   };
@@ -217,4 +227,28 @@ test("distribution checks the approved team, Developer ID chain, runtime and sec
     /orbital-apple-ai \[arm64\]: missing secure timestamp/,
     /orbital-cli \[x86_64\]: missing secure timestamp/, /Developer ID requirement failed/, /get-task-allow/,
   ]) assert.match(issues, expected);
+});
+
+test("checks cutover and smoke identities and rejects incomplete or Electron resources", (t) => {
+  const { plist, resources, verify } = fixture(t);
+  plist.CFBundleIdentifier = "studio.diffusion.editor";
+  assert.match(verify({ cutover: true }).issues.join("\n"), /expected only the diffusion URL scheme/);
+  plist.CFBundleURLTypes[0].CFBundleURLName = "studio.diffusion.editor.auth";
+  plist.CFBundleURLTypes[0].CFBundleURLSchemes = ["diffusion"];
+  assert.deepEqual(verify({ cutover: true }).issues, []);
+  assert.match(verify().issues.join("\n"), /expected CFBundleIdentifier=studio.orbital.editor/);
+
+  plist.CFBundleIdentifier = "studio.orbital.editor.smoke";
+  assert.match(verify({ smoke: true }).issues.join("\n"), /expected no URL scheme/);
+  delete plist.CFBundleURLTypes;
+  assert.deepEqual(verify({ smoke: true }).issues, []);
+  assert.match(verify({ smoke: true, cutover: true }).issues.join("\n"), /conflicting bundle identities/);
+
+  unlinkSync(join(resources, "docs/INSTRUCTIONS.md"));
+  writeFileSync(join(resources, "icon.icns"), "");
+  writeFileSync(join(resources, "app.asar"), "archive");
+  const issues = verify({ smoke: true }).issues.join("\n");
+  assert.match(issues, /docs\/INSTRUCTIONS.md: missing or empty bundle resource/);
+  assert.match(issues, /icon.icns: missing or empty bundle resource/);
+  assert.match(issues, /app.asar": unexpected Electron payload/);
 });

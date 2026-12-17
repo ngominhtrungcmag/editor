@@ -170,6 +170,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
       const result = await renderScene(engine, { scene, target: bounded, config, dir: project.dir(), source: "agent" });
       if (result.type === "canceled") throw new DapiError("canceled", "Export canceled in the app");
       if (result.type === "error") throw result.error;
+      ctx.signal.throwIfAborted();
       const transfer = { ...metadata, path: "", size, bytes: buffer.subarray(0, size) };
       return transfer;
     } finally {

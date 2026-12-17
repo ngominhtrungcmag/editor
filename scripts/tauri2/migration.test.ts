@@ -32,12 +32,12 @@ test("replaces only an exact Electron registration and leaves unrelated bytes in
 });
 
 test("cutover applies only matching registrations in a disposable home", { skip: process.platform !== "darwin" }, async () => {
-  const { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } = await import("node:fs/promises");
+  const { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { pathToFileURL } = await import("node:url");
   const settingsPath = new URL("../../apps/desktop-tauri2/sidecar/settings.ts", import.meta.url).pathname;
-  const directory = await mkdtemp(join(tmpdir(), "tauri-migration-"));
+  const directory = await mkdtemp(join(await realpath(tmpdir()), "tauri-migration-"));
   try {
     const swap = "if (metadata.renameatx_np(";
     const bundle = await Bun.build({

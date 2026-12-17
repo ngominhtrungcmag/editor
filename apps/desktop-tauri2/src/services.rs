@@ -162,7 +162,7 @@ impl Services {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn publish(&self, data: &std::path::Path) -> io::Result<()> {
+    pub fn publish(&self, data: &std::path::Path) -> io::Result<std::path::PathBuf> {
         use std::{
             fs,
             io::Write,
@@ -191,9 +191,10 @@ impl Services {
             }),
         )?;
         file.flush()?;
-        file.persist(dir.join("endpoint.json"))?;
+        let endpoint = dir.join("endpoint.json");
+        file.persist(&endpoint)?;
         self.access.published.store(true, Ordering::Release);
-        Ok(())
+        Ok(endpoint)
     }
 }
 

@@ -77,6 +77,7 @@ struct Session {
     outgoing: Vec<u8>,
     sent: usize,
     paid_recovery_unconfirmed: bool,
+    retained: bool,
 }
 
 impl Supervisor {
@@ -204,6 +205,7 @@ impl Supervisor {
             .flatten();
         let paid = matches!(byok_channel, Some("byok:generate" | "byok:job"));
         let flush = byok_channel == Some("byok:flush-checkpoints");
+        let transient = matches!(method, "mcp.request" | "desktop.settings");
         let mut request = json!({"jsonrpc":"2.0","id":id,"method":method});
         request["params"] = params;
         let frame = encode_frame(&request)?;
@@ -212,6 +214,14 @@ impl Supervisor {
         }
         let session = state.as_mut().unwrap();
         let result = session.exchange(id, frame, paid, deadline, reverse, guard);
+        // Chat and BYOK own services and recovery state. MCP only owns state
+        // when a local model preview was actually published.
+        session.retained |= !transient
+            || result.as_ref().is_ok_and(|reply| {
+                reply
+                    .pointer("/body/result/structuredContent/job/details/image")
+                    .is_some_and(Value::is_string)
+            });
         if flush && result.as_ref().is_ok_and(|reply| reply["data"] == true) {
             session.paid_recovery_unconfirmed = false;
         }
@@ -222,6 +232,9 @@ impl Supervisor {
             if session.paid_recovery_unconfirmed {
                 self.paid_recovery_lost.store(true, Ordering::Release);
             }
+            state.take();
+        } else if !session.retained {
+            session.shutdown();
             state.take();
         }
         result
@@ -243,23 +256,27 @@ impl Supervisor {
         self.closed.store(true, Ordering::Release);
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         if let Some(mut session) = state.take() {
-            let deadline = Deadline {
-                end: Instant::now() + SHUTDOWN_TIMEOUT,
-                closed: None,
-            };
-            let id = session.id + 1;
-            if id <= MAX_ID {
-                let frame = encode_frame(
-                    &json!({"jsonrpc":"2.0","id":id,"method":"runtime.shutdown","params":null}),
-                )
-                .expect("fixed shutdown frame fits");
-                let _ = session.exchange(id, frame, false, deadline, &[], None);
-            }
+            session.shutdown();
         }
     }
 }
 
 impl Session {
+    fn shutdown(&mut self) {
+        let deadline = Deadline {
+            end: Instant::now() + SHUTDOWN_TIMEOUT,
+            closed: None,
+        };
+        let id = self.id + 1;
+        if id <= MAX_ID {
+            let frame = encode_frame(
+                &json!({"jsonrpc":"2.0","id":id,"method":"runtime.shutdown","params":null}),
+            )
+            .expect("fixed shutdown frame fits");
+            let _ = self.exchange(id, frame, false, deadline, &[], None);
+        }
+    }
+
     fn start(supervisor: &Supervisor, deadline: Deadline<'_>) -> Result<Self, Error> {
         if !supervisor.executable.is_absolute() {
             return Err(Error::Unavailable);
@@ -299,6 +316,7 @@ impl Session {
             outgoing: Vec::new(),
             sent: 0,
             paid_recovery_unconfirmed: false,
+            retained: false,
         };
         nonblocking(session.input.as_raw_fd())?;
         nonblocking(session.output.get_ref().as_raw_fd())?;
@@ -616,6 +634,25 @@ mod tests {
             supervisor.call("runtime.ping", Value::Null, WAIT, &[]),
             Err(Error::Closed)
         );
+    }
+
+    #[test]
+    fn stateless_mcp_reaps_before_returning_and_restarts_on_demand() {
+        let source = include_str!("../sidecar/bootstrap.mjs").replace(
+            "if (import.meta.main) start();",
+            "start(undefined, async () => ({ pid: process.pid }));",
+        );
+        let (_dir, supervisor) = fixture(&source);
+        assert!(supervisor.state.lock().unwrap().is_none());
+        for _ in 0..2 {
+            let reply = supervisor
+                .call("mcp.request", Value::Null, WAIT, &[])
+                .unwrap();
+            let pid = reply["pid"].as_i64().unwrap() as libc::pid_t;
+            assert!(supervisor.state.lock().unwrap().is_none());
+            assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        }
     }
 
     const MOCK: &str = r#"

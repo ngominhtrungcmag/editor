@@ -12,7 +12,8 @@ mod editors;
 mod identity;
 #[cfg(target_os = "macos")]
 mod macos_fullscreen;
-#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+#[cfg(target_os = "macos")]
+#[cfg_attr(not(feature = "electron-cutover"), allow(dead_code))]
 mod migration;
 mod projects;
 mod scoped_fs;
@@ -36,7 +37,22 @@ const APP_ORIGIN: &str = "tauri://localhost";
 #[cfg(any(target_os = "windows", target_os = "android"))]
 const APP_ORIGIN: &str = "http://tauri.localhost";
 
-struct LocalServices(tauri::async_runtime::JoinHandle<()>);
+struct LocalServices {
+    task: tauri::async_runtime::JoinHandle<()>,
+    #[cfg(target_os = "macos")]
+    discovery: Option<std::path::PathBuf>,
+}
+
+impl LocalServices {
+    fn stop(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(path) = &self.discovery {
+            // The app still holds its profile instance lock.
+            let _ = std::fs::remove_file(path);
+        }
+        self.task.abort();
+    }
+}
 #[cfg(target_os = "macos")]
 struct LaunchListener(tauri::async_runtime::JoinHandle<()>);
 
@@ -224,7 +240,6 @@ mod launch {
             .open(directory.join(format!("{key}.lock")))
     }
 
-    #[cfg(feature = "electron-cutover")]
     pub fn lock_for_migration(bundle: &str) -> io::Result<File> {
         let key = format!("{:x}", Sha256::digest(bundle.as_bytes()));
         let lock = open_lock(&directory()?, &key)?;
@@ -361,6 +376,36 @@ mod launch {
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some("--previous-tauri-import".as_ref()) {
+        use std::path::Path;
+        let args: Vec<_> = std::env::args_os().skip(2).take(3).collect();
+        let [source, target] = args.as_slice() else {
+            eprintln!(
+                "Usage: --previous-tauri-import <absolute previous Tauri profile> <absolute Orbital profile>"
+            );
+            std::process::exit(1);
+        };
+        let (Ok(_target), Ok(_source)) = (
+            launch::lock_for_migration(migration::ORBITAL_ID),
+            launch::lock_for_migration(migration::PREVIOUS_TAURI_ID),
+        ) else {
+            eprintln!("Close both Tauri apps before importing the previous profile.");
+            std::process::exit(1);
+        };
+        let status = match migration::import_previous_tauri(Path::new(source), Path::new(target)) {
+            Ok(migration::Outcome::Published | migration::Outcome::Duplicate) => 0,
+            Ok(migration::Outcome::Conflict(_)) => {
+                eprintln!("Previous Tauri import found a conflicting Orbital profile.");
+                1
+            }
+            Err(error) => {
+                eprintln!("Previous Tauri import failed ({:?}).", error.problem);
+                1
+            }
+        };
+        std::process::exit(status);
+    }
     #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
     if std::env::args_os().nth(1).as_deref() == Some("--electron-migration".as_ref()) {
         let args: Vec<_> = std::env::args_os().skip(2).take(4).collect();
@@ -484,7 +529,7 @@ fn run_app() {
         .invoke_handler(bridge::main_request)
         .setup(move |app| {
             #[cfg(feature = "packaged-smoke")]
-            if app.config().identifier != "studio.diffusion.orbital.tauri2.smoke" {
+            if app.config().identifier != "studio.orbital.editor.smoke" {
                 return Err("The smoke fixture requires its own bundle identifier.".into());
             }
             #[cfg(feature = "electron-cutover")]
@@ -527,15 +572,22 @@ fn run_app() {
             }) {
                 Ok((services, run)) => {
                     #[cfg(target_os = "macos")]
-                    if services.publish(&data).is_err() {
-                        eprintln!("Orbital MCP discovery is unavailable.");
-                    }
+                    let discovery = services
+                        .publish(&data)
+                        .map_err(|_| {
+                            eprintln!("Orbital MCP discovery is unavailable.");
+                        })
+                        .ok();
                     let task = tauri::async_runtime::spawn(async {
                         if run.await.is_err() {
                             eprintln!("Orbital local services listener stopped.");
                         }
                     });
-                    app.manage(LocalServices(task));
+                    app.manage(LocalServices {
+                        task,
+                        #[cfg(target_os = "macos")]
+                        discovery,
+                    });
                 }
                 Err(_) => eprintln!("Orbital local services are unavailable."),
             }
@@ -684,7 +736,7 @@ fn run_app() {
             #[cfg(target_os = "macos")]
             window_ui::remove_tray(app);
             if let Some(services) = app.try_state::<LocalServices>() {
-                services.0.abort();
+                services.stop();
             }
             let host = app.state::<bridge::Host>();
             host.loading();
@@ -716,6 +768,27 @@ mod tests {
         ] {
             assert!(!app_origin(&denied.parse().unwrap()), "{denied}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn shutdown_withdraws_mcp_discovery() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let data = tempfile::tempdir().unwrap();
+        let (services, run) = services::Services::bind(|_| Box::pin(async { None })).unwrap();
+        let path = services.publish(data.path()).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let local = LocalServices {
+            task: tauri::async_runtime::spawn(async { run.await.unwrap() }),
+            discovery: Some(path.clone()),
+        };
+        local.stop();
+        assert_eq!(
+            std::fs::metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
     }
 
     #[cfg(target_os = "macos")]

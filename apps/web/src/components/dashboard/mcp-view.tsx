@@ -309,7 +309,7 @@ function DashboardCliSection() {
       <DashboardInfoActionRow
         layout="inline"
         leadingSize="sm"
-        title="diffusion CLI"
+        title="Orbital Studio CLI"
         leading={<Icon name="dapi-cli" class="text-foreground" />}
         description="Orbital Studio’s command-line tool for accessing its media tools and managing projects."
         action={

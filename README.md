@@ -221,13 +221,13 @@ The Tauri launcher builds and embeds the Vite assets on each run. Rerun the comm
 | Command | Action |
 | --- | --- |
 | `npm run dev` or `npm run dev:desktop` | Launch Tauri 2 with packaged web assets |
-| `npm run build:desktop` | Build the Tauri 2 application binary |
+| `npm run build` or `npm run build:desktop` | Build the Tauri 2 application binary |
 | `npm run make` | Build and ad hoc sign the Tauri 2 macOS `.app` bundle |
 | `npm run dev:desktop:tauri2`, `npm run build:desktop:tauri2`, `npm run make:tauri2` | Use the explicit Tauri 2 aliases |
 | `npm run dev:desktop:electron` | Launch the Electron fallback |
 | `npm run build:desktop:electron` or `npm run make:electron` | Build or package Electron |
 | `npm run dev:web_v1` | Run the browser development app |
-| `npm run build` | Build the browser app |
+| `npm run build:web_v1` | Build the browser app |
 
 Tauri guest mode lists, creates, and opens local projects and lets you edit them without signing in or configuring `apps/web/.env`. Account, billing, and cloud services require a signed-in session. For browser or Electron development, copy `apps/web/.env.example` to `apps/web/.env` and configure sign-in.
 

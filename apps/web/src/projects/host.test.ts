@@ -12,8 +12,10 @@ const mocks = vi.hoisted(() => ({
 	getRecord: vi.fn(),
 	remember: vi.fn(),
 	cancelChat: vi.fn(),
+	toastError: vi.fn(),
 }));
 
+vi.mock('somoto', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@/lib/ipc', () => ({ mainBridge: { call: mocks.call } }));
 vi.mock('@/lib/tauri-desktop', () => ({ tauriProjectRequest: mocks.request }));
 vi.mock('@/lib/db', () => ({
@@ -34,7 +36,7 @@ const relocated = { ...original, dir: '/new/Original' };
 beforeEach(() => {
 	vi.resetModules();
 	vi.resetAllMocks();
-	vi.stubGlobal('window', { __TAURI__: {}, desktop: {}, localStorage: { getItem: () => null } });
+	vi.stubGlobal('window', { __TAURI__: {}, desktop: {}, localStorage: { getItem: () => null, setItem: vi.fn() } });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -199,4 +201,28 @@ it('requests a native clear for the selected identity and preserves Recent on ca
 	});
 	expect(mocks.remember).not.toHaveBeenCalled();
 	expect(mocks.forget).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('returns the active saved project when Recent succeeds=%s', async (recentWorks) => {
+	const { saveProject } = await import('./host');
+	const draft = { ...original, draft: true };
+	mocks.call.mockResolvedValue(relocated);
+	if (!recentWorks) mocks.remember.mockRejectedValue(new Error('Recent unavailable'));
+
+	await expect(saveProject(draft.dir, relocated.dir)).resolves.toEqual(relocated);
+	expect(mocks.call).toHaveBeenCalledExactlyOnceWith(MAIN_CHANNELS.PROJECTS_SAVE, {
+		dir: draft.dir, target: relocated.dir,
+	});
+	expect(mocks.remember).toHaveBeenCalledExactlyOnceWith(relocated, undefined, draft.dir);
+	expect(window.localStorage.setItem).toHaveBeenCalledWith('diffusion-studio:projects-root', '/new');
+	expect(mocks.toastError).toHaveBeenCalledTimes(recentWorks ? 0 : 1);
+});
+
+it('keeps Recent and the save location when native save fails', async () => {
+	const { saveProject } = await import('./host');
+	mocks.call.mockRejectedValue(new Error('Destination already exists'));
+
+	await expect(saveProject(original.dir, relocated.dir)).rejects.toThrow('Destination already exists');
+	expect(mocks.remember).not.toHaveBeenCalled();
+	expect(window.localStorage.setItem).not.toHaveBeenCalled();
 });

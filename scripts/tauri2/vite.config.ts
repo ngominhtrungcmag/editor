@@ -51,9 +51,10 @@ void import(${JSON.stringify(smokeFixture)}).then(
           source.replace(entry, "if (isServer || isTauriDesktop()) return true;");
       }
       if (process.env.ORBITAL_TAURI2_CUTOVER !== "1" && id.endsWith("/apps/web/src/components/dashboard/mcp-view.tsx")) {
-        const label = '"diffusion CLI"';
-        if (!source.includes(label)) this.error("The Tauri 2 CLI label needs updating.");
-        return source.replace(label, '"diffusion-tauri2 CLI"').replace("~/.local/bin/diffusion --help", "~/.local/bin/diffusion-tauri2 --help");
+        const help = "~/.local/bin/diffusion --help";
+        if (source.split(help).length !== 2) this.error("The Tauri 2 CLI help needs updating.");
+        const command = smoke ? "orbital-smoke" : "orbital";
+        return source.replace(help, `~/.local/bin/${command} --help`);
       }
       if (smoke && id.endsWith("/apps/web/src/pages/editor.tsx")) {
         const markers = [
@@ -69,7 +70,7 @@ void import(${JSON.stringify(smokeFixture)}).then(
         return source;
       }
       if (id.endsWith("/apps/web/src/context/render.ts")) {
-        const anchors = ["let capture: Capture | undefined;", "    const encoder = await createEncoder", "      },\n    });\n\n    cancelActive", "    capture?.dispose();"];
+        const anchors = ["let capture: Capture | undefined;", "    const encoder = await createEncoder", "      },\n    });\n\n    if (canceled)", "    capture?.dispose();"];
         if (anchors.some((anchor) => source.split(anchor).length !== 2)) {
           this.error("The Tauri 2 export capture setup needs updating.");
         }
@@ -78,9 +79,10 @@ void import(${JSON.stringify(smokeFixture)}).then(
           .replace(anchors[1], `    // Render audio on its own timeline before encoding the video frames.
     if (!audioOnly && config?.audio?.enabled !== false) {
       audioCapture = await createCapture(world, scene, { dir, frameRate: config?.video?.fps, mode: "offline-audio" });
+      if (canceled) return { type: "canceled" };
     }
 ${anchors[1]}`)
-          .replace(anchors[2], "      },\n    }, audioCapture?.world);\n\n    cancelActive")
+          .replace(anchors[2], "      },\n    }, audioCapture?.world);\n\n    if (canceled)")
           .replace(anchors[3], `    audioCapture?.dispose();\n${anchors[3]}`);
         if (!smoke) return source;
         const markers = [
@@ -110,7 +112,7 @@ ${anchors[1]}`)
         );
         adapted = replaceRange(adapted, "\tconst offlineAudioCtx", "\t// Set up mediabunny output", `
   const offlineAudioCtx = audioEnabled
-    ? new OfflineAudioContext(numberOfChannels, Math.ceil(duration * sampleRate), sampleRate)
+    ? new OfflineAudioContext(numberOfChannels, Math.ceil(totalFrames * sampleRate / frameRate), sampleRate)
     : undefined;
   const audioScene = audioWorld === world ? scene : captureScene(audioWorld);
   const startTimeline = (target: World, targetScene: Entity) => {
@@ -166,6 +168,7 @@ ${anchors[1]}`)
           await tickFrame(audioWorld, audioScene.id(), frame * frameDuration);
           await audioClock.advance((frame + 1) * frameDuration);
         }
+        if (canceled) return { type: 'canceled' };
         await audioClock.complete();
       }
 
@@ -173,15 +176,16 @@ ${anchors[1]}`)
         adapted = replaceRange(adapted, "\t\t\t\tconst playheadSeconds", "\t\t\t\tif (videoEnabled) {",
           "\t\t\t\tif (videoEnabled) await tickFrame(world, sceneId, timestamp);\n\n");
         adapted = replaceRange(adapted, "\t\t\t\tif (audioEnabled) {", "\t\t\t\temitProgress",
-          "\t\t\t\tawait audioClock?.writeThrough(timestamp + frameDuration);\n");
+          "\t\t\t\tif (canceled) return { type: 'canceled' };\n\t\t\t\tawait audioClock?.writeThrough((frame + 1) * frameDuration);\n");
         adapted = replaceRange(adapted, "\t\t\tif (audioEnabled) {", "\t\t\tconsole.info('Finalizing file');",
-          "\t\t\tawait audioClock?.writeThrough(Infinity);\n");
+          "\t\t\tif (canceled) return { type: 'canceled' };\n\t\t\tawait audioClock?.writeThrough(Infinity);\n\t\t\tif (canceled) return { type: 'canceled' };\n");
         adapted = replaceRange(adapted, "async function loadAudioWorklet", "function createThrottledCallback", "");
         adapted = adapted
           .replace("\tAudioSample,\n\tAudioSampleSource,", "\tAudioBufferSource,")
           .replace("AudioBus, AudioBusHandle,", "Silent,")
           .replace("\n\tconst playback = store(world, Playback);", "")
           .replace("new AudioSampleSource(", "new AudioBufferSource(")
+          .replace("await output.finalize();", "await output.finalize();\n\t\t\tif (canceled) return { type: 'canceled' };")
           .replace("\n\t\t\t\t\tAtomics.store(sharedUint32Array, 0, 2 ** 31 - 1);", "")
           .replace("error: e instanceof Error ? e : new Error('Unknown error'),\n\t\t\t};\n\t\t}",
             "error: e instanceof Error ? e : new Error('Unknown error'),\n\t\t\t};\n\t\t} finally {\n\t\t\taudioClock?.dispose();\n\t\t\tif (output.state === 'started') await output.cancel().catch(() => {});\n\t\t}");
