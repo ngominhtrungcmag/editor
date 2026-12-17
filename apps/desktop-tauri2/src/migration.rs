@@ -81,7 +81,7 @@ pub struct Report {
 }
 
 type Result<T> = std::result::Result<T, Issue>;
-type Identity = (u64, u64);
+type Identity = (fs::Dev, u64);
 
 fn issue(path: impl Into<PathBuf>, problem: Problem) -> Issue {
     Issue {
@@ -101,7 +101,7 @@ fn io_issue(path: impl Into<PathBuf>, error: impl Into<io::Error>) -> Issue {
 }
 
 fn identity(stat: &Stat) -> Identity {
-    (stat.st_dev as u64, stat.st_ino as u64)
+    (stat.st_dev, stat.st_ino)
 }
 
 fn permissions(stat: &Stat, needed: u32, forbidden: u32) -> bool {
@@ -1018,11 +1018,11 @@ impl Output {
                 conflicts,
             } => {
                 let path = folder.path.join(leaf);
-                if let Some(file) = comparable(folder.read(leaf, true))? {
-                    if equal_files(input, file).map_err(|e| io_issue(&path, e))? {
-                        conflicts.remove(&path);
-                        return Ok(());
-                    }
+                if let Some(file) = comparable(folder.read(leaf, true))?
+                    && equal_files(input, file).map_err(|e| io_issue(&path, e))?
+                {
+                    conflicts.remove(&path);
+                    return Ok(());
                 }
                 conflicts.insert(path);
                 Ok(())

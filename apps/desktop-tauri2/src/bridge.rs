@@ -32,11 +32,11 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 #[path = "clipboard.rs"]
 mod clipboard;
 #[cfg(target_os = "macos")]
-#[path = "finder_drop.rs"]
-mod finder_drop;
-#[cfg(target_os = "macos")]
 #[path = "export_save.rs"]
 mod export_save;
+#[cfg(target_os = "macos")]
+#[path = "finder_drop.rs"]
+mod finder_drop;
 
 const FALLBACK: &str = "This desktop operation requires npm run dev:desktop:electron.";
 const CHUNK_SIZE: usize = 1024 * 1024;
@@ -399,8 +399,18 @@ struct Compose {
     transform: [f64; 9],
 }
 
+#[cfg(all(test, unix))]
+type QueueTest<T> = Box<dyn FnOnce(&T, &mut Option<Project>) + Send>;
+
+struct QueuedRequest {
+    window: Window,
+    envelope: Envelope,
+    clear_generation: Option<u64>,
+    reply: InvokeResolver,
+}
+
 enum Work {
-    Request(Window, Envelope, Option<u64>, InvokeResolver),
+    Request(Box<QueuedRequest>),
     WakeLoad,
     Changed(uuid::Uuid, PathBuf, Vec<PathBuf>),
     DapiCall(
@@ -425,9 +435,9 @@ enum Work {
     DapiCancel(uuid::Uuid),
     DapiInvalidate,
     #[cfg(all(test, target_os = "macos"))]
-    FinderQueueTest(Box<dyn FnOnce(&finder_drop::Drops, &mut Option<Project>) + Send>),
+    FinderQueueTest(QueueTest<finder_drop::Drops>),
     #[cfg(all(test, unix))]
-    ChatHistoryQueueTest(Box<dyn FnOnce(&Closing, &mut Option<Project>) + Send>),
+    ChatHistoryQueueTest(QueueTest<Closing>),
     Stop,
 }
 
@@ -737,7 +747,7 @@ impl WorkQueue {
         )
     }
 
-    fn try_send(&self, job: Work) -> std::result::Result<(), mpsc::TrySendError<Work>> {
+    fn try_send(&self, job: Work) -> std::result::Result<(), Box<mpsc::TrySendError<Work>>> {
         #[cfg(target_os = "macos")]
         if let Some(update) = &self.update {
             // Admission and install share this lock. Count accepted work until it finishes.
@@ -746,7 +756,7 @@ impl WorkQueue {
             *pending += 1;
             return Ok(());
         }
-        self.sender.try_send(job)
+        self.sender.try_send(job).map_err(Box::new)
     }
 }
 
@@ -760,7 +770,10 @@ struct UpdateWork {
 #[cfg(target_os = "macos")]
 impl UpdateWork {
     fn try_idle(&self) -> Option<std::sync::MutexGuard<'_, usize>> {
-        self.pending.try_lock().ok().filter(|pending| **pending == 0)
+        self.pending
+            .try_lock()
+            .ok()
+            .filter(|pending| **pending == 0)
     }
 
     fn finished(&self) {
@@ -832,7 +845,9 @@ impl DocumentAdmission {
         generation: u64,
         send: &mut dyn FnMut() -> std::io::Result<usize>,
     ) -> Option<std::io::Result<usize>> {
-        self.check_chat_history(token, generation).is_ok().then(send)
+        self.check_chat_history(token, generation)
+            .is_ok()
+            .then(send)
     }
 
     fn admits(&self, token: Option<uuid::Uuid>) -> bool {
@@ -937,15 +952,13 @@ impl Host {
                         worker_drops.set_scope(&document, state.project.as_ref());
                     }
                     match job {
-                        Work::Request(
-                            window,
-                            Envelope {
-                                document: token,
-                                request,
-                            },
-                            _clear_generation,
-                            reply,
-                        ) => {
+                        Work::Request(job) => {
+                            let QueuedRequest {
+                                window,
+                                envelope: Envelope { document: token, request },
+                                clear_generation: _clear_generation,
+                                reply,
+                            } = *job;
                             let admitted = document.admits(token)
                                 && worker_navigation.admission.lock().unwrap().admits(token);
                             #[cfg(target_os = "macos")]
@@ -1077,7 +1090,7 @@ impl Host {
                                         let dir = project.path.clone();
                                         candidate = Some(project);
                                         if state.request(
-                                            &window, &events, &worker_navigation, &mut document,
+                                            RequestContext { window: &window, events: &events, navigation: &worker_navigation }, &mut document,
                                             &mut candidate, "projects:switch", json!({ "dir": dir }), None,
                                         ).is_err() {
                                             *worker_generation.lock().unwrap() = generation;
@@ -1120,9 +1133,7 @@ impl Host {
                                     }).map(|_| transfer)
                                 });
                                 let response = state.request(
-                                    &window,
-                                    &events,
-                                    &worker_navigation,
+                                    RequestContext { window: &window, events: &events, navigation: &worker_navigation },
                                     &mut document,
                                     &mut candidate,
                                     &request.channel,
@@ -1309,7 +1320,11 @@ impl Host {
     }
 
     pub fn navigation_allowed(&self) {
-        self.navigation.admission.lock().unwrap().cancel_chat_history();
+        self.navigation
+            .admission
+            .lock()
+            .unwrap()
+            .cancel_chat_history();
     }
 
     pub fn loading(&self) {
@@ -1330,7 +1345,8 @@ impl Host {
         drop(pending);
         #[cfg(target_os = "macos")]
         self.drops.listen(&window);
-        self.page_loads.publish(&self.queue, (generation, window, url));
+        self.page_loads
+            .publish(&self.queue, (generation, window, url));
     }
 
     pub fn stop(&self) {
@@ -1370,7 +1386,9 @@ impl Host {
             || state.attempt.is_some()
             || state.clearing_chat_history
             || self.queue.update.as_ref().is_some_and(|update| {
-                update.writes_pending.load(std::sync::atomic::Ordering::Relaxed)
+                update
+                    .writes_pending
+                    .load(std::sync::atomic::Ordering::Relaxed)
             })
     }
 
@@ -1400,9 +1418,12 @@ impl Host {
             #[cfg(unix)]
             {
                 // Keep the quit deadline unarmed while the clear awaits consent or persistence.
-                let state = closing.changed.wait_while(closing.state.lock().unwrap(), |state| {
-                    state.clearing_chat_history && !state.stopped
-                }).unwrap();
+                let state = closing
+                    .changed
+                    .wait_while(closing.state.lock().unwrap(), |state| {
+                        state.clearing_chat_history && !state.stopped
+                    })
+                    .unwrap();
                 if state.stopped {
                     return;
                 }
@@ -1568,7 +1589,9 @@ pub(crate) fn repair_settings(app: &AppHandle) {
             {
                 return Ok(());
             }
-            let bin_dir = binary.parent().ok_or("The bundled CLI directory is unavailable.")?;
+            let bin_dir = binary
+                .parent()
+                .ok_or("The bundled CLI directory is unavailable.")?;
             let supervisor = crate::sidecar::Supervisor::new(bin_dir.to_path_buf());
             let result = supervisor.call(
                 "desktop.settings",
@@ -1783,9 +1806,14 @@ pub fn main_request(invoke: Invoke) -> bool {
     };
     let request = &envelope.request;
     if cfg!(feature = "updater-fixture")
-        && !matches!(request.channel.as_str(), "window:document-ready" | "window:set-busy")
+        && !matches!(
+            request.channel.as_str(),
+            "window:document-ready" | "window:set-busy"
+        )
     {
-        invoke.resolver.reject("Unavailable in the updater fixture.");
+        invoke
+            .resolver
+            .reject("Unavailable in the updater fixture.");
         return true;
     }
     if request.id.is_empty() || request.id.len() > 128 || request.channel.len() > 80 {
@@ -1803,8 +1831,12 @@ pub fn main_request(invoke: Invoke) -> bool {
     // Retire the ticket immediately so the copy can stop between writes.
     #[cfg(target_os = "macos")]
     if request.channel == "finder-drop:cancel" {
-        let response = host.drops.cancel_ticket(envelope.document, request.data.clone());
-        invoke.resolver.resolve(reply_value(request.id.clone(), response));
+        let response = host
+            .drops
+            .cancel_ticket(envelope.document, request.data.clone());
+        invoke
+            .resolver
+            .resolve(reply_value(request.id.clone(), response));
         return true;
     }
     // The project worker is waiting for this receipt and cannot service its queue.
@@ -1822,17 +1854,29 @@ pub fn main_request(invoke: Invoke) -> bool {
     let clear_generation = (request.channel == "projects:clear-chat-history")
         .then(|| host.navigation.admission.lock().unwrap().clear_generation);
     let queue = host.queue.clone();
-    if let Err(
-        mpsc::TrySendError::Full(Work::Request(_, envelope, _, reply))
-        | mpsc::TrySendError::Disconnected(Work::Request(_, envelope, _, reply)),
-    ) = queue.try_send(Work::Request(window, envelope, clear_generation, invoke.resolver))
+    if let Err(error) = queue.try_send(Work::Request(Box::new(QueuedRequest {
+        window,
+        envelope,
+        clear_generation,
+        reply: invoke.resolver,
+    }))) && let mpsc::TrySendError::Full(Work::Request(job))
+    | mpsc::TrySendError::Disconnected(Work::Request(job)) = *error
     {
+        let QueuedRequest {
+            envelope, reply, ..
+        } = *job;
         reply.resolve(reply_value(
             envelope.request.id,
             Err("The desktop project queue is busy or closed.".into()),
         ));
     }
     true
+}
+
+struct RequestContext<'a> {
+    window: &'a Window,
+    events: &'a WorkQueue,
+    navigation: &'a Navigation,
 }
 
 struct Session {
@@ -1907,9 +1951,11 @@ impl Session {
 
     fn request(
         &mut self,
-        window: &Window,
-        events: &WorkQueue,
-        navigation: &Navigation,
+        RequestContext {
+            window,
+            events,
+            navigation,
+        }: RequestContext<'_>,
         document: &mut Document,
         candidate: &mut Option<Project>,
         channel: &str,
@@ -1979,8 +2025,8 @@ impl Session {
                             return Ok(Value::Null);
                         };
                         let mut project = self.open_recent(&path.into_path()?)?;
-                        if let Some(recent) = recent.as_ref() {
-                            if !recent.locate(&mut project, |previous, selected| {
+                        if let Some(recent) = recent.as_ref()
+                            && !recent.locate(&mut project, |previous, selected| {
                                 confirm(
                                     window,
                                     "Link this project folder?",
@@ -1993,7 +2039,6 @@ impl Session {
                                 )
                             })? {
                                 return Ok(Value::Null);
-                            }
                         }
                         #[cfg(target_os = "macos")]
                         if let Some(recent) = recent.as_ref()
@@ -2254,7 +2299,11 @@ Selected folder
                 crate::window_ui::set_project(window.app_handle(), None);
                 *document = next;
                 if let Some(generation) = loaded {
-                    navigation.admission.lock().unwrap().publish(generation, document.token());
+                    navigation
+                        .admission
+                        .lock()
+                        .unwrap()
+                        .publish(generation, document.token());
                 }
                 Ok(Value::Null)
             }
@@ -2317,7 +2366,8 @@ Selected folder
                 parse::<()>(data)?;
                 #[cfg(unix)]
                 {
-                    window.state::<crate::sidecar::Supervisor>()
+                    window
+                        .state::<crate::sidecar::Supervisor>()
                         .chat_endpoint(chat_data_dir(window)?, chat_cli())
                         .map_err(|_| "The local agent host is unavailable.".into())
                 }
@@ -3114,8 +3164,11 @@ Selected folder
             );
         }
         let name = Path::new(relative.file_name().unwrap());
-        let extension = name.extension().and_then(|extension| extension.to_str())
-            .ok_or("Only imported media can be moved to trash.")?.to_ascii_lowercase();
+        let extension = name
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .ok_or("Only imported media can be moved to trash.")?
+            .to_ascii_lowercase();
         if extension == "ts" || !supported_media_extension(&extension) {
             return Err("Only imported media can be moved to trash.".into());
         }
@@ -3506,7 +3559,11 @@ fn recover_exchange(
 
 #[cfg(unix)]
 fn chat_data_dir(window: &Window) -> Result<PathBuf> {
-    Ok(window.app_handle().path().app_local_data_dir()?.join("agent-chat"))
+    Ok(window
+        .app_handle()
+        .path()
+        .app_local_data_dir()?
+        .join("agent-chat"))
 }
 
 #[cfg(unix)]
@@ -3527,25 +3584,44 @@ fn clear_chat_history(
     data: &Path,
     recent: RecentProject,
 ) -> Result<Value> {
-    let current_document = || admission.lock().unwrap().check_chat_history(token, generation);
-    let Some(project_id) = confirmed_chat_history_target(data, &recent, current_document, |path| {
-        let proceed = "Clear Chat History";
-        let response = window.dialog()
-            .message(format!("Permanently remove chat history for the project at\n\n{path:?}"))
-            .title("Clear chat history?")
-            .parent(window)
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(proceed.into(), "Cancel".into()))
-            .blocking_show_with_result();
-        Ok(matches!(response, MessageDialogResult::Custom(label) if label == proceed))
-    })? else {
+    let current_document = || {
+        admission
+            .lock()
+            .unwrap()
+            .check_chat_history(token, generation)
+    };
+    let Some(project_id) =
+        confirmed_chat_history_target(data, &recent, current_document, |path| {
+            let proceed = "Clear Chat History";
+            let response = window
+                .dialog()
+                .message(format!(
+                    "Permanently remove chat history for the project at\n\n{path:?}"
+                ))
+                .title("Clear chat history?")
+                .parent(window)
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    proceed.into(),
+                    "Cancel".into(),
+                ))
+                .blocking_show_with_result();
+            Ok(matches!(response, MessageDialogResult::Custom(label) if label == proceed))
+        })?
+    else {
         return Ok(Value::Null);
     };
-    window.state::<crate::sidecar::Supervisor>()
+    window
+        .state::<crate::sidecar::Supervisor>()
         .clear_chat_history(chat_data_dir(window)?, chat_cli(), &project_id, &|send| {
-            admission.lock().unwrap().send_chat_history(token, generation, send)
+            admission
+                .lock()
+                .unwrap()
+                .send_chat_history(token, generation, send)
         })
-        .map_err(|_| "Could not clear project chat history. Try again to verify what remains.".into())
+        .map_err(|_| {
+            "Could not clear project chat history. Try again to verify what remains.".into()
+        })
 }
 
 #[cfg(unix)]
@@ -3694,13 +3770,19 @@ mod tests {
         let (entered, confirming) = mpsc::sync_channel(1);
         let (approve, approval) = mpsc::sync_channel(1);
 
-        assert!(host.queue.try_send(Work::FinderQueueTest(Box::new(move |drops, active| {
-            *active = Some(project);
-            drops.spawn(move || {
-                let _ = entered.send(());
-                let _ = approval.recv_timeout(Duration::from_secs(10));
-            }).unwrap();
-        }))).is_ok());
+        assert!(
+            host.queue
+                .try_send(Work::FinderQueueTest(Box::new(move |drops, active| {
+                    *active = Some(project);
+                    drops
+                        .spawn(move || {
+                            let _ = entered.send(());
+                            let _ = approval.recv_timeout(Duration::from_secs(10));
+                        })
+                        .unwrap();
+                })))
+                .is_ok()
+        );
         confirming.recv_timeout(Duration::from_secs(3))?;
         let scope = tauri::async_runtime::block_on(host.dapi_scope());
         let _ = approve.send(());
@@ -4127,18 +4209,24 @@ mod tests {
         let (advance, resume) = mpsc::sync_channel(1);
         let (started, pending) = mpsc::sync_channel(1);
 
-        assert!(host.queue.try_send(Work::ChatHistoryQueueTest(Box::new(move |closing, active| {
-            *active = Some(project);
-            let job = ChatHistoryClear::spawn(closing, move |clear| {
-                for step in ["confirmation", "RPC"] {
-                    phase.send(step)?;
-                    resume.recv_timeout(Duration::from_secs(10))?;
-                }
-                clear.check_running()?;
-                Ok(Value::Null)
-            });
-            assert!(started.send(job).is_ok());
-        }))).is_ok());
+        assert!(
+            host.queue
+                .try_send(Work::ChatHistoryQueueTest(Box::new(
+                    move |closing, active| {
+                        *active = Some(project);
+                        let job = ChatHistoryClear::spawn(closing, move |clear| {
+                            for step in ["confirmation", "RPC"] {
+                                phase.send(step)?;
+                                resume.recv_timeout(Duration::from_secs(10))?;
+                            }
+                            clear.check_running()?;
+                            Ok(Value::Null)
+                        });
+                        assert!(started.send(job).is_ok());
+                    }
+                )))
+                .is_ok()
+        );
         let job = pending.recv_timeout(Duration::from_secs(3))??;
         for step in ["confirmation", "RPC"] {
             assert_eq!(entered.recv_timeout(Duration::from_secs(3))?, step);
@@ -4171,11 +4259,22 @@ mod tests {
             id: info["id"].as_str().unwrap().into(),
             legacy_identity: None,
         };
-        assert_eq!(confirmed_chat_history_target(&data, &recent, || Ok(()), |path| {
-            assert_eq!(path, project.path);
-            Ok(false)
-        })?, None);
-        assert_eq!(confirmed_chat_history_target(&data, &recent, || Ok(()), |_| Ok(true))?, Some(recent.id.clone()));
+        assert_eq!(
+            confirmed_chat_history_target(
+                &data,
+                &recent,
+                || Ok(()),
+                |path| {
+                    assert_eq!(path, project.path);
+                    Ok(false)
+                }
+            )?,
+            None
+        );
+        assert_eq!(
+            confirmed_chat_history_target(&data, &recent, || Ok(()), |_| Ok(true))?,
+            Some(recent.id.clone())
+        );
         let mut active = DocumentAdmission::default();
         let token = Document::default().token();
         active.publish(0, token);
@@ -4184,30 +4283,55 @@ mod tests {
         let error = confirmed_chat_history_target(&data, &recent, current_document, |_| {
             admission.lock().unwrap().cancel_chat_history();
             Ok(true)
-        }).unwrap_err();
-        assert_eq!(error.to_string(), "The desktop document is no longer active.");
-        assert!(confirmed_chat_history_target(&data, &recent, current_document, |_| {
-            panic!("stale document prompted")
-        }).is_err());
+        })
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "The desktop document is no longer active."
+        );
+        assert!(
+            confirmed_chat_history_target(&data, &recent, current_document, |_| {
+                panic!("stale document prompted")
+            })
+            .is_err()
+        );
         let id = std::mem::replace(&mut recent.id, "different-project".into());
-        assert!(confirmed_chat_history_target(&data, &recent, || Ok(()), |_| panic!("stale project prompted")).is_err());
+        assert!(
+            confirmed_chat_history_target(
+                &data,
+                &recent,
+                || Ok(()),
+                |_| panic!("stale project prompted")
+            )
+            .is_err()
+        );
         recent.id = id;
         let replacement = data.join("replacement");
-        assert!(confirmed_chat_history_target(&data, &recent, || Ok(()), |path| {
-            let old = data.join("moved");
-            std::fs::rename(path, &old).unwrap();
-            std::fs::create_dir(&replacement).unwrap();
-            for entry in std::fs::read_dir(&old).unwrap() {
-                let entry = entry.unwrap();
-                if entry.file_type().unwrap().is_file() {
-                    std::fs::copy(entry.path(), replacement.join(entry.file_name())).unwrap();
+        assert!(
+            confirmed_chat_history_target(
+                &data,
+                &recent,
+                || Ok(()),
+                |path| {
+                    let old = data.join("moved");
+                    std::fs::rename(path, &old).unwrap();
+                    std::fs::create_dir(&replacement).unwrap();
+                    for entry in std::fs::read_dir(&old).unwrap() {
+                        let entry = entry.unwrap();
+                        if entry.file_type().unwrap().is_file() {
+                            std::fs::copy(entry.path(), replacement.join(entry.file_name()))
+                                .unwrap();
+                        }
+                    }
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&replacement, std::fs::Permissions::from_mode(0o700))
+                        .unwrap();
+                    std::fs::rename(&replacement, path).unwrap();
+                    Ok(true)
                 }
-            }
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&replacement, std::fs::Permissions::from_mode(0o700)).unwrap();
-            std::fs::rename(&replacement, path).unwrap();
-            Ok(true)
-        }).is_err());
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -5193,7 +5317,10 @@ mod handoff_tests {
         }
         dispatch(Some(token), "projects:save", Value::Null);
         navigation.admission.lock().unwrap().invalidate();
-        assert_eq!(dispatch(Some(token), "diagnostics:log", diagnostic)["ok"], false);
+        assert_eq!(
+            dispatch(Some(token), "diagnostics:log", diagnostic)["ok"],
+            false
+        );
         assert_eq!(logs.all().as_array().unwrap().len(), 64);
         let queued: Vec<_> = pending.try_iter().collect();
         assert_eq!(queued.len(), 32);
@@ -5236,10 +5363,19 @@ mod handoff_tests {
             host.navigation_allowed();
             let current = admission.lock().unwrap();
             assert!(current.check_chat_history(token, queued).is_err());
-            assert!(current.send_chat_history(token, queued, &mut || panic!("stale send")).is_none());
+            assert!(
+                current
+                    .send_chat_history(token, queued, &mut || panic!("stale send"))
+                    .is_none()
+            );
             let retry = current.clear_generation;
             assert!(current.check_chat_history(token, retry).is_ok());
-            assert_eq!(current.send_chat_history(token, retry, &mut || Ok(1)).unwrap()?, 1);
+            assert_eq!(
+                current
+                    .send_chat_history(token, retry, &mut || Ok(1))
+                    .unwrap()?,
+                1
+            );
             assert_eq!(host.dapi_generation(), Some(dapi));
         }
 
@@ -5253,7 +5389,12 @@ mod handoff_tests {
             assert!(current.check_chat_history(token, retry).is_err());
             current.publish(loaded, next);
             assert!(current.check_chat_history(token, retry).is_err());
-            assert_eq!(current.send_chat_history(next, retry, &mut || Ok(1)).unwrap()?, 1);
+            assert_eq!(
+                current
+                    .send_chat_history(next, retry, &mut || Ok(1))
+                    .unwrap()?,
+                1
+            );
         }
         host.stop();
         Ok(())
@@ -5277,7 +5418,11 @@ mod handoff_tests {
         admission.publish(load_a.0, token_a);
         for stale in [previous, token_a] {
             assert!(admission.check_chat_history(stale, 0).is_err());
-            assert!(admission.send_chat_history(stale, 0, &mut || panic!("stale send")).is_none());
+            assert!(
+                admission
+                    .send_chat_history(stale, 0, &mut || panic!("stale send"))
+                    .is_none()
+            );
         }
         let load_b = loads.take().unwrap();
         assert_eq!(load_a.1, load_b.1);

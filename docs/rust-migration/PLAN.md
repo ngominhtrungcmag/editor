@@ -13,7 +13,7 @@
 | Phiên bản baseline | `0.216.1-beta.1` |
 | Ngày lập kế hoạch | 2026-12-12 |
 | Ngày cập nhật chiến lược | 2026-12-16 |
-| Trạng thái | Đã có bằng chứng cục bộ cho M0–M6 (nhiều mục HOLD). **Tauri 3 + CEF (`apps/desktop-tauri`) + Rust SWC (`orbital-compile`/`orbital-edit`)** đã chạy MVP Guest Mode trên macOS arm64; song song đó nhánh **Tauri 2 (`apps/desktop-tauri2`)** dùng Wry/WKWebView + Bun sidecar + Rust OS Keychain / native compile-edit / Apple AI đã có bản chạy thực tế (giữ Electron làm fallback `*:electron`). Trọng tâm hiện tại: (1) M2.05 fix leak RAM + cache budget + M3 audio file dài, (2) M5 Native Export kiểu `fframes`, (3) **M8:** hoàn thiện migration từ Electron TS gốc sang Rust + Tauri 2 (`apps/desktop-tauri2`) / Tauri 3 với **Lazy JS Sidecar (Bun/Node) qua RPC** cho Agent SDK / BYOK / MCP và mở OAuth (không thêm tính năng mới làm chậm cutover), và (4) **M9 (Post-Migration):** chỉ triển khai **sau khi migration từ Electron TS gốc sang Rust + Tauri 2 thành công và đạt Gate M8** — bao gồm Enhance Prompt (`M9.01`), TSX Registry (`M9.02`), Spring + `<camera>` (`M9.03`), và Beat Detection Rust + Layout Lint/Safe-Area (`M9.04`). |
+| Trạng thái | Đã có bằng chứng cục bộ cho M0–M6 (nhiều mục HOLD). **Tauri 2 (`apps/desktop-tauri2`)** dùng Wry/WKWebView + Bun sidecar + Rust OS Keychain / native compile-edit / Apple AI đã có bản chạy thực tế (giữ Electron làm fallback `*:electron`). Trọng tâm hiện tại: (1) M2.05 fix leak RAM + cache budget + M3 audio file dài, (2) M5 Native Export kiểu `fframes`, (3) **M8:** hoàn thiện migration từ Electron TS gốc sang Rust + Tauri 2 (`apps/desktop-tauri2`) với **Lazy JS Sidecar (Bun/Node) qua RPC** cho Agent SDK / BYOK / MCP và mở OAuth (không thêm tính năng mới làm chậm cutover), và (4) **M9 (Post-Migration):** chỉ triển khai **sau khi migration từ Electron TS gốc sang Rust + Tauri 2 thành công và đạt Gate M8** — bao gồm Enhance Prompt (`M9.01`), TSX Registry (`M9.02`), Spring + `<camera>` (`M9.03`), và Beat Detection Rust + Layout Lint/Safe-Area (`M9.04`). |
 | License baseline | MPL-2.0; kiểm tra riêng license thư viện, codec và thương hiệu |
 | Tên chương trình nội bộ đề xuất | Orbital Oxide (không đổi tên sản phẩm) |
 
@@ -43,7 +43,7 @@ Thay thước đo tiến độ theo tỷ lệ `%` dòng code Rust bằng **3 KPI
 **Lộ trình 3 giai đoạn thực thi:**
 - **Giai đoạn 1 (Ngắn hạn — Diệt leak RAM & chốt thắng lợi tức thì):** Dừng đầu tư mới vào WASM cho M1/M2 và tạm đóng băng M4 WebGPU 2D; dứt điểm M2.05 memory retention (Koota `SparseSet`/retainers) để mở khóa merge tối ưu timeline TS (`712 → 230 ms`); bổ sung trần bộ nhớ (LRU budget) cho frame/texture cache; đưa M3 audio streaming vào dùng cho file dài (file ngắn giữ TS).
 - **Giai đoạn 2 (Trung hạn — Đòn bẩy Rust lớn nhất):** Chạy baseline M5.00 và triển khai M5.04a Native Headless Export trong `orbital-worker` theo mô hình `fframes` (`SceneIR` → cache static subtree → rasterize song song `tiny-skia`/Skia → stream FFmpeg LGPL / VideoToolbox, RAM phẳng; fallback Mediabunny cho Three.js/HTML-in-canvas), đồng thời mở **chế độ Headless CLI không cần mở UI** (chỉ dùng compiler + `orbital-worker` Rust native) để nhiều project chạy song song/theo lô với RAM thấp.
-- **Giai đoạn 3 (Dài hạn — Hoàn thiện vỏ Tauri 3 + CEF & tối ưu vòng lặp):** Tối ưu `source.compile` / `source.write` (M6); hoàn thiện **Tauri 3 + CEF + Rust Core (`orbital-compile`/`orbital-edit`) + Lazy JS Sidecar (Bun/Node)** (M8, học mô hình tách Bun sidecar qua RPC của `rscode` nhưng giữ nguyên 100% UI/UX `apps/web` trên CEF) để phục vụ Agent SDK / BYOK / MCP, đo RAM/khởi động đối chứng Electron và thay thế dần Electron fallback.
+- **Giai đoạn 3 (Dài hạn — Hoàn thiện vỏ Tauri 2 + WKWebView & tối ưu vòng lặp):** Tối ưu `source.compile` / `source.write` (M6); hoàn thiện **Tauri 2 + WKWebView + Rust Core (`orbital-compile`/`orbital-edit`) + Lazy JS Sidecar (Bun/Node)** (M8, học mô hình tách Bun sidecar qua RPC của `rscode` nhưng giữ nguyên 100% UI/UX `apps/web` trên WKWebView) để phục vụ Agent SDK / BYOK / MCP, đo RAM/khởi động đối chứng Electron và thay thế dần Electron fallback.
 
 > **Vận hành tự chủ cho worker:** Tuân thủ quy trình vòng lặp, luật 2 vòng thử, checklist kiểm chứng và điều kiện dừng cứng tại [AUTONOMOUS-RUNBOOK.md](AUTONOMOUS-RUNBOOK.md).
 
@@ -62,7 +62,7 @@ Thay thước đo tiến độ theo tỷ lệ `%` dòng code Rust bằng **3 KPI
 ### 1.2 Non-goals
 
 - Không rewrite toàn bộ sang Rust; không đặt mục tiêu phần trăm dòng Rust.
-- Không rewrite UI SolidJS sang framework Rust (GPUI, Iced, egui) hoặc thay Koota ECS bằng Bevy trong lộ trình hiện hành để giữ 100% UI/UX, JSX/TSX và khả năng sync upstream; giữ UI web trong **Tauri 3 + CEF** (`apps/desktop-tauri`) và chỉ mượn mô hình **Bun/Node sidecar qua RPC** (tương tự cách `rscode` tách Extension Host) cho Agent SDK / BYOK / MCP ở M8.
+- Không rewrite UI SolidJS sang framework Rust (GPUI, Iced, egui) hoặc thay Koota ECS bằng Bevy trong lộ trình hiện hành để giữ 100% UI/UX, JSX/TSX và khả năng sync upstream; giữ UI web trong **Tauri 2 + WKWebView** (`apps/desktop-tauri2`) và chỉ mượn mô hình **Bun/Node sidecar qua RPC** (tương tự cách `rscode` tách Extension Host) cho Agent SDK / BYOK / MCP ở M8.
 - Không ép các project JSX/TSX hiện có chuyển sang JSON hay Rust. Scene graph/IR mới chỉ là biểu diễn nội bộ có version.
 - Không chuyển adapter AI, agent SDK hoặc secure credential vault sang Rust chỉ để đồng nhất ngôn ngữ.
 - Không thay đổi billing, provider routing, cơ chế opt-in hoặc transport bảo mật BYOK; không tự gọi API tính phí.
@@ -147,7 +147,7 @@ flowchart TD
 
 | ADR | Quyết định ban đầu | Điều kiện xem xét lại |
 | --- | --- | --- |
-| ADR-001 | Electron + SolidJS tiếp tục là host chính | Chỉ đánh giá Tauri sau M7 nếu số liệu cho thấy shell là bottleneck và có phương án browser API tương thích |
+| ADR-001 | Rust + Tauri 2 là đích duy nhất cho desktop, giữ SolidJS | Giữ Electron làm phương án dự phòng đến khi đạt Gate M8 |
 | ADR-002 | TypeScript là oracle và source owner cho đến khi module mới đạt parity | Sau stable, có thể giữ oracle/test fixture mà không cần chạy hai engine trong production |
 | ADR-003 | Rust pure core không phụ thuộc Electron, DOM, Node, provider SDK | Native/WASM binding nằm ở crate riêng |
 | ADR-004 | WASM dùng `wasm-bindgen` và Vite integration; single-thread trước | Worker/SIMD/threads chỉ khi benchmark chứng minh và đã kiểm tra feature support/CSP |
@@ -275,7 +275,7 @@ Tên public helper hiện tại như `compose2D`, `multiply2D`, `decompose2D`, `
 
 ## 6. Roadmap và backlog triển khai
 
-Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạn 1** (dừng mở rộng WASM M1/M2 và đóng băng M4; dứt điểm M2.05 RAM + cache budget + bật M3 streaming file dài) → **Giai đoạn 2** (M5.00 + M5.04a Native Export kiểu `fframes`) → **Giai đoạn 3** (M6 + M8 hoàn thiện Tauri 3 + CEF + Rust Core + Lazy JS Sidecar Bun/Node qua RPC). Các mốc là cổng chất lượng, không phải cam kết thời gian.
+Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạn 1** (dừng mở rộng WASM M1/M2 và đóng băng M4; dứt điểm M2.05 RAM + cache budget + bật M3 streaming file dài) → **Giai đoạn 2** (M5.00 + M5.04a Native Export kiểu `fframes`) → **Giai đoạn 3** (M6 + M8 hoàn thiện Tauri 2 + WKWebView + Rust Core + Lazy JS Sidecar Bun/Node qua RPC). Các mốc là cổng chất lượng, không phải cam kết thời gian.
 
 ### M0 — Baseline, profiling và golden corpus
 
@@ -403,25 +403,25 @@ Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạ
 
 **Gate:** đầy đủ evidence, không P0/P1 regression, rollback được diễn tập, release notes trung thực. TypeScript implementation chỉ cân nhắc xóa sau ít nhất hai chu kỳ release ổn định đề xuất và maintainer phê duyệt; giữ oracle hoặc fixtures nếu cần.
 
-### M8 — Tauri 3 + CEF + Rust Core & Lazy JS Sidecar (Agent / MCP / CLI / BYOK / OAuth)
+### M8 — Tauri 2 + WKWebView + Rust Core & Lazy JS Sidecar (Agent / MCP / CLI / BYOK / OAuth)
 
 - **Hiện trạng đã đạt (M8.00 — macOS arm64 MVP):**
-  - Đã dựng `apps/desktop-tauri` (`tauri 3.0.0-alpha.7`, `tauri-runtime-cef 3.0.0-alpha.8`), `orbital-compile` và `orbital-edit` (`swc_core` chạy trong child process cách ly), `scoped_fs`, Guest Mode, ad-hoc signing và bộ test đơn vị/smoke `.app`.
+  - Đã dựng `apps/desktop-tauri2`, `orbital-compile` và `orbital-edit` (`swc_core` chạy trong child process cách ly), `scoped_fs`, Guest Mode, ad-hoc signing và bộ test đơn vị/smoke `.app`.
   - Electron (`apps/desktop`) được giữ làm fallback (`npm run dev:desktop:electron`, `build:desktop:electron`, `make:electron`).
-- **Kiến trúc 3 lớp (CEF Renderer ↔ Tauri 3 Rust Host ↔ Lazy JS Sidecar):**
-  - **CEF Renderer (`apps/web`):** Giữ nguyên 100% UI SolidJS, Koota, Canvas/WebCodecs, kết nối qua `tauri-desktop.ts`.
-  - **Tauri 3 Rust Host (`apps/desktop-tauri`):** Sở hữu cửa sổ CEF và vòng đời app, `scoped_fs`, child compiler/editor (`orbital-compile`/`orbital-edit`), OS Keychain (`SecureStorage`), vòng đời lazy sidecar (chỉ spawn khi dùng Agent/BYOK/MCP; 0 MB RAM nền khi không dùng) và `DAPI_WIRE` broker.
+- **Kiến trúc 3 lớp (WKWebView Renderer ↔ Tauri 2 Rust Host ↔ Lazy JS Sidecar):**
+  - **WKWebView Renderer (`apps/web`):** Giữ nguyên 100% UI SolidJS, Koota, Canvas/WebCodecs, kết nối qua `tauri-desktop.ts`.
+  - **Tauri 2 Rust Host (`apps/desktop-tauri2`):** Sở hữu cửa sổ WKWebView và vòng đời app, `scoped_fs`, child compiler/editor (`orbital-compile`/`orbital-edit`), OS Keychain (`SecureStorage`), vòng đời lazy sidecar (chỉ spawn khi dùng Agent/BYOK/MCP; 0 MB RAM nền khi không dùng) và `DAPI_WIRE` broker.
   - **Lazy JS Sidecar (Bun `bun build --compile` ưu tiên sau spike; Node-compatible ESM fallback dùng chung giao thức RPC):** Tái sử dụng trực tiếp `packages/agent-chat/src/host/` (Claude Agent SDK, Codex, Pi, Antigravity), `apps/desktop/src/ai-providers/gateway.ts` và `apps/desktop/src/dapi/server.ts` (`ByokSocketServer` + MCP). Giao tiếp với Rust Host qua stdio JSON-RPC hoặc Unix socket riêng kèm session token (fail-closed); không truyền raw credential ra renderer hay agent ngoài.
 - **Backlog triển khai M8:**
-  - [ ] M8.01: Hoàn tất 2 bản vá ổn định nền (chuyển project không cần restart + compile local `.json` import) và commit tách lớp sạch nhánh Tauri 3 + CEF.
-  - [ ] M8.02: Benchmark đối chứng **Tauri 3 + CEF vs Electron** (cold start, idle RAM, peak RSS khi edit/reload, kích thước bundle) trên macOS arm64.
+  - [ ] M8.01: Hoàn tất 2 bản vá ổn định nền (chuyển project không cần restart + compile local `.json` import).
+  - [ ] M8.02: Benchmark đối chứng **Tauri 2 + WKWebView vs Electron** (cold start, idle RAM, peak RSS khi edit/reload, kích thước bundle) trên macOS arm64.
   - [ ] M8.03: Spike runtime sidecar (Bun single binary vs Node ESM với `@anthropic-ai/claude-agent-sdk`, `ws`, Unix socket, spawn CLI con) và chốt protocol RPC (handshake, token, lazy spawn, timeout, crash/restart, clean shutdown).
-  - [ ] M8.04: **Lát cắt 1 — Agent Chat Sidecar:** Nối `agent-chat:endpoint` trong `apps/desktop-tauri/src/bridge.rs` sang sidecar chạy `packages/agent-chat/src/host/` (Claude Code, Codex, Pi, Antigravity), thay stub trong `services.rs`; kiểm chứng streaming, cancel và 0 MB sidecar RAM khi chưa mở chat.
-  - [ ] M8.05: **Lát cắt 2 — MCP / DAPI & CLI Bridge:** Xây cầu RPC 2 chiều `dapi:call`/`dapi:reply` qua Rust Host xuống CEF renderer; nối `mcp:status`, `mcp:apply`, `cli:status/install/uninstall` và tương thích CLI `diffusion`/`dapi`.
+  - [ ] M8.04: **Lát cắt 1 — Agent Chat Sidecar:** Nối `agent-chat:endpoint` trong `apps/desktop-tauri2/src/bridge.rs` sang sidecar chạy `packages/agent-chat/src/host/` (Claude Code, Codex, Pi, Antigravity), thay stub trong `services.rs`; kiểm chứng streaming, cancel và 0 MB sidecar RAM khi chưa mở chat.
+  - [ ] M8.05: **Lát cắt 2 — MCP / DAPI & CLI Bridge:** Xây cầu RPC 2 chiều `dapi:call`/`dapi:reply` qua Rust Host xuống WKWebView renderer; nối `mcp:status`, `mcp:apply`, `cli:status/install/uninstall` và kiểm chứng CLI `orbital`.
   - [ ] M8.06: **Lát cắt 3 — BYOK & Credential Vault:** Implement `SecureStorage` bằng Rust OS Keychain (macOS Security framework) cấp riêng cho sidecar qua RPC nội bộ; nối `credentials:*`, `byok:*` và `ByokSocketServer`; giữ nguyên mọi ràng buộc mục 10 (fail-closed, không tự retry paid call, không fallback Cloud).
-  - [ ] M8.07: **OAuth, Signing & Cutover:** Mở `ENABLED = true` trong `apps/desktop-tauri/src/auth.rs` sau khi deploy hosted callback + PKCE; hoàn tất Apple Developer signing/notarization; đánh giá Linux/Windows; giữ Electron fallback cho đến khi mọi gate M8 đạt.
+  - [ ] M8.07: **OAuth, Signing & Cutover:** Mở `ENABLED = true` trong `apps/desktop-tauri2/src/auth.rs` sau khi deploy hosted callback + PKCE; hoàn tất Apple Developer signing/notarization; đánh giá Linux/Windows; giữ Electron fallback cho đến khi mọi gate M8 đạt.
 
-**Gate M8:** Full parity cho Guest + Agent + MCP/CLI + BYOK + OAuth, pass security/BYOK checklist mục 10, zero idle sidecar overhead, benchmark Tauri 3 + CEF vs Electron có số liệu thật, và đường rollback `npm run dev:desktop:electron` hoạt động nguyên vẹn.
+**Gate M8:** Full parity cho Guest + Agent + MCP/CLI + BYOK + OAuth, pass security/BYOK checklist mục 10, zero idle sidecar overhead, benchmark Tauri 2 + WKWebView vs Electron có số liệu thật, và đường rollback `npm run dev:desktop:electron` hoạt động nguyên vẹn.
 
 ### M9 — Post-Migration: Enhance Prompt & Motion / Agent-First Capabilities
 
@@ -653,7 +653,7 @@ Repository: https://github.com/ngominhtrungcmag/editor
 Mục tiêu: triển khai M0 (baseline/profiling) và M1 (Rust/WASM math pilot)
 theo mô hình Microsoft VS Code. Giữ nguyên Electron, SolidJS, Koota,
 JSX/TSX project format, source write-back, CLI/MCP, BYOK và upstream behavior.
-Không chuyển Tauri, không rewrite renderer, không thay codec/provider.
+Không đổi desktop host trong M0–M1, không rewrite renderer, không thay codec/provider.
 
 1. Đọc AGENTS.md nếu có, README, package manifests, docs/byok, CI và code
    liên quan. Kiểm tra git status/HEAD; bảo toàn mọi thay đổi người dùng.

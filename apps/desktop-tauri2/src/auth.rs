@@ -232,7 +232,10 @@ fn parse(flow: Flow, link: &str) -> Option<(Url, String)> {
                             query.append_pair("plan", &plan);
                         }
                         (None, Some(credits))
-                            if matches!(credits.as_ref(), "1000" | "2000" | "5000" | "10000" | "25000") =>
+                            if matches!(
+                                credits.as_ref(),
+                                "1000" | "2000" | "5000" | "10000" | "25000"
+                            ) =>
                         {
                             query.append_pair("credits", &credits);
                         }
@@ -270,7 +273,9 @@ mod tests {
         assert!(!restarted.receive(&format!("{}&code=duplicate", link(&state))));
         assert!(!restarted.receive(&format!("{}#access_token=ignored", link(&state))));
         assert!(!restarted.receive(&link(&state).replace(crate::identity::SCHEME, "foreign")));
-        assert!(!restarted.receive(&link(&state).replace(crate::identity::SCHEME, "orbital-tauri")));
+        assert!(
+            !restarted.receive(&link(&state).replace(crate::identity::SCHEME, "orbital-tauri"))
+        );
         assert!(!restarted.receive(&link(&state).replace("/callback", "/other")));
         assert!(!restarted.receive(&link(&state).replace("sample", "sample%0A")));
         assert!(restarted.receive(&link(&state)));

@@ -336,7 +336,7 @@ mod launch {
     }
 
     pub async fn listen(app: AppHandle, listener: UnixListener) {
-        let result = async {
+        let result: io::Result<()> = async {
             let listener = tokio::net::UnixListener::from_std(listener)?;
             loop {
                 let (stream, _) = listener.accept().await?;
@@ -354,7 +354,7 @@ mod launch {
             }
         }
         .await;
-        if let Err::<(), io::Error>(_) = result {
+        if result.is_err() {
             eprintln!("Orbital could not receive subsequent launches.");
         }
     }
@@ -375,7 +375,11 @@ fn main() {
         } else {
             None
         };
-        std::process::exit(if migration::command(&args, restore_electron_mcp) { 0 } else { 1 });
+        std::process::exit(if migration::command(&args, restore_electron_mcp) {
+            0
+        } else {
+            1
+        });
     }
     if std::env::args_os().nth(1).as_deref() == Some(compiler::CHILD_ARG.as_ref()) {
         std::process::exit(compiler::child_main());
@@ -385,7 +389,10 @@ fn main() {
 
 #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
 fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
-    let (Ok(bin), Some(home)) = (tauri::utils::platform::external_bin_dir(), std::env::home_dir()) else {
+    let (Ok(bin), Some(home)) = (
+        tauri::utils::platform::external_bin_dir(),
+        std::env::home_dir(),
+    ) else {
         eprintln!("Could not locate the bundled MCP helper or the agent configuration directory.");
         return false;
     };
@@ -407,7 +414,9 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
             if let Some(id) = failure["id"].as_str()
                 && agents.iter().any(|agent| agent == id)
             {
-                eprintln!("MCP rollback for {id} needs attention. Restore its original Electron registration or restore the exact migrated entry and retry.");
+                eprintln!(
+                    "MCP rollback for {id} needs attention. Restore its original Electron registration or restore the exact migrated entry and retry."
+                );
             }
         }
         if !failures.is_empty() {
@@ -415,7 +424,9 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
         }
         if let Some(restored) = result["removed"].as_array()
             && restored.len() == agents.len()
-            && agents.iter().all(|agent| restored.iter().any(|entry| entry.as_str() == Some(agent)))
+            && agents
+                .iter()
+                .all(|agent| restored.iter().any(|entry| entry.as_str() == Some(agent)))
         {
             return true;
         }
@@ -426,7 +437,11 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
 
 #[cfg(all(
     feature = "updater-fixture",
-    any(feature = "packaged-smoke", feature = "electron-cutover", not(target_os = "macos"))
+    any(
+        feature = "packaged-smoke",
+        feature = "electron-cutover",
+        not(target_os = "macos")
+    )
 ))]
 compile_error!("updater-fixture requires its own macOS application");
 
@@ -730,20 +745,39 @@ mod tests {
         let auth = auth::Callback::fixture(dir.path().into(), auth::Flow::Auth);
         let checkout = auth::Callback::fixture(dir.path().into(), auth::Flow::Checkout);
         let redirect = checkout.begin().unwrap();
-        let state = redirect.query_pairs().find(|(key, _)| key == "state").unwrap().1;
-        let url = format!("{}://checkout/callback?status=success&plan=plus&state={state}", identity::SCHEME);
-        let cold = auth::Checkout(auth::Callback::fixture(dir.path().into(), auth::Flow::Checkout));
+        let state = redirect
+            .query_pairs()
+            .find(|(key, _)| key == "state")
+            .unwrap()
+            .1;
+        let url = format!(
+            "{}://checkout/callback?status=success&plan=plus&state={state}",
+            identity::SCHEME
+        );
+        let cold = auth::Checkout(auth::Callback::fixture(
+            dir.path().into(),
+            auth::Flow::Checkout,
+        ));
         let run = || {
             let forwarded = launch::Launch::from_args(["--hidden".into(), url.as_str().into()]);
             let mut event = None;
-            forwarded.dispatch(|url| {
-                event = route_callback(Some(&auth), Some(&cold), &url).map(auth::Flow::event);
-            }, || panic!("hidden launch opened a window"));
+            forwarded.dispatch(
+                |url| {
+                    event = route_callback(Some(&auth), Some(&cold), &url).map(auth::Flow::event);
+                },
+                || panic!("hidden launch opened a window"),
+            );
             event
         };
         assert_eq!(run(), Some("checkout:callback"));
         assert_eq!(run(), None);
-        assert_eq!(cold.0.take().unwrap(), format!("{}://checkout/callback?status=success&plan=plus", identity::SCHEME));
+        assert_eq!(
+            cold.0.take().unwrap(),
+            format!(
+                "{}://checkout/callback?status=success&plan=plus",
+                identity::SCHEME
+            )
+        );
         assert_eq!(cold.0.take(), None);
         assert_eq!(auth.take(), None);
     }

@@ -83,13 +83,13 @@ The local trial candidate reuses only the outcome of a stamp traversal that foun
 
 Retain the original stamp, write and compile paths after two trials at `c04e3806d82163461129bb76059016d69296dbc0`. Both candidates reduced the independent disk compile median and missed the 20% end-to-end wall gate at both sizes. That establishes **HOLD** under the two-trial limit. Preserve both candidate and test patches with the shared harness and raw per-arm measurements. Both offline builds matched the original manifest hashes. [Measurements and replay](evidence/m601/README.md#final-gate-and-replay).
 
-## Decision 005 · Tauri 3 + CEF + Rust Core with Lazy JS Sidecar for Agent, MCP, and BYOK
+## Decision 005 · Tauri 2 + WKWebView + Rust Core with Lazy JS Sidecar for Agent, MCP, and BYOK
 
-Keep `apps/desktop-tauri` (`tauri 3.0.0-alpha.7`, `tauri-runtime-cef 3.0.0-alpha.8`) and the native Rust SWC child process (`orbital-compile` / `orbital-edit`) as the desktop shell on macOS arm64, while keeping `apps/desktop` (Electron) as the supported fallback until all M8 gates pass.
+Keep `apps/desktop-tauri2` and the native Rust SWC child process (`orbital-compile` / `orbital-edit`) as the desktop shell on macOS arm64, while keeping `apps/desktop` (Electron) as the supported fallback until all M8 gates pass.
 
 Host Agent Chat (`packages/agent-chat/src/host/`, `@anthropic-ai/claude-agent-sdk` and CLI harnesses), the BYOK gateway (`apps/desktop/src/ai-providers/gateway.ts`), and the MCP/DAPI server (`apps/desktop/src/dapi/server.ts`) in a **lazy JS sidecar** over a private RPC channel (Bun single binary preferred after spike validation, with Node-compatible ESM as the fallback runtime sharing the exact same RPC protocol). This adopts `rokartur/rscode`'s Bun sidecar RPC isolation pattern for JS/TS ecosystems without rewriting the SolidJS UI in GPUI.
 
 Security and lifecycle boundaries:
-- **Rust Host ownership:** `apps/desktop-tauri` owns OS Keychain access (`SecureStorage` `encryptString`/`decryptString` exposed only to the sidecar over private RPC), scoped filesystem permissions (`scoped_fs.rs`), child compiler/editor execution, `DAPI_WIRE` brokering to the CEF renderer, and lazy sidecar process lifecycle (0 MB idle sidecar overhead when Agent/BYOK/MCP is unused).
-- **Credential & paid-call isolation:** Never expose raw credentials to the CEF renderer, external agents, or logs; preserve fail-closed BYOK routing, single-submit paid semantics, and no Cloud fallback.
-- **OAuth gating:** Keep `ENABLED = false` in `apps/desktop-tauri/src/auth.rs` until the hosted callback (`tauri-callback.html`) and PKCE flow for `orbital-tauri://` are deployed and approved.
+- **Rust Host ownership:** `apps/desktop-tauri2` owns OS Keychain access (`SecureStorage` `encryptString`/`decryptString` exposed only to the sidecar over private RPC), scoped filesystem permissions (`scoped_fs.rs`), child compiler/editor execution, `DAPI_WIRE` brokering to the WKWebView renderer, and lazy sidecar process lifecycle (0 MB idle sidecar overhead when Agent/BYOK/MCP is unused).
+- **Credential & paid-call isolation:** Never expose raw credentials to the WKWebView renderer, external agents, or logs; preserve fail-closed BYOK routing, single-submit paid semantics, and no Cloud fallback.
+- **OAuth gating:** Keep `ENABLED = false` in `apps/desktop-tauri2/src/auth.rs` until the hosted callback (`tauri2-callback.html`) and PKCE flow for `orbital-tauri2://` are deployed and approved.

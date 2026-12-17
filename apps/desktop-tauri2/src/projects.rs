@@ -587,9 +587,7 @@ impl Project {
         id: &str,
         approve_scan: impl FnOnce(&Path) -> bool,
     ) -> Option<MovedProject> {
-        let Some(base) = previous.parent().filter(|path| path.parent().is_some()) else {
-            return None;
-        };
+        let base = previous.parent().filter(|path| path.parent().is_some())?;
         if !valid_project_id(id)
             || !previous.is_absolute()
             || previous.file_name().is_none()
@@ -1104,8 +1102,7 @@ impl Project {
                 target,
                 parent,
                 leaf,
-                &source,
-                old_name,
+                (&source, old_name),
                 recovery_name,
                 package,
             );
@@ -1176,8 +1173,7 @@ impl Project {
         target: &Path,
         parent: &Folder,
         leaf: &Path,
-        source: &Folder,
-        old_name: &Path,
+        (source, old_name): (&Folder, &Path),
         recovery_name: &str,
         package: Option<Vec<u8>>,
     ) -> Result<Self> {
@@ -2096,7 +2092,7 @@ mod tests {
         let recovery = Path::new(".move-recovery");
         let result =
             project.retire_move_source(&moved, &parent, Path::new("Original"), recovery, false);
-        let error = result.err().expect("move must reject the replacement");
+        let error = result.expect_err("move must reject the replacement");
         assert!(
             error
                 .to_string()
@@ -2158,8 +2154,7 @@ mod tests {
                     &target,
                     &parent,
                     leaf,
-                    &parent,
-                    Path::new("Original"),
+                    (&parent, Path::new("Original")),
                     ".failed",
                     None
                 )
@@ -2174,8 +2169,7 @@ mod tests {
                     &target,
                     &parent,
                     leaf,
-                    &parent,
-                    Path::new("Original"),
+                    (&parent, Path::new("Original")),
                     ".collision",
                     None
                 )
@@ -2191,8 +2185,7 @@ mod tests {
                     &target,
                     &parent,
                     leaf,
-                    &parent,
-                    Path::new("Original"),
+                    (&parent, Path::new("Original")),
                     ".stale",
                     None
                 )
@@ -2215,8 +2208,7 @@ mod tests {
             &target,
             &parent,
             leaf,
-            &original_folder,
-            Path::new("Original"),
+            (&original_folder, Path::new("Original")),
             ".retained",
             Some(package),
         )?;

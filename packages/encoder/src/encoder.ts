@@ -356,7 +356,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 }
 
 async function loadAudioWorklet(worklet: AudioWorklet): Promise<void> {
-	// Vite emits the module beside the renderer assets, including in packaged CEF.
+	// Vite emits the module beside the renderer assets, including in packaged desktop builds.
 	if ((import.meta as ImportMeta & { env?: unknown }).env && !import.meta.url.startsWith('file:')) {
 		await worklet.addModule(new URL('./audio-worklet.js?no-inline', import.meta.url).href);
 		return;

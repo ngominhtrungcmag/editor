@@ -16,7 +16,7 @@ The bundle targets macOS 14.0. Local ad hoc packaging and GUI smoke were verifie
 The app bundle is written under `apps/desktop-tauri2/target/release/bundle/macos/` with a local ad hoc signature. Tauri 2 has its own application data, credential service, MCP discovery file and private BYOK socket. The installed CLI aliases are `diffusion-tauri2` and `dapi-tauri2`. Agent configurations register the server as `diffusion-tauri2`. Its callback scheme is `orbital-tauri2`. OAuth remains gated pending deployment of the Tauri 2 redirect and PKCE initiation.
 
 ```sh
-node --test scripts/tauri/launch.test.mjs scripts/tauri2/launch.test.mjs scripts/tauri2/offline-audio.test.mjs
+node --test scripts/tauri2/launch.test.mjs scripts/tauri2/offline-audio.test.mjs
 ( pinned_bun="$(node scripts/tauri2/pinned-bun.mjs)" &&
   PATH="${pinned_bun%/*}:$PATH" cargo test --locked --manifest-path apps/desktop-tauri2/Cargo.toml )
 node scripts/tauri2/pinned-bun.mjs -- test scripts/tauri2/chat-memory.test.ts scripts/tauri2/vault.test.ts

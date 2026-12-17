@@ -12,8 +12,7 @@ import { fileURLToPath } from "node:url";
 import { cliExecutable, compileFlags, launch, sidecarExecutable } from "./launch.mjs";
 
 const local = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
-const { devDependencies, scripts } = JSON.parse(readFileSync(local("package.json"), "utf8"));
-const lock = JSON.parse(readFileSync(local("package-lock.json"), "utf8"));
+const { scripts } = JSON.parse(readFileSync(local("package.json"), "utf8"));
 const pinnedBun = "/fixture/verified/bun";
 const resolveCompiler = () => pinnedBun;
 
@@ -127,16 +126,11 @@ test("defaults to Tauri 2 and keeps the explicit desktop routes", () => {
   assert.equal(scripts["dev:desktop"], "node scripts/tauri2/launch.mjs dev");
   assert.equal(scripts["build:desktop"], "node scripts/tauri2/launch.mjs build");
   assert.equal(scripts.make, "node scripts/tauri2/launch.mjs make");
-  assert.equal(scripts["dev:desktop:tauri3"], "node scripts/tauri/launch.mjs dev");
-  assert.equal(scripts["build:desktop:tauri3"], "node scripts/tauri/launch.mjs build");
-  assert.equal(scripts["make:tauri3"], "node scripts/tauri/launch.mjs make");
   assert.equal(scripts["dev:desktop:electron"], "node scripts/dev-desktop.mjs");
   assert.equal(scripts["build:desktop:electron"], "npm run build --workspace=@diffusionstudio/desktop");
   assert.equal(scripts["make:electron"], "npm run make --workspace=@diffusionstudio/desktop");
   assert.equal(scripts["dev:web_v1"], "npm run dev --workspace=@diffusionstudio/web");
   assert.equal(scripts.build, "npm run build --workspace=@diffusionstudio/web");
-  assert.equal(devDependencies["@tauri-apps/cli"], "3.0.0-alpha.7");
-  assert.equal(lock.packages["node_modules/@tauri-apps/cli"].version, "3.0.0-alpha.7");
 });
 
 test("cutover changes the bundle, scheme and bundled CLI only after explicit opt-in", () => {

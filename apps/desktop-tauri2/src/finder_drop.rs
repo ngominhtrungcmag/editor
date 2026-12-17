@@ -227,7 +227,7 @@ impl Drops {
                     }
                     state.phase = sources.map(Phase::Offered);
                 }
-                let (x, y) = (position.x as f64, position.y as f64);
+                let (x, y) = (position.x, position.y);
                 let drops = drops.clone();
                 let emit = window.clone();
                 let _ =
@@ -801,7 +801,12 @@ fn matches_media(ext: &str, header: &[u8], size: u64) -> bool {
             })
             && header.get(..length).is_some_and(|ftyp| {
                 brands.iter().any(|brand| {
-                    at(8, brand) || ftyp[16..].chunks_exact(4).any(|entry| entry == *brand)
+                    at(8, brand)
+                        || ftyp[16..]
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .any(|entry| entry == *brand)
                 })
             })
     };
@@ -1273,8 +1278,8 @@ mod tests {
                     .is_ok()
             };
             std::thread::scope(|threads| {
-                let first = threads.spawn(&claim);
-                let second = threads.spawn(&claim);
+                let first = threads.spawn(claim);
+                let second = threads.spawn(claim);
                 assert_ne!(first.join().unwrap(), second.join().unwrap());
             });
         };
