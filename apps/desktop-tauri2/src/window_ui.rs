@@ -288,6 +288,9 @@ fn handle_menu(window: &WebviewWindow, id: &str) -> tauri::Result<()> {
         "open-window" => show(window),
         "hide-window" => hide(window),
         "quit-app" => {
+            #[cfg(feature = "updater-fixture")]
+            window.app_handle().exit(0);
+            #[cfg(not(feature = "updater-fixture"))]
             window.state::<Host>().request_close(window.clone());
             Ok(())
         }
@@ -363,7 +366,9 @@ pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
     window.app_handle().show()?;
     window.show()?;
     window.unminimize()?;
-    window.set_focus()
+    window.set_focus()?;
+    crate::updater::host::refresh(window.app_handle());
+    Ok(())
 }
 
 pub fn hide(window: &WebviewWindow) -> tauri::Result<()> {
@@ -376,7 +381,9 @@ pub fn hide(window: &WebviewWindow) -> tauri::Result<()> {
         }
         Ok(())
     } else {
-        window.hide()
+        window.hide()?;
+        crate::updater::host::refresh(window.app_handle());
+        Ok(())
     }
 }
 
@@ -387,8 +394,15 @@ pub fn fullscreen_exited(window: &WebviewWindow) -> tauri::Result<()> {
         .swap(false, Ordering::Relaxed)
     {
         window.hide()?;
+        crate::updater::host::refresh(window.app_handle());
     }
     Ok(())
+}
+
+pub fn renderer_busy(window: &WebviewWindow) -> bool {
+    window
+        .try_state::<WindowUi>()
+        .is_none_or(|state| state.busy.lock().unwrap().renderer)
 }
 
 pub fn set_busy(app: &AppHandle, busy: bool) -> tauri::Result<()> {
@@ -418,6 +432,7 @@ fn schedule_busy(app: &AppHandle, renderer_busy: Option<bool>, pulse: bool) -> t
             let timer = state.update(active, pulse, Instant::now());
             (previous != state.visible, state.visible, timer)
         };
+        crate::updater::host::refresh(&handle);
         if let Some(deadline) = timer {
             let handle = handle.clone();
             tauri::async_runtime::spawn(async move {

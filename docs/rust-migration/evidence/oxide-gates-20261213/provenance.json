@@ -1,0 +1,526 @@
+{
+  "schema": 1,
+  "date": "2026-12-13",
+  "sourceHead": "c04e3806d82163461129bb76059016d69296dbc0",
+  "runtime": {
+    "node": "v26.15.0",
+    "os": "27.3.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logicalCpuCount": 15,
+    "memoryBytes": 25769803776,
+    "electron": "43.1.1",
+    "chromium": "150.0.7871.114",
+    "electronNode": "24.18.0",
+    "rustc": "1.99.0 (b940084d7 2026-09-28)",
+    "cargo": "1.99.0 (5f94df478 2026-08-27)",
+    "wasmBindgen": "0.2.117",
+    "npm": "11.21.3",
+    "mediabunny": "1.50.6",
+    "ffmpeg": "9.1",
+    "ffprobe": "9.1",
+    "graphics": {
+      "vendor": "apple",
+      "architecture": "metal-3",
+      "fallback": false
+    }
+  },
+  "rawReports": {
+    "m3-adapter": {
+      "sourceReport": "m3-adapter.json",
+      "sourceSha256": "cf1dad091ce9723f74a50d99e757a8a9996fb2481d968e9975be08f6695f666b",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verifiedSourceInputs": 26,
+      "artifact": "m3-adapter.json",
+      "artifactSha256": "cf1dad091ce9723f74a50d99e757a8a9996fb2481d968e9975be08f6695f666b",
+      "jsonSha256": "cf1dad091ce9723f74a50d99e757a8a9996fb2481d968e9975be08f6695f666b"
+    },
+    "m3-base": {
+      "sourceReport": "m3-base.json",
+      "sourceSha256": "ff26505700f3812c066ab417f3da74eaafae6f1791e65376b02504198468137c",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verifiedSourceInputs": 9,
+      "artifact": "m3-base.json",
+      "artifactSha256": "ff26505700f3812c066ab417f3da74eaafae6f1791e65376b02504198468137c",
+      "jsonSha256": "ff26505700f3812c066ab417f3da74eaafae6f1791e65376b02504198468137c"
+    },
+    "m3-codec-smoke": {
+      "sourceReport": "m3-codec-smoke.json",
+      "sourceSha256": "69e22533482fb67f0442284c2047f933bed34e471d558c98b6aa90fb41d6e199",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verifiedSourceInputs": 6,
+      "transformation": "Generated fixture filenames made relative",
+      "artifact": "m3-codec-smoke.json.gz",
+      "artifactSha256": "24cc2780b4e2d0b2bf7004bda11f4851b397ba0231d7b450778f2e5a0ce19930",
+      "jsonSha256": "5e9b963441b5f4f0e42c11cd262da25d86335906308e2f64736e054af42534ec"
+    },
+    "m3-codec": {
+      "sourceReport": "m3-codec.json",
+      "sourceSha256": "5205910821daeeb576e0985c428a23591bd7fbd5abbae8382e862e9888a01892",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verifiedSourceInputs": 6,
+      "transformation": "Generated fixture filenames made relative",
+      "artifact": "m3-codec.json.gz",
+      "artifactSha256": "cca4636859b685bbdda6688432e6b6685d24445d87195853c07fa22afecfdba9",
+      "jsonSha256": "6d34be00f50e79a2f583a73309ca9156658ae4faf89d875590e934efeb550e63"
+    },
+    "m3-stream": {
+      "sourceReport": "m3-stream.json",
+      "sourceSha256": "a14e1597135f91dcdb6dbfeae9151949a65dc914a561ac43593039f36ede59e2",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "376a48f02bf305a0c383aa68e8f2d8c5df3ec64cbee6a09491a649aa453baba9"
+      },
+      "verifiedSourceInputs": 11,
+      "artifact": "m3-stream.json",
+      "artifactSha256": "a14e1597135f91dcdb6dbfeae9151949a65dc914a561ac43593039f36ede59e2",
+      "jsonSha256": "a14e1597135f91dcdb6dbfeae9151949a65dc914a561ac43593039f36ede59e2",
+      "recordedStreamBinarySha256": "43cc0c7475851f9ea4b53db88658dca86d805330ee3c53014051be157b674b39",
+      "streamBinaryVerification": "Generated binary was unavailable for the final checksum recheck. Retained observed hash from the run."
+    },
+    "m4-base": {
+      "sourceReport": "m4-base.json",
+      "sourceSha256": "5a2cab84749495d29d66949491497318866842f1b20410a098d5f1d4fce25b27",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "dfb0ff98d2a2f3191730161fb7ec05faad8511f97e1f520ea882dca099c2187d"
+      },
+      "verifiedSourceInputs": 15,
+      "transformation": "Removed one console prefix line",
+      "artifact": "m4-base.json",
+      "artifactSha256": "b0714497581152a24a7a8325384b3144aebe81bb35af07b9761fe978ebaf42d6",
+      "jsonSha256": "b0714497581152a24a7a8325384b3144aebe81bb35af07b9761fe978ebaf42d6"
+    },
+    "m4-paint": {
+      "sourceReport": "m4-paint.json",
+      "sourceSha256": "b3549353bfea74e4a77c7e99ef75cb01596d9957a62ede0a5a119b20ed4ffdb8",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "356d9b269a29f84dc033d6f8410e7e33be880944c684b05603fbd24cd8382f54"
+      },
+      "verifiedSourceInputs": 17,
+      "artifact": "m4-paint.json",
+      "artifactSha256": "b3549353bfea74e4a77c7e99ef75cb01596d9957a62ede0a5a119b20ed4ffdb8",
+      "jsonSha256": "b3549353bfea74e4a77c7e99ef75cb01596d9957a62ede0a5a119b20ed4ffdb8"
+    },
+    "m4-perf": {
+      "sourceReport": "m4-perf.json",
+      "sourceSha256": "26606179388c2b74c0f738015411b9d2872b3bafda8ffe356f7aaf7111bbd9a4",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "4579345402ed4ed3128774180e75a99e0976300ebcddf7fe85784d417c33adeb"
+      },
+      "verifiedSourceInputs": 147,
+      "artifact": "m4-perf.json.gz",
+      "artifactSha256": "280dd8a8ecbfb9f1eccce82cba912a75f8d0a87fe02fdfd22bed41b2144036f9",
+      "jsonSha256": "26606179388c2b74c0f738015411b9d2872b3bafda8ffe356f7aaf7111bbd9a4"
+    },
+    "m4-text-final": {
+      "sourceReport": "m4-text-final.json",
+      "sourceSha256": "d887e239d71eba3d481f3bfbbf33ab8c480dc2ce5b82cda668dcb786bee56f4d",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stderr": "0880fddf77bd611253be96bcbcf80c7fb3c62d2f1c743140bb98e694d7a0009b"
+      },
+      "verifiedSourceInputs": 275,
+      "transformation": "Blocked font endpoint normalized in diagnostics",
+      "artifact": "m4-text-final.json",
+      "artifactSha256": "fc2131974e0b945d7077b553b5f6963f39744c0759383e76fc8de19a907a11e6",
+      "jsonSha256": "fc2131974e0b945d7077b553b5f6963f39744c0759383e76fc8de19a907a11e6"
+    },
+    "m4-text": {
+      "sourceReport": "m4-text.json",
+      "sourceSha256": "d64ce1bff073d23634987d475774d67babc42a44f36b8bb9407ca80ee11bb395",
+      "exit": 1,
+      "logSha256": {
+        "exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "stderr": "811eac466415e282e1bc8885c4ac5e4c258dedb05ee046961051afe0b2de4010"
+      },
+      "verifiedSourceInputs": 0,
+      "reason": "ENOENT while hashing an esbuild (disabled): virtual input before Electron launch"
+    },
+    "m2-baseline": {
+      "sourceReport": "m2-baseline/raw.json",
+      "sourceSha256": "014954a26b80ba269ec9665646b4de7dcc06be7f2c006ca825a670f51cf067d9",
+      "exit": 1,
+      "logSha256": {
+        "exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr": "74b238cab5e8ed3e78b25001e82bc9c49ed818c96839bcb21615143c1be4cd2c"
+      },
+      "transformation": "Snapshot paths omitted and allocation URLs normalized",
+      "artifact": "m2-baseline.json.gz",
+      "artifactSha256": "6d04bb74243b1d0610218f6d3982819961a4c3953ba4a8871cf06b32ca5d4829",
+      "jsonSha256": "4fec84ffc5e6b99b61342bab5756a94182dbaaf930e2e1e3ac0fb1c28aa19be3",
+      "reason": "First-block retained heap exceeds 524288 bytes",
+      "verifiedSnapshots": {
+        "count": 94,
+        "bytes": 812447734
+      }
+    },
+    "m2-candidate": {
+      "sourceReport": "m2-candidate/raw.json",
+      "sourceSha256": "8f2780d6b3e90d9887147c51602c85c6c14110fd103051bcb8868d4f0ffce9ce",
+      "exit": 1,
+      "logSha256": {
+        "exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr": "74b238cab5e8ed3e78b25001e82bc9c49ed818c96839bcb21615143c1be4cd2c"
+      },
+      "verifiedSourceInputs": 551,
+      "transformation": "Snapshot paths omitted and allocation URLs normalized",
+      "artifact": "m2-candidate.json.gz",
+      "artifactSha256": "83608103027af1125ea9b1c2e4f86f0cc1beb96a0d2523b1aace50b36e81bd0f",
+      "jsonSha256": "5de194658eb731adc14c6e0f42d27bdc7c2a91d31ec873340bccefa3235f8bf6",
+      "reason": "First-block retained heap exceeds 524288 bytes",
+      "verifiedSnapshots": {
+        "count": 94,
+        "bytes": 789481662
+      }
+    },
+    "m2-smoke": {
+      "sourceReport": "m2-smoke/raw.json",
+      "sourceSha256": "0ba3d6616ff8ca8d43d83a69e5e8b1eeecd30f7784bd1d42e78985c339e3f5af",
+      "exit": null,
+      "logSha256": {
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr": "c6059645fde4552d25af59ec1cbbb5e62d1d2ff22cc8355b9a0d21cadf3cd432"
+      },
+      "transformation": "Snapshot paths omitted and allocation URLs normalized",
+      "artifact": "m2-smoke.json.gz",
+      "artifactSha256": "c0c7514b82dffbf5ecd733daa223427466abdb98933ce1060fa308c363f28ab5",
+      "jsonSha256": "fe1b2311f164a16f5a792e6a3963739474932abfc35971487ac95740429313d5"
+    }
+  },
+  "m4BaselineConsolePrefix": "M4 release WASM and fallback contracts passed",
+  "m2Comparison": {
+    "onlyBundledInputChange": "node_modules/koota/dist/chunk-ZWIGMIL4.js",
+    "before": {
+      "blob": "16e30818d6a42720cd3714e168c53871ae7212f0",
+      "sha256": "c00d3d7951c115096548ba881853a26767c0f42e2ce3a0ede9ddfdd6693ec38a"
+    },
+    "after": {
+      "blob": "fdc63bec80d93a841c87e2254df091919f722e27",
+      "sha256": "87b2f4c9619486869baa629c756d6e88159904c2b269581690da6e49740cdfe6"
+    },
+    "matchingRunDigests": 82,
+    "commonInputCount": 550,
+    "ffmpeg": "Not used in the M2 retention harness",
+    "kootaPatchSha256": {
+      "prior": "98d01bce8df77c7de4182f875085b4bebd58b3046ab40ebdfaad1d0061053894",
+      "withSparseSetCorrection": "1c8a3164f753725057d9f4cf3f5c46c09aed8b776675f01b4b0b7e376f3bc9b6"
+    }
+  },
+  "reviewReportSha256": {
+    "review-gates-final-20261213-173250.md": "d7e83a07669997f785e7096f318382a9c7a166f9388d87df4bd939d8417cafb9",
+    "review-gates-final-20261213-190637.md": "4e441755534784273dbf43de1f192b19bd4f1d94ef41820f7d40b4b5f6594e48",
+    "dev-gate-export-20261213-194533.md": "a479a5605877df9e498f979f75fedaa19496f51b5f8825c3eb1946216118af1a",
+    "review-gates-final-20261213-204905.md": "6b41bd6f078d8b2b9ba1e0908036e82db43cfb317c8ce83a59441f6ef50cfad0",
+    "dev-gate-export-20261213-205555.md": "89f52ac9c4340d6d60614371bde9ddddd69af4bc92cedff222605755d7a79334",
+    "review-gates-final-20261213-210817.md": "ece08e6bbe1e59dd906626d95469e79454a49db5481a63f67d58949bebc8aeee",
+    "dev-gate-export-20261213-211743.md": "b7c86f85a68215fba8c38e6ef4911fe5dff434efe50dac2934dd4a8aea09d302",
+    "test-oxide-local-20261213-203909.md": "d3f731bf8c4ffc39dd226510ef736b92d17aab4140649414faa9a750f1f1e184"
+  },
+  "rootChecks": {
+    "m2-unit": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "202cf79f4ce8dd9352d4e56eef1c552c4bf9bd99ebbe8e427d77e5bc3c33fd43",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "m3-adapter-unit": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "352b3dfaeee54ad48d2a226513bd8b12d5569e947af6c23b50395f3dc6ba1344",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "m3-stream-long": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "9a81ff5e751ffd36cbaddfd48cf62e2d53e0586e18faac29f05b7e50adaf48ff",
+        "stderr": "376a48f02bf305a0c383aa68e8f2d8c5df3ec64cbee6a09491a649aa453baba9"
+      }
+    },
+    "m3-unit": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "83b3a2007509f5ccd6cead3d6b8b20cce68f1b9e7a3fc6a34f69da22c636d0f4",
+        "stderr": "c328b52f8942c554456cb7dca739d08b33c6e16263b45b33a34117cda52af8ab"
+      }
+    },
+    "m4-paint-regression": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "15821695143e414969982b05c073c148947de20207cec7361f3931ca6b78994c",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "m4-perf-regression": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "3f787e985d5044d5ebaf9f85bbf4f5ba3e8b93f59661cd1a6b43d4ef2ddbfef7",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "npm-test-root": {
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "stdout": "fc9d74c8f8e776cc0ff54287645c524a8d93749e3a17f703abd1c32e363fe877",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "testsByWorkspace": {
+        "apps/cli": 22,
+        "apps/desktop": 239,
+        "apps/web": 98,
+        "packages/agent-chat": 63,
+        "packages/ai-providers": 52,
+        "packages/dapi": 52,
+        "packages/reconciler": 6,
+        "packages/runtime": 11
+      }
+    }
+  },
+  "disposableMirrorChecks": {
+    "toolchain": {
+      "command": "toolchain",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "a590aed2507b5570cd5784ec3a81622e5f8bffdf6ac48807ef18459636d9104f"
+      }
+    },
+    "npm-check": {
+      "command": "npm run check",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "4a7053ed9a9f72ce68819ab2cbb62f42841779978c5bd167815f98faa32923b3"
+      }
+    },
+    "npm-lint": {
+      "command": "npm run lint",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "956f0780c120c69f3ee53ccba76c4329a92e91f9e0e8fb4f6f328027c6d986df"
+      }
+    },
+    "npm-test": {
+      "command": "npm test",
+      "exit": 1,
+      "logSha256": {
+        "exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "log": "b86bed00eaea7ab6e98c267510b4bd001933c7f27291c0397aca46ea001e28b4"
+      },
+      "reason": "Socket binding EPERM and watcher EMFILE in sandbox. Four mirror module-scope fake-agent failures passed on focused retry. Full root npm test supersedes the mirror result.",
+      "supplementalSha256": {
+        "npm-test-failures.tsv": "1e016f3281f399a9931a763a765589de9ed9de7e69fad002a9a0a30fe6a16d9f",
+        "npm-test-approval.log": "a4587ece128eb0c97c190440b79133a0670bcb9df504e4c5154857e19b063c76",
+        "socket-probe.log": "62114e7b575db0432f531c169280e5b16addf76843ffa9b1a0c5e396b9d73522",
+        "fs-watch-probe.log": "43bc2c19001bbdd58a2d842c6ed8fb2a9c39bdb191c6b61a35fd32647830afc2",
+        "npm-test-fake-agent-retry.log": "aea4e975dff5c6dc9911a2e3bcdf2d059584dc16f8e2a334f21b1046c3416d8a"
+      }
+    },
+    "npm-build": {
+      "command": "npm run build",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "209ddca8561b210f60c0d344c0e57230c3ec882d46a6e19a94c328aed299b9a8"
+      }
+    },
+    "npm-build-desktop": {
+      "command": "npm run build:desktop",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "c70fd29327f3abca8085bb980124c3d24f8f8681ee9af05c1a140efbe24fc211"
+      }
+    },
+    "rust-test-parity": {
+      "command": "npm run rust:test:parity",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "dadbfd45e881ab00487c4e85dca09136d536dd7313b3cc58784ab7041ac7b980"
+      }
+    },
+    "cargo-fmt": {
+      "command": "cargo fmt --all -- --check",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "cargo-clippy": {
+      "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "731aa8a0431874d233d23940da1c8f9dfad3670c79b948da6e0e29f457e6d119"
+      }
+    },
+    "cargo-test": {
+      "command": "cargo test --workspace --locked",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "2f340f7c6151641e6b87237335eab22a100b66bc158ed80b56592b0b34689e30"
+      }
+    },
+    "m3-test": {
+      "command": "node scripts/rust/m3/test.mjs",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "47ebfe7e9c18963e46610cf6ee660b3dd25368f74d3e9bf69f8b8d598cbbdbcb"
+      }
+    },
+    "m3-stream-long": {
+      "command": "node scripts/rust/m3/stream-test.mjs --long",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "1225b3bfbc8b2db7ea0aa9932925371fa760447ef1ee7b01c6cfb7790aad8952"
+      }
+    },
+    "m3-adapter": {
+      "command": "node --test scripts/rust/m3/adapter-test.mjs",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "4f74b302bcb79d24f09bfff6dce5249c4c37cac0bdfd9c01b36e29c751c910c0"
+      }
+    },
+    "m4-paint-regression": {
+      "command": "node scripts/rust/m4/paint-regression.mjs",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "15821695143e414969982b05c073c148947de20207cec7361f3931ca6b78994c"
+      }
+    },
+    "m4-perf-regression": {
+      "command": "node scripts/rust/m4/perf-regression.mjs",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "3f787e985d5044d5ebaf9f85bbf4f5ba3e8b93f59661cd1a6b43d4ef2ddbfef7"
+      }
+    },
+    "m2-self-test": {
+      "command": "node scripts/benchmarks/m2-retain-test.mjs --self-test",
+      "exit": 0,
+      "logSha256": {
+        "exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "log": "202cf79f4ce8dd9352d4e56eef1c552c4bf9bd99ebbe8e427d77e5bc3c33fd43"
+      }
+    }
+  },
+  "preservedArchiveSha256": {
+    "docs/rust-migration/evidence/oxide-20261213/README.md": "ea4cf055ef51286bda4e9138a144b86c34e753de91dcacf07ad057c631843701",
+    "docs/rust-migration/evidence/oxide-20261213/m2-retain.json.gz": "54204479961b965955bbdb46fa260861b0b05c618f155083570df8d4659731de",
+    "docs/rust-migration/evidence/oxide-20261213/m3-adapter.json": "e30a3542013d651c2be5c8281274e2186c277cd922f07b957a4cea2b6c1e00e1",
+    "docs/rust-migration/evidence/oxide-20261213/m3-baseline.json": "22e5696d28a4121f1e247e36918e3e7f3bc57607532d851f9e4962da2d71d57d",
+    "docs/rust-migration/evidence/oxide-20261213/m3-probe.json": "8c8824173a1a432ea8a56e25202a747c09bcab3d9af27ee5f33aadde80342bfb",
+    "docs/rust-migration/evidence/oxide-20261213/m3-stream.json": "36ce83e28b03a0921bc4ab12c0c6ec915f1c17b371af67b35e7c8fc40b2c7d94",
+    "docs/rust-migration/evidence/oxide-20261213/m4-baseline.json": "036a2807eec5f5b86326aacc53640a4a27e261769ad65d6298981d4e4ed1b25f",
+    "docs/rust-migration/evidence/oxide-20261213/m4-paint.json": "e153d65273742ce56e62d78c3643dc26323f8846accd64e4efd160f53476ad61",
+    "docs/rust-migration/evidence/oxide-20261213/m4-paint2.json": "af9c6035741ef2b18a9ee8a34e83013ff6bb2b4df2b05d7efa857200c2d78b7c",
+    "docs/rust-migration/evidence/oxide-20261213/m4-perf.json.gz": "4df6407441796048f53feb02adf1aa24d16cb434c5ed8980b6b9ef16bbbd6938",
+    "docs/rust-migration/evidence/oxide-20261213/m4-perf2.json.gz": "5c06bc1c605a100d03dbe19390c106eae0ed79b73682c1c76ecd013e22fd2803",
+    "docs/rust-migration/evidence/oxide-20261213/m4-text.json": "763edb56c966e7c4bb47c85431042453d1b96137c40fea33ae5915b495370ef9",
+    "docs/rust-migration/evidence/oxide-20261213/provenance.json": "a77cfe6158c70e9ab874f6f77df1dbd74d5549bac6de34d5f7a8381dd142d43d",
+    "docs/rust-migration/m2-baseline.json": "5ec6f95f8796c10a38d62756649118a90bd5d8ab08ad5b8e53dff7d4322d7362",
+    "docs/rust-migration/m2-chrome.json": "99efeffb5bf90fa6e84d0e37724d8da6466d1006cc3eb0cdba93b58cc7707b5c",
+    "docs/rust-migration/m2-extended-baseline.json": "d1cf0561f15145211b53ee10283e9682c245757944177f2a2f12a5b51f3760e2",
+    "docs/rust-migration/m2-extended-candidate.json": "cccbabdac7da23ffde04c371195c45682cda975a2baf1fd6764ccb4326bd13e6",
+    "docs/rust-migration/m2-first.json": "5c70c633dc892a2450026fa6c89e037a30cb1ff53722bc04918a271a96ff0303",
+    "docs/rust-migration/m2-life-baseline.json": "d91002b927c7f2c295a2464367634637c65b218f36e62f58a064dc21c1596978",
+    "docs/rust-migration/m2-life-candidate.json": "3c43a12afe499e881ec9bad1b4db64d3d6ac9b7e080a4d1418c1354ee0d70c82",
+    "docs/rust-migration/m2-lifecycle.json": "0acd3797deede241a5be1a12aa86f9c3cafdda4fffa6f9fdb34b22799b95aa68",
+    "docs/rust-migration/m2-oracle-aa.json": "11d3082e795d6e9d0dcc503977acd79a3fe1d6c7715a33e19e808125c3e967dc",
+    "docs/rust-migration/m2-oracle-compare.json": "0a91476a23fa4e7f5119f050c44e19987f3b801e76a93e45edff426ac07ddf89",
+    "docs/rust-migration/m2-oracle-profile.json": "b8ffbd3e20611375ed6379c3c76db1e3d0978aed62b236148461d22353bb9afc",
+    "docs/rust-migration/m2-overrides.json": "157bff4ed428d5560edde320d12ceb867e079faf36367fa55d417961007fd4ce",
+    "docs/rust-migration/m2-pre-replay.json": "6a34d36a1dbe5d5b3519a9e0a73c1cc7aa6484e83d2d08a8742c60ce045ec18b",
+    "docs/rust-migration/m2-second.json": "bb9b16b2f09e4f315cbfdf52359e67703c0926f1f8b0e67e21112c644806cfb0",
+    "docs/rust-migration/m2-second.patch": "01c2653d2ab3c10206f438a65a5a4c038ebbe4248d1e79a9c3dbfb35889e1a4d"
+  },
+  "disposableMirrorDiagnostics": {
+    "preflight-attempt": {
+      "exit": 1,
+      "finding": "Host Python 3.9 lacks hashlib.file_digest.",
+      "logSha256": "b10719bdc7bd169339fcae1021e6efdfb5c762fc34c63fab64740d7a75a89134",
+      "exitSha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "preflight-layout-attempt": {
+      "exit": 1,
+      "finding": "Workspace link targeted root rather than the mirror.",
+      "logSha256": "342eca695cb1d495bb3cf2b3b71c34c4ee984d75b4c1ccd45c8996dbf3002ce7",
+      "exitSha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "preflight-report-attempt": {
+      "exit": 1,
+      "finding": "Preflight reporting hit StopIteration after checking sources and links.",
+      "logSha256": "ab72749b170822c928d9ec7a0c490c8cfea45aa1fd806f7bc34135de6a878094",
+      "exitSha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "preflight": {
+      "exit": 0,
+      "finding": "Final preflight verified 1544 sources and workspace links.",
+      "logSha256": "2795f21f8bca447b8101007fd3175e1e394cf28406c668bfabd29bfb13e0ea31",
+      "exitSha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "socket-probe": {
+      "exit": 1,
+      "finding": "Sandbox denies TCP loopback and Unix socket bind with EPERM.",
+      "logSha256": "62114e7b575db0432f531c169280e5b16addf76843ffa9b1a0c5e396b9d73522",
+      "exitSha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "fs-watch-probe": {
+      "exit": 1,
+      "finding": "Sandbox watcher reproduced EMFILE.",
+      "logSha256": "43bc2c19001bbdd58a2d842c6ed8fb2a9c39bdb191c6b61a35fd32647830afc2",
+      "exitSha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "npm-test-fake-agent-retry": {
+      "exit": 0,
+      "finding": "Four mirror module-scope failures passed on focused retry.",
+      "logSha256": "aea4e975dff5c6dc9911a2e3bcdf2d059584dc16f8e2a334f21b1046c3416d8a",
+      "exitSha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  }
+}

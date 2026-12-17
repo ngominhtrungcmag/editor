@@ -25,12 +25,23 @@ name = "orbital-math"
 version = "0.1.0"
 
 [[package]]
+name = "orbital-render"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "orbital-wasm"
 version = "0.1.0"
 dependencies = [
  "orbital-math",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "orbital-worker"
+version = "0.1.0"
 
 [[package]]
 name = "proc-macro2"

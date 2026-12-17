@@ -750,7 +750,9 @@ const codexText = `# preserve\n[mcp_servers.diffusion-tauri2]\ncommand = ${oldJs
 const codex = await set("codex", codexText);
 const aclConfig = await set("antigravity", cursorText);
 await run("/bin/chmod", ["+a", "everyone deny write", aclConfig]);
-const openCode = await set("opencode2", `{"mcp":{"diffusion-tauri2":{"type":"local","command":[${oldJson},"mcp"]}}}`);
+const aclBefore = await lstat(aclConfig, { bigint: true });
+const openCodeText = `{"mcp":{"diffusion-tauri2":{"type":"local","command":[${oldJson},"mcp"]}}}`;
+const openCode = await set("opencode2", openCodeText);
 const customEntry = `{"mcpServers":{"diffusion-tauri2":{"command":${oldJson},"args":["mcp","--byok"]}}}`;
 const custom = await set("claude-code", customEntry);
 const mixedArgs = `{"mcpServers":{"diffusion-tauri2":{"command":${oldJson},"args":["mcp",false]}}}`;
@@ -776,9 +778,54 @@ assert.equal(await readFile(tagged, "utf8"), cursorText);
 assert.equal((await lstat(tagged, { bigint: true })).ino, taggedBefore.ino);
 assert.equal((await run("/usr/bin/xattr", ["-p", attribute, tagged])).stdout.trim(), "preserve");
 
-// macOS can attach provenance even to files created by the fixture.
-const plain = async (path) => !(await run("/usr/bin/xattr", [path])).stdout.trim();
-const [cursorPlain, codexPlain, openCodePlain] = await Promise.all([cursor, codex, openCode].map(plain));
+const native = darwinMetadata;
+const { acl_get_fd_np, flistxattr } = native;
+const errno = new Int32Array(toArrayBuffer(native.__error(), 0, 4));
+const provenance = Buffer.from("com.apple.provenance\0");
+const metadataFixture = join(root, "metadata.json");
+await writeFile(metadataFixture, "old", { mode: 0o600 });
+const metadataBefore = await lstat(metadataFixture, { bigint: true });
+const replace = async () => "replacement";
+const list = (names, length = BigInt(names.length)) => (_fd, address, capacity) => {
+  new Uint8Array(toArrayBuffer(address, 0, Number(capacity))).set(names);
+  return length;
+};
+try {
+  native.flistxattr = list(provenance);
+  for (const code of [osConstants.errno.EIO, osConstants.errno.EACCES, 0]) {
+    errno[0] = osConstants.errno.ENOENT;
+    native.acl_get_fd_np = () => {
+      if (code) errno[0] = code;
+      return null;
+    };
+    assert.equal(await repairExisting(aclConfig, false, replace), false);
+  }
+  native.acl_get_fd_np = acl_get_fd_np;
+  assert.equal(await repairExisting(aclConfig, false, replace), false);
+  for (const enumerate of [
+    () => -1n,
+    list(provenance, 1n),
+    list(provenance, BigInt(provenance.length + 1)),
+    list(provenance.subarray(0, -1), BigInt(provenance.length)),
+    list(Buffer.from("com.apple.quarantine\0")),
+  ]) {
+    native.flistxattr = enumerate;
+    assert.equal(await repairExisting(metadataFixture, false, replace), false);
+  }
+  for (const failedCall of [2, 3]) {
+    let calls = 0;
+    native.flistxattr = (...args) => ++calls === failedCall ? -1n : flistxattr(...args);
+    assert.equal(await repairExisting(metadataFixture, false, replace), false);
+    assert.equal(calls, failedCall);
+  }
+  assert.equal(await readFile(metadataFixture, "utf8"), "old");
+  assert.equal((await lstat(metadataFixture, { bigint: true })).ino, metadataBefore.ino);
+  native.flistxattr = list(provenance);
+  assert.equal(await repairExisting(metadataFixture, false, replace), true);
+  assert.equal(await readFile(metadataFixture, "utf8"), "replacement");
+} finally {
+  Object.assign(native, { acl_get_fd_np, flistxattr });
+}
 const expected = { channel: "settings:repair", data: null, binary, executable, home };
 assert.equal((await desktopSettings({ ...expected, executable: join(dirname(executable), "fake") })).repaired, 0);
 const fakeHome = join(root, "fake-home");
@@ -791,22 +838,23 @@ await writeFile(plist, plistText.replace("studio.diffusion.orbital.tauri2", "stu
 assert.equal((await desktopSettings(expected)).repaired, 0);
 assert.equal(await readlink(cli), old);
 await writeFile(plist, plistText);
-assert.equal((await desktopSettings(expected)).repaired,
-  1 + [cursorPlain, codexPlain, openCodePlain].filter(Boolean).length);
+assert.equal((await desktopSettings(expected)).repaired, 4);
 assert.equal(await readlink(cli), binary);
 await assert.rejects(lstat(alias), { code: "ENOENT" });
-assert.equal(await readFile(cursor, "utf8"), cursorPlain
-  ? cursorText.replace(`"command":${oldJson}`, `"command":${JSON.stringify(binary)}`) : cursorText);
+const newJson = JSON.stringify(binary);
+assert.deepEqual(await readFile(cursor), Buffer.from(cursorText.replace(`"command":${oldJson}`, `"command":${newJson}`)));
 assert.equal((await lstat(cursor)).mode & 0o777, 0o640);
 assert.equal(await readFile(aclConfig, "utf8"), cursorText);
-assert.match((await run("/bin/ls", ["-ldne", aclConfig])).stdout, /deny write/);
-assert.equal(await readFile(codex, "utf8"), codexPlain ? codexText.replace(oldJson, JSON.stringify(binary)) : codexText);
-assert.equal(JSON.parse(await readFile(openCode, "utf8")).mcp["diffusion-tauri2"].command[0],
-  openCodePlain ? binary : old);
+assert.equal((await lstat(aclConfig, { bigint: true })).ino, aclBefore.ino);
+assert.match((await run("/bin/ls", ["-ldneb@", aclConfig])).stdout, /deny write/);
+assert.deepEqual(await readFile(codex), Buffer.from(codexText.replace(oldJson, newJson)));
+assert.deepEqual(await readFile(openCode), Buffer.from(openCodeText.replace(oldJson, newJson)));
 assert.equal(await readFile(custom, "utf8"), customEntry);
 assert.equal(await readFile(mixed, "utf8"), mixedArgs);
 assert.equal(await readFile(malformed, "utf8"), "{broken");
 assert.equal(await readFile(externalConfig, "utf8"), cursorText);
+assert.equal(await readlink(windsurfDir), outside);
+assert.equal(await readlink(directLink), externalConfig);
 assert.equal((await desktopSettings(expected)).repaired, 0);
 const racing = join(root, "racing");
 await writeFile(racing, "old");
@@ -821,6 +869,40 @@ assert.equal(await repairExisting(racing, false, async () => {
   return "replacement";
 }), false);
 assert.equal(await readFile(racing, "utf8"), "changed outside");
+assert.equal(await repairExisting(racing, false, async () => {
+  await chmod(racing, 0o400);
+  return "replacement";
+}), false);
+assert.equal((await lstat(racing)).mode & 0o777, 0o400);
+assert.equal(await readFile(racing, "utf8"), "changed outside");
+
+const stagedRaceDir = join(root, "staged-race");
+await mkdir(stagedRaceDir);
+const stagedRace = join(stagedRaceDir, "config");
+await writeFile(stagedRace, "old", { mode: 0o600 });
+const stagedRaceBefore = await lstat(stagedRace, { bigint: true });
+const probe = await open(stagedRace, "r");
+const fileHandle = Object.getPrototypeOf(probe);
+await probe.close();
+const sync = fileHandle.sync;
+let swapped;
+fileHandle.sync = async function () {
+  await sync.call(this);
+  const entry = (await readdir(stagedRaceDir)).find((name) => name.startsWith(".orbital-repair-"));
+  assert.ok(entry);
+  swapped = join(stagedRaceDir, entry);
+  await rename(swapped, join(stagedRaceDir, "displaced"));
+  await writeFile(swapped, "replacement", { mode: 0o600 });
+};
+try {
+  assert.equal(await repairExisting(stagedRace, false, async () => "replacement"), false);
+} finally {
+  fileHandle.sync = sync;
+}
+assert.ok(swapped);
+assert.equal(await readFile(swapped, "utf8"), "replacement");
+assert.equal(await readFile(stagedRace, "utf8"), "old");
+assert.equal((await lstat(stagedRace, { bigint: true })).ino, stagedRaceBefore.ino);
 const inheritedDir = join(root, "inherited");
 await mkdir(inheritedDir);
 const inherited = join(inheritedDir, "config");
@@ -838,11 +920,7 @@ const denied = join(deniedDir, "config");
 await writeFile(denied, "old");
 await chmod(deniedDir, 0o500);
 try {
-  if (await plain(denied)) {
-    await assert.rejects(repairExisting(denied, false, async () => "replacement"), { code: /^(EACCES|EPERM)$/ });
-  } else {
-    assert.equal(await repairExisting(denied, false, async () => "replacement"), false);
-  }
+  await assert.rejects(repairExisting(denied, false, async () => "replacement"), { code: /^(EACCES|EPERM)$/ });
   assert.equal(await readFile(denied, "utf8"), "old");
 } finally {
   await chmod(deniedDir, 0o700);

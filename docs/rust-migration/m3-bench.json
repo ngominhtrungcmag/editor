@@ -1,0 +1,324 @@
+{
+  "baseline": "c04e3806d82163461129bb76059016d69296dbc0",
+  "platform": {
+    "os": "darwin",
+    "version": "27.3.0",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro"
+  },
+  "node": "v26.15.0",
+  "cargoToolchain": "1.99.0",
+  "mediabunny": "1.50.6",
+  "binarySha256": "454bb673852b2c52921daf5b6865a00afa214dbae9c7f1eaebfa680eff0ffd58",
+  "sourceSha256": {
+    "rust/Cargo.lock": "9e3a58869c61ff74d9f519d37a03f4a064a6a686412fc82a5917b7b9ceb0f917",
+    "rust/crates/orbital-worker/src/main.rs": "c2d3e13f31097b67dcf91cc9f7fc464f492ecca13ced464769dc08e3d95d95fe",
+    "rust/crates/orbital-worker/src/wav.rs": "bb57ba0c52c4562a4f885cd4f5a57042a73361e65c1f536a720cd6da52d7f00b",
+    "scripts/rust/m3/host.mjs": "2c2a6b6396a10f32a6a2c1ba833756552c0a31dddd0482a597be43971366d1df",
+    "scripts/rust/m3/fixtures.mjs": "d9f5e7eece10f703d6bbb4b5ded0f052af2604c5389313000aa69831f7e5b5e1",
+    "scripts/rust/m3/oracle.mjs": "3291f0dae3d6256400c1ac2bfe55e1b9f942590cae51808ab3394c54bfc0de04",
+    "scripts/rust/m3/bench.mjs": "2974344f576c9679e230e13adff9bd9d7cd12d8dfd6e18450832fd5cc1e9a6b7",
+    "apps/web/src/dapi/handlers/probe.ts": "b78de9bc4c65ffe883dc3b34508344d7440256876414eb2971418cfaf65ea987",
+    "packages/runtime/src/media/transcode.ts": "2201fd618b1476e0ac9c73ea3d78c5a0f7c545b570fe92a911a3d6d2527644a4"
+  },
+  "coldProbeMs": {
+    "native": 10.103042000000016,
+    "ts": 3.8432090000000017
+  },
+  "probe": {
+    "frames": 50200,
+    "bytes": 200854,
+    "sha256": "1e99c9f14531bff1bc1a0fa1986caf0a7243fcc948bc0106abbc456bf1c69a0a",
+    "warmups": [
+      {
+        "first": "native",
+        "nativeMs": 0.4471250000000282,
+        "tsMs": 0.5092500000000086
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.38437499999997726,
+        "tsMs": 0.34712500000000546
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.28199999999998226,
+        "tsMs": 0.3230000000000359
+      }
+    ],
+    "raw": [
+      {
+        "first": "ts",
+        "nativeMs": 0.9415000000000191,
+        "tsMs": 0.22954100000004019
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.2896250000000009,
+        "tsMs": 0.3234170000000063
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.5041250000000446,
+        "tsMs": 0.21775000000002365
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.3069590000000062,
+        "tsMs": 0.7545000000000073
+      },
+      {
+        "first": "ts",
+        "nativeMs": 1.651625000000024,
+        "tsMs": 0.40270799999996143
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.27187500000002274,
+        "tsMs": 0.401457999999991
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.4997500000000059,
+        "tsMs": 0.28691700000001674
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.19691700000004175,
+        "tsMs": 0.20337500000005093
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.3335840000000303,
+        "tsMs": 0.22066599999999426
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.10954200000003311,
+        "tsMs": 0.19037499999996044
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.169667000000004,
+        "tsMs": 0.1330000000000382
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.12091700000001993,
+        "tsMs": 0.1749590000000012
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.15574999999995498,
+        "tsMs": 0.13083299999999554
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.1490419999999517,
+        "tsMs": 0.18729200000001356
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.22845799999998917,
+        "tsMs": 0.13512499999995953
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.2051249999999527,
+        "tsMs": 0.241958000000011
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.3842920000000163,
+        "tsMs": 0.13329200000003993
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.18895799999995688,
+        "tsMs": 0.3667499999999677
+      },
+      {
+        "first": "ts",
+        "nativeMs": 0.2998340000000326,
+        "tsMs": 0.32974999999999
+      },
+      {
+        "first": "native",
+        "nativeMs": 0.16712499999999864,
+        "tsMs": 0.21612500000003365
+      }
+    ],
+    "nativeMs": {
+      "p50": 0.25016650000000595,
+      "p95": 0.9415000000000191
+    },
+    "tsMs": {
+      "p50": 0.21920800000000895,
+      "p95": 0.40270799999996143
+    }
+  },
+  "analysis": {
+    "frames": 4000000,
+    "bytes": 16000044,
+    "peaksPerSecond": 97,
+    "sha256": "274e4c930b87fed646decabe83fdf7e4c02b3c89fd2a5c8c6a132688672589bd",
+    "warmups": [
+      {
+        "first": "native",
+        "nativeMs": 12.534500000000037,
+        "tsMs": 101.03212500000001
+      },
+      {
+        "first": "ts",
+        "nativeMs": 17.26183299999991,
+        "tsMs": 102.27016700000001
+      },
+      {
+        "first": "native",
+        "nativeMs": 14.072666000000027,
+        "tsMs": 103.87841700000001
+      }
+    ],
+    "raw": [
+      {
+        "first": "ts",
+        "nativeMs": 13.896041999999966,
+        "tsMs": 98.92383300000006
+      },
+      {
+        "first": "native",
+        "nativeMs": 10.365084000000024,
+        "tsMs": 101.68054200000006
+      },
+      {
+        "first": "ts",
+        "nativeMs": 92.66058300000009,
+        "tsMs": 144.52641700000015
+      },
+      {
+        "first": "native",
+        "nativeMs": 273.01766699999985,
+        "tsMs": 120.37866599999984
+      },
+      {
+        "first": "ts",
+        "nativeMs": 17.35208300000022,
+        "tsMs": 153.71162500000014
+      },
+      {
+        "first": "native",
+        "nativeMs": 10.642457999999806,
+        "tsMs": 156.2104999999999
+      },
+      {
+        "first": "ts",
+        "nativeMs": 27.448791000000256,
+        "tsMs": 121.79404199999999
+      },
+      {
+        "first": "native",
+        "nativeMs": 12.617541999999958,
+        "tsMs": 143.30650000000014
+      },
+      {
+        "first": "ts",
+        "nativeMs": 17.394207999999708,
+        "tsMs": 141.96050000000014
+      },
+      {
+        "first": "native",
+        "nativeMs": 11.571083000000272,
+        "tsMs": 131.7506669999998
+      },
+      {
+        "first": "ts",
+        "nativeMs": 32.17379200000005,
+        "tsMs": 145.19458299999997
+      },
+      {
+        "first": "native",
+        "nativeMs": 15.998041999999714,
+        "tsMs": 122.18604200000027
+      },
+      {
+        "first": "ts",
+        "nativeMs": 102.32712500000025,
+        "tsMs": 263.86466599999994
+      },
+      {
+        "first": "native",
+        "nativeMs": 43.99616699999979,
+        "tsMs": 317.14633300000014
+      },
+      {
+        "first": "ts",
+        "nativeMs": 35.788792000000285,
+        "tsMs": 255.1417919999999
+      },
+      {
+        "first": "native",
+        "nativeMs": 12.734875000000102,
+        "tsMs": 110.09887499999968
+      },
+      {
+        "first": "ts",
+        "nativeMs": 85.4327089999997,
+        "tsMs": 180.59741699999995
+      },
+      {
+        "first": "native",
+        "nativeMs": 20.391625000000204,
+        "tsMs": 195.59637500000008
+      },
+      {
+        "first": "ts",
+        "nativeMs": 22.697834000000512,
+        "tsMs": 382.72558299999946
+      },
+      {
+        "first": "native",
+        "nativeMs": 22.094874999999774,
+        "tsMs": 108.87812500000018
+      }
+    ],
+    "nativeMs": {
+      "p50": 21.24324999999999,
+      "p95": 102.32712500000025
+    },
+    "tsMs": {
+      "p50": 143.91645850000015,
+      "p95": 317.14633300000014
+    }
+  },
+  "ffprobe": {
+    "available": true,
+    "version": "ffprobe version 9.1 Copyright (c) 2007-2026 the FFmpeg developers",
+    "configuration": "configuration: --prefix=/opt/homebrew/Cellar/ffmpeg/9.1 --enable-shared --enable-pthreads --enable-version3 --cc=clang --host-cflags= --host-ldflags= --enable-ffplay --enable-gpl --enable-libsvtav1 --enable-libopus --enable-libx264 --enable-libmp3lame --enable-libdav1d --enable-libvmaf --enable-libvpx --enable-libx265 --enable-openssl --enable-videotoolbox --enable-audiotoolbox --disable-libxcb --disable-xlib --enable-neon",
+    "fixtures": [
+      {
+        "stream": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "8000",
+          "channels": 1,
+          "duration_ts": 12001
+        },
+        "format": {
+          "format_name": "wav",
+          "duration": "1.500125"
+        }
+      },
+      {
+        "stream": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "44100",
+          "channels": 2,
+          "duration_ts": 50200
+        },
+        "format": {
+          "format_name": "wav",
+          "duration": "1.138322"
+        }
+      }
+    ]
+  }
+}

@@ -147,6 +147,19 @@ export async function rememberProject(project: ProjectInfo, collectionId?: strin
   return record;
 }
 
+export type RecentImport = Pick<ProjectRecord, 'dir' | 'id' | 'recordedAt' | 'lastOpenedAt'>;
+
+export async function importRecentProjects(entries: RecentImport[]): Promise<void> {
+  const db = await dbPromise;
+  const tx = db.transaction('projects', 'readwrite');
+  for (const { dir, id, recordedAt, lastOpenedAt } of entries) {
+    if (await tx.store.getKey(dir) === undefined) {
+      await tx.store.add({ ...placeholderRecord(dir, recordedAt, lastOpenedAt), id });
+    }
+  }
+  await tx.done;
+}
+
 /**
  * Brings the record for `project` up to date with what its folder says,
  * without marking it opened — for a project that changed while it was open,

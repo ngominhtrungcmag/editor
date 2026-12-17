@@ -1,0 +1,11 @@
+whitespace	0
+typescript	0
+vite	0
+cargo-test	0
+cargo-release	0
+node	0
+bun	0
+vitest-web	0
+vitest-agent	0
+smoke-build	0
+Packaged smoke runtime requires the separate GUI preflight.

@@ -1,0 +1,1105 @@
+{
+  "schema": 1,
+  "status": "PASS",
+  "platform": {
+    "os": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "node": "v26.15.0"
+  },
+  "contracts": "PASS",
+  "provenance": {
+    "head": "c04e3806d82163461129bb76059016d69296dbc0",
+    "toolchain": "1.99.0",
+    "bindgenVersion": "wasm-bindgen 0.2.117",
+    "inputs": {
+      "package-lock.json": "70ef4314b7c3fc4d30680a8d54022b3cb58dbb739acd00a27b1e3bc944b03166",
+      "rust/Cargo.toml": "b16e3ecebb86f0225e694cb714872bf98ff2e9a99ac059439badef5058c89ffc",
+      "rust/Cargo.lock": "9e3a58869c61ff74d9f519d37a03f4a064a6a686412fc82a5917b7b9ceb0f917",
+      "rust/rust-toolchain.toml": "f85f74c3f9bf13cfb68855f5e125bbd206d6e07440f7d3145a5872ad14e2bdb2",
+      "rust/crates/orbital-render/Cargo.toml": "c22b63f461d186c3cbac8fe7160a8270e1825ab90e4c17ecfec5c9772fffa243",
+      "rust/crates/orbital-render/src/lib.rs": "37ab498805e3a031bac0ca85eb765b9d1830f51924b1468e6e0f2e2b171be42f",
+      "scripts/rust/m4/test.mjs": "72161c0694aafdd5c00f010f2b4ce0f15d9d61d8f1ca11fea29fbd149dd0e8da",
+      "scripts/rust/m4/scene.mjs": "eee3dcc7b20958536f9f7ae4e04cba8f9fced7bdd91e4138968f964c5b2c2b68",
+      "scripts/rust/m4/gpu.mjs": "d8f6f7560ea658f25cf052c4b99d7bc4cea25ca21204da3bc75f0e8f21974d48",
+      "scripts/rust/m4/fixtures.mjs": "da776a94ee43d82efbbffba164ac23e8785a96701ab622a42cc269fd8fdd7199",
+      "scripts/rust/m4/browser.mjs": "4e35cee7717301818cd27c2af74478618efd878109eda27a8c5f8038b148996a",
+      "scripts/rust/m4/electron.mjs": "6123ecb0a2dd84464d1f1bd28c6d31604111892c744d05f2fbecdf632299b22b",
+      "scripts/rust/m4/koota-static.mjs": "479892c524e1073ad6d59feaee505b6988e5134f40569fa9ad9f7b261ddf02b1",
+      "packages/runtime/src/systems/render.ts": "61fbe1c3f8f1d9c924c882b0a137f073c3aca470537a8ce66c0aa5e6ca62959c",
+      "packages/reconciler/src/document.ts": "1d576be8791c6a3b47f1b2470536c36288fcece5b9a6fc6af672d5d05b9f6d94"
+    },
+    "wasm": {
+      "bytes": 47252,
+      "sha256": "3f285c682486c51f6f1a8e0b491cc29deb48ae3cd8f362921d40e8d9e4b74960"
+    },
+    "browserBundle": "209a3e7ba46970e3153d6198312274e1109480b43662849cc7637cedd120493c"
+  },
+  "cold": {
+    "wasmMs": 1.699999988079071,
+    "webgpuMs": 9.299999997019768,
+    "firstFrameMs": 17.100000008940697,
+    "canvasFrameMs": 15.5
+  },
+  "golden": {
+    "integer": {
+      "ssim": [
+        1,
+        0.9999999999999999,
+        1,
+        1
+      ],
+      "regions": {
+        "edge": {
+          "pixels": 196,
+          "errors": 0,
+          "max": 0,
+          "meanMaxError": 0
+        },
+        "interior": {
+          "pixels": 525,
+          "errors": 0,
+          "max": 0,
+          "meanMaxError": 0
+        },
+        "clear": {
+          "pixels": 4335,
+          "errors": 0,
+          "max": 0,
+          "meanMaxError": 0
+        }
+      },
+      "samples": [
+        {
+          "x": 0,
+          "y": 0,
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "canvas": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gpu": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 8,
+          "y": 6,
+          "expected": [
+            15,
+            182,
+            100,
+            255
+          ],
+          "canvas": [
+            15,
+            182,
+            100,
+            255
+          ],
+          "gpu": [
+            15,
+            182,
+            100,
+            255
+          ]
+        },
+        {
+          "x": 50,
+          "y": 14,
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "canvas": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gpu": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "pass": true
+    },
+    "overlap": {
+      "ssim": [
+        1,
+        1,
+        1,
+        0.9999918891854969
+      ],
+      "regions": {
+        "edge": {
+          "pixels": 712,
+          "errors": 96,
+          "max": 1,
+          "meanMaxError": 0.1348314606741573
+        },
+        "interior": {
+          "pixels": 3066,
+          "errors": 528,
+          "max": 1,
+          "meanMaxError": 0.17221135029354206
+        },
+        "clear": {
+          "pixels": 3902,
+          "errors": 0,
+          "max": 0,
+          "meanMaxError": 0
+        }
+      },
+      "samples": [
+        {
+          "x": 0,
+          "y": 0,
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "canvas": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gpu": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 12,
+          "y": 12,
+          "expected": [
+            128,
+            0,
+            0,
+            128
+          ],
+          "canvas": [
+            128,
+            0,
+            0,
+            128
+          ],
+          "gpu": [
+            128,
+            0,
+            0,
+            128
+          ]
+        },
+        {
+          "x": 68,
+          "y": 60,
+          "expected": [
+            0,
+            0,
+            128,
+            128
+          ],
+          "canvas": [
+            0,
+            0,
+            128,
+            128
+          ],
+          "gpu": [
+            0,
+            0,
+            128,
+            128
+          ]
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "expected": [
+            64,
+            0,
+            128,
+            192
+          ],
+          "canvas": [
+            64,
+            0,
+            128,
+            192
+          ],
+          "gpu": [
+            64,
+            0,
+            128,
+            191
+          ]
+        }
+      ],
+      "pass": true
+    },
+    "curves": {
+      "ssim": [
+        0.9939613839533475,
+        0.9992629734572966,
+        0.9994242320142466,
+        0.9991868911326096
+      ],
+      "regions": {
+        "edge": {
+          "pixels": 2210,
+          "errors": 13696,
+          "max": 70,
+          "meanMaxError": 6.197285067873303
+        },
+        "interior": {
+          "pixels": 3291,
+          "errors": 1381,
+          "max": 1,
+          "meanMaxError": 0.41962929200850807
+        },
+        "clear": {
+          "pixels": 8419,
+          "errors": 0,
+          "max": 0,
+          "meanMaxError": 0
+        }
+      },
+      "samples": [
+        {
+          "x": 0,
+          "y": 0,
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "canvas": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "gpu": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "pass": true
+    }
+  },
+  "runs": [
+    {
+      "fixture": "integer",
+      "pair": 0,
+      "warmup": true,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.9000000059604645
+    },
+    {
+      "fixture": "integer",
+      "pair": 1,
+      "warmup": true,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5999999940395355,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "integer",
+      "pair": 2,
+      "warmup": true,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.10000000894069672,
+      "gpuMs": 0.5999999940395355
+    },
+    {
+      "fixture": "integer",
+      "pair": 3,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "integer",
+      "pair": 4,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.4000000059604645
+    },
+    {
+      "fixture": "integer",
+      "pair": 5,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "integer",
+      "pair": 6,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.4000000059604645
+    },
+    {
+      "fixture": "integer",
+      "pair": 7,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.3999999910593033,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "integer",
+      "pair": 8,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "integer",
+      "pair": 9,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.7999999970197678,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "integer",
+      "pair": 10,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "integer",
+      "pair": 11,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "integer",
+      "pair": 12,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.30000001192092896
+    },
+    {
+      "fixture": "integer",
+      "pair": 13,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.3999999910593033,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "integer",
+      "pair": 14,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "integer",
+      "pair": 15,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.3999999910593033,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "integer",
+      "pair": 16,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.6000000089406967
+    },
+    {
+      "fixture": "integer",
+      "pair": 17,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.29999999701976776,
+      "canvasMs": 0.20000000298023224
+    },
+    {
+      "fixture": "integer",
+      "pair": 18,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "integer",
+      "pair": 19,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "integer",
+      "pair": 20,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.4000000059604645
+    },
+    {
+      "fixture": "integer",
+      "pair": 21,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.3999999910593033,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "integer",
+      "pair": 22,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 0,
+      "warmup": true,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.7999999970197678
+    },
+    {
+      "fixture": "overlap",
+      "pair": 1,
+      "warmup": true,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 2,
+      "warmup": true,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 3,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "overlap",
+      "pair": 4,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.10000000894069672,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 5,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.3999999910593033,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 6,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 7,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "overlap",
+      "pair": 8,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.4000000059604645
+    },
+    {
+      "fixture": "overlap",
+      "pair": 9,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "overlap",
+      "pair": 10,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 11,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.29999999701976776,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 12,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 13,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "overlap",
+      "pair": 14,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.4000000059604645
+    },
+    {
+      "fixture": "overlap",
+      "pair": 15,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.29999999701976776,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 16,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "overlap",
+      "pair": 17,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.29999999701976776,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 18,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 19,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.29999999701976776,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 20,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.29999999701976776
+    },
+    {
+      "fixture": "overlap",
+      "pair": 21,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.29999999701976776,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "overlap",
+      "pair": 22,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "curves",
+      "pair": 0,
+      "warmup": true,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.19999998807907104,
+      "gpuMs": 1.2000000029802322
+    },
+    {
+      "fixture": "curves",
+      "pair": 1,
+      "warmup": true,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.20000000298023224
+    },
+    {
+      "fixture": "curves",
+      "pair": 2,
+      "warmup": true,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.19999998807907104,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "curves",
+      "pair": 3,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0.20000000298023224
+    },
+    {
+      "fixture": "curves",
+      "pair": 4,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.20000000298023224,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "curves",
+      "pair": 5,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "curves",
+      "pair": 6,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.20000000298023224,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "curves",
+      "pair": 7,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "curves",
+      "pair": 8,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.5999999940395355
+    },
+    {
+      "fixture": "curves",
+      "pair": 9,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.4000000059604645,
+      "canvasMs": 0.09999999403953552
+    },
+    {
+      "fixture": "curves",
+      "pair": 10,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.10000000894069672,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "curves",
+      "pair": 11,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "curves",
+      "pair": 12,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "curves",
+      "pair": 13,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0.20000000298023224
+    },
+    {
+      "fixture": "curves",
+      "pair": 14,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "curves",
+      "pair": 15,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.3999999910593033,
+      "canvasMs": 0.20000000298023224
+    },
+    {
+      "fixture": "curves",
+      "pair": 16,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.4000000059604645
+    },
+    {
+      "fixture": "curves",
+      "pair": 17,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "curves",
+      "pair": 18,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.5
+    },
+    {
+      "fixture": "curves",
+      "pair": 19,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0
+    },
+    {
+      "fixture": "curves",
+      "pair": 20,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.10000000894069672,
+      "gpuMs": 0.3999999910593033
+    },
+    {
+      "fixture": "curves",
+      "pair": 21,
+      "warmup": false,
+      "order": [
+        "gpu",
+        "canvas"
+      ],
+      "gpuMs": 0.5,
+      "canvasMs": 0.10000000894069672
+    },
+    {
+      "fixture": "curves",
+      "pair": 22,
+      "warmup": false,
+      "order": [
+        "canvas",
+        "gpu"
+      ],
+      "canvasMs": 0.09999999403953552,
+      "gpuMs": 0.4000000059604645
+    }
+  ],
+  "runtime": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.114 Electron/43.1.1 Safari/537.36",
+  "adapter": {
+    "vendor": "apple",
+    "architecture": "metal-3",
+    "fallback": false
+  },
+  "fallback": {
+    "unsupported": "unsupported",
+    "lost": "device-lost"
+  },
+  "diagnostics": [],
+  "electron": "43.1.1",
+  "chromium": "150.0.7871.114",
+  "gpuFeatureStatus": {
+    "2d_canvas": "enabled",
+    "direct_rendering_display_compositor": "disabled_off_ok",
+    "gpu_compositing": "enabled",
+    "multiple_raster_threads": "enabled_on",
+    "opengl": "enabled_on",
+    "rasterization": "enabled",
+    "raw_draw": "disabled_off_ok",
+    "skia_graphite": "enabled_on",
+    "trees_in_viz": "disabled_off",
+    "video_decode": "enabled",
+    "video_encode": "enabled",
+    "webgl": "enabled",
+    "webgpu": "enabled",
+    "webnn": "disabled_off"
+  }
+}

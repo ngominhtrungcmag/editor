@@ -558,6 +558,25 @@ fn reports_missing_and_rejects_corruption_without_publication() {
 }
 
 #[test]
+fn prepares_default_electron_profile_without_relaxing_private_staging() {
+    let fx = Fixture::new();
+    chmod(&fx.source, 0o755);
+    put(&fx.source, "ai-source.json", br#"{"source":"cloud"}"#);
+    chmod(&fx.source.join("ai-source.json"), 0o644);
+    chmod(&fx.staging, 0o755);
+    assert_eq!(
+        prepare(&fx.source, &fx.staging).unwrap_err().problem,
+        Problem::Permission
+    );
+    chmod(&fx.staging, 0o700);
+    assert_eq!(fx.prepare().outcome, Outcome::Published);
+    assert_eq!(
+        fs::metadata(&fx.source).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+}
+
+#[test]
 fn rejects_nonprivate_overlapping_and_symlinked_roots() {
     let fx = Fixture::new();
     assert_eq!(
@@ -587,7 +606,7 @@ fn rejects_nonprivate_overlapping_and_symlinked_roots() {
             .problem,
         Problem::Unsafe
     );
-    chmod(&fx.source, 0o755);
+    chmod(&fx.source, 0o775);
     assert_eq!(
         prepare(&fx.source, &fx.staging).unwrap_err().problem,
         Problem::Permission
@@ -743,4 +762,149 @@ fn skips_unsafe_source_entries_and_copies_valid_siblings() {
         assert!(!snapshot.join(path).exists());
     }
     assert_eq!(fs::read(outside).unwrap(), b"outside");
+}
+
+#[test]
+fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
+    let fx = Fixture::new();
+    fx.chat();
+    let recent = br#"[{"dir":"/fixture/My Project","id":"project_1","recordedAt":"2026-12-17T00:00:00.000Z","lastOpenedAt":"2026-12-17T01:00:00.000Z"}]"#;
+    put(&fx.source, "recent-projects.json", recent);
+    put(&fx.source, "agent-mcp.json", br#"["codex","cursor"]"#);
+    put(
+        &fx.source,
+        "credentials.vault",
+        b"synthetic safeStorage ciphertext",
+    );
+    let destination = fx.source.parent().unwrap().join("tauri-profile");
+    fx.prepare();
+    migration::install(&fx.staging, &destination).unwrap();
+    assert_eq!(
+        fs::read(destination.join("recent-projects.json")).unwrap(),
+        recent
+    );
+    assert_eq!(
+        fs::read(destination.join("agent-mcp.json")).unwrap(),
+        br#"["codex","cursor"]"#
+    );
+    assert!(destination.join("credentials-reentry-required").is_file());
+    assert!(!destination.join("credentials.vault").exists());
+    assert!(
+        fs::read_to_string(destination.join(META))
+            .unwrap()
+            .find("fixture-resume")
+            .is_none()
+    );
+    assert!(migration::install(&fx.staging, &destination).is_err());
+    put(&destination, "new-setting", b"preserve");
+    for agent in ["codex", "cursor"] {
+        put(&destination, &format!(".electron-mcp-{agent}.json"), b"fixture journal");
+    }
+    assert!(migration::rollback(&destination, |_| Err(())).is_err());
+    assert!(destination.is_dir());
+    migration::rollback(&destination, |agents| {
+        assert_eq!(agents, ["codex", "cursor"]);
+        Ok(())
+    }).unwrap();
+    assert!(!destination.exists());
+    assert_eq!(
+        fs::read(destination.with_extension("rollback").join("new-setting")).unwrap(),
+        b"preserve"
+    );
+    assert_eq!(
+        fs::read(fx.source.join("credentials.vault")).unwrap(),
+        b"synthetic safeStorage ciphertext"
+    );
+    migration::install(&fx.staging, &destination).unwrap();
+    assert!(migration::rollback(&destination, |_| panic!("rollback collision must precede MCP changes")).is_err());
+    assert!(destination.is_dir());
+}
+
+#[test]
+fn refuses_unsafe_handoffs_and_does_not_publish_a_partial_install() {
+    let fx = Fixture::new();
+    put(&fx.source, "agent-mcp.json", br#"["codex","codex"]"#);
+    assert_eq!(
+        prepare(&fx.source, &fx.staging).unwrap_err().problem,
+        Problem::Corrupt
+    );
+    put(&fx.source, "agent-mcp.json", br#"["codex"]"#);
+    put(&fx.source, "recent-projects.json", br#"[{"dir":"/fixture/../other","id":"","recordedAt":"2026-12-17T00:00:00.000Z","lastOpenedAt":"2026-12-17T01:00:00.000Z"}]"#);
+    assert_eq!(
+        prepare(&fx.source, &fx.staging).unwrap_err().problem,
+        Problem::Corrupt
+    );
+    fs::remove_file(fx.source.join("recent-projects.json")).unwrap();
+    fx.prepare();
+    let destination = fx.source.parent().unwrap().join("tauri-profile");
+    let prepared = fx.snapshot().join("prepared");
+    put(&prepared, "recent-projects.json", b"{interrupted");
+    assert_eq!(
+        migration::install(&fx.staging, &destination)
+            .unwrap_err()
+            .problem,
+        Problem::Corrupt
+    );
+    assert!(!destination.exists());
+    assert!(
+        !destination
+            .parent()
+            .unwrap()
+            .read_dir()
+            .unwrap()
+            .any(|entry| {
+                entry
+                    .unwrap()
+                    .file_name()
+                    .as_encoded_bytes()
+                    .starts_with(b".migration-install-")
+            })
+    );
+    fs::remove_file(prepared.join("recent-projects.json")).unwrap();
+    symlink(&fx.source, &destination).unwrap();
+    assert_eq!(
+        migration::install(&fx.staging, &destination)
+            .unwrap_err()
+            .problem,
+        Problem::Unsafe
+    );
+    assert!(destination.is_symlink());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn rejects_inheritable_acl_on_backup_and_destination_before_writing() {
+    let fx = Fixture::new();
+    fx.chat();
+    let rule =
+        "everyone allow read,readattr,readextattr,readsecurity,file_inherit,directory_inherit";
+    let chmod_acl = |operation, dir: &Path| {
+        assert!(
+            std::process::Command::new("/bin/chmod")
+                .args([operation, rule])
+                .arg(dir)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    chmod_acl("+a", &fx.staging);
+    assert_eq!(
+        prepare(&fx.source, &fx.staging).unwrap_err().problem,
+        Problem::Permission
+    );
+    assert_eq!(fx.staging.read_dir().unwrap().count(), 0);
+    chmod_acl("-a", &fx.staging);
+    fx.prepare();
+    let parent = fx.source.parent().unwrap().join("destination-parent");
+    fs::create_dir(&parent).unwrap();
+    chmod(&parent, 0o700);
+    chmod_acl("+a", &parent);
+    assert_eq!(
+        migration::install(&fx.staging, &parent.join("tauri"))
+            .unwrap_err()
+            .problem,
+        Problem::Permission
+    );
+    assert_eq!(parent.read_dir().unwrap().count(), 0);
 }

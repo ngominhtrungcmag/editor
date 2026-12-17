@@ -8,17 +8,19 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { compileFlags } from "./launch.mjs";
+import { resolveBun } from "./pinned-bun.mjs";
 
 const origin = "tauri://localhost";
 const stage = fileURLToPath(new URL("../../apps/desktop-tauri2/target/sidecars/", import.meta.url));
 const fixture = fileURLToPath(new URL("./chat-fixture.ts", import.meta.url));
 
 test("compiled chat host authorizes, streams, reconnects, cancels and shuts down", { timeout: 15000 }, async (t) => {
+  const bun = resolveBun();
   mkdirSync(stage, { recursive: true });
   const temp = mkdtempSync(join(stage, "agent-test-"));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const executable = join(temp, "agent-host");
-  execFileSync("bun", ["build", ...compileFlags, fixture, "--outfile", executable], { cwd: temp });
+  execFileSync(bun, ["build", ...compileFlags, fixture, "--outfile", executable], { cwd: temp });
   const child = spawn(executable, [], { env: {}, stdio: ["pipe", "pipe", "ignore"] });
   const exited = once(child, "close");
   t.after(async () => {

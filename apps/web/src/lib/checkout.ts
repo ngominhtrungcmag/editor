@@ -6,6 +6,7 @@ import { toast } from "somoto";
 
 import { api } from "./api";
 import { mainBridge } from "./ipc";
+import { beginTauriCallback, isTauriDesktop } from "./tauri-desktop";
 import { MAIN_CHANNELS } from "@desktop/main-channels";
 
 import type { BillingPeriod, PaidPlan, Plan, TopupCredits } from "@diffusionstudio/api-contract";
@@ -83,17 +84,19 @@ const ELECTRON_CHECKOUT_REDIRECT =
  * `purchase` rides along on the success URL so the success dialog can name what
  * was bought before the Stripe webhook has updated the account.
  */
-function successAndCancelUrls(
+async function successAndCancelUrls(
   purchase: { plan: PaidPlan } | { credits: number },
-): { successUrl: string; cancelUrl: string } {
+): Promise<{ successUrl: string; cancelUrl: string }> {
   const purchaseParams = Object.entries(purchase).map(([key, value]) => [key, String(value)]);
 
   if (window.desktop) {
-    const success = new URLSearchParams([["status", "success"], ...purchaseParams]);
-    return {
-      successUrl: `${ELECTRON_CHECKOUT_REDIRECT}?${success}`,
-      cancelUrl: `${ELECTRON_CHECKOUT_REDIRECT}?status=cancel`,
-    };
+    const redirect = isTauriDesktop() ? await beginTauriCallback("checkout") : ELECTRON_CHECKOUT_REDIRECT;
+    const success = new URL(redirect);
+    success.searchParams.set("status", "success");
+    for (const [key, value] of purchaseParams) success.searchParams.set(key, value);
+    const cancel = new URL(redirect);
+    cancel.searchParams.set("status", "cancel");
+    return { successUrl: success.href, cancelUrl: cancel.href };
   }
 
   const cancelUrl = window.location.href;
@@ -120,7 +123,7 @@ export async function startSubscriptionCheckout(input: {
   try {
     const { url } = await api.billing.subscribe.mutate({
       ...input,
-      ...successAndCancelUrls({ plan: input.plan }),
+      ...await successAndCancelUrls({ plan: input.plan }),
     });
     await openCheckoutUrl(url);
   } catch (err) {
@@ -134,7 +137,7 @@ export async function startTopupCheckout(
   try {
     const { url } = await api.billing.topup.mutate({
       creditQuantity,
-      ...successAndCancelUrls({ credits: topupCredits(creditQuantity) }),
+      ...await successAndCancelUrls({ credits: topupCredits(creditQuantity) }),
     });
     await openCheckoutUrl(url);
   } catch (err) {

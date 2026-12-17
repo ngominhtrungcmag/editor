@@ -1,0 +1,7 @@
+{
+  "identifier": "main",
+  "description": "Orbital’s packaged main webview",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-main-request", "core:event:allow-listen", "core:event:allow-unlisten"]
+}

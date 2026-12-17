@@ -49,10 +49,13 @@ class MainBridge {
     });
 
     window.desktop.on(MAIN_WIRE.EVENT, (payload) => {
-      if (isTauriDesktop() && (payload as { channel?: string }).channel === "auth:tauri-ready") {
-        const handler = this.eventHandlers.get(MAIN_CHANNELS.AUTH_CALLBACK);
+      const channel = (payload as { channel?: string }).channel;
+      if (isTauriDesktop() && (channel === "auth:tauri-ready" || channel === MAIN_CHANNELS.CHECKOUT_CALLBACK)) {
+        const auth = channel === "auth:tauri-ready";
+        const handler = this.eventHandlers.get(auth ? MAIN_CHANNELS.AUTH_CALLBACK : MAIN_CHANNELS.CHECKOUT_CALLBACK);
         if (handler) {
-          void this.call(MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK, undefined).then((url) => {
+          const take = auth ? MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK : MAIN_CHANNELS.CHECKOUT_GET_PENDING_CALLBACK;
+          void this.call(take, undefined).then((url) => {
             if (url) handler({ url });
           }).catch(() => {});
         }

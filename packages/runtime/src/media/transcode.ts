@@ -448,11 +448,17 @@ async function downsampleAudio(track: InputAudioTrack, options: SamplerOptions) 
 	let currentPeak = 0; // index of the peak currently being accumulated
 	let peakMax = 0; // reducer maxima are already scaled
 	let peakAbsMax = 0; // take the square root only when merging or emitting
+	let scratch = new Float32Array(0);
 
 	for await (const sample of iterator) {
 		try {
 			const size = sample.allocationSize({ format: 'f32', planeIndex: 0 });
-			const floats = new Float32Array(size / Float32Array.BYTES_PER_ELEMENT);
+			const length = size / Float32Array.BYTES_PER_ELEMENT;
+			// Reducers can retain their input, so reuse only on the default path.
+			if (!reducePeaks && length > scratch.length) scratch = new Float32Array(length);
+			const floats = reducePeaks
+				? new Float32Array(length)
+				: length === scratch.length ? scratch : scratch.subarray(0, length);
 			sample.copyTo(floats, { format: 'f32', planeIndex: 0 });
 
 			const numChannels = sample.numberOfChannels;
@@ -503,6 +509,35 @@ async function downsampleAudio(track: InputAudioTrack, options: SamplerOptions) 
 					frameCursor += numFrames;
 					continue;
 				}
+			}
+
+			if (!reducePeaks && framesPerPeak >= 1 && Number.isInteger(numChannels) && numChannels > 0
+				&& Number.isInteger(numFrames)
+				&& Number.isSafeInteger(frameCursor + numFrames)) {
+				const blockStart = frameCursor;
+				const blockEnd = blockStart + numFrames;
+				let offset = 0;
+				while (frameCursor < blockEnd) {
+					const framePeak = Math.floor(frameCursor / framesPerPeak);
+					while (currentPeak < framePeak) {
+						peaks.push(Math.floor(255 * Math.sqrt(peakAbsMax)));
+						peakAbsMax = 0;
+						currentPeak++;
+					}
+
+					const nextPeak = currentPeak + 1;
+					let end = Math.min(blockEnd, Math.max(frameCursor + 1, Math.ceil(nextPeak * framesPerPeak)));
+					// Multiplication can round differently from the original frame division.
+					while (end > frameCursor + 1 && Math.floor((end - 1) / framesPerPeak) >= nextPeak) end--;
+					while (end < blockEnd && Math.floor(end / framesPerPeak) < nextPeak) end++;
+
+					const endOffset = (end - blockStart) * numChannels;
+					for (; offset < endOffset; offset++) {
+						peakAbsMax = Math.max(peakAbsMax, Math.abs(floats[offset]));
+					}
+					frameCursor = end;
+				}
+				continue;
 			}
 
 			for (let frameIdx = 0; frameIdx < numFrames; frameIdx++) {

@@ -1,0 +1,198 @@
+diff --git a/apps/desktop/src/edit.test.ts b/apps/desktop/src/edit.test.ts
+index 113fd84..a342b94 100644
+--- a/apps/desktop/src/edit.test.ts
++++ b/apps/desktop/src/edit.test.ts
+@@ -9,9 +9,10 @@
+ import { tmpdir } from "node:os";
+ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+ import { join } from "node:path";
+-import { afterEach, beforeEach, describe, expect, it } from "vitest";
++import { Project } from "ts-morph";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ 
+-import { applyEdits } from "./edit";
++import { applyEdits, stampProject } from "./edit";
+ 
+ const FILE = "main.tsx";
+ 
+@@ -25,6 +26,23 @@ afterEach(async () => {
+   await rm(dir, { recursive: true, force: true });
+ });
+ 
++it("skips parsing previously checked stamp text while edits still load it", async () => {
++  const source = 'export default () => <scene id="scene" fill="black" />;';
++  await writeFile(join(dir, FILE), source);
++  await stampProject({ dir });
++
++  const parse = vi.spyOn(Project.prototype, "createSourceFile");
++  try {
++    await stampProject({ dir });
++    expect(parse).not.toHaveBeenCalled();
++    const result = await applyEdits({ dir }, [{ kind: "set", source: `${FILE}:scene`, props: { fill: "white" } }]);
++    expect(result.skipped).toEqual([]);
++    expect(await readFile(join(dir, FILE), "utf8")).toBe(source.replace("black", "white"));
++  } finally {
++    parse.mockRestore();
++  }
++});
++
+ describe("applyEdits", () => {
+   it("writes a prop over a literal and over an expression alike", async () => {
+     await writeFile(
+diff --git a/apps/desktop/src/edit.ts b/apps/desktop/src/edit.ts
+index 19d94be..c5e218b 100644
+--- a/apps/desktop/src/edit.ts
++++ b/apps/desktop/src/edit.ts
+@@ -44,6 +44,11 @@ type JsxTag = JsxOpeningElement | JsxSelfClosingElement;
+ 
+ const SOURCE_FILE = /\.[jt]sx?$/;
+ 
++// Exact text for files whose stamp pass found no IDs to add.
++const stampedSources = new Map<string, string>();
++const MAX_STAMPED_SOURCES = 16;
++const MAX_STAMPED_CHARS = 128 * 1024;
++
+ const absolute = (dir: string, file: string): string => join(dir, ...file.split("/"));
+ 
+ // ---------------------------------------------------------------------------
+@@ -523,17 +528,21 @@ class SourceWriter {
+     this.context = context;
+   }
+ 
+-  /** Reads a file into the project, or does nothing if it cannot be read. */
+-  private async load(path: string): Promise<void> {
++  /** Reads a file into the project unless a stamp-only pass has already checked its exact text. */
++  private async load(path: string, stampOnly = false): Promise<void> {
+     if (this.files.has(path)) return;
+ 
++    const key = absolute(this.context.dir, path);
+     let text: string;
+     try {
+-      text = await readFile(absolute(this.context.dir, path), "utf8");
++      text = await readFile(key, "utf8");
+     } catch {
+       return;
+     }
+ 
++    // Edit operations always need a fresh tree, even for previously stamped text.
++    if (stampOnly && stampedSources.get(key) === text) return;
++
+     // Created under the name it has in the project, so the extension still
+     // decides the dialect: in `.ts`, `<T>value` is a type assertion rather
+     // than an element.
+@@ -590,7 +599,8 @@ class SourceWriter {
+    * makes this safe to run before every compile.
+    */
+   public async stampProject(paths: string[]): Promise<void> {
+-    for (const path of paths) await this.load(path);
++    for (const path of paths) await this.load(path, true);
++    if (!this.files.size) return;
+     this.dropUnparsed();
+ 
+     for (const path of [...this.files.keys()]) this.stampFile(path);
+@@ -601,7 +611,8 @@ class SourceWriter {
+   }
+ 
+   private stampFile(path: string): void {
+-    const sourceFile = this.files.get(path)!.sourceFile;
++    const { sourceFile, text } = this.files.get(path)!;
++    const key = absolute(this.context.dir, path);
+     const nextId = idAllocator(idsIn(sourceFile));
+ 
+     // Every id in one manipulation: each tag says where its own name goes —
+@@ -614,7 +625,16 @@ class SourceWriter {
+       return [{ span: { start: at, length: 0 }, newText: ` ${ID_ATTR}="${nextId()}"` }];
+     });
+ 
+-    if (!changes.length) return;
++    if (!changes.length) {
++      if (text.length <= MAX_STAMPED_CHARS) {
++        stampedSources.delete(key);
++        stampedSources.set(key, text);
++        if (stampedSources.size > MAX_STAMPED_SOURCES) {
++          stampedSources.delete(stampedSources.keys().next().value!);
++        }
++      }
++      return;
++    }
+ 
+     try {
+       sourceFile.applyTextChanges(changes);
+diff --git a/apps/desktop/src/projects.compile.test.ts b/apps/desktop/src/projects.compile.test.ts
+index 663cdce..40a949c 100644
+--- a/apps/desktop/src/projects.compile.test.ts
++++ b/apps/desktop/src/projects.compile.test.ts
+@@ -2,7 +2,7 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-import { mkdtemp, rm, writeFile } from "node:fs/promises";
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { afterEach, beforeEach, expect, it, vi } from "vitest";
+@@ -14,7 +14,7 @@ vi.mock("electron", () => ({
+   ipcMain: { on: () => {} },
+ }));
+ 
+-const { compileProject } = await import("./projects");
++const { compileProject, writeProject } = await import("./projects");
+ 
+ let dir: string;
+ 
+@@ -60,3 +60,55 @@ it("re-runs project Babel plugins when source text stays the same", async () =>
+   await writeFile(marker, "second output");
+   expect(await compileProject(dir)).toMatchObject({ ok: true, code: expect.stringContaining("second output") });
+ });
++
++it("preserves authored TSX through write and recompiles after a removed dependency returns", async () => {
++  const entry = join(dir, "index.tsx");
++  const source = `// keep this comment
++import { For } from "solid-js";
++import { values } from "./values";
++export default () => (
++  <stage id="stage">
++    <scene id="scene" fill="black">
++      <For each={values}>{(x) => <rect id="item" x={x + 20} />}</For>
++    </scene>
++  </stage>
++);
++`;
++  const dependency = join(dir, "values.ts");
++  await writeFile(entry, source);
++  await writeFile(dependency, 'export const values = ["first"];');
++  expect(await compileProject(dir)).toMatchObject({ ok: true, code: expect.stringContaining("first") });
++
++  const edit = await writeProject(dir, [{ kind: "set", source: "index.tsx:scene", props: { fill: "#00ff00" } }]);
++  expect(edit).not.toHaveProperty("error");
++  expect(edit.skipped).toEqual([]);
++  const edited = source.replace('fill="black"', 'fill="#00ff00"');
++  expect(await readFile(entry, "utf8")).toBe(edited);
++
++  await rm(dependency);
++  expect(await compileProject(dir)).toMatchObject({ ok: false });
++  await writeFile(dependency, 'export const values = ["restored"];');
++  expect(await compileProject(dir)).toMatchObject({ ok: true, code: expect.stringContaining("restored") });
++  expect(await readFile(entry, "utf8")).toBe(edited);
++});
++
++it("stamps changed and newly discovered sources after a fully named compile", async () => {
++  const entry = join(dir, "index.tsx");
++  const child = join(dir, "child.tsx");
++  const source = 'export default () => <scene id="scene" />;';
++  await writeFile(entry, source);
++  expect(await compileProject(dir)).toMatchObject({ ok: true });
++  expect(await compileProject(dir)).toMatchObject({ ok: true });
++  expect(await readFile(entry, "utf8")).toBe(source);
++
++  const broken = source.replace("/>", "><rect end={");
++  await writeFile(entry, broken);
++  expect(await compileProject(dir)).toMatchObject({ ok: false });
++  expect(await readFile(entry, "utf8")).toBe(broken);
++
++  await writeFile(entry, source.replace(" />", "><rect /></scene>"));
++  await writeFile(child, 'export default () => <rect />;');
++  expect(await compileProject(dir)).toMatchObject({ ok: true });
++  expect(await readFile(entry, "utf8")).toMatch(/<scene id="scene"><rect id="[a-z0-9]{6}" \/><\/scene>/);
++  expect(await readFile(child, "utf8")).toMatch(/<rect id="[a-z0-9]{6}" \//);
++});

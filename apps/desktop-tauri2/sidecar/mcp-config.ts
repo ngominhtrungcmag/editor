@@ -4,7 +4,10 @@
 
 import type { ConfigFormat, ServerEntry } from "../../desktop/src/mcp-config";
 
-export const SERVER_NAME = "diffusion-tauri2";
+import { cliNames } from "./identity";
+export { bundleId, cliNames, cutover, productName } from "./identity";
+
+export const SERVER_NAME = cliNames[0];
 
 /**
  * The config with our entry set, leaving everything else as it was. `text`

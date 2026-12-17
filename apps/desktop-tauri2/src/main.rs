@@ -9,15 +9,18 @@ mod compiler;
 mod diagnostics;
 #[cfg(target_os = "macos")]
 mod editors;
+mod identity;
 #[cfg(target_os = "macos")]
 mod macos_fullscreen;
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+mod migration;
 mod projects;
 mod scoped_fs;
 mod services;
 #[cfg(unix)]
 mod sidecar;
 mod startup;
-#[cfg(test)]
+#[cfg(any(test, target_os = "macos"))]
 mod updater;
 #[cfg(target_os = "macos")]
 mod vault;
@@ -47,17 +50,28 @@ fn app_origin(url: &tauri::Url) -> bool {
     url[..url::Position::BeforePath] == *APP_ORIGIN
 }
 
-fn receive_auth(app: &AppHandle, url: &str) {
-    if app
-        .try_state::<auth::Callback>()
-        .is_some_and(|callback| callback.receive(url))
-    {
+fn route_callback(
+    auth: Option<&auth::Callback>,
+    checkout: Option<&auth::Checkout>,
+    url: &str,
+) -> Option<auth::Flow> {
+    if auth.is_some_and(|callback| callback.receive(url)) {
+        Some(auth::Flow::Auth)
+    } else if checkout.is_some_and(|callback| callback.0.receive(url)) {
+        Some(auth::Flow::Checkout)
+    } else {
+        None
+    }
+}
+
+fn receive_callback(app: &AppHandle, url: &str) {
+    let auth = app.try_state::<auth::Callback>();
+    let checkout = app.try_state::<auth::Checkout>();
+    if let Some(flow) = route_callback(auth.as_deref(), checkout.as_deref(), url) {
         let _ = app.emit_to(
             "main",
             "main:event",
-            serde_json::json!({
-                "channel": "auth:tauri-ready", "data": null,
-            }),
+            serde_json::json!({ "channel": flow.event(), "data": null }),
         );
     }
 }
@@ -104,7 +118,7 @@ mod launch {
                     launch.hidden = true;
                 } else if launch.url.is_none()
                     && let Ok(url) = arg.into_string()
-                    && url.starts_with("orbital-tauri2://")
+                    && super::identity::is_protocol_link(&url)
                     && url.len() <= 4096
                     && Url::parse(&url).is_ok()
                 {
@@ -201,6 +215,23 @@ mod launch {
         Ok(())
     }
 
+    fn open_lock(directory: &Path, key: &str) -> io::Result<File> {
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(directory.join(format!("{key}.lock")))
+    }
+
+    #[cfg(feature = "electron-cutover")]
+    pub fn lock_for_migration(bundle: &str) -> io::Result<File> {
+        let key = format!("{:x}", Sha256::digest(bundle.as_bytes()));
+        let lock = open_lock(&directory()?, &key)?;
+        flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
+        Ok(lock)
+    }
+
     pub struct Instance {
         _lock: File,
         socket: PathBuf,
@@ -216,12 +247,7 @@ mod launch {
             // A 128-bit bundle hash leaves room for Darwin's per-user directory.
             let socket = directory.join(format!("{}.s", &key[..32]));
             SocketAddr::from_pathname(&socket)?;
-            let lock = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW)
-                .open(directory.join(format!("{key}.lock")))?;
+            let lock = open_lock(directory, &key)?;
             let deadline = Instant::now() + TIMEOUT;
             let message = serde_json::to_vec(launch)?;
             loop {
@@ -318,7 +344,7 @@ mod launch {
                 receive(stream, |launch, ack| {
                     let _ = app.run_on_main_thread(move || {
                         launch.dispatch(
-                            |url| super::receive_auth(&handle, &url),
+                            |url| super::receive_callback(&handle, &url),
                             || super::window_ui::reopen(&handle),
                         );
                         let _ = ack.send(());
@@ -335,18 +361,94 @@ mod launch {
 }
 
 fn main() {
+    #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+    if std::env::args_os().nth(1).as_deref() == Some("--electron-migration".as_ref()) {
+        let args: Vec<_> = std::env::args_os().skip(2).take(4).collect();
+        let _lock = if args.first().is_some_and(|mode| mode == "rollback") {
+            match launch::lock_for_migration(identity::CUTOVER_BUNDLE_ID) {
+                Ok(lock) => Some(lock),
+                Err(_) => {
+                    eprintln!("Close the Tauri app before rolling back the migration.");
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            None
+        };
+        std::process::exit(if migration::command(&args, restore_electron_mcp) { 0 } else { 1 });
+    }
     if std::env::args_os().nth(1).as_deref() == Some(compiler::CHILD_ARG.as_ref()) {
         std::process::exit(compiler::child_main());
     }
     run_app();
 }
 
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
+    let (Ok(bin), Some(home)) = (tauri::utils::platform::external_bin_dir(), std::env::home_dir()) else {
+        eprintln!("Could not locate the bundled MCP helper or the agent configuration directory.");
+        return false;
+    };
+    let supervisor = sidecar::Supervisor::new(bin.clone());
+    let result = supervisor.call(
+        "desktop.settings",
+        serde_json::json!({
+            "channel": "mcp:rollback-electron", "data": agents, "binary": bin.join("orbital-cli"),
+            "profile": profile, "home": home,
+        }),
+        std::time::Duration::from_secs(15),
+        &[],
+    );
+    supervisor.shutdown();
+    if let Ok(result) = result
+        && let Some(failures) = result["failures"].as_array()
+    {
+        for failure in failures {
+            if let Some(id) = failure["id"].as_str()
+                && agents.iter().any(|agent| agent == id)
+            {
+                eprintln!("MCP rollback for {id} needs attention. Restore its original Electron registration or restore the exact migrated entry and retry.");
+            }
+        }
+        if !failures.is_empty() {
+            return false;
+        }
+        if let Some(restored) = result["removed"].as_array()
+            && restored.len() == agents.len()
+            && agents.iter().all(|agent| restored.iter().any(|entry| entry.as_str() == Some(agent)))
+        {
+            return true;
+        }
+    }
+    eprintln!("Could not verify restoration of the journaled MCP registrations.");
+    false
+}
+
+#[cfg(all(
+    feature = "updater-fixture",
+    any(feature = "packaged-smoke", feature = "electron-cutover", not(target_os = "macos"))
+))]
+compile_error!("updater-fixture requires its own macOS application");
+
 fn run_app() {
     let context = tauri::generate_context!();
+    #[cfg(feature = "updater-fixture")]
+    let fixture = updater::host::Fixture::preflight(context.config()).unwrap_or_else(|error| {
+        eprintln!("Updater fixture preflight failed: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(feature = "updater-fixture")]
+    if std::env::args_os().nth(1).as_deref() == Some("--updater-fixture-preflight".as_ref()) {
+        return;
+    }
+    #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
+    let instance_dir = launch::directory();
+    #[cfg(feature = "updater-fixture")]
+    let instance_dir = Ok(std::env::temp_dir());
     #[cfg(target_os = "macos")]
     let launch = launch::Launch::from_args(std::env::args_os().skip(1));
     #[cfg(target_os = "macos")]
-    let (instance, listener) = match launch::directory().and_then(|directory| {
+    let (instance, listener) = match instance_dir.and_then(|directory| {
         launch::Instance::claim(&directory, &context.config().identifier, &launch)
     }) {
         Ok(Some(primary)) => primary,
@@ -370,29 +472,41 @@ fn run_app() {
             if app.config().identifier != "studio.diffusion.orbital.tauri2.smoke" {
                 return Err("The smoke fixture requires its own bundle identifier.".into());
             }
+            #[cfg(feature = "electron-cutover")]
+            if app.config().identifier != identity::CUTOVER_BUNDLE_ID {
+                return Err(
+                    "The cutover build requires the Diffusion Studio bundle identifier.".into(),
+                );
+            }
+            #[cfg(not(feature = "updater-fixture"))]
             let data = app.path().app_local_data_dir()?;
-            #[cfg(target_os = "macos")]
+            #[cfg(feature = "updater-fixture")]
+            let data = fixture.profile;
+            #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
             app.manage(vault::PrivateAgent::new());
-            app.manage(auth::Callback::new(data.clone()));
+            app.manage(auth::Callback::new(data.clone(), auth::Flow::Auth));
+            app.manage(auth::Checkout(auth::Callback::new(
+                data.clone(),
+                auth::Flow::Checkout,
+            )));
             #[cfg(target_os = "macos")]
             if let Some(url) = launch.url {
-                receive_auth(app.handle(), &url);
+                receive_callback(app.handle(), &url);
             }
             #[cfg(not(target_os = "macos"))]
             for arg in std::env::args_os().skip(1) {
-                if let Some(url) = arg
-                    .to_str()
-                    .filter(|arg| arg.starts_with("orbital-tauri2:"))
-                {
-                    receive_auth(app.handle(), url);
+                if let Some(url) = arg.to_str().filter(|arg| identity::is_protocol_link(arg)) {
+                    receive_callback(app.handle(), url);
                 }
             }
-            #[cfg(unix)]
+            #[cfg(all(unix, not(feature = "updater-fixture")))]
             app.manage(sidecar::Supervisor::new(
                 tauri::utils::platform::external_bin_dir()?,
             ));
             app.manage(bridge::Host::start(app.handle().clone(), data.clone())?);
+            #[cfg(not(feature = "updater-fixture"))]
             let handle = app.handle().clone();
+            #[cfg(not(feature = "updater-fixture"))]
             match services::Services::bind(move |request| {
                 Box::pin(services::dispatch(handle.clone(), request))
             }) {
@@ -470,6 +584,10 @@ fn run_app() {
                 .build()?;
             #[cfg(target_os = "macos")]
             macos_fullscreen::install(&_window, drag)?;
+            #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
+            updater::host::Lifecycle::default().initialize(app.handle());
+            #[cfg(feature = "updater-fixture")]
+            fixture.lifecycle.initialize(app.handle());
             #[cfg(target_os = "macos")]
             app.manage(LaunchListener(tauri::async_runtime::spawn(launch::listen(
                 app.handle().clone(),
@@ -485,6 +603,12 @@ fn run_app() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            if window.label() == "main"
+                && matches!(event, WindowEvent::Focused(_) | WindowEvent::Resized(_))
+            {
+                updater::host::refresh(window.app_handle());
+            }
             if window.label() == "main"
                 && let WindowEvent::CloseRequested { api, .. } = event
                 && let Some(webview) = window.app_handle().get_webview_window("main")
@@ -510,9 +634,10 @@ fn run_app() {
         #[cfg(target_os = "macos")]
         RunEvent::Ready => {
             for url in startup_urls.drain(..) {
-                receive_auth(app, url.as_str());
+                receive_callback(app, url.as_str());
             }
         }
+        #[cfg(not(feature = "updater-fixture"))]
         RunEvent::ExitRequested {
             code: None, api, ..
         } => {
@@ -525,7 +650,7 @@ fn run_app() {
         RunEvent::Opened { urls } => {
             if app.get_webview_window("main").is_some() {
                 for url in urls {
-                    receive_auth(app, url.as_str());
+                    receive_callback(app, url.as_str());
                 }
                 window_ui::reopen(app);
             } else {
@@ -537,6 +662,7 @@ fn run_app() {
         RunEvent::Exit => {
             #[cfg(target_os = "macos")]
             {
+                app.state::<updater::host::Lifecycle>().stop();
                 instance.stop_listening();
                 app.state::<LaunchListener>().0.abort();
             }
@@ -552,7 +678,7 @@ fn run_app() {
             if let Some(agent) = app.try_state::<vault::PrivateAgent>() {
                 agent.stop();
             }
-            #[cfg(unix)]
+            #[cfg(all(unix, not(feature = "updater-fixture")))]
             app.state::<sidecar::Supervisor>().shutdown();
         }
         _ => {}
@@ -586,13 +712,40 @@ mod tests {
         assert!(!normal.hidden);
         assert!(normal.url.is_none());
 
-        let url =
-            "orbital-tauri2://auth/callback?code=sample&state=0123456789abcdef0123456789abcdef";
-        let invalid = "orbital-tauri2://[invalid]";
+        let url = &format!(
+            "{}://auth/callback?code=sample&state=0123456789abcdef0123456789abcdef",
+            identity::SCHEME
+        );
+        let invalid = &format!("{}://[invalid]", identity::SCHEME);
         assert!(parse(&[invalid]).url.is_none());
         let hidden = parse(&["--hidden", invalid, url, "orbital-tauri2://ignored"]);
         assert!(hidden.hidden);
-        assert_eq!(hidden.url.as_deref(), Some(url));
+        assert_eq!(hidden.url.as_deref(), Some(url.as_str()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn checkout_routes_through_forwarded_launch_and_cold_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let auth = auth::Callback::fixture(dir.path().into(), auth::Flow::Auth);
+        let checkout = auth::Callback::fixture(dir.path().into(), auth::Flow::Checkout);
+        let redirect = checkout.begin().unwrap();
+        let state = redirect.query_pairs().find(|(key, _)| key == "state").unwrap().1;
+        let url = format!("{}://checkout/callback?status=success&plan=plus&state={state}", identity::SCHEME);
+        let cold = auth::Checkout(auth::Callback::fixture(dir.path().into(), auth::Flow::Checkout));
+        let run = || {
+            let forwarded = launch::Launch::from_args(["--hidden".into(), url.as_str().into()]);
+            let mut event = None;
+            forwarded.dispatch(|url| {
+                event = route_callback(Some(&auth), Some(&cold), &url).map(auth::Flow::event);
+            }, || panic!("hidden launch opened a window"));
+            event
+        };
+        assert_eq!(run(), Some("checkout:callback"));
+        assert_eq!(run(), None);
+        assert_eq!(cold.0.take().unwrap(), format!("{}://checkout/callback?status=success&plan=plus", identity::SCHEME));
+        assert_eq!(cold.0.take(), None);
+        assert_eq!(auth.take(), None);
     }
 
     #[cfg(target_os = "macos")]
@@ -603,13 +756,15 @@ mod tests {
 
         let directory = tempfile::tempdir_in("/tmp").unwrap();
         let bundle = "studio.diffusion.orbital.test";
-        let url =
-            "orbital-tauri2://auth/callback?code=%66ixture&state=0123456789abcdef0123456789abcdef";
-        let invalid = "orbital-tauri2://[invalid]";
+        let url = &format!(
+            "{}://auth/callback?code=%66ixture&state=0123456789abcdef0123456789abcdef",
+            identity::SCHEME
+        );
+        let invalid = &format!("{}://[invalid]", identity::SCHEME);
         let launches = [
-            Launch::from_args(["--hidden-ish", invalid].map(Into::into)),
-            Launch::from_args([invalid, url].map(Into::into)),
-            Launch::from_args(["--hidden", url].map(Into::into)),
+            Launch::from_args(["--hidden-ish", invalid.as_str()].map(Into::into)),
+            Launch::from_args([invalid.as_str(), url.as_str()].map(Into::into)),
+            Launch::from_args(["--hidden", url.as_str()].map(Into::into)),
         ];
         let (instance, listener) = Instance::claim(directory.path(), bundle, &Launch::default())
             .unwrap()
@@ -661,7 +816,7 @@ mod tests {
                 caller.join().unwrap();
             }
         });
-        assert_eq!(urls, [url, url]);
+        assert_eq!(urls, [url.as_str(), url.as_str()]);
         assert_eq!(shows, 2);
         assert!(
             Instance::claim(directory.path(), "other.bundle", &Launch::default())

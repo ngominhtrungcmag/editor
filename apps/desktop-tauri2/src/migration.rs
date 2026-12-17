@@ -1,22 +1,43 @@
-//! Offline preparation only. Both apps must be closed, and both roots must
-//! already exist. Keep the backup separate from any app profile.
+//! Offline migration. Close both apps and use a private staging directory separate from either profile.
+
+#[path = "migration_keychain.rs"]
+mod keychain;
 
 use rustix::{
     fs::{self, AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat},
     io::Errno,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
     ffi::{OsStr, OsString},
     fs::File,
     io::{self, BufRead, BufReader, Read, Seek},
-    os::{fd::OwnedFd, unix::ffi::OsStrExt},
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::ffi::OsStrExt,
+    },
     path::{Component, Path, PathBuf},
 };
 use uuid::Uuid;
 
 const SNAPSHOT: &str = "migration-v1";
+const RECENT: &str = "recent-projects.json";
+const AGENT_MCP: &str = "agent-mcp.json";
+const INSTALLED: &str = ".electron-migration-v1";
+const REENTRY: &str = "credentials-reentry-required";
+const AGENTS: &[&str] = &[
+    "antigravity",
+    "claude-code",
+    "claude-desktop",
+    "codex",
+    "cursor",
+    "gemini-cli",
+    "opencode2",
+    "vscode",
+    "windsurf",
+];
 const DIR: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
@@ -89,6 +110,30 @@ fn permissions(stat: &Stat, needed: u32, forbidden: u32) -> bool {
         && u32::from(stat.st_mode) & (needed | forbidden) == needed
 }
 
+#[cfg(target_os = "macos")]
+fn check_acl(fd: &impl AsFd, path: &Path) -> Result<()> {
+    use std::os::fd::AsRawFd;
+    unsafe extern "C" {
+        fn acl_get_fd_np(fd: libc::c_int, acl_type: libc::c_int) -> *mut libc::c_void;
+        fn acl_free(acl: *mut libc::c_void) -> libc::c_int;
+    }
+    // Darwin returns ENOENT for a descriptor without an extended ACL.
+    let acl = unsafe { acl_get_fd_np(fd.as_fd().as_raw_fd(), 0x100) };
+    if acl.is_null() {
+        if io::Error::last_os_error().raw_os_error() == Some(libc::ENOENT) {
+            return Ok(());
+        }
+    } else {
+        unsafe { acl_free(acl) };
+    }
+    Err(issue(path, Problem::Permission))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn check_acl(_: &impl AsFd, _: &Path) -> Result<()> {
+    Ok(())
+}
+
 struct Folder {
     fd: OwnedFd,
     path: PathBuf,
@@ -111,11 +156,15 @@ impl Folder {
             lineage.push(identity(&stat));
         }
         let stat = fs::fstat(&fd).map_err(|e| io_issue(label, e))?;
-        if lineage.is_empty()
-            || !permissions(&stat, if label == "source" { 0o500 } else { 0o700 }, 0o077)
-        {
+        let (needed, forbidden) = match label {
+            "source" => (0o500, 0o022),
+            "destination" => (0o700, 0o022),
+            _ => (0o700, 0o077),
+        };
+        if lineage.is_empty() || !permissions(&stat, needed, forbidden) {
             return Err(issue(label, Problem::Permission));
         }
+        check_acl(&fd, Path::new(label))?;
         Ok((
             Self {
                 fd,
@@ -123,6 +172,14 @@ impl Folder {
             },
             lineage,
         ))
+    }
+
+    fn duplicate(&self) -> Result<Self> {
+        let fd = self.fd.try_clone().map_err(|e| io_issue(&self.path, e))?;
+        Ok(Self {
+            fd,
+            path: self.path.clone(),
+        })
     }
 
     fn stat(&self, name: &OsStr) -> Result<Stat> {
@@ -137,12 +194,16 @@ impl Folder {
         if !permissions(&stat, 0o500, if private { 0o077 } else { 0o022 }) {
             return Err(issue(path, Problem::Permission));
         }
+        check_acl(&fd, &path)?;
         Ok(Self { fd, path })
     }
 
     fn create(&self, name: &OsStr) -> Result<Self> {
         fs::mkdirat(&self.fd, name, Mode::RWXU).map_err(|e| io_issue(self.path.join(name), e))?;
-        self.child(name, true)
+        self.child(name, true).inspect_err(|_| {
+            // The new directory has not received any data.
+            let _ = fs::unlinkat(&self.fd, name, AtFlags::REMOVEDIR);
+        })
     }
 
     fn names(&self) -> Result<BTreeSet<OsString>> {
@@ -181,6 +242,7 @@ impl Folder {
         if !permissions(&stat, 0o400, if private { 0o077 } else { 0o022 }) {
             return Err(issue(path, Problem::Permission));
         }
+        check_acl(&fd, &path)?;
         Ok(fd.into())
     }
 
@@ -193,9 +255,14 @@ impl Folder {
             Mode::RUSR | Mode::WUSR,
         )
         .map_err(|e| io_issue(&path, e))?;
+        let stat = fs::fstat(&fd).map_err(|e| io_issue(&path, e))?;
+        if stat.st_nlink != 1 || !permissions(&stat, 0o600, 0o077) {
+            return Err(issue(path, Problem::Permission));
+        }
+        check_acl(&fd, &path)?;
         let mut output = File::from(fd);
         io::copy(&mut input, &mut output)
-            .map(|_| ())
+            .and_then(|_| output.sync_all())
             .map_err(|e| io_issue(path, e))
     }
 }
@@ -990,6 +1057,69 @@ fn discard(parent: &Folder, leaf: &OsStr, scratch: &Folder) -> Result<()> {
     fs::unlinkat(&parent.fd, leaf, AtFlags::REMOVEDIR).map_err(|e| io_issue("staging", e))
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Recent {
+    dir: String,
+    id: String,
+    recorded_at: String,
+    last_opened_at: String,
+}
+
+fn recent(bytes: &[u8]) -> Result<Vec<Recent>> {
+    let entries: Vec<Recent> =
+        serde_json::from_slice(bytes).map_err(|_| issue(RECENT, Problem::Corrupt))?;
+    let mut dirs = BTreeSet::new();
+    let valid_date = |value: &str| {
+        value.len() == 24
+            && value.ends_with('Z')
+            && time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
+                .is_ok()
+    };
+    if entries.len() > 4096
+        || entries.iter().any(|item| {
+            item.dir.len() > 4096
+                || !item.dir.starts_with('/')
+                || item.dir[1..]
+                    .split('/')
+                    .any(|part| part.is_empty() || matches!(part, "." | ".."))
+                || item.dir.chars().any(char::is_control)
+                || !dirs.insert(&item.dir)
+                || item.id.len() > 128
+                || !item
+                    .id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+                || !valid_date(&item.recorded_at)
+                || !valid_date(&item.last_opened_at)
+        })
+    {
+        return Err(issue(RECENT, Problem::Corrupt));
+    }
+    Ok(entries)
+}
+
+fn agent_ids(bytes: &[u8]) -> Result<Vec<String>> {
+    let ids: Vec<String> =
+        serde_json::from_slice(bytes).map_err(|_| issue(AGENT_MCP, Problem::Corrupt))?;
+    let mut seen = BTreeSet::new();
+    if ids
+        .iter()
+        .any(|id| !AGENTS.contains(&id.as_str()) || !seen.insert(id))
+    {
+        return Err(issue(AGENT_MCP, Problem::Corrupt));
+    }
+    Ok(ids)
+}
+
+fn handoff(folder: &Folder, leaf: &str) -> Result<Option<Vec<u8>>> {
+    match read_json(folder, name(leaf), SMALL_JSON, true) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.problem == Problem::Missing => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// Publish a complete snapshot by exclusive rename. Compare an existing
 /// snapshot read-only, including when another preparation wins the rename.
 pub fn prepare(source: &Path, staging: &Path) -> Result<Report> {
@@ -1021,6 +1151,26 @@ pub fn prepare(source: &Path, staging: &Path) -> Result<Report> {
                 .ok_or_else(|| issue(ai, Problem::Corrupt))?;
             backup.write(ai, bytes.as_slice())?;
             prepared.write(name("byok-mode"), mode.as_bytes())?;
+        }
+        if let Some(bytes) = handoff(&source, RECENT)? {
+            recent(&bytes)?;
+            backup.write(name(RECENT), bytes.as_slice())?;
+            prepared.write(name(RECENT), bytes.as_slice())?;
+        }
+        if let Some(bytes) = handoff(&source, AGENT_MCP)? {
+            agent_ids(&bytes)?;
+            backup.write(name(AGENT_MCP), bytes.as_slice())?;
+            prepared.write(name(AGENT_MCP), bytes.as_slice())?;
+        }
+        match source.stat(name("credentials.vault")) {
+            Ok(_)
+                if keychain::transfer(true, None, "") == Err(keychain::TransferError::Reentry) =>
+            {
+                prepared.write(name(REENTRY), &[][..])?;
+            }
+            Ok(_) => return Err(issue("credentials.vault", Problem::Unsafe)),
+            Err(error) if error.problem == Problem::Missing => {}
+            Err(error) => return Err(error),
         }
         copy_agent_chat(&source, &mut backup, &mut prepared, &mut report)?;
         copy_drafts(&source, &mut backup, &mut report)?;
@@ -1077,4 +1227,222 @@ pub fn prepare(source: &Path, staging: &Path) -> Result<Report> {
     }
     result?;
     compare_existing()
+}
+
+fn destination(path: &Path) -> Result<(Folder, Vec<Identity>, &OsStr)> {
+    let leaf = path
+        .file_name()
+        .ok_or_else(|| issue("destination", Problem::Unsafe))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| issue("destination", Problem::Unsafe))?;
+    let (folder, identities) = Folder::root(parent, "destination")?;
+    Ok((folder, identities, leaf))
+}
+
+pub fn install(staging: &Path, target: &Path) -> Result<()> {
+    let (staging, staging_ids) = Folder::root(staging, "staging")?;
+    let (parent, destination_ids, leaf) = destination(target)?;
+    if destination_ids.contains(staging_ids.last().unwrap()) {
+        return Err(issue("destination", Problem::Overlap));
+    }
+    match parent.stat(leaf) {
+        Err(error) if error.problem == Problem::Missing => {}
+        Err(error) => return Err(error),
+        Ok(_) => return Err(issue("destination", Problem::Unsafe)),
+    }
+    let snapshot = staging.child(name(SNAPSHOT), true)?;
+    let prepared = snapshot.child(name("prepared"), true)?;
+    let backup = snapshot.child(name("backup"), true)?;
+    let scratch_name = format!(".migration-install-{}", Uuid::new_v4());
+    let scratch = parent.create(name(&scratch_name))?;
+    let result = (|| {
+        for file in [RECENT, AGENT_MCP, REENTRY, "byok-mode"] {
+            if let Some(bytes) = handoff(&prepared, file)? {
+                match file {
+                    RECENT => {
+                        recent(&bytes)?;
+                    }
+                    AGENT_MCP => {
+                        agent_ids(&bytes)?;
+                    }
+                    REENTRY if !bytes.is_empty() => return Err(issue(file, Problem::Corrupt)),
+                    "byok-mode" if !matches!(bytes.as_slice(), b"byok" | b"cloud") => {
+                        return Err(issue(file, Problem::Corrupt));
+                    }
+                    _ => {}
+                }
+                scratch.write(name(file), bytes.as_slice())?;
+            }
+        }
+        let mut output = Output::Write(scratch.duplicate()?);
+        let mut ignore = Output::compare(None)?;
+        let mut report = Report {
+            outcome: Outcome::Published,
+            missing: vec![],
+            skipped: vec![],
+        };
+        copy_agent_chat(&backup, &mut ignore, &mut output, &mut report)?;
+        copy_drafts(&backup, &mut output, &mut report)?;
+        if !report.skipped.is_empty() {
+            return Err(issue("snapshot", Problem::Unsafe));
+        }
+        scratch.write(name(INSTALLED), &[][..])?;
+        fs::fsync(&scratch.fd).map_err(|e| io_issue("destination", e))?;
+        fs::renameat_with(
+            &parent.fd,
+            scratch_name.as_str(),
+            &parent.fd,
+            leaf,
+            RenameFlags::NOREPLACE,
+        )
+        .map_err(|e| io_issue("destination", e))
+    })();
+    if result.is_err() {
+        discard(&parent, name(&scratch_name), &scratch)?;
+    } else {
+        fs::fsync(&parent.fd).map_err(|e| io_issue("destination", e))?;
+    }
+    result
+}
+
+pub fn rollback(
+    target: &Path,
+    restore_mcp: impl FnOnce(&[String]) -> std::result::Result<(), ()>,
+) -> Result<()> {
+    let (parent, _, leaf) = destination(target)?;
+    let installed = parent.child(leaf, true)?;
+    if handoff(&installed, INSTALLED)?.as_deref() != Some(&[]) {
+        return Err(issue("destination", Problem::Unsafe));
+    }
+    let mut retained = leaf.to_os_string();
+    retained.push(".rollback");
+    match parent.stat(&retained) {
+        Err(error) if error.problem == Problem::Missing => {}
+        Err(error) => return Err(error),
+        Ok(_) => return Err(issue("rollback", Problem::Unsafe)),
+    }
+    let mut agents = Vec::new();
+    for id in AGENTS {
+        let journal = format!(".electron-mcp-{id}.json");
+        match installed.stat(name(&journal)) {
+            Ok(_) => agents.push((*id).to_owned()),
+            Err(error) if error.problem == Problem::Missing => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if !agents.is_empty() {
+        restore_mcp(&agents).map_err(|()| issue(AGENT_MCP, Problem::Unsafe))?;
+    }
+    fs::renameat_with(
+        &parent.fd,
+        leaf,
+        &parent.fd,
+        retained,
+        RenameFlags::NOREPLACE,
+    )
+    .map_err(|e| io_issue("destination", e))?;
+    fs::fsync(&parent.fd).map_err(|e| io_issue("destination", e))
+}
+
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+fn installed_profile(profile: &Path) -> Result<Option<Folder>> {
+    let (parent, _, leaf) = destination(profile)?;
+    let folder = match parent.child(leaf, true) {
+        Ok(folder) => folder,
+        Err(error) if error.problem == Problem::Missing => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    Ok((handoff(&folder, INSTALLED)?.as_deref() == Some(&[])).then_some(folder))
+}
+
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+pub fn recent_projects(profile: &Path) -> Result<Option<Vec<Recent>>> {
+    let Some(folder) = installed_profile(profile)? else {
+        return Ok(None);
+    };
+    handoff(&folder, RECENT)?
+        .map(|bytes| recent(&bytes))
+        .transpose()
+}
+
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+pub fn acknowledge_recent_projects(profile: &Path) -> Result<()> {
+    if let Some(folder) = installed_profile(profile)? {
+        match fs::unlinkat(&folder.fd, RECENT, AtFlags::empty()) {
+            Ok(()) => fs::fsync(&folder.fd).map_err(|e| io_issue(RECENT, e))?,
+            Err(Errno::NOENT) => {}
+            Err(error) => return Err(io_issue(RECENT, error)),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+pub fn mcp_agents(profile: &Path) -> Result<Option<Vec<String>>> {
+    let Some(folder) = installed_profile(profile)? else {
+        return Ok(None);
+    };
+    handoff(&folder, AGENT_MCP)?
+        .map(|bytes| agent_ids(&bytes))
+        .transpose()
+}
+
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+pub fn credentials_need_reentry(profile: &Path) -> Result<bool> {
+    let Some(folder) = installed_profile(profile)? else {
+        return Ok(false);
+    };
+    Ok(handoff(&folder, REENTRY)?.is_some())
+}
+
+#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+pub fn command(
+    args: &[std::ffi::OsString],
+    restore_mcp: impl FnOnce(&Path, &[String]) -> bool,
+) -> bool {
+    let result = match args {
+        [mode, source, staging] if mode == "prepare" => {
+            prepare(Path::new(source), Path::new(staging)).and_then(|report| match report.outcome {
+                Outcome::Published | Outcome::Duplicate => Ok(()),
+                Outcome::Conflict(_) => Err(issue("staging", Problem::Unsafe)),
+            })
+        }
+        [mode, staging, target] if mode == "install" => {
+            install(Path::new(staging), Path::new(target))
+        }
+        [mode, target] if mode == "rollback" => {
+            let target = Path::new(target);
+            rollback(target, |agents| {
+                if restore_mcp(target, agents) {
+                    Ok(())
+                } else {
+                    Err(())
+                }
+            })
+        }
+        _ => {
+            eprintln!(
+                "Usage: --electron-migration prepare <closed Electron profile> <private staging directory> | install <staging> <new Tauri profile> | rollback <Tauri profile>"
+            );
+            return false;
+        }
+    };
+    match result {
+        Ok(()) => {
+            if let [mode, _, target] = args
+                && mode == "install"
+                && credentials_need_reentry(Path::new(target)).unwrap_or(true)
+            {
+                eprintln!(
+                    "Re-enter provider credentials in AI Providers. Electron credentials remain in Electron."
+                );
+            }
+            true
+        }
+        Err(error) => {
+            eprintln!("Offline migration failed ({:?}).", error.problem);
+            false
+        }
+    }
 }

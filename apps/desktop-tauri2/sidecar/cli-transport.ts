@@ -7,12 +7,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-declare const ORBITAL_TAURI2_SMOKE: boolean;
-const profile = typeof ORBITAL_TAURI2_SMOKE === "boolean" && ORBITAL_TAURI2_SMOKE
-  ? "studio.diffusion.orbital.tauri2.smoke"
-  : "studio.diffusion.orbital.tauri2";
+import { bundleId } from "./identity.ts";
 
-export function tauriTransport(path = join(homedir(), "Library/Application Support", profile, "mcp/endpoint.json")) {
+export function tauriTransport(path = join(homedir(), "Library/Application Support", bundleId, "mcp/endpoint.json")) {
   let fd: number;
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);

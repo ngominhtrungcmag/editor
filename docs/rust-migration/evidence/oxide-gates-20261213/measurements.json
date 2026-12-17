@@ -1,0 +1,2488 @@
+{
+  "schema": 1,
+  "percentiles": "Arithmetic middle median. Nearest-rank p95 and p99. Warmups excluded.",
+  "promotionThresholds": {
+    "mandatoryParity": 1,
+    "minSsim": 0.99,
+    "adapterGain": 0.2,
+    "workflowGain": 0.1,
+    "maxP95Regression": 0.05
+  },
+  "m2GateBytes": 524288,
+  "m2FirstBlock": {
+    "baseline": {
+      "35": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 20,
+            "p50": 1131496.0,
+            "p95": 1133548,
+            "p99": 1134508
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 20,
+            "p50": 130.96247899999975,
+            "p95": 131.4915834999997,
+            "p99": 131.57077050000044
+          },
+          "processMs": {
+            "n": 20,
+            "p50": 10617.276395999987,
+            "p95": 10634.356958000004,
+            "p99": 10641.589458999995
+          },
+          "overGateCount": 20,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 20,
+            "p50": 717036.0,
+            "p95": 721100,
+            "p99": 722544
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 20,
+            "p50": 130.92494775,
+            "p95": 131.18133349999994,
+            "p99": 131.1983744999999
+          },
+          "processMs": {
+            "n": 20,
+            "p50": 10615.288937000012,
+            "p95": 10633.49766600004,
+            "p99": 10652.086291000014
+          },
+          "overGateCount": 20,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -414460.0,
+        "medianGrowthReduction": 0.3662938269335464,
+        "medianWorkflowGain": 0.00028658017385074785
+      },
+      "50": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 1134072,
+            "p95": 1134292,
+            "p99": 1134292
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.97118749999981,
+            "p95": 131.00089600000047,
+            "p99": 131.00089600000047
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 14618.059249999933,
+            "p95": 14666.887875000015,
+            "p99": 14666.887875000015
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 720796,
+            "p95": 720800,
+            "p99": 720800
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.96662500000002,
+            "p95": 131.08399999999983,
+            "p99": 131.08399999999983
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 14616.159749999992,
+            "p95": 14631.224708999973,
+            "p99": 14631.224708999973
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -413276,
+        "medianGrowthReduction": 0.364417779470792,
+        "medianWorkflowGain": 3.483590617814336e-05
+      },
+      "100": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 1132456,
+            "p95": 1133160,
+            "p99": 1133160
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 131.03922899999952,
+            "p95": 131.0918959999999,
+            "p99": 131.0918959999999
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 27985.41354200011,
+            "p95": 28001.257999999914,
+            "p99": 28001.257999999914
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 716440,
+            "p95": 720912,
+            "p99": 720912
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.962312499998,
+            "p95": 130.99616649999916,
+            "p99": 130.99616649999916
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 27985.847833000007,
+            "p95": 28015.390415999922,
+            "p99": 28015.390415999922
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -416016,
+        "medianGrowthReduction": 0.3673573189598536,
+        "medianWorkflowGain": 0.0005869730811794982
+      },
+      "200": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 1133596,
+            "p95": 1133624,
+            "p99": 1133624
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.96462500000098,
+            "p95": 131.0080629999975,
+            "p99": 131.0080629999975
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 54684.05587500008,
+            "p95": 54685.613082999946,
+            "p99": 54685.613082999946
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 716552,
+            "p95": 720648,
+            "p99": 720648
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.9607079999987,
+            "p95": 131.13600000000042,
+            "p99": 131.13600000000042
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 54682.377791999956,
+            "p95": 54716.976083000074,
+            "p99": 54716.976083000074
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -417044,
+        "medianGrowthReduction": 0.3678947349849505,
+        "medianWorkflowGain": 2.9908839904502216e-05
+      }
+    },
+    "candidate": {
+      "35": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 20,
+            "p50": 1127814.0,
+            "p95": 1133356,
+            "p99": 1133540
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 20,
+            "p50": 130.93322925,
+            "p95": 131.51239600000008,
+            "p99": 131.57935449999877
+          },
+          "processMs": {
+            "n": 20,
+            "p50": 10618.217728999996,
+            "p95": 10639.56541699999,
+            "p99": 10641.24325
+          },
+          "overGateCount": 20,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 20,
+            "p50": 712512.0,
+            "p95": 716412,
+            "p99": 716700
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 20,
+            "p50": 130.84620800000005,
+            "p95": 130.9726254999996,
+            "p99": 131.32029150000017
+          },
+          "processMs": {
+            "n": 20,
+            "p50": 10615.602979000003,
+            "p95": 10636.01120800001,
+            "p99": 10636.291874999995
+          },
+          "overGateCount": 20,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -415302.0,
+        "medianGrowthReduction": 0.3682362517223585,
+        "medianWorkflowGain": 0.0006646231097975352
+      },
+      "50": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 1127604,
+            "p95": 1128404,
+            "p99": 1128404
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.97558349999997,
+            "p95": 131.1013750000002,
+            "p99": 131.1013750000002
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 14599.915333999961,
+            "p95": 14631.968125000014,
+            "p99": 14631.968125000014
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 713348,
+            "p95": 713368,
+            "p99": 713368
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.73793799999976,
+            "p95": 130.82602050000014,
+            "p99": 130.82602050000014
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 14617.328416000004,
+            "p95": 14651.69529199996,
+            "p99": 14651.69529199996
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -414256,
+        "medianGrowthReduction": 0.36737719979709194,
+        "medianWorkflowGain": 0.0018144259689456543
+      },
+      "100": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 1128332,
+            "p95": 1128376,
+            "p99": 1128376
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.78352049999876,
+            "p95": 130.90987500000074,
+            "p99": 130.90987500000074
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 27949.33058399998,
+            "p95": 27983.897958999965,
+            "p99": 27983.897958999965
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 712392,
+            "p95": 716084,
+            "p99": 716084
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.76791649999996,
+            "p95": 130.80014549999942,
+            "p99": 130.80014549999942
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 27995.923666999908,
+            "p95": 28001.16200000001,
+            "p99": 28001.16200000001
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -415940,
+        "medianGrowthReduction": 0.3686326364935143,
+        "medianWorkflowGain": 0.00011931166816081529
+      },
+      "200": {
+        "before": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 1127540,
+            "p95": 1128308,
+            "p99": 1128308
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.79893750000156,
+            "p95": 130.91568750000442,
+            "p99": 130.91568750000442
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 54643.94533399993,
+            "p95": 54718.325500000035,
+            "p99": 54718.325500000035
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "after": {
+          "firstBlockGrowthBytes": {
+            "n": 3,
+            "p50": 712756,
+            "p95": 712872,
+            "p99": 712872
+          },
+          "perRunWorkflowMedianMs": {
+            "n": 3,
+            "p50": 130.8895620000003,
+            "p95": 131.001270499999,
+            "p99": 131.001270499999
+          },
+          "processMs": {
+            "n": 3,
+            "p50": 54716.23237500002,
+            "p95": 54770.03258300002,
+            "p99": 54770.03258300002
+          },
+          "overGateCount": 3,
+          "gatePass": false
+        },
+        "medianGrowthDeltaBytes": -414784,
+        "medianGrowthReduction": 0.36786632846728273,
+        "medianWorkflowGain": -0.0006928534874279801
+      }
+    }
+  },
+  "m3": {
+    "m3-base": {
+      "probe": {
+        "pairs": 20,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 20,
+          "p50": 0.10895849999999996,
+          "p95": 0.182707999999991,
+          "p99": 0.1981659999999863
+        },
+        "experimentalMs": {
+          "n": 20,
+          "p50": 0.0827290000000005,
+          "p95": 0.131416999999999,
+          "p99": 0.5005409999999983
+        },
+        "medianGain": 0.24072926848294962,
+        "p95Regression": -0.2807266239025905,
+        "adapterThresholdMetOnMeasuredBoundary": true,
+        "p95ThresholdMetOnMeasuredBoundary": true,
+        "workflowGate": "UNMEASURED"
+      },
+      "analysis": {
+        "pairs": 20,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 20,
+          "p50": 61.092333499999995,
+          "p95": 70.50287500000002,
+          "p99": 71.81462499999998
+        },
+        "experimentalMs": {
+          "n": 20,
+          "p50": 7.681270500000039,
+          "p95": 8.810416999999916,
+          "p99": 8.970874999999978
+        },
+        "medianGain": 0.8742678490092372,
+        "p95Regression": -0.8750346422043085,
+        "adapterThresholdMetOnMeasuredBoundary": true,
+        "p95ThresholdMetOnMeasuredBoundary": true,
+        "workflowGate": "UNMEASURED"
+      }
+    },
+    "m3-stream": {
+      "short": {
+        "pairs": 20,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 20,
+          "p50": 0.667895499999986,
+          "p95": 1.2247500000000286,
+          "p99": 1.4094590000000267
+        },
+        "experimentalMs": {
+          "n": 20,
+          "p50": 1.383874999999989,
+          "p95": 1.6878339999999525,
+          "p99": 1.728999999999985
+        },
+        "medianGain": -1.0719932983528384,
+        "p95Regression": 0.37810491937122936,
+        "adapterThresholdMetOnMeasuredBoundary": false,
+        "p95ThresholdMetOnMeasuredBoundary": false,
+        "workflowGate": "UNMEASURED"
+      },
+      "long": {
+        "pairs": 3,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 3,
+          "p50": 683.24975,
+          "p95": 684.3805839999995,
+          "p99": 684.3805839999995
+        },
+        "experimentalMs": {
+          "n": 3,
+          "p50": 11.724208999999973,
+          "p95": 12.551749999999629,
+          "p99": 12.551749999999629
+        },
+        "medianGain": 0.9828405220784933,
+        "p95Regression": -0.9816596930225016,
+        "adapterThresholdMetOnMeasuredBoundary": true,
+        "p95ThresholdMetOnMeasuredBoundary": true,
+        "workflowGate": "UNMEASURED"
+      }
+    },
+    "m3-adapter": {
+      "short": {
+        "pairs": 20,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 20,
+          "p50": 0.050145999999983815,
+          "p95": 0.14175000000000182,
+          "p99": 0.1467089999999871
+        },
+        "experimentalMs": {
+          "n": 20,
+          "p50": 0.048708500000003596,
+          "p95": 0.10824999999999818,
+          "p99": 0.13108299999998962
+        },
+        "medianGain": 0.028666294419907534,
+        "p95Regression": -0.23633156966492563,
+        "adapterThresholdMetOnMeasuredBoundary": false,
+        "p95ThresholdMetOnMeasuredBoundary": true,
+        "workflowGate": "UNMEASURED"
+      },
+      "long": {
+        "pairs": 3,
+        "warmups": 0,
+        "referenceMs": {
+          "n": 3,
+          "p50": 2.205709000000013,
+          "p95": 2.360375000000033,
+          "p99": 2.360375000000033
+        },
+        "experimentalMs": {
+          "n": 3,
+          "p50": 5.329042000000015,
+          "p95": 8.02716700000002,
+          "p99": 8.02716700000002
+        },
+        "medianGain": -1.4160222404677971,
+        "p95Regression": 2.4008015675474903,
+        "adapterThresholdMetOnMeasuredBoundary": false,
+        "p95ThresholdMetOnMeasuredBoundary": false,
+        "workflowGate": "UNMEASURED"
+      }
+    },
+    "m3-codec": {
+      "exactValid": 13,
+      "matchingMalformed": 2,
+      "fixtures": {
+        "pcm16.wav": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.16731249999998,
+            "p95": 0.2673330000000078,
+            "p99": 0.29770799999994324
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 42.5775625,
+            "p95": 47.981708000000026,
+            "p99": 48.474333000000115
+          },
+          "medianGain": -253.47926783716156,
+          "p95Regression": 178.4829220485261,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "pcm24.wav": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.13097899999991114,
+            "p95": 0.20762500000000728,
+            "p99": 0.20791700000017954
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 38.82866699999988,
+            "p95": 40.193459000000075,
+            "p99": 40.4305830000003
+          },
+          "medianGain": -295.4495606167876,
+          "p95Regression": 192.5867983142621,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "audio.mp3": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.1755000000000564,
+            "p95": 0.296875,
+            "p99": 0.5262919999995574
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 36.39556249999987,
+            "p95": 36.90379199999961,
+            "p99": 36.939000000000306
+          },
+          "medianGain": -206.38212250705513,
+          "p95Regression": 123.30750989473553,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "audio.aac": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.1755209999996623,
+            "p95": 0.24316700000008495,
+            "p99": 0.3080409999997755
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 36.147521000000324,
+            "p95": 37.02820900000006,
+            "p99": 37.191749999999956
+          },
+          "medianGain": -204.9441377389023,
+          "p95Regression": 151.27481113797154,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "audio.flac": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.23579149999977744,
+            "p95": 0.35695900000064285,
+            "p99": 0.359082999999373
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 37.97579150000047,
+            "p95": 39.93908399999964,
+            "p99": 40.52112500000021
+          },
+          "medianGain": -160.0566602275159,
+          "p95Regression": 110.88703464523296,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "h264.mp4": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.16566650000049776,
+            "p95": 0.25779099999999744,
+            "p99": 0.4072909999995318
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 36.48158300000023,
+            "p95": 38.972375000000284,
+            "p99": 40.00945800000045
+          },
+          "medianGain": -219.2109841150179,
+          "p95Regression": 150.17818310181764,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "hevc.mp4": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.13308299999971496,
+            "p95": 0.2056670000001759,
+            "p99": 0.21075000000018917
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 36.14852100000053,
+            "p95": 37.82875000000058,
+            "p99": 38.45958299999984
+          },
+          "medianGain": -270.6238813377964,
+          "p95Regression": 182.9320357664002,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "vp9.webm": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.17837499999995998,
+            "p95": 0.2364579999994021,
+            "p99": 0.280957999999373
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 37.066375500000504,
+            "p95": 38.52720800000043,
+            "p99": 39.06616699999995
+          },
+          "medianGain": -206.800283111472,
+          "p95Regression": 161.9346776175805,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "av1.webm": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.17564550000088275,
+            "p95": 0.2564590000001772,
+            "p99": 0.2625419999985752
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 56.02354149999974,
+            "p95": 59.96754099999998,
+            "p99": 60.98795799999971
+          },
+          "medianGain": -317.9580234034927,
+          "p95Regression": 232.82895901472966,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "vfr.mp4": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.11066650000066147,
+            "p95": 0.198500000000422,
+            "p99": 0.1998329999987618
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 36.34385399999974,
+            "p95": 40.085165999998935,
+            "p99": 40.12779199999932
+          },
+          "medianGain": -327.40881386673027,
+          "p95Regression": 200.94038287110183,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "rotated.mp4": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.15368750000016007,
+            "p95": 0.19412499999998545,
+            "p99": 0.23250000000007276
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 36.91172949999964,
+            "p95": 38.565958999999566,
+            "p99": 38.59745800000019
+          },
+          "medianGain": -239.1739211058882,
+          "p95Regression": 197.66559690922065,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "av.mp4": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.19556250000005093,
+            "p95": 0.273709000000963,
+            "p99": 0.2867499999993015
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 59.5659584999994,
+            "p95": 62.65833399999974,
+            "p99": 62.72400000000016
+          },
+          "medianGain": -303.587835091001,
+          "p95Regression": 227.9231775344592,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        },
+        "long.wav": {
+          "pairs": 3,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 3,
+            "p50": 0.5772080000006099,
+            "p95": 1.093709000000672,
+            "p99": 1.093709000000672
+          },
+          "experimentalMs": {
+            "n": 3,
+            "p50": 55.50537499999882,
+            "p95": 55.60291700000016,
+            "p99": 55.60291700000016
+          },
+          "medianGain": -95.16182554631982,
+          "p95Regression": 49.83885841660442,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED",
+          "nativePeakChildRssBytes": null
+        }
+      }
+    },
+    "m3-codec-smoke": {
+      "exactValid": 17,
+      "matchingMalformed": 2,
+      "fixtures": {}
+    }
+  },
+  "m4": {
+    "m4-base": {
+      "fixtures": {
+        "integer": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.04999999701976776,
+            "p95": 0.10000000894069672,
+            "p99": 0.20000000298023224
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 0.3999999985098839,
+            "p95": 0.6000000089406967,
+            "p99": 0.7999999970197678
+          },
+          "medianGain": -7.0000004470348625,
+          "p95Regression": 4.999999552965204,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED"
+        },
+        "overlap": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.09999999403953552,
+            "p95": 0.10000000894069672,
+            "p99": 0.10000000894069672
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 0.29999999701976776,
+            "p95": 0.4000000059604645,
+            "p99": 0.4000000059604645
+          },
+          "medianGain": -2.000000149011621,
+          "p95Regression": 2.9999997019768028,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED"
+        },
+        "curves": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.09999999403953552,
+            "p95": 0.20000000298023224,
+            "p99": 0.20000000298023224
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 0.5,
+            "p95": 0.5,
+            "p99": 0.5999999940395355
+          },
+          "medianGain": -4.000000298023242,
+          "p95Regression": 1.4999999627470975,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED"
+        }
+      },
+      "goldenCount": 3,
+      "minimumChannelSsim": 0.9939613839533475
+    },
+    "m4-paint": {
+      "fixtures": {
+        "gradients": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.19999998807907104,
+            "p95": 0.20000000298023224,
+            "p99": 0.20000000298023224
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 1.0,
+            "p95": 1.2000000029802322,
+            "p99": 1.2000000029802322
+          },
+          "medianGain": -4.000000298023242,
+          "p95Regression": 4.999999925494195,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED"
+        },
+        "nested-clips": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.10000000894069672,
+            "p95": 0.20000000298023224,
+            "p99": 0.20000000298023224
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 0.4000000059604645,
+            "p95": 0.9000000059604645,
+            "p99": 0.9000000059604645
+          },
+          "medianGain": -2.9999997019768028,
+          "p95Regression": 3.499999962747098,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": false,
+          "workflowGate": "UNMEASURED"
+        },
+        "image-mask-screen": {
+          "pairs": 20,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 20,
+            "p50": 0.6000000089406967,
+            "p95": 0.7000000029802322,
+            "p99": 0.7999999970197678
+          },
+          "experimentalMs": {
+            "n": 20,
+            "p50": 0.5,
+            "p95": 0.5999999940395355,
+            "p99": 0.5999999940395355
+          },
+          "medianGain": 0.16666667908430077,
+          "p95Regression": -0.14285715502135599,
+          "adapterThresholdMetOnMeasuredBoundary": false,
+          "p95ThresholdMetOnMeasuredBoundary": true,
+          "workflowGate": "UNMEASURED"
+        },
+        "long-mixed": {
+          "pairs": 3,
+          "warmups": 3,
+          "referenceMs": {
+            "n": 3,
+            "p50": 47.30000001192093,
+            "p95": 49.599999994039536,
+            "p99": 49.599999994039536
+          },
+          "experimentalMs": {
+            "n": 3,
+            "p50": 29.399999991059303,
+            "p95": 37.29999999701977,
+            "p99": 37.29999999701977
+          },
+          "medianGain": 0.37843551831607447,
+          "p95Regression": -0.247983870937457,
+          "adapterThresholdMetOnMeasuredBoundary": true,
+          "p95ThresholdMetOnMeasuredBoundary": true,
+          "workflowGate": "UNMEASURED"
+        }
+      },
+      "goldenCount": 5,
+      "minimumChannelSsim": 0.9990091827359309
+    },
+    "m4-text-final": {
+      "short": {
+        "pairs": 20,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 20,
+          "p50": 1.1000000089406967,
+          "p95": 1.2000000029802322,
+          "p99": 1.2000000029802322
+        },
+        "experimentalMs": {
+          "n": 20,
+          "p50": 2.100000001490116,
+          "p95": 2.3999999910593033,
+          "p99": 7.5999999940395355
+        },
+        "medianGain": -0.9090908949286485,
+        "p95Regression": 0.9999999875823657,
+        "adapterThresholdMetOnMeasuredBoundary": false,
+        "p95ThresholdMetOnMeasuredBoundary": false,
+        "workflowGate": "UNMEASURED"
+      },
+      "long": {
+        "pairs": 3,
+        "warmups": 3,
+        "referenceMs": {
+          "n": 3,
+          "p50": 3.5,
+          "p95": 3.5,
+          "p99": 3.5
+        },
+        "experimentalMs": {
+          "n": 3,
+          "p50": 4.799999997019768,
+          "p95": 5.0999999940395355,
+          "p99": 5.0999999940395355
+        },
+        "medianGain": -0.37142857057707657,
+        "p95Regression": 0.4571428554398673,
+        "adapterThresholdMetOnMeasuredBoundary": false,
+        "p95ThresholdMetOnMeasuredBoundary": false,
+        "workflowGate": "UNMEASURED"
+      }
+    },
+    "m4-perf": {
+      "gpuWorkloads": 4,
+      "canvasWorkloads": 18,
+      "exactCaptures": 16,
+      "sustainedGpuFrames": 2160,
+      "workloads": {
+        "960x540-30-10-solid": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.09999999403953552,
+              "p95": 0.20000000298023224,
+              "p99": 0.20000000298023224
+            },
+            "preview": {
+              "n": 20,
+              "p50": 0.6499999910593033,
+              "p95": 0.9000000059604645,
+              "p99": 1
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 1.2000000029802322,
+              "p95": 1.300000011920929,
+              "p99": 1.300000011920929
+            },
+            "capture": {
+              "n": 20,
+              "p50": 1.0,
+              "p95": 1.7999999970197678,
+              "p99": 2.0999999940395355
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 0.19999998807907104,
+                "p95": 0.5,
+                "p99": 0.6000000089406967
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.5,
+                "p99": 9.299999997019768
+              }
+            },
+            "preview": {
+              "totalMs": {
+                "n": 180,
+                "p50": 1.0999999940395355,
+                "p95": 1.9000000059604645,
+                "p99": 2.2999999970197678
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.5
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 1.4000000059604645,
+                "p95": 4.200000002980232,
+                "p99": 5.4000000059604645
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.5
+              }
+            },
+            "capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 1.7000000029802322,
+                "p95": 4.199999988079071,
+                "p99": 4.300000011920929
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.5
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "preview": 180,
+            "canvas-capture": 180,
+            "capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "preview": 0,
+            "canvas-capture": 0,
+            "capture": 0
+          },
+          "comparison": {
+            "captureMedianGain": 0.16666666873627234,
+            "captureP95Regression": 0.38461536962605103,
+            "previewMedianLatencyGain": -0.0,
+            "previewP95LatencyRegression": -0.011764705181121826
+          },
+          "gates": {
+            "parity": true,
+            "adapter": false,
+            "workflow": false,
+            "tail": false
+          },
+          "exactCaptures": 4
+        },
+        "960x540-60-10-solid": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.09999999403953552,
+              "p95": 0.20000000298023224,
+              "p99": 0.20000000298023224
+            },
+            "preview": {
+              "n": 20,
+              "p50": 0.8499999940395355,
+              "p95": 1.0999999940395355,
+              "p99": 1.2000000029802322
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 1.1500000059604645,
+              "p95": 1.2000000029802322,
+              "p99": 1.2000000029802322
+            },
+            "capture": {
+              "n": 20,
+              "p50": 0.9500000029802322,
+              "p95": 1.5,
+              "p99": 1.7000000029802322
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 0.10000000894069672,
+                "p95": 0.4000000059604645,
+                "p99": 0.5999999940395355
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.5
+              }
+            },
+            "preview": {
+              "totalMs": {
+                "n": 360,
+                "p50": 1.1000000089406967,
+                "p95": 1.9000000059604645,
+                "p99": 2.2999999970197678
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.700000002980232
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 2.2000000029802322,
+                "p95": 3.800000011920929,
+                "p99": 4.5
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.5,
+                "p99": 8.799999997019768
+              }
+            },
+            "capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 2.6000000089406967,
+                "p95": 4,
+                "p99": 4.299999997019768
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.5,
+                "p99": 8.899999991059303
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "preview": 360,
+            "canvas-capture": 360,
+            "capture": 360
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "preview": 0,
+            "canvas-capture": 0,
+            "capture": 0
+          },
+          "comparison": {
+            "captureMedianGain": 0.1739130451683737,
+            "captureP95Regression": 0.2499999968955915,
+            "previewMedianLatencyGain": -0.0,
+            "previewP95LatencyRegression": 0.0
+          },
+          "gates": {
+            "parity": true,
+            "adapter": false,
+            "workflow": false,
+            "tail": false
+          },
+          "exactCaptures": 4
+        },
+        "960x540-30-100-solid": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.3999999910593033,
+              "p95": 0.7000000029802322,
+              "p99": 0.7000000029802322
+            },
+            "preview": {
+              "n": 20,
+              "p50": 1.0499999970197678,
+              "p95": 1.5,
+              "p99": 1.7000000029802322
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 1.7000000029802322,
+              "p95": 1.800000011920929,
+              "p99": 1.800000011920929
+            },
+            "capture": {
+              "n": 20,
+              "p50": 1.6000000014901161,
+              "p95": 1.9000000059604645,
+              "p99": 2.1000000089406967
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 1.7000000029802322,
+                "p95": 2,
+                "p99": 2
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.599999994039536
+              }
+            },
+            "preview": {
+              "totalMs": {
+                "n": 180,
+                "p50": 2.699999988079071,
+                "p95": 3.0999999940395355,
+                "p99": 6.799999997019768
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.5,
+                "p99": 9.099999994039536
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 4.899999998509884,
+                "p95": 6.300000011920929,
+                "p99": 7.899999991059303
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.599999994039536,
+                "p99": 10.299999997019768
+              }
+            },
+            "capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 4.299999997019768,
+                "p95": 5.299999997019768,
+                "p99": 9.100000008940697
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.699999988079071,
+                "p99": 9.600000008940697
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "preview": 180,
+            "canvas-capture": 180,
+            "capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "preview": 0,
+            "canvas-capture": 0,
+            "capture": 0
+          },
+          "comparison": {
+            "captureMedianGain": 0.05882353018518138,
+            "captureP95Regression": 0.05555555187625649,
+            "previewMedianLatencyGain": -0.0,
+            "previewP95LatencyRegression": 0.011904761186735335
+          },
+          "gates": {
+            "parity": true,
+            "adapter": false,
+            "workflow": false,
+            "tail": false
+          },
+          "exactCaptures": 4
+        },
+        "960x540-60-100-solid": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.30000001192092896,
+              "p95": 0.4000000059604645,
+              "p99": 0.5
+            },
+            "preview": {
+              "n": 20,
+              "p50": 1.0,
+              "p95": 1.2999999970197678,
+              "p99": 1.7000000029802322
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 1.6000000089406967,
+              "p95": 1.800000011920929,
+              "p99": 1.9000000059604645
+            },
+            "capture": {
+              "n": 20,
+              "p50": 1.5,
+              "p95": 1.7999999970197678,
+              "p99": 2
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 1.5999999940395355,
+                "p95": 1.7999999970197678,
+                "p99": 1.9000000059604645
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.599999994039536,
+                "p99": 9.299999997019768
+              }
+            },
+            "preview": {
+              "totalMs": {
+                "n": 360,
+                "p50": 2.5,
+                "p95": 2.800000011920929,
+                "p99": 3.2000000029802322
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 9.299999997019768
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 3.7999999970197678,
+                "p95": 4.5,
+                "p99": 5.399999991059303
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.899999991059303
+              }
+            },
+            "capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 4.0,
+                "p95": 5,
+                "p99": 5.200000002980232
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.200000002980232,
+                "p95": 8.5,
+                "p99": 9.399999991059303
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "preview": 360,
+            "canvas-capture": 360,
+            "capture": 360
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "preview": 0,
+            "canvas-capture": 0,
+            "capture": 0
+          },
+          "comparison": {
+            "captureMedianGain": 0.06250000523868948,
+            "captureP95Regression": -8.278422836127675e-09,
+            "previewMedianLatencyGain": -0.0,
+            "previewP95LatencyRegression": -0.023255812583451885
+          },
+          "gates": {
+            "parity": true,
+            "adapter": false,
+            "workflow": false,
+            "tail": true
+          },
+          "exactCaptures": 4
+        },
+        "960x540-30-1000-solid": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 3.1999999955296516,
+              "p95": 3.5,
+              "p99": 3.5999999940395355
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 4.9000000059604645,
+              "p95": 5.800000011920929,
+              "p99": 7.200000002980232
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 175,
+                "p50": 6.799999997019768,
+                "p95": 7.700000002980232,
+                "p99": 8.5
+              },
+              "inputToNextRafMs": {
+                "n": 175,
+                "p50": 8.299999997019768,
+                "p95": 8.700000002980232,
+                "p99": 9.900000005960464
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 8.400000005960464,
+                "p95": 9.200000002980232,
+                "p99": 9.799999997019768
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.75,
+                "p95": 9.599999994039536,
+                "p99": 16.700000002980232
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 175,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 5,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "node id or count"
+        },
+        "960x540-30-10-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.09999999403953552,
+              "p95": 0.20000000298023224,
+              "p99": 0.20000000298023224
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 2.6000000089406967,
+              "p95": 2.7000000029802322,
+              "p99": 3.2999999970197678
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 0.5,
+                "p95": 0.6000000089406967,
+                "p99": 0.7000000029802322
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.599999994039536
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 7.299999997019768,
+                "p95": 9.399999991059303,
+                "p99": 10
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.300000011920929,
+                "p95": 9.700000002980232,
+                "p99": 10.900000005960464
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "capabilities"
+        },
+        "1920x1080-30-10-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.10000000149011612,
+              "p95": 0.20000000298023224,
+              "p99": 0.20000000298023224
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 5.199999988079071,
+              "p95": 6.0999999940395355,
+              "p99": 6.799999997019768
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 0.3999999910593033,
+                "p95": 0.5,
+                "p99": 0.5999999940395355
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.599999994039536,
+                "p99": 9.5
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 8.900000005960464,
+                "p95": 9.700000002980232,
+                "p99": 12.599999994039536
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 9.149999998509884,
+                "p95": 10.100000008940697,
+                "p99": 13.099999994039536
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-30-100-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.5,
+              "p95": 1,
+              "p99": 1.5999999940395355
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 5.799999997019768,
+              "p95": 6,
+              "p99": 6.100000008940697
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 1.5,
+                "p95": 2.2999999970197678,
+                "p99": 2.4000000059604645
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 8.299999997019768,
+                "p95": 8.600000008940697,
+                "p99": 9.299999997019768
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 9.100000008940697,
+                "p95": 10.200000002980232,
+                "p99": 12.599999994039536
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 9.399999991059303,
+                "p95": 10.700000002980232,
+                "p99": 14.5
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-30-1000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 4.100000008940697,
+              "p95": 5.199999988079071,
+              "p99": 5.200000002980232
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 10.200000002980232,
+              "p95": 11.100000008940697,
+              "p99": 11.200000002980232
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 6.299999997019768,
+                "p95": 6.700000002980232,
+                "p99": 6.799999997019768
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 9.199999988079071,
+                "p95": 9.700000002980232,
+                "p99": 9.800000011920929
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 13.0,
+                "p95": 13.700000002980232,
+                "p99": 14
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 13.299999997019768,
+                "p95": 14,
+                "p99": 14.700000002980232
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-30-5000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 22.399999998509884,
+              "p95": 25.100000008940697,
+              "p99": 27.099999994039536
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 30.700000002980232,
+              "p95": 33.3999999910593,
+              "p99": 36.6000000089407
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 21.799999997019768,
+                "p95": 23,
+                "p99": 29.599999994039536
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 25.399999991059303,
+                "p95": 26.5,
+                "p99": 33.29999999701977
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 30.5,
+                "p95": 43.70000000298023,
+                "p99": 44.80000001192093
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 30.799999997019768,
+                "p95": 43.900000005960464,
+                "p99": 45
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-60-10-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.09999999403953552,
+              "p95": 0.20000000298023224,
+              "p99": 10.299999997019768
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 5.100000008940697,
+              "p95": 5.5,
+              "p99": 5.799999997019768
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 0.19999998807907104,
+                "p95": 0.3999999910593033,
+                "p99": 0.4000000059604645
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 9
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 6.799999997019768,
+                "p95": 7.299999997019768,
+                "p99": 9.700000002980232
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.5,
+                "p99": 10.299999997019768
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "canvas-capture": 360
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-60-100-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.5,
+              "p95": 0.8999999910593033,
+              "p99": 1.6000000089406967
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 5.799999997019768,
+              "p95": 6,
+              "p99": 6.0999999940395355
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 1.0,
+                "p95": 1.2999999970197678,
+                "p99": 1.4000000059604645
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.5
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 7.4000000059604645,
+                "p95": 7.799999997019768,
+                "p99": 9.5
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.5,
+                "p99": 9.700000002980232
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "canvas-capture": 360
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-60-1000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 4.199999995529652,
+              "p95": 5.299999997019768,
+              "p99": 5.399999991059303
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 10.200000002980232,
+              "p95": 11,
+              "p99": 11.299999997019768
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 5.0,
+                "p95": 5.200000002980232,
+                "p99": 5.5
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 8.799999997019768
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 360,
+                "p50": 10.5,
+                "p95": 11.200000002980232,
+                "p99": 11.700000002980232
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 10.600000008940697,
+                "p95": 11.399999991059303,
+                "p99": 12
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "canvas-capture": 360
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "1920x1080-60-5000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 22.25,
+              "p95": 25.799999997019768,
+              "p99": 25.900000005960464
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 30.900000005960464,
+              "p95": 32,
+              "p99": 32.29999999701977
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 228,
+                "p50": 22.0,
+                "p95": 24.400000005960464,
+                "p99": 27.100000008940697
+              },
+              "inputToNextRafMs": {
+                "n": 228,
+                "p50": 25.700000002980232,
+                "p95": 30.900000005960464,
+                "p99": 31.299999997019768
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 187,
+                "p50": 31.200000002980232,
+                "p95": 34.400000005960464,
+                "p99": 35.29999999701977
+              },
+              "inputToNextRafMs": {
+                "n": 187,
+                "p50": 31.5,
+                "p95": 36.5,
+                "p99": 37.29999999701977
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 228,
+            "canvas-capture": 187
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 132,
+            "canvas-capture": 173
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-30-10-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.10000000894069672,
+              "p95": 1.2999999970197678,
+              "p99": 1.5
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 20.69999998807907,
+              "p95": 21.899999991059303,
+              "p99": 23.900000005960464
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 0.20000000298023224,
+                "p95": 0.20000000298023224,
+                "p99": 0.30000001192092896
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 10.700000002980232,
+                "p95": 11.200000002980232,
+                "p99": 11.5
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 21.200000002980232,
+                "p95": 21.900000005960464,
+                "p99": 25.899999991059303
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 21.799999997019768,
+                "p95": 22.5,
+                "p99": 26.80000001192093
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-30-100-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.5,
+              "p95": 0.7999999970197678,
+              "p99": 1.0999999940395355
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 21.400000005960464,
+              "p95": 22.200000002980232,
+              "p99": 22.700000002980232
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 0.7999999970197678,
+                "p95": 0.8999999910593033,
+                "p99": 0.9000000059604645
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 9.200000002980232,
+                "p95": 10.200000002980232,
+                "p99": 12.099999994039536
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 21.69999998807907,
+                "p95": 22.599999994039536,
+                "p99": 28.30000001192093
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 22.299999997019768,
+                "p95": 23.19999998807907,
+                "p99": 29.30000001192093
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-30-1000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 4.25,
+              "p95": 5.600000008940697,
+              "p99": 5.699999988079071
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 27.0,
+              "p95": 28.299999997019768,
+              "p99": 28.399999991059303
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 5.200000002980232,
+                "p95": 5.5,
+                "p99": 5.799999997019768
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 13.0,
+                "p95": 13.600000008940697,
+                "p99": 14
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 180,
+                "p50": 26.599999994039536,
+                "p95": 28.600000008940697,
+                "p99": 29.700000002980232
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 27.200000002980232,
+                "p95": 29.399999991059303,
+                "p99": 30.5
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 180
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 0
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-30-5000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 22.5,
+              "p95": 25.700000002980232,
+              "p99": 26.599999994039536
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 48.650000005960464,
+              "p95": 51.5,
+              "p99": 52.29999999701977
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 180,
+                "p50": 21.799999997019768,
+                "p95": 28.100000008940697,
+                "p99": 36.30000001192093
+              },
+              "inputToNextRafMs": {
+                "n": 180,
+                "p50": 30.200000002980232,
+                "p95": 36.900000005960464,
+                "p99": 44.80000001192093
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 120,
+                "p50": 48.8999999910593,
+                "p95": 53.20000000298023,
+                "p99": 53.900000005960464
+              },
+              "inputToNextRafMs": {
+                "n": 120,
+                "p50": 49.850000001490116,
+                "p95": 54.099999994039536,
+                "p99": 54.70000000298023
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 180,
+            "canvas-capture": 120
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 60
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-60-10-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.09999999403953552,
+              "p95": 0.29999999701976776,
+              "p99": 1.2000000029802322
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 20.599999994039536,
+              "p95": 23.19999998807907,
+              "p99": 31.200000002980232
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 0.10000000894069672,
+                "p95": 0.20000000298023224,
+                "p99": 0.20000000298023224
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.700000002980232,
+                "p95": 9.299999997019768,
+                "p99": 9.799999997019768
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 276,
+                "p50": 20.899999991059303,
+                "p95": 21.900000005960464,
+                "p99": 22.299999997019768
+              },
+              "inputToNextRafMs": {
+                "n": 276,
+                "p50": 21.5,
+                "p95": 22.700000002980232,
+                "p99": 27.19999998807907
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "canvas-capture": 276
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 84
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-60-100-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 0.5999999940395355,
+              "p95": 0.7000000029802322,
+              "p99": 1.8999999910593033
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 22.450000002980232,
+              "p95": 23,
+              "p99": 23
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 0.5999999940395355,
+                "p95": 0.7000000029802322,
+                "p99": 0.7000000029802322
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 8.299999997019768,
+                "p95": 8.400000005960464,
+                "p99": 9.200000002980232
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 263,
+                "p50": 22.099999994039536,
+                "p95": 23.099999994039536,
+                "p99": 23.400000005960464
+              },
+              "inputToNextRafMs": {
+                "n": 263,
+                "p50": 22.899999991059303,
+                "p95": 25.099999994039536,
+                "p99": 27.700000002980232
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "canvas-capture": 263
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 97
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-60-1000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 4.4000000059604645,
+              "p95": 5.700000002980232,
+              "p99": 6
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 27.5,
+              "p95": 29.399999991059303,
+              "p99": 29.5
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 360,
+                "p50": 4.299999997019768,
+                "p95": 4.4000000059604645,
+                "p99": 4.5
+              },
+              "inputToNextRafMs": {
+                "n": 360,
+                "p50": 10.700000002980232,
+                "p95": 11.400000005960464,
+                "p99": 12.200000002980232
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 210,
+                "p50": 27.80000001192093,
+                "p95": 29.900000005960464,
+                "p99": 30.400000005960464
+              },
+              "inputToNextRafMs": {
+                "n": 210,
+                "p50": 28.599999994039536,
+                "p95": 30.799999997019768,
+                "p99": 31.700000002980232
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 360,
+            "canvas-capture": 210
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 0,
+            "canvas-capture": 150
+          },
+          "canvasFallback": "width"
+        },
+        "3840x2160-60-5000-mixed": {
+          "shortTotalMs": {
+            "canvas": {
+              "n": 20,
+              "p50": 23.69999999552965,
+              "p95": 26.799999997019768,
+              "p99": 27.5
+            },
+            "canvas-capture": {
+              "n": 20,
+              "p50": 50.55000000447035,
+              "p95": 52.70000000298023,
+              "p99": 54.20000000298023
+            }
+          },
+          "sustainedFrameMeasures": {
+            "canvas": {
+              "totalMs": {
+                "n": 188,
+                "p50": 22.5,
+                "p95": 24.599999994039536,
+                "p99": 28.5
+              },
+              "inputToNextRafMs": {
+                "n": 188,
+                "p50": 31.200000002980232,
+                "p95": 36.5,
+                "p99": 38.099999994039536
+              }
+            },
+            "canvas-capture": {
+              "totalMs": {
+                "n": 117,
+                "p50": 50.400000005960464,
+                "p95": 54.20000000298023,
+                "p99": 55.599999994039536
+              },
+              "inputToNextRafMs": {
+                "n": 117,
+                "p50": 51.900000005960464,
+                "p95": 55.6000000089407,
+                "p99": 56.400000005960464
+              }
+            }
+          },
+          "sustainedFrameCounts": {
+            "canvas": 188,
+            "canvas-capture": 117
+          },
+          "sustainedDroppedSlots": {
+            "canvas": 172,
+            "canvas-capture": 243
+          },
+          "canvasFallback": "width"
+        }
+      }
+    }
+  }
+}

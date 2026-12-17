@@ -12,15 +12,17 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileFlags } from "./launch.mjs";
+import { resolveBun } from "./pinned-bun.mjs";
 
 const stage = fileURLToPath(new URL("../../apps/desktop-tauri2/target/sidecars/", import.meta.url));
 const entry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
 
 test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isolated CLI aliases", { timeout: 15000 }, async (t) => {
+  const bun = resolveBun();
   mkdirSync(stage, { recursive: true });
   const temp = mkdtempSync(join(stage, "mcp-test-"));
   const exe = join(temp, "agent-host");
-  execFileSync("bun", ["build", ...compileFlags, entry, "--outfile", exe], { cwd: temp });
+  execFileSync(bun, ["build", ...compileFlags, entry, "--outfile", exe], { cwd: temp });
   const proc = spawn(exe, [], { env: {}, stdio: ["pipe", "pipe", "ignore"] });
   const exited = once(proc, "close");
   t.after(async () => {
@@ -57,7 +59,7 @@ test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isola
   }, reverse);
   const list = await mcp("tools/list");
   assert.equal(list.status, 200);
-  const baseline = JSON.parse(execFileSync("bun", ["-e", `
+  const baseline = JSON.parse(execFileSync(bun, ["-e", `
     import { serveCatalog } from "./apps/desktop/src/dapi/tools-session.ts";
     import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
     import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -284,6 +286,7 @@ test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isola
 });
 
 test("both compiled CLI aliases issue MCP calls and propagate renderer errors", { timeout: 30000 }, async (t) => {
+  const bun = resolveBun();
   mkdirSync(stage, { recursive: true });
   const home = mkdtempSync(join(stage, "cli-test-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -324,7 +327,7 @@ test("both compiled CLI aliases issue MCP calls and propagate renderer errors", 
     };
     await import("./orbital-cli.mjs");
   `);
-  execFileSync("bun", ["build", ...compileFlags, "fixture.mjs", "--outfile", cli], { cwd: home });
+  execFileSync(bun, ["build", ...compileFlags, "fixture.mjs", "--outfile", cli], { cwd: home });
   const discovery = join(home, "Library/Application Support/studio.diffusion.orbital.tauri2/mcp");
   mkdirSync(discovery, { recursive: true, mode: 0o700 });
   writeFileSync(join(discovery, "endpoint.json"), JSON.stringify({

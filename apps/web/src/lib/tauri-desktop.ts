@@ -52,7 +52,11 @@ export async function awaitTauriDocument(): Promise<void> {
 
 export type TauriRecentProject = { dir: string; id: string; legacyIdentity?: string | null };
 
+export const tauriCutoverBuild = import.meta.env.VITE_TAURI_ELECTRON_CUTOVER === "true";
+
 type ProjectChannels = {
+  "migration:recent": [undefined, import("./db").RecentImport[] | null];
+  "migration:recent-ack": [undefined, null];
   "dapi:open": [[string, string], null];
   "projects:create": [undefined, ProjectInfo];
   "projects:pick-folder": [undefined, ProjectInfo | null];
@@ -108,6 +112,16 @@ export async function invokeTauriMain(
   if (result.ok && (channel === MAIN_CHANNELS.PROJECTS_SAVE || channel === MAIN_CHANNELS.PROJECTS_MOVE
     || channel === "projects:switch")) projectRevision++;
   return result;
+}
+
+export async function beginTauriCallback(flow: "auth" | "checkout"): Promise<string> {
+  const core = window.__TAURI__?.core;
+  if (!isTauriDesktop() || !core) throw new Error("Desktop callback is unavailable.");
+  const reply = await invokeTauriMain(core, crypto.randomUUID(), `${flow}:tauri-begin`, null);
+  if (!reply.ok) throw new Error(reply.error);
+  const redirect = (reply.data as { redirectTo?: unknown } | null)?.redirectTo;
+  if (typeof redirect !== "string") throw new Error("Desktop callback is unavailable.");
+  return redirect;
 }
 
 export async function saveTauriCredential(provider: string): Promise<boolean> {

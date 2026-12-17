@@ -1,5 +1,5 @@
 use std::{
-    io::{self, Write},
+    io::{self, Read, Seek, Write},
     path::Path,
     sync::Mutex,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -13,7 +13,10 @@ use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 use url::Url;
 
+#[cfg(target_os = "macos")]
+pub mod host;
 mod loopback;
+#[cfg(test)]
 mod tests;
 
 const MANIFEST_LIMIT: u64 = 16 * 1024;
@@ -125,6 +128,7 @@ struct Pending {
     expires: u64,
     offer: Offer,
     _artifact: NamedTempFile,
+    hash: [u8; 32],
 }
 
 #[derive(PartialEq, Eq)]
@@ -163,6 +167,7 @@ enum Phase {
 #[derive(Default)]
 struct State {
     phase: Phase,
+    stopped: bool,
     attempts: u8,
     readiness: Readiness,
 }
@@ -174,6 +179,7 @@ struct Updater {
 }
 
 impl Updater {
+    #[cfg(any(test, feature = "updater-fixture"))]
     fn enabled() -> Self {
         Self {
             enabled: true,
@@ -193,6 +199,9 @@ impl Updater {
         let path = loopback_path(url, transport.port())?;
         {
             let mut state = self.state.lock().unwrap();
+            if state.stopped {
+                return Err(Error::Cancelled);
+            }
             match &state.phase {
                 Phase::Checking { .. } => return Err(Error::Busy),
                 Phase::Pending(pending) if pending.expires <= unix_now() => {
@@ -233,9 +242,20 @@ impl Updater {
         }
     }
 
+    #[cfg(test)]
     fn cancel(&self) {
         if let Phase::Checking { cancelled } = &mut self.state.lock().unwrap().phase {
             *cancelled = true;
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn stop(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.stopped = true;
+        match &mut state.phase {
+            Phase::Checking { cancelled } => *cancelled = true,
+            _ => state.phase = Phase::Idle,
         }
     }
 
@@ -258,6 +278,39 @@ impl Updater {
             return Some(pending.version.clone());
         }
         None
+    }
+
+    fn install(
+        &self,
+        readiness: Readiness,
+        installer: impl FnOnce(&mut std::fs::File) -> io::Result<()>,
+    ) -> Result<(), Error> {
+        let mut state = self.state.lock().unwrap();
+        state.readiness = readiness;
+        let Phase::Pending(pending) = &mut state.phase else {
+            return Err(Error::Pending);
+        };
+        if pending.expires <= unix_now() {
+            state.phase = Phase::Idle;
+            return Err(Error::Metadata);
+        }
+        if !readiness.ready() || pending.offer != Offer::Shown {
+            pending.offer = Offer::Deferred;
+            return Err(Error::Busy);
+        }
+        let Phase::Pending(mut pending) = std::mem::take(&mut state.phase) else {
+            unreachable!();
+        };
+        let file = pending._artifact.as_file_mut();
+        file.rewind()?;
+        let mut digest = Sha256::new();
+        io::copy(&mut file.take(PAYLOAD_LIMIT + 1), &mut digest)?;
+        if <[u8; 32]>::from(digest.finalize()) != pending.hash {
+            return Err(Error::PayloadHash);
+        }
+        file.rewind()?;
+        installer(file)?;
+        Ok(())
     }
 
     fn defer(&self) {
@@ -357,5 +410,6 @@ fn fetch(
         expires: manifest.expires,
         offer: Offer::Unshown,
         _artifact: artifact,
+        hash,
     })
 }

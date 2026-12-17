@@ -33,7 +33,7 @@ Beyond finishing a cut, it covers:
 
 To run Orbital Studio from this repository, follow the [local setup instructions](#contributing--local-setup).
 
-Use with Claude Code, Codex, Cursor, Copilot, or Gemini CLI. The app registers its MCP server with your agent, so just ask for what you want in plain language.
+Use the Electron fallback with Claude Code, Codex, Cursor, Copilot, or Gemini CLI. Electron registers its MCP server with your agent so you can ask for what you want in plain language.
 
 ## Prompt examples
 
@@ -103,7 +103,7 @@ Orbital Studio uses [SolidJS](https://www.solidjs.com) modules as the document s
 
 Editing works both ways: change something on the canvas and the code updates; change the code and the canvas redraws.
 
-The desktop app includes command-line tools that let agents watch and listen to footage, edit it on a timeline, and render the result.
+The Electron app includes command-line tools that let agents watch and listen to footage, edit it on a timeline, and render the result.
 
 ## Compositions as code
 
@@ -190,7 +190,9 @@ Conventions throughout: every result is one JSON object, the same structured con
 | Path | Package | What it is |
 | --- | --- | --- |
 | `apps/web` | `@diffusionstudio/web` | The editor UI (Solid + Vite) |
-| `apps/desktop` | `@diffusionstudio/desktop` | Electron shell hosting the editor |
+| `apps/desktop-tauri2` | Rust crate | Default Tauri 2 desktop shell with WKWebView on macOS |
+| `apps/desktop-tauri` | Rust crate | Tauri 3 desktop fallback with Chromium Embedded Framework (CEF) |
+| `apps/desktop` | `@diffusionstudio/desktop` | Electron desktop fallback |
 | `apps/cli` | `@diffusionstudio/cli` | The `diffusion` CLI (`dapi` alias): a client of the app's MCP server |
 | `packages/runtime` | `@diffusionstudio/runtime` | Headless editor runtime: the koota world, traits, actions, systems, media decoding, capture. No DOM, no Solid |
 | `packages/reconciler` | `@diffusionstudio/reconciler` | Evaluates a compiled project bundle and reconciles its element tree onto runtime entities, via Solid's universal renderer |
@@ -201,17 +203,39 @@ Conventions throughout: every result is one JSON object, the same structured con
 
 ## Contributing / local setup
 
-Requirements: Node 20+ and npm.
+Orbital's Tauri desktop setup targets macOS. Linux is unverified, and Windows and other platforms are currently unsupported by the Orbital Tauri host.
+
+Install Node 20+, npm, Bun, Rust and Cargo, and the Xcode Command Line Tools. The default desktop launcher requires the Tauri 2 Cargo CLI on PATH. Bun builds the bundled sidecars. [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ```sh
 git clone https://github.com/ngominhtrungcmag/editor.git
 cd editor
 npm install
-
-cp apps/web/.env.example apps/web/.env   # required: the app won't run without it
+cargo install tauri-cli --version 2.13.0 --locked
+cargo tauri --version
 
 npm run dev
 ```
+
+The Tauri launchers build and embed the Vite assets on each run. Rerun the command after changing the web source.
+
+| Command | Action |
+| --- | --- |
+| `npm run dev` or `npm run dev:desktop` | Launch Tauri 2 with packaged web assets |
+| `npm run build:desktop` | Build the Tauri 2 application binary |
+| `npm run make` | Build and ad hoc sign the Tauri 2 macOS `.app` bundle |
+| `npm run dev:desktop:tauri2`, `npm run build:desktop:tauri2`, `npm run make:tauri2` | Use the explicit Tauri 2 aliases |
+| `npm run dev:desktop:tauri3`, `npm run build:desktop:tauri3`, `npm run make:tauri3` | Launch, build, or package the Tauri 3 CEF fallback |
+| `npm run dev:desktop:electron` | Launch the Electron fallback |
+| `npm run build:desktop:electron` or `npm run make:electron` | Build or package Electron |
+| `npm run dev:web_v1` | Run the browser development app |
+| `npm run build` | Build the browser app |
+
+The Tauri 3 fallback uses the npm-installed Tauri 3 CLI and requires CMake and Ninja. Its first native build downloads Chromium. [Tauri 3 CEF prerequisites](https://v3.tauri.app/develop/cef/#prerequisites)
+
+Tauri guest mode lists, creates, and opens local projects and lets you edit them without signing in or configuring `apps/web/.env`. Account, billing, and cloud services require a signed-in session. For browser or Electron development, copy `apps/web/.env.example` to `apps/web/.env` and configure sign-in.
+
+Tauri opens one project per process. To reopen a project after restarting, select it in the native folder picker and approve loading its code. Save As requires a new destination. Use the Electron fallback for OAuth, magic links, custom Babel plugins, agent chat, and the MCP server and CLI integrations.
 
 To put `diffusion` (and its `dapi` alias) on your PATH, link it once (`unlink` undoes it):
 

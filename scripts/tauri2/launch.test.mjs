@@ -12,16 +12,25 @@ import { fileURLToPath } from "node:url";
 import { cliExecutable, compileFlags, launch, sidecarExecutable } from "./launch.mjs";
 
 const local = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
-const { scripts } = JSON.parse(readFileSync(local("package.json"), "utf8"));
+const { devDependencies, scripts } = JSON.parse(readFileSync(local("package.json"), "utf8"));
+const lock = JSON.parse(readFileSync(local("package-lock.json"), "utf8"));
+const pinnedBun = "/fixture/verified/bun";
+const resolveCompiler = () => pinnedBun;
+
+test("loads the Tauri CLI transport directly in Node", async () => {
+  const { tauriTransport } = await import("../../apps/desktop-tauri2/sidecar/cli-transport.ts");
+  assert.equal(typeof tauriTransport, "function");
+});
 
 test("builds packaged web assets before running the local CLI", () => {
   for (const [mode, args] of [
     ["dev", ["dev", "--no-dev-server"]],
     ["build", ["build", "--no-bundle"]],
-    ["make", ["build"]],
+    ["make", ["build", "--features", "custom-protocol"]],
   ]) {
     const calls = [];
-    launch(mode, (...args) => { calls.push(args); return "tauri-cli 2.13.0"; }, (args, options) => calls.push(["npm", args, options]), () => {});
+    launch(mode, (...args) => { calls.push(args); return "tauri-cli 2.13.0"; },
+      (args, options) => calls.push(["npm", args, options]), () => {}, false, resolveCompiler);
     const cwd = local("");
     const web = ["exec", "--workspace=@diffusionstudio/web", "--"];
     const stage = { cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit" };
@@ -34,18 +43,18 @@ test("builds packaged web assets before running the local CLI", () => {
         "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`,
         local("apps/desktop/native/apple-ai/main.swift"), "-o", apple], stage],
       ["/usr/bin/codesign", ["--force", "--sign", "-", apple], stage],
-      ["bun", ["build", ...compileFlags, local("apps/desktop-tauri2/sidecar/main.ts"), "--outfile", sidecarExecutable], {
+      [pinnedBun, ["build", ...compileFlags, local("apps/desktop-tauri2/sidecar/main.ts"), "--outfile", sidecarExecutable], {
         cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
       }],
       [process.execPath, [local("scripts/tauri2/bundle-cli.mjs")], {
         cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
       }],
-      ["bun", ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], {
+      [pinnedBun, ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], {
         cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
       }],
       ["cargo", ["tauri", ...args, "--config",
         JSON.stringify({ bundle: { externalBin: ["target/sidecars/orbital-agent-host", "target/sidecars/orbital-cli", "target/sidecars/orbital-apple-ai"] } })], {
-        cwd: local("apps/desktop-tauri2/"), env: { ...process.env, CARGO_TARGET_DIR: local("apps/desktop-tauri2/target") }, stdio: "inherit",
+        cwd: local("apps/desktop-tauri2/"), env: { ...process.env, CARGO_TARGET_DIR: local("apps/desktop-tauri2/target"), MACOSX_DEPLOYMENT_TARGET: "14.0" }, stdio: "inherit",
       }],
       ...(mode === "make" ? [[process.execPath, [
         local("scripts/tauri2/sign-local.mjs"),
@@ -57,7 +66,9 @@ test("builds packaged web assets before running the local CLI", () => {
 
 test("stops before CLI launch on asset build failure or unknown modes", () => {
   const fail = () => assert.fail("Tauri CLI started");
-  assert.throws(() => launch("dev", () => "tauri-cli 2.13.0", () => { throw new Error("asset build failed"); }), /asset build failed/);
+  const checkCargo = () => "tauri-cli 2.13.0";
+  assert.throws(() => launch("dev", checkCargo, () => { throw new Error("asset build failed"); }, undefined, false, resolveCompiler), /asset build failed/);
+  assert.throws(() => launch("dev", checkCargo, fail, fail, false, () => { throw new Error("invalid cache"); }), /invalid cache/);
   assert.throws(() => launch("constructor", fail, fail), /Expected a Tauri command/);
 });
 
@@ -78,16 +89,19 @@ test("refuses to sign without the Apple AI helper", { skip: process.platform !==
 });
 
 test("stages the smoke bundle separately and builds only its fixture frontend", () => {
+  const base = JSON.parse(readFileSync(local("apps/desktop-tauri2/tauri.conf.json"), "utf8"));
+  assert.equal(base.bundle.macOS.minimumSystemVersion, "14.0");
   const calls = [];
   launch("smoke", (file, args, options) => {
     calls.push({ file, args, options });
     return "tauri-cli 2.13.0";
-  }, (args) => calls.push({ file: "npm", args }), () => {});
+  }, (args) => calls.push({ file: "npm", args }), () => {}, false, resolveCompiler);
   const vite = calls.find(({ args }) => args.includes("vite"));
   assert.ok(vite.args.includes(local("scripts/tauri2/vite.smoke.config.ts")));
   assert.ok(vite.args.includes("--outDir=../desktop-tauri2/target/smoke/web"));
   const cargo = calls.find(({ args }) => args.includes("packaged-smoke"));
   assert.equal(cargo.options.env.CARGO_TARGET_DIR, local("apps/desktop-tauri2/target/smoke"));
+  assert.equal(cargo.options.env.MACOSX_DEPLOYMENT_TARGET, "14.0");
   const config = JSON.parse(cargo.args.at(-1));
   assert.equal(config.identifier, "studio.diffusion.orbital.tauri2.smoke");
   assert.equal(config.build.frontendDist, "target/smoke/web");
@@ -95,25 +109,55 @@ test("stages the smoke bundle separately and builds only its fixture frontend", 
   assert.equal(config.bundle.macOS.infoPlist, null);
   assert.ok(config.bundle.externalBin.every((path) => path.startsWith("target/smoke/sidecars/")));
   assert.deepEqual(calls.filter(({ args }) => args.includes("--define")), [{
-    file: "bun",
+    file: pinnedBun,
     args: ["build", ...compileFlags, "--define", "ORBITAL_TAURI2_SMOKE=true", local("apps/desktop-tauri2/sidecar/main.ts"), "--outfile", sidecarExecutable],
     options: { cwd: local("apps/desktop-tauri2/target/smoke/sidecars"), stdio: "inherit" },
   }]);
+  assert.deepEqual(calls.filter(({ file }) => file === pinnedBun).map(({ args }) => args.at(-1)),
+    [sidecarExecutable, cliExecutable]);
   assert.equal(calls.find(({ args }) => args.includes(local("scripts/tauri2/bundle-cli.mjs"))).args.at(-1), "--smoke");
   assert.equal(calls.at(-1).args.at(-1), "--smoke");
 });
 
-test("keeps Electron defaults and exposes explicit desktop routes", () => {
+test("defaults to Tauri 2 and keeps the explicit desktop routes", () => {
   assert.equal(scripts["dev:desktop:tauri2"], "node scripts/tauri2/launch.mjs dev");
   assert.equal(scripts["build:desktop:tauri2"], "node scripts/tauri2/launch.mjs build");
   assert.equal(scripts["make:tauri2"], "node scripts/tauri2/launch.mjs make");
   assert.equal(scripts.dev, "npm run dev:desktop");
-  assert.equal(scripts["dev:desktop"], scripts["dev:desktop:electron"]);
-  assert.equal(scripts["build:desktop"], scripts["build:desktop:electron"]);
-  assert.equal(scripts.make, scripts["make:electron"]);
+  assert.equal(scripts["dev:desktop"], "node scripts/tauri2/launch.mjs dev");
+  assert.equal(scripts["build:desktop"], "node scripts/tauri2/launch.mjs build");
+  assert.equal(scripts.make, "node scripts/tauri2/launch.mjs make");
+  assert.equal(scripts["dev:desktop:tauri3"], "node scripts/tauri/launch.mjs dev");
+  assert.equal(scripts["build:desktop:tauri3"], "node scripts/tauri/launch.mjs build");
+  assert.equal(scripts["make:tauri3"], "node scripts/tauri/launch.mjs make");
   assert.equal(scripts["dev:desktop:electron"], "node scripts/dev-desktop.mjs");
   assert.equal(scripts["build:desktop:electron"], "npm run build --workspace=@diffusionstudio/desktop");
   assert.equal(scripts["make:electron"], "npm run make --workspace=@diffusionstudio/desktop");
   assert.equal(scripts["dev:web_v1"], "npm run dev --workspace=@diffusionstudio/web");
   assert.equal(scripts.build, "npm run build --workspace=@diffusionstudio/web");
+  assert.equal(devDependencies["@tauri-apps/cli"], "3.0.0-alpha.7");
+  assert.equal(lock.packages["node_modules/@tauri-apps/cli"].version, "3.0.0-alpha.7");
+});
+
+test("cutover changes the bundle, scheme and bundled CLI only after explicit opt-in", () => {
+  const calls = [];
+  const run = (file, args, options) => {
+    calls.push({ file, args, options });
+    return "tauri-cli 2.13.0";
+  };
+  launch("make", run, () => {}, () => {}, true, resolveCompiler);
+  const cargo = calls.find(({ args }) => args.includes("custom-protocol,electron-cutover"));
+  const config = JSON.parse(cargo.args.at(-1));
+  assert.equal(config.productName, "Diffusion Studio");
+  assert.equal(config.identifier, "studio.diffusion.editor");
+  assert.equal(config.app.windows[0].title, "Diffusion Studio");
+  assert.match(readFileSync(local(`apps/desktop-tauri2/${config.bundle.macOS.infoPlist}`), "utf8"), /<string>diffusion<\/string>/);
+  assert.match(readFileSync(local("apps/desktop-tauri2/src/auth.plist"), "utf8"), /<string>orbital-tauri2<\/string>/);
+  assert.ok(calls.some(({ args }) => args.includes("ORBITAL_TAURI2_CUTOVER=true")));
+  assert.deepEqual(calls.filter(({ file }) => file === pinnedBun).map(({ args }) => args.at(-1)),
+    [sidecarExecutable, cliExecutable]);
+  assert.equal(cargo.options.env.MACOSX_DEPLOYMENT_TARGET, "14.0");
+  assert.equal(calls.find(({ args }) => args.includes(local("scripts/tauri2/bundle-cli.mjs"))).args.at(-1), "--cutover");
+  assert.equal(calls.at(-1).args.at(-1), "--cutover");
+  assert.throws(() => launch("smoke", run, () => {}, () => {}, true), /requires make/);
 });

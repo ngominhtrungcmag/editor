@@ -92,7 +92,7 @@ describe('waveform peak sampling', () => {
 		return decoded;
 	}
 
-	it('matches the per-channel sqrt reference across variable blocks', async () => {
+	it('matches the per-channel sqrt reference across variable blocks and keeps scratch local', async () => {
 		const blocks = [
 			Float32Array.of(-0.25, 0.01, 0.02, 0.06),
 			Float32Array.of(0.49, 0.03, 0.9, NaN),
@@ -109,9 +109,16 @@ describe('waveform peak sampling', () => {
 		const decoded = mockSamples(blocks);
 		await waveformAsset(asset, { scanSilence });
 		expect(scanSilence.mock.calls[0]?.[0]).toEqual(expected);
+		const views = decoded.map((sample) => sample.copyTo.mock.calls[0]![0]);
+		expect(views.map((view) => view.length)).toEqual(blocks.map((block) => block.length));
+		expect(views[1].buffer).toBe(views[0].buffer);
+		expect(views[3].buffer).toBe(views[2].buffer);
 		for (const sample of decoded) expect(sample.close).toHaveBeenCalledTimes(1);
 		expect(dispose).toHaveBeenCalledTimes(1);
 
+		const next = mockSamples(blocks.slice(0, 1));
+		await waveformAsset(asset);
+		expect(next[0].copyTo.mock.calls[0]![0].buffer).not.toBe(views[0].buffer);
 	});
 
 	it.each([8006, 2000])('matches division-based buckets at sample rate %i', async (rate) => {

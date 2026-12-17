@@ -1,0 +1,481 @@
+{
+  "platform": {
+    "os": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro"
+  },
+  "mediabunny": "1.50.6",
+  "binarySha256": "628f984720cd7ee139ea21c03e83696cd80e01b616b7c4937f4bd93dbeafc7e1",
+  "rendererSha256": "d96aa8dbf7372c5e1a3ea811403b89c089066ce04ab17f1868568e89e56b73e6",
+  "sourceSha256": {
+    "apps/web/src/dapi/handlers/filmstrip.ts": "13087fa92b1ca3d22c7c429d828d6be8c5a27837d12d23ad744d61f3d453abe9",
+    "apps/web/src/dapi/handlers/grab.ts": "2061d30113fc5ea74e375109becd6ffc60be3a7eb05e8636f3a0834775b47087",
+    "apps/web/src/dapi/handlers/waveform.ts": "a12bd73a2db14827f191b82d2bc764c943504983f29232f5c6d454daea7b4bc7",
+    "apps/web/src/dapi/lib/png.ts": "2816bf78ab14e8e6e587da9ae72750844605e03538b83336fdbf263cc902493f",
+    "apps/web/src/dapi/lib/sheets.ts": "db7ab29a78924679bf71acce5f8ed118340049216a55a28b664298d6a1a0d127",
+    "packages/assets/src/derive/thumbnail.ts": "33aea248b6db2cedb983861cd644f8c322b003c2b15517473a436ddc7d8d2661",
+    "packages/assets/src/mask-outline.ts": "62d18fac010dcf9aaf117e652033fe986dd9596aa41087e54e481f383a0f6b0a",
+    "packages/assets/src/mask.ts": "7b93c6c17e35d2821e8e886c8a0a707b548ef806069df788abf2848f87694734",
+    "packages/assets/src/probe.ts": "6baecd64086fd461ef4cc9c114e16ad26ae8f4dc0ebc26f6ffd09d7082d118c1",
+    "packages/dapi/src/errors.ts": "072bbbbcdb58995be2bd6f58ad13856b8cb1c64c4ec851894c056cdddab85bf0",
+    "packages/encoder/src/contact-sheet.ts": "aa58d784bddd1dbcf0bade20c6c7f2e7cce263f2646f6dfa6bed5493783f3784",
+    "packages/encoder/src/png.ts": "e7359e80708c438b6f1c243e5e86b0dc04129ba92e4e33872aa7e0e413ffa398",
+    "packages/runtime/src/media/transcode.ts": "2201fd618b1476e0ac9c73ea3d78c5a0f7c545b570fe92a911a3d6d2527644a4",
+    "packages/runtime/src/utils/assert.ts": "26d143702fed7b9b51afbeec17865e7ae52c9ce84cc3fc21899028b373b8c27f",
+    "packages/runtime/src/utils/time.ts": "6bc38c8659f13e4ef53429aea1ba0fe98ab319090f8b781dc2c729923cb58fd3",
+    "rust/Cargo.lock": "9e3a58869c61ff74d9f519d37a03f4a064a6a686412fc82a5917b7b9ceb0f917",
+    "rust/crates/orbital-worker/src/main.rs": "c2d3e13f31097b67dcf91cc9f7fc464f492ecca13ced464769dc08e3d95d95fe",
+    "rust/crates/orbital-worker/src/wav.rs": "bb57ba0c52c4562a4f885cd4f5a57042a73361e65c1f536a720cd6da52d7f00b",
+    "rust/rust-toolchain.toml": "f85f74c3f9bf13cfb68855f5e125bbd206d6e07440f7d3145a5872ad14e2bdb2",
+    "scripts/rust/m3/adapter-electron.mjs": "1e2fba083666e598703ab9e2999a89dded5e162db9b2d5aee13052b5159d58af",
+    "scripts/rust/m3/adapter-launch.mjs": "d0294fc1aa949eaf79761cca9341103021d87ef620beb7240ad64980414fc00e",
+    "scripts/rust/m3/adapter-main.mjs": "330a1063c2507d0c0ab5803efa0fe8bf14b10614f2edcb64f3b54fcb08c37e3a",
+    "scripts/rust/m3/adapter-renderer.mjs": "d437b31e0e4987c11fda2ef9699a7aeb1851bed185717ca37b67a96c1920280b",
+    "scripts/rust/m3/fixtures.mjs": "d9f5e7eece10f703d6bbb4b5ded0f052af2604c5389313000aa69831f7e5b5e1",
+    "scripts/rust/m3/host.mjs": "2c2a6b6396a10f32a6a2c1ba833756552c0a31dddd0482a597be43971366d1df",
+    "scripts/rust/m3/oracle.mjs": "3291f0dae3d6256400c1ac2bfe55e1b9f942590cae51808ab3394c54bfc0de04"
+  },
+  "status": "PASS",
+  "versions": {
+    "node": "24.18.0",
+    "acorn": "8.16.0",
+    "ada": "3.4.4",
+    "amaro": "1.1.9",
+    "ares": "1.34.6",
+    "brotli": "1.2.0",
+    "cldr": "48.0",
+    "icu": "78.2",
+    "llhttp": "9.4.2",
+    "merve": "1.2.2",
+    "modules": "148",
+    "napi": "10",
+    "nbytes": "0.1.4",
+    "ncrypto": "0.0.1",
+    "nghttp2": "1.69.0",
+    "nghttp3": "",
+    "ngtcp2": "",
+    "openssl": "0.0.0",
+    "simdjson": "4.6.4",
+    "simdutf": "7.7.0",
+    "sqlite": "3.53.1",
+    "tz": "2025c",
+    "undici": "7.28.0",
+    "unicode": "17.0",
+    "uv": "1.52.1",
+    "uvwasi": "0.0.23",
+    "v8": "15.0.245.15-electron.0",
+    "zlib": "1.3.2.1-motley",
+    "zstd": "1.6.0",
+    "electron": "43.1.1",
+    "chrome": "150.0.7871.114"
+  },
+  "inputs": {
+    "short": "c45836bb5dbb2251750c567ba54be2f106205feaf1d0ca111a3e0d1ed870dad1",
+    "long": "274e4c930b87fed646decabe83fdf7e4c02b3c89fd2a5c8c6a132688672589bd",
+    "video": "ac88fac18352fd665d56e29310e250e08c003107cba5847a602e0248acf64b2c"
+  },
+  "cold": {
+    "first": "native",
+    "native": {
+      "ms": 5.845833000000084,
+      "backend": "native",
+      "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+    },
+    "ts": {
+      "ms": 4.326791999999955,
+      "backend": "ts",
+      "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+    }
+  },
+  "short": {
+    "warmups": [
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.47787500000004,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.2885830000000169,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.18587500000001,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.22887500000001637,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.17258299999991777,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.15612500000008822,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      }
+    ],
+    "raw": [
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.14820799999995415,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.20004100000005565,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.17025000000001,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.19141700000000128,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.13854200000002947,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.17449999999996635,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.19404100000008384,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.1372920000000022,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.13112499999999727,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.15625,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.1324170000000322,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.17887500000006185,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.107291000000032,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.12187500000004547,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.11979200000007495,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.1662499999999909,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.077083000000016,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.12495899999998983,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.08862499999997908,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.07558399999993526,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.05599999999992633,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.1297500000000582,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.13087500000006003,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.13849999999990814,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.07166700000004766,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.0938340000000153,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.07925000000000182,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.06283300000006875,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.050542000000064036,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.1502500000000282,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.08725000000004002,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.09862499999996999,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.06445899999994253,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.10695799999996325,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.1442499999999427,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.06516599999997652,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 0.05824999999992997,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "native": {
+          "ms": 0.09124999999994543,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 0.09412499999996271,
+          "backend": "native",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        },
+        "ts": {
+          "ms": 0.09179100000005747,
+          "backend": "ts",
+          "sha256": "a5e1a14a8f00d944404b6fabb98ca9edfad7d35a3e6522b48097b22b31c39dfc"
+        }
+      }
+    ],
+    "native": {
+      "p50": 0.12735450000002402,
+      "p95": 0.19404100000008384,
+      "p99": 0.20004100000005565
+    },
+    "ts": {
+      "p50": 0.09520800000001373,
+      "p95": 0.17887500000006185,
+      "p99": 0.19141700000000128
+    }
+  },
+  "long": {
+    "raw": [
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 4.638667000000055,
+          "backend": "ts",
+          "sha256": "6749e7ffd68513f780e92f2f7cdcc2a60f1e6f8689375e41ae23fe8b82af326e"
+        },
+        "native": {
+          "ms": 15.567417000000091,
+          "backend": "native",
+          "sha256": "6749e7ffd68513f780e92f2f7cdcc2a60f1e6f8689375e41ae23fe8b82af326e"
+        }
+      },
+      {
+        "first": "native",
+        "native": {
+          "ms": 15.210417000000007,
+          "backend": "native",
+          "sha256": "6749e7ffd68513f780e92f2f7cdcc2a60f1e6f8689375e41ae23fe8b82af326e"
+        },
+        "ts": {
+          "ms": 4.368584000000055,
+          "backend": "ts",
+          "sha256": "6749e7ffd68513f780e92f2f7cdcc2a60f1e6f8689375e41ae23fe8b82af326e"
+        }
+      },
+      {
+        "first": "ts",
+        "ts": {
+          "ms": 3.8587499999999864,
+          "backend": "ts",
+          "sha256": "6749e7ffd68513f780e92f2f7cdcc2a60f1e6f8689375e41ae23fe8b82af326e"
+        },
+        "native": {
+          "ms": 12.640041999999994,
+          "backend": "native",
+          "sha256": "6749e7ffd68513f780e92f2f7cdcc2a60f1e6f8689375e41ae23fe8b82af326e"
+        }
+      }
+    ],
+    "native": {
+      "p50": 15.210417000000007,
+      "p95": 15.567417000000091,
+      "p99": 15.567417000000091
+    },
+    "ts": {
+      "p50": 4.368584000000055,
+      "p95": 4.638667000000055,
+      "p99": 4.638667000000055
+    }
+  },
+  "fallback": {
+    "grab": {
+      "ms": 278.67329199999995,
+      "backend": "ts",
+      "sha256": "1650282f9ea263d342bddd96ccd905dda807562989e6d2ae727728499c08e933"
+    },
+    "filmstrip": {
+      "ms": 63.43220900000006,
+      "backend": "ts",
+      "sha256": "2426f4f465641dac7468721451c11d79d23396d37a4b4aefabcad1a4637444a7"
+    },
+    "waveform": {
+      "ms": 27.101457999999866,
+      "backend": "ts",
+      "sha256": "d1e9b2768493370bdd8f9c2eec3bf705d20d7533597b4aaa15ef328fd7bb0b6b"
+    },
+    "thumbnail": {
+      "ms": 3.7996669999999995,
+      "backend": "ts",
+      "sha256": "216f641445d7cda20b71cca571fd51a8e89bbd1ff161d8966eee750369acb25f"
+    }
+  }
+}

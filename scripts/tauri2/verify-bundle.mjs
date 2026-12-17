@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const main = "orbital-desktop-tauri2";
 const executables = [main, "orbital-agent-host", "orbital-cli", "orbital-apple-ai"];
 const architectures = ["arm64", "x86_64"];
+const minimumMacOS = "14.0";
 const machMagic = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xcafebabf, 0xbebafeca, 0xbfbafeca]);
 const developerId = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists";
 const teamIdPattern = /^[A-Z0-9]{10}$/;
@@ -89,6 +90,8 @@ function inspectSlice(output, arch, minimum, report) {
     report("expected one valid macOS deployment target");
   } else if (version(minimum) && newerThan(version(minimums[0]), version(minimum))) {
     report(`minos ${minimums[0]} exceeds plist minimum ${minimum}`);
+  } else if (newerThan(version(minimums[0]), version(minimumMacOS))) {
+    report(`minos ${minimums[0]} exceeds macOS ${minimumMacOS}`);
   }
 }
 
@@ -158,11 +161,19 @@ export function verifyBundle(path, { smoke = false, distribution = false, teamId
     })) {
       if (info[key] !== expected) report("Info.plist", `expected ${key}=${expected}`);
     }
-    if (!version(info.LSMinimumSystemVersion)) report("Info.plist", "invalid LSMinimumSystemVersion");
+    if (info.LSMinimumSystemVersion !== minimumMacOS) {
+      report("Info.plist", `invalid LSMinimumSystemVersion, expected ${minimumMacOS}`);
+    }
     const overrides = info.LSMinimumSystemVersionByArchitecture;
     if (overrides !== undefined && (!overrides || typeof overrides !== "object" || Array.isArray(overrides) ||
       Object.entries(overrides).some(([arch, value]) => !architectures.includes(arch) || !version(value)))) {
       report("Info.plist", "invalid LSMinimumSystemVersionByArchitecture");
+    } else if (overrides) {
+      for (const [arch, value] of Object.entries(overrides)) {
+        if (newerThan(version(value), version(minimumMacOS))) {
+          report("Info.plist", `LSMinimumSystemVersionByArchitecture ${arch} exceeds macOS ${minimumMacOS}`);
+        }
+      }
     }
     return info;
   });

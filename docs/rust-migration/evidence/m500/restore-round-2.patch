@@ -1,0 +1,773 @@
+diff --git a/scripts/benchmarks/m500-fixtures.mjs b/scripts/benchmarks/m500-fixtures.mjs
+new file mode 100644
+index 0000000..52dafb0
+--- /dev/null
++++ b/scripts/benchmarks/m500-fixtures.mjs
+@@ -0,0 +1,66 @@
++// SPDX-License-Identifier: MPL-2.0
++import { fixtures } from './corpus.mjs'
++
++import { fps, frames } from './m500-oracle.mjs'
++const seconds = frames / fps
++const red = [224, 32, 32]
++const blue = [32, 48, 224]
++const green = [32, 208, 64]
++const purple = [160, 48, 192]
++const yellow = [240, 216, 32]
++const rect = (id, x, y, w, h, color, timing = '') =>
++  `<rect id="${id}" x={${x}} y={${y}} width={${w}} height={${h}} fill="${color}" ${timing} />`
++const caption = '<text id="caption" x={240} y={760} width={1440} height={200} fontFamily="Arial" fontSize={104} color="white" end={2}>Tiếng Việt: Hạt nảy mầm</text>'
++const video = (file, w, h) =>
++  `<video id="footage" src="${file}" width={${w}} height={${h}} end={2} />`
++const audio = '<audio id="tone" src="tone.wav" end={2} />'
++const html = '<html id="html-panel" x={320} y={260} width={720} height={220} start={1} end={2}><div style="width:100%;height:100%;background:#f0d820;color:#161616;font:72px Arial">HTML fallback</div></html>'
++const region = (name, box, rgb, occupancy = 0.95) => ({ name, box, rgb, occupancy, tolerance: 30 })
++const phase = (name, box, before, after) => ({ before: region(name, box, before), after: region(name, box, after) })
++const captionRegion = region('Vietnamese caption glyphs', [0.125, 0.70, 0.75, 0.20], [255, 255, 255], 0.012)
++const cut = rect('before', 0, 0, 650, 350, '#a030c0', 'end={1}') +
++  rect('after', 0, 0, 650, 350, '#20d040', 'start={1} end={2}')
++const cutRegion = phase('clip identity', [0.05, 0.05, 0.1, 0.1], purple, green)
++const videoRegion = phase('moving footage patch', [0.10, 0.22, 0.12, 0.16], red, blue)
++const secondVideoRegion = phase('moving footage destination', [0.62, 0.22, 0.12, 0.16], blue, red)
++const overlay = rect('overlay', 1320, 320, 490, 240, '#20d040', 'end={2}')
++const overlayRegion = region('overlay', [0.73, 0.33, 0.16, 0.12], green)
++const audioOracle = {
++  frequency: 440, minCorrelation: 0.75,
++  windows: [{ start: 0.15, end: 0.8, rms: [0.03, 0.35] }, { start: 1.15, end: 1.8, rms: [0, 0.008] }],
++}
++const scene = (id, content, { height = 1080, transitions = [], fixed = [], phases = [], motion = false, sound = false } = {}) => ({
++  id, content, height, width: height * 16 / 9, transitions, fixed, phases,
++  motion: motion ? { name: 'moving yellow bar', x: 0.065, speed: 0.25, y: 0.54, width: 0.025, height: 0.035,
++    rgb: yellow, occupancy: 0.95, tolerance: 30 } : null,
++  audio: sound ? audioOracle : null,
++})
++const workloads = [
++  ['vector-1080p', [], [scene('vector', cut + [...fixtures[0].source.matchAll(/<rect [^\n]+\/>/g)].map(([tag]) => tag).join('\n'),
++    { transitions: [30], phases: [cutRegion] })]],
++  ['footage-4k', ['footage-2160.webm'], [scene('footage', video('footage-2160.webm', 3840, 2160),
++    { height: 2160, transitions: [30], motion: true, phases: [videoRegion, secondVideoRegion] })]],
++  ['overlay-aac', ['footage-1080.webm', 'tone.wav'], [scene('overlay', video('footage-1080.webm', 1920, 1080) + overlay + audio,
++    { transitions: [30], fixed: [overlayRegion], motion: true, phases: [videoRegion, secondVideoRegion], sound: true })]],
++  ['vietnamese-subtitle', [], [scene('subtitle', cut + caption, { transitions: [30], fixed: [captionRegion], phases: [cutRegion] })]],
++  ['whygrain-proxy', ['footage-1080.webm', 'tone.wav'], [
++    scene('grain-intro', video('footage-1080.webm', 1920, 1080) + overlay + caption + audio,
++      { transitions: [30], fixed: [overlayRegion, captionRegion], motion: true, phases: [videoRegion, secondVideoRegion], sound: true }),
++    scene('grain-outro', cut + caption + overlay + audio,
++      { transitions: [30], fixed: [overlayRegion, captionRegion], phases: [cutRegion], sound: true }),
++  ]],
++  ['html-fallback', [], [scene('html', html, {
++    transitions: [30],
++    phases: [phase('DOM painted panel', [0.22, 0.39, 0.24, 0.045], [16, 20, 24], yellow)],
++  })]],
++]
++
++export const cases = workloads.map(([id, assets, scenes]) => ({
++  id, assets, fps, frames, seed: 1729, license: 'MPL-2.0', synthetic: true,
++  capability: id === 'html-fallback' ? 'Chromium CanvasDrawElement fallback' : 'Canvas/Mediabunny AVC',
++  source: `export default () => <stage id="stage">${scenes.map(({ id, width, height, content }, i) =>
++    `<scene id="${id}" name="${id}" width={${width}} height={${height}} fill="#101418" ${i === 0 ? 'active' : ''}>
++      <rect id="${id}-duration" width={1} height={1} fill="#101418" end={${seconds}} />${content}
++    </scene>`).join('')}</stage>\n`,
++  scenes: scenes.map(({ content, ...spec }) => spec),
++}))
+diff --git a/scripts/benchmarks/m500-main.js b/scripts/benchmarks/m500-main.js
+new file mode 100644
+index 0000000..b08a699
+--- /dev/null
++++ b/scripts/benchmarks/m500-main.js
+@@ -0,0 +1,178 @@
++// SPDX-License-Identifier: MPL-2.0
++import assert from 'node:assert/strict'
++import { execFile, execFileSync } from 'node:child_process'
++import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
++import { join } from 'node:path'
++import { app, BrowserWindow, protocol, session } from 'electron'
++import { compileProject, resolveProject } from '../../apps/desktop/src/projects'
++
++const [id, raw] = process.argv.slice(2)
++assert(/^[a-z0-9-]+$/.test(id), 'Invalid workload ID')
++const workload = JSON.parse(readFileSync(join(__dirname, 'workloads.json'), 'utf8')).find(spec => spec.id === id)
++assert(workload && raw, 'Expected case and raw evidence destination')
++const origin = 'm500://benchmark'
++const profile = join(__dirname, id + '-profile')
++mkdirSync(profile)
++app.setPath('userData', profile)
++app.setPath('sessionData', profile)
++app.commandLine.appendSwitch('disable-background-networking')
++app.commandLine.appendSwitch('enable-blink-features', 'CanvasDrawElement')
++protocol.registerSchemesAsPrivileged([{ scheme: 'm500', privileges: {
++  standard: true, secure: true, supportFetchAPI: true,
++} }])
++
++const record = (value) => appendFileSync(raw, JSON.stringify({ case: id, ...value }) + '\n')
++const psArgs = ['-ax', '-o', 'pid=,ppid=,rss=,comm=']
++const intervalMs = 50
++
++function rssSampler() {
++  const snapshots = []
++  let error
++  let pending = false
++  const receive = (output) => {
++    const byParent = new Map()
++    let root
++    for (const line of output.trim().split('\n')) {
++      const [pidText, ppidText, rssText, executable] = line.trim().split(/\s+/)
++      const [pid, ppid, rssKiB] = [pidText, ppidText, rssText].map(Number)
++      if (executable === '/bin/ps' || executable === 'ps' || ![pid, ppid, rssKiB].every(Number.isFinite)) continue
++      const row = { pid, rssKiB }
++      if (pid === process.pid) root = row
++      if (!byParent.has(ppid)) byParent.set(ppid, [])
++      byParent.get(ppid).push(row)
++    }
++    if (!root) {
++      error = 'ps did not include Electron main'
++      return
++    }
++    const processes = [root]
++    for (const { pid } of processes) {
++      for (const child of byParent.get(pid) ?? []) if (child.pid !== process.pid) processes.push(child)
++    }
++    snapshots.push({
++      at: performance.now(),
++      processes,
++      totalKiB: processes.reduce((sum, row) => sum + row.rssKiB, 0),
++    })
++  }
++  receive(execFileSync('/bin/ps', psArgs, { encoding: 'utf8' }))
++  const timer = setInterval(() => {
++    if (pending) return
++    pending = true
++    const child = execFile('/bin/ps', psArgs, { timeout: intervalMs * 4 }, (err, output) => {
++      pending = false
++      if (err) error = 'ps sampling failed: ' + err.message
++      else receive(output)
++    })
++    child.unref()
++  }, intervalMs)
++  return () => {
++    clearInterval(timer)
++    receive(execFileSync('/bin/ps', psArgs, { encoding: 'utf8' }))
++    const peak = snapshots.reduce((max, row) => row.totalKiB > max.totalKiB ? row : max, { totalKiB: 0 })
++    return { intervalMs, samples: snapshots.length, peak, error }
++  }
++}
++
++function percentile(sorted, fraction) {
++  return sorted[Math.ceil(sorted.length * fraction) - 1]
++}
++
++async function run() {
++  const assets = join(__dirname, 'assets')
++  const resources = new Map([
++    [origin + '/', ['text/html', '<!doctype html><body><script type="module" src="/renderer.js"></script>']],
++    [origin + '/renderer.js', ['text/javascript', readFileSync(join(__dirname, 'renderer.js'))]],
++    ...workload.assets.map(name => [origin + '/assets/' + name,
++      [name.endsWith('.webm') ? 'video/webm' : 'audio/wav', readFileSync(join(assets, name))]]),
++  ])
++  const headers = {
++    'Cross-Origin-Opener-Policy': 'same-origin',
++    'Cross-Origin-Embedder-Policy': 'require-corp',
++    'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-eval' blob:; connect-src 'self'; style-src 'unsafe-inline'",
++  }
++  protocol.handle('m500', (request) => {
++    const resource = resources.get(request.url)
++    if (request.method !== 'GET' || !resource) return new Response(null, { status: 404 })
++    const [type, data] = resource
++    return new Response(data, { headers: { ...headers, 'Content-Type': type } })
++  })
++  session.defaultSession.webRequest.onBeforeRequest(({ url }, callback) => {
++    callback({ cancel: !resources.has(url) && !url.startsWith('blob:' + origin + '/') })
++  })
++  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
++  const window = new BrowserWindow({
++    show: false, paintWhenInitiallyHidden: true,
++    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
++  })
++  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
++  window.webContents.on('will-navigate', event => event.preventDefault())
++  try {
++    const loadStart = performance.now()
++    await window.loadURL(origin + '/')
++    record({ kind: 'startup', loadStart, loadEnd: performance.now(), timeOrigin: performance.timeOrigin,
++      electron: process.versions.electron, chrome: process.versions.chrome,
++      gpu: app.getGPUFeatureStatus() })
++    const walls = []
++    const peaks = []
++    for (let i = 0; i < 14; i++) {
++      const phase = i === 0 ? 'cold' : i <= 3 ? 'warmup' : 'measured'
++      const dir = join(__dirname, id + '-' + i)
++      mkdirSync(dir)
++      writeFileSync(join(dir, 'index.tsx'), workload.source)
++      for (const asset of workload.assets) copyFileSync(join(assets, asset), join(dir, asset))
++      const sample = { index: i, phase }
++      const endRSS = rssSampler()
++      try {
++        record({ kind: 'sample-start', index: i, phase, at: performance.now() })
++        const start = performance.now()
++        sample.open = { start }
++        assert(await resolveProject(dir), 'Generated project did not open')
++        sample.open.end = performance.now()
++        sample.compile = { start: performance.now() }
++        const compiled = await compileProject(dir)
++        sample.compile.end = performance.now()
++        assert(compiled.ok, compiled.error)
++        const name = 'sample-' + i
++        sample.renderer = await window.webContents.executeJavaScript(
++          `m500Export(${JSON.stringify(compiled.code)}, ${JSON.stringify(workload.scenes)}, ${JSON.stringify(workload.assets)}, ${JSON.stringify(name)})`,
++        )
++        sample.closeObserved = performance.now()
++        sample.rss = endRSS()
++        assert(!sample.renderer.error, sample.renderer.error)
++        for (const { id } of workload.scenes) {
++          assert(sample.renderer.spans.some(span => span.scene === id && span.name === 'file-close' &&
++            Number.isFinite(span.end)), 'File-close span missing: ' + id)
++        }
++        assert(!sample.rss.error, sample.rss.error)
++        const lastClose = sample.renderer.spans.findLast(span => span.name === 'file-close').end
++        sample.rendererTailMs = sample.renderer.returnAt - lastClose
++        sample.wallMs = sample.closeObserved - start - sample.rendererTailMs
++        record({ kind: 'timings', ...sample })
++        sample.validation = await window.webContents.executeJavaScript(
++          `m500Validate(${JSON.stringify(workload.scenes)}, ${JSON.stringify(name)})`,
++        )
++        assert.equal(sample.validation.failed.length, 0, sample.validation.failed.join('\n'))
++        record({ kind: 'validation', index: i, ...sample.validation })
++        if (phase === 'measured') {
++          walls.push(sample.wallMs)
++          peaks.push(sample.rss.peak.totalKiB)
++        }
++      } catch (error) {
++        sample.rss ??= endRSS()
++        record({ kind: 'sample-failed', ...sample, error: String(error.stack ?? error) })
++        throw error
++      }
++    }
++    walls.sort((a, b) => a - b)
++    record({ kind: 'summary', measured: walls.length, minMs: walls[0], maxMs: walls.at(-1),
++      medianMs: (walls[4] + walls[5]) / 2, p95Ms: percentile(walls, 0.95), peakRSSKiB: Math.max(...peaks) })
++  } finally {
++    window.destroy()
++  }
++}
++
++app.whenReady().then(run).then(() => app.exit(0), error => {
++  record({ kind: 'case-error', error: String(error.stack ?? error) })
++  app.exit(1)
++})
+diff --git a/scripts/benchmarks/m500-oracle.mjs b/scripts/benchmarks/m500-oracle.mjs
+new file mode 100644
+index 0000000..2aff6bf
+--- /dev/null
++++ b/scripts/benchmarks/m500-oracle.mjs
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: MPL-2.0
++export const fps = 30
++export const frames = 60
++
++export function audioAligned(first, end, videoFirst, videoEnd) {
++  return Math.abs(first - videoFirst) <= 1 / fps && Math.abs(end - videoEnd) <= 1 / fps
++}
++
++export function oracleFrames(spec) {
++  return [...new Set([0, frames / 2, frames - 1, ...spec.transitions.flatMap(frame => [frame - 1, frame])])]
++    .sort((a, b) => a - b)
++}
++
++export function occupancy(data, rgb, tolerance) {
++  let matches = 0
++  for (let i = 0; i < data.length; i += 4) {
++    if (rgb.every((channel, offset) => Math.abs(data[i + offset] - channel) <= tolerance)) matches++
++  }
++  return 4 * matches / data.length
++}
++
++export function expectedRegions(spec, frame) {
++  const bar = spec.motion
++  return [
++    ...spec.fixed,
++    ...(bar ? [{ ...bar, box: [bar.x + frame * bar.speed / fps, bar.y, bar.width, bar.height] }] : []),
++    ...spec.phases.map(phase => frame >= spec.transitions[0] ? phase.after : phase.before),
++  ]
++}
+diff --git a/scripts/benchmarks/m500-renderer.js b/scripts/benchmarks/m500-renderer.js
+new file mode 100644
+index 0000000..035fc46
+--- /dev/null
++++ b/scripts/benchmarks/m500-renderer.js
+@@ -0,0 +1,238 @@
++// SPDX-License-Identifier: MPL-2.0
++import { mount } from '@diffusionstudio/reconciler'
++import { createEncoder } from '@diffusionstudio/encoder'
++import {
++  childrenOf, createRuntimeWorld, disposeDecoders, FramePromises, FrameRate, Library, Mode, Name,
++  RenderSurface, resetCamera, Root, SourceError, transformSystem, Workarea,
++} from '@diffusionstudio/runtime'
++import { AudioSampleSink, BlobSource, CanvasSink, Input, MP4, VideoSample } from 'mediabunny'
++import { audioAligned, expectedRegions, fps, frames, occupancy, oracleFrames } from './m500-oracle.mjs'
++
++function check(condition, message) {
++  if (!condition) throw new Error(message)
++}
++
++let trace
++globalThis.m500Start = (name) => {
++  const span = { name, start: performance.now() }
++  trace.push(span)
++  return () => { span.end = performance.now() }
++}
++const start = globalThis.m500Start
++
++// Wrap only the JS-visible boundaries, keeping device execution unobserved.
++const toVideoFrame = VideoSample.prototype.toVideoFrame
++VideoSample.prototype.toVideoFrame = function () {
++  if (!trace) return toVideoFrame.call(this)
++  const end = start('video-frame-construction')
++  try {
++    return toVideoFrame.call(this)
++  } finally {
++    end()
++  }
++}
++for (const [name, codec] of [['video-flush', globalThis.VideoEncoder], ['audio-flush', globalThis.AudioEncoder]]) {
++  if (!codec) continue
++  const flush = codec.prototype.flush
++  codec.prototype.flush = async function () {
++    if (!trace) return flush.call(this)
++    const end = start(name)
++    try {
++      return await flush.call(this)
++    } finally {
++      end()
++    }
++  }
++}
++
++const closeWriter = WritableStreamDefaultWriter.prototype.close
++WritableStreamDefaultWriter.prototype.close = async function () {
++  if (!trace) return closeWriter.call(this)
++  const end = start('file-close')
++  try {
++    return await closeWriter.call(this)
++  } finally {
++    end()
++  }
++}
++
++function library(assets) {
++  const entries = new Map(assets.map(name => {
++    const video = name.endsWith('.webm')
++    const type = video ? 'video/webm' : 'audio/wav'
++    const height = name === 'footage-2160.webm' ? 2160 : 1080
++    return [name, {
++      id: name, path: name, name, type: video ? 'VIDEO' : 'AUDIO', duration: 2, mimeType: type,
++      ...(video ? { width: height * 16 / 9, height, frameRate: fps } : { channels: 1, sampleRate: 48000 }),
++      handle: { async getFile() {
++        const response = await fetch('/assets/' + name)
++        check(response.ok, 'Fixture missing: ' + name)
++        return new File([await response.blob()], name, { type })
++      } },
++    }]
++  }))
++  return {
++    get: name => entries.get(name),
++    async resolve(name) {
++      check(entries.has(name), 'Unexpected fixture asset: ' + name)
++      return entries.get(name)
++    },
++  }
++}
++
++globalThis.m500Export = async (code, scenes, assets, name) => {
++  const spans = []
++  trace = spans
++  try {
++    check(crossOriginIsolated, 'Offline encoder requires cross-origin isolation')
++    const prepare = start('target-prepare')
++    const root = await navigator.storage.getDirectory()
++    prepare()
++    for (const spec of scenes) {
++      const offset = spans.length
++      const mountEnd = start('mount')
++      const target = await root.getFileHandle(name + '-' + spec.id + '.mp4', { create: true })
++      const world = createRuntimeWorld('m500')
++      const canvas = document.createElement('canvas')
++      canvas.width = canvas.height = 2
++      canvas.style.cssText = 'position:fixed;left:0;top:0;z-index:-9999;opacity:0;will-change:opacity;pointer-events:none'
++      document.body.appendChild(canvas)
++      let mounted
++      try {
++        world.set(Mode, { value: 'offline-video' })
++        world.set(RenderSurface, { canvas, ctx: canvas.getContext('2d'), resolution: 1 })
++        world.set(FramePromises, { list: [] })
++        world.set(FrameRate, { value: fps })
++        world.set(Library, library(assets))
++        mounted = mount(code, world)
++        const roots = childrenOf(world, world.get(Root))
++        const scene = roots.find(entity => entity.get(Name)?.value === spec.id)
++        check(scene, 'Missing captured scene: ' + spec.id)
++        for (const other of roots) if (other !== scene) other.destroy()
++        resetCamera(world)
++        transformSystem(world)
++        scene.add(Workarea({ start: 0, end: frames }))
++        mountEnd()
++        const setupEnd = start('encoder-setup')
++        const encoder = await createEncoder(world, {
++          format: 'mp4', target, audio: { enabled: Boolean(spec.audio) },
++          video: { codec: 'avc', resolution: spec.height, bitrate: spec.height === 2160 ? 24e6 : 10e6 },
++        })
++        setupEnd()
++        const renderEnd = start('render-through-close')
++        const result = await encoder.render()
++        renderEnd()
++        if (result.type === 'error') throw result.error
++        check(result.type === 'success' && result.data === undefined, 'Expected finalized OPFS target')
++        check(world.query(SourceError).length === 0, 'Fixture asset failed to resolve')
++      } finally {
++        disposeDecoders(world, world.get(Root))
++        mounted?.dispose()
++        world.destroy()
++        canvas.remove()
++        for (const span of spans.slice(offset)) span.scene = spec.id
++      }
++    }
++    return { spans, timeOrigin: performance.timeOrigin, returnAt: performance.now() }
++  } catch (error) {
++    return { spans, timeOrigin: performance.timeOrigin, error: String(error.stack ?? error) }
++  } finally {
++    trace = undefined
++  }
++}
++
++async function validateAudio(track, oracle, evidence, videoEnd, failed) {
++  check(track && await track.getCodec() === 'aac', 'Expected AAC')
++  const first = await track.getFirstTimestamp()
++  const end = await track.computeDuration()
++  const videoFirst = evidence.timestamps[0]
++  evidence.audio = { first, end, videoFirst, videoEnd, decodedFirst: null, decodedEnd: null, windows: [] }
++  if (!audioAligned(first, end, videoFirst, videoEnd)) failed.push(`${evidence.scene}: AAC packet A/V drift exceeds one frame`)
++  const sums = oracle.windows.map(() => ({ count: 0, square: 0, sin: 0, cos: 0 }))
++  let previousEnd = -Infinity
++  for await (const sample of new AudioSampleSink(track).samples()) {
++    try {
++      check(sample.timestamp >= previousEnd - 2 / sample.sampleRate, 'Audio timestamps overlap or regress')
++      previousEnd = sample.timestamp + sample.duration
++      evidence.audio.decodedFirst ??= sample.timestamp
++      evidence.audio.decodedEnd = previousEnd
++      const data = new Float32Array(sample.numberOfFrames)
++      sample.copyTo(data, { planeIndex: 0, format: 'f32-planar' })
++      for (let i = 0; i < data.length; i++) {
++        const time = sample.timestamp + i / sample.sampleRate
++        const j = oracle.windows.findIndex(({ start, end }) => time >= start && time < end)
++        if (j < 0) continue
++        const sum = sums[j]
++        const angle = time * 2 * Math.PI * oracle.frequency
++        sum.count++
++        sum.square += data[i] ** 2
++        sum.sin += data[i] * Math.sin(angle)
++        sum.cos += data[i] * Math.cos(angle)
++      }
++    } finally {
++      sample.close()
++    }
++  }
++  const { decodedFirst, decodedEnd } = evidence.audio
++  if (decodedFirst === null || !audioAligned(decodedFirst, decodedEnd, videoFirst, videoEnd)) {
++    failed.push(`${evidence.scene}: decoded AAC missing or A/V drift exceeds one frame`)
++  }
++  for (const [index, { start, end, rms: [min, max] }] of oracle.windows.entries()) {
++    const { count, square, sin, cos } = sums[index]
++    const rms = Math.sqrt(square / count)
++    const correlation = rms > 0 ? Math.hypot(sin, cos) * Math.SQRT2 / (count * rms) : 0
++    evidence.audio.windows.push({ start, end, count, rms, correlation })
++    const window = `${evidence.scene}: decoded audio ${start}–${end} s`
++    if (!(count >= (end - start - 1 / fps) * 48000)) failed.push(`${window}: missing samples`)
++    if (!(rms >= min && rms <= max)) failed.push(`${window}: RMS outside oracle bounds`)
++    if (min !== 0 && !(correlation >= oracle.minCorrelation)) failed.push(`${window}: expected 440 Hz tone`)
++  }
++}
++
++globalThis.m500Validate = async (scenes, name) => {
++  const evidence = []
++  const failed = []
++  const root = await navigator.storage.getDirectory()
++  for (const spec of scenes) {
++    const filename = name + '-' + spec.id + '.mp4'
++    const result = { scene: spec.id, timestamps: [], pixels: [] }
++    evidence.push(result)
++    let input
++    try {
++      const file = await (await root.getFileHandle(filename)).getFile()
++      result.bytes = file.size
++      input = new Input({ formats: [MP4], source: new BlobSource(file) })
++      const [video] = await input.getVideoTracks()
++      const audio = await input.getAudioTracks()
++      check(video && (await input.getVideoTracks()).length === 1 && await video.getCodec() === 'avc' &&
++        await video.getDisplayWidth() === spec.width && await video.getDisplayHeight() === spec.height, 'Unexpected video stream')
++      check(audio.length === Number(Boolean(spec.audio)), 'Unexpected audio stream count')
++      // CanvasSink traverses decoded presentation order, including streams with B frames.
++      const sink = new CanvasSink(video, { width: 480 })
++      const expected = new Set(oracleFrames(spec))
++      for await (const { canvas, timestamp } of sink.canvases()) {
++        const frame = result.timestamps.length
++        result.timestamps.push(timestamp)
++        if (!expected.has(frame)) continue
++        for (const { name, box, rgb, occupancy: minimum, tolerance } of expectedRegions(spec, frame)) {
++          const [x, y, w, h] = box.map((ratio, i) => Math.round(ratio * (i % 2 ? canvas.height : canvas.width)))
++          const data = canvas.getContext('2d').getImageData(x, y, w, h).data
++          const actual = occupancy(data, rgb, tolerance)
++          result.pixels.push({ frame, name, actual })
++          if (actual < minimum) failed.push(`${spec.id}/${frame}/${name}: ${actual} < ${minimum}`)
++        }
++      }
++      check(result.timestamps.length === frames && result.timestamps.every((t, i) => Math.abs(t - i / fps) <= 0.0001),
++        'Invalid decoded frame count or presentation timestamps')
++      const videoEnd = await video.computeDuration()
++      check(Math.abs(videoEnd - frames / fps) <= 0.0001, 'Invalid video duration')
++      if (spec.audio) await validateAudio(audio[0], spec.audio, result, videoEnd, failed)
++    } catch (error) {
++      failed.push(`${spec.id}: ${error.message}`)
++    } finally {
++      input?.dispose()
++      await root.removeEntry(filename).catch(() => {})
++    }
++  }
++  return { evidence, failed }
++}
+diff --git a/scripts/benchmarks/m500.mjs b/scripts/benchmarks/m500.mjs
+new file mode 100644
+index 0000000..9548363
+--- /dev/null
++++ b/scripts/benchmarks/m500.mjs
+@@ -0,0 +1,232 @@
++// SPDX-License-Identifier: MPL-2.0
++import assert from 'node:assert/strict'
++import { execFileSync, spawn } from 'node:child_process'
++import { createHash } from 'node:crypto'
++import {
++  appendFileSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
++} from 'node:fs'
++import { arch, cpus, release, tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { build, transform } from 'esbuild'
++import { cases } from './m500-fixtures.mjs'
++import { audioAligned, expectedRegions, fps, frames, occupancy, oracleFrames } from './m500-oracle.mjs'
++
++const [mode, ...rest] = process.argv.slice(2)
++assert(rest.length === 0 && ['--self-test', '--preflight', '--run'].includes(mode),
++  'Usage: node scripts/benchmarks/m500.mjs --self-test|--preflight|--run')
++
++const root = fileURLToPath(new URL('../../', import.meta.url))
++const hash = data => createHash('sha256').update(data).digest('hex')
++const spans = {
++  open: 'inclusive active', compile: 'inclusive active', mount: 'inclusive active',
++  'target-prepare': 'overlapping wait', 'encoder-setup': 'overlapping wait',
++  'asset-warmup': 'overlapping wait', 'decode-resolver': 'overlapping wait',
++  'update-before-resolve': 'inclusive active', 'update-after-resolve': 'inclusive active',
++  raster: 'inclusive active', 'video-frame-construction': 'proxy',
++  'video-add': 'overlapping wait', 'audio-add': 'overlapping wait',
++  'audio-frame-wait': 'overlapping wait', 'audio-drain': 'overlapping wait',
++  'output-start': 'overlapping wait', 'video-flush': 'overlapping wait', 'audio-flush': 'overlapping wait',
++  'mux-finalize': 'overlapping wait', 'file-close': 'overlapping wait',
++  'render-through-close': 'overlapping wait', 'buffer-close-return': 'overlapping wait',
++  'native-decode': 'unavailable', 'device-copy-and-color-conversion': 'unavailable',
++  'hardware-encode': 'unavailable', 'pure-mux': 'unavailable',
++}
++const marked = (name, call) => `{ const m500End = globalThis.m500Start('${name}'); try { ${call} } finally { m500End(); } }`
++const anchors = [
++  ['await warmupAssets(world);', source => marked('asset-warmup', source)],
++  ['await output.start();', source => marked('output-start', source)],
++  ['assetSystem(world);\n\t\t\t\t\tplaybackSystem(world);', source => marked('update-before-resolve', source)],
++  ['await resolverSystem(world);\n\t\t\t\t\tmotionSystem(world);', () =>
++    marked('decode-resolver', 'await resolverSystem(world);') + "\n const m500UpdateEnd = globalThis.m500Start('update-after-resolve'); motionSystem(world);"],
++  ['normalizeSceneTransform(world, sceneId);', source => source + ' m500UpdateEnd();'],
++  ['transformSystem(world);\n\t\t\t\t\trenderSystem(world);', source => marked('raster', source)],
++  ['await videoSource.add(timestamp, frameDuration);', source => marked('video-add', source)],
++  ['audioSourcePromise = audioSource.add(audioSample).finally(() => {', source =>
++    "const m500AudioEnd = globalThis.m500Start('audio-add'); " + source + '\n m500AudioEnd();'],
++  ['await audioSourcePromise;\n\n\t\t\t\t\twhile', source =>
++    "const m500FrameWaitEnd = globalThis.m500Start('audio-frame-wait'); " + source],
++  ['const totalAudioSampleCount = Math.floor(timestamp * sampleRate);', source => 'm500FrameWaitEnd(); ' + source],
++  ['await audioRenderingCompleted;', source => "const m500DrainEnd = globalThis.m500Start('audio-drain'); " + source],
++  ['await allAudioReceived.promise;', source => source + ' m500DrainEnd();'],
++  ['await output.finalize();', source => marked('mux-finalize', source)],
++  ['return {\n\t\t\t\ttype: \'success\',\n\t\t\t\tdata: await buffer.close(containerFormat),\n\t\t\t};', () =>
++    "const m500CloseEnd = globalThis.m500Start('buffer-close-return'); try { return { type: 'success', data: await buffer.close(containerFormat) }; } finally { m500CloseEnd(); }"],
++]
++
++function replaceOnce(text, anchor, replacement) {
++  assert.equal(text.split(anchor).length, 2, 'Instrumentation anchor changed: ' + anchor)
++  return text.replace(anchor, replacement)
++}
++
++function selfTest() {
++  assert.equal(new Set(cases.map(spec => spec.id)).size, 6)
++  assert.equal(cases.filter(spec => spec.scenes.length > 1).length, 1)
++  for (const spec of cases) for (const scene of spec.scenes) {
++    assert.deepEqual(oracleFrames(scene), [0, 29, 30, 59])
++    for (const { box: [x, y, w, h], occupancy: threshold, tolerance } of [
++      ...scene.fixed, ...scene.phases.flatMap(phase => [phase.before, phase.after]),
++    ]) {
++      assert(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1 && y + h <= 1)
++      assert(threshold > 0 && threshold <= 1 && tolerance > 0)
++    }
++  }
++  assert.equal(occupancy([219, 44, 40, 255, 0, 0, 0, 255], [224, 32, 32], 30), 0.5)
++  assert(audioAligned(1 / fps, 2.032, 0, 2))
++  assert(!audioAligned(0, 2.0693333333333332, 0, 2))
++  assert.throws(() => replaceOnce('aa', 'a', 'b'))
++  assert.throws(() => replaceOnce('aa', 'z', 'b'))
++  const source = readFileSync(join(root, 'packages/encoder/src/encoder.ts'), 'utf8')
++  assert(anchors.reduce((text, [anchor, replace]) => replaceOnce(text, anchor, replace), source).includes('m500DrainEnd()'))
++  console.log('M5.00 fixture, oracle and instrumentation self-test passed')
++}
++
++function command(file, args) {
++  return execFileSync(file, args, { cwd: root, encoding: 'utf8', timeout: 120_000 }).trim()
++}
++
++function generateAssets(dir) {
++  const ffmpeg = command('ffmpeg', ['-version']).split('\n')[0]
++  const common = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-fflags', '+bitexact']
++  const generated = {}
++  for (const height of [1080, 2160]) {
++    const width = height * 16 / 9
++    const name = `footage-${height}.webm`
++    const destination = join(dir, name)
++    const filter = "[0:v]drawbox=x=0:y=0:w=iw/2:h=ih:color=0xe02020:t=fill:enable='lt(t,1)'," +
++      "drawbox=x=iw/2:y=0:w=iw/2:h=ih:color=0xe02020:t=fill:enable='gte(t,1)'[base];[base][1:v]overlay=x='main_w*(0.05+0.25*t)':y='main_h*0.52'"
++    const args = [...common, '-f', 'lavfi', '-i', `color=c=0x2030e0:s=${width}x${height}:r=${fps}:d=${frames / fps}`,
++      '-f', 'lavfi', '-i', `color=c=0xf0d820:s=${width / 20}x${Math.floor(height / 10 / 2) * 2}:r=${fps}:d=2`,
++      '-filter_complex', filter, '-an', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-threads', '4', '-row-mt', '1', '-b:v', '8M', '-pix_fmt', 'yuv420p', '-frames:v', String(frames),
++      '-color_range', 'tv', '-colorspace', 'smpte170m', '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m',
++      '-map_metadata', '-1', destination]
++    command('ffmpeg', args)
++    const [stream] = probe(destination)
++    assert.deepEqual([stream.codec_name, stream.width, stream.height, Number(stream.nb_read_packets), stream.r_frame_rate],
++      ['vp9', width, height, frames, fps + '/1'])
++    const spec = cases.find(({ assets }) => assets.includes(name)).scenes[0]
++    const checks = []
++    const w = 480
++    const h = 270
++    const decoded = execFileSync('ffmpeg', [...common, '-i', destination, '-vf',
++      "select='eq(n,0)+eq(n,29)+eq(n,30)+eq(n,59)',scale=480:270", '-fps_mode', 'passthrough',
++      '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1'], { cwd: root, timeout: 120_000, maxBuffer: 4 * 1024 * 1024 })
++    assert.equal(decoded.length, oracleFrames(spec).length * w * h * 4)
++    for (const [index, frame] of oracleFrames(spec).entries()) {
++      for (const region of expectedRegions({ ...spec, fixed: [] }, frame)) {
++        const [x, y, width, height] = region.box.map((ratio, i) => Math.round(ratio * (i % 2 ? h : w)))
++        const pixels = Buffer.alloc(width * height * 4)
++        for (let row = 0; row < height; row++) {
++          const offset = ((index * h + y + row) * w + x) * 4
++          decoded.copy(pixels, row * width * 4, offset, offset + width * 4)
++        }
++        const actual = occupancy(pixels, region.rgb, region.tolerance)
++        assert(actual >= region.occupancy, `${name}/${frame}/${region.name}: ${actual} < ${region.occupancy}`)
++        checks.push({ frame, region: region.name, occupancy: actual })
++      }
++    }
++    generated[name] = { sha256: hash(readFileSync(destination)), command: ['ffmpeg', ...args.slice(0, -1), name], stream, checks }
++  }
++  const name = 'tone.wav'
++  const destination = join(dir, name)
++  const args = [...common, '-f', 'lavfi', '-i', "aevalsrc=0.2*sin(2*PI*440*t)*lt(t\\,1):s=48000:d=2",
++    '-c:a', 'pcm_s16le', '-flags:a', '+bitexact', destination]
++  command('ffmpeg', args)
++  const [stream] = probe(destination)
++  assert.deepEqual([stream.codec_name, Number(stream.sample_rate), stream.channels, Number(stream.duration)],
++    ['pcm_s16le', 48000, 1, 2])
++  generated[name] = { sha256: hash(readFileSync(destination)), command: ['ffmpeg', ...args.slice(0, -1), name], stream }
++  return { ffmpeg, generated }
++}
++
++function probe(path) {
++  return JSON.parse(command('ffprobe', ['-v', 'error', '-count_packets', '-show_streams', '-of', 'json', path])).streams
++}
++
++function launch(electron, dir, workload, raw) {
++  return new Promise(resolve => {
++    const child = spawn(electron, [join(dir, 'main.cjs'), workload.id, raw], { cwd: dir, stdio: 'inherit' })
++    const timer = setTimeout(() => child.kill('SIGKILL'), 300_000)
++    let error
++    child.on('error', reason => { error = reason.message })
++    child.on('close', (code, signal) => {
++      clearTimeout(timer)
++      resolve({ code, signal, error })
++    })
++  })
++}
++
++async function main() {
++  selfTest()
++  if (mode === '--self-test') return
++  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orbital-m500-')))
++  let raw
++  const record = entry => appendFileSync(raw, JSON.stringify(entry) + '\n')
++  const pending = new Set(cases.map(spec => spec.id))
++  try {
++    if (mode === '--run') {
++      raw = join(root, 'docs/rust-migration/evidence/m500', `run-${Date.now()}-${process.pid}.ndjson`)
++      closeSync(openSync(raw, 'wx'))
++      console.log(raw)
++    }
++    symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'))
++    for (const [name, platform, format, extension] of [
++      ['main', 'node', 'cjs', 'cjs'], ['renderer', 'browser', 'esm', 'js'],
++    ]) {
++      await build({
++        absWorkingDir: root, entryPoints: ['scripts/benchmarks/m500-' + name + '.js'],
++        bundle: true, platform, format, outfile: join(dir, name + '.' + extension),
++        external: name === 'main' ? ['electron', 'esbuild', '@babel/core', '@babel/preset-typescript', 'babel-preset-solid'] : [],
++        loader: { '.png': 'binary' },
++        plugins: name === 'renderer' ? [{
++          name: 'm500-instrumentation',
++          setup(plugin) {
++            plugin.onLoad({ filter: /[\\/]encoder[\\/]src[\\/]encoder\.ts$/ }, ({ path }) => ({
++              loader: 'ts', contents: anchors.reduce((text, [anchor, replace]) => replaceOnce(text, anchor, replace),
++                readFileSync(path, 'utf8')),
++            }))
++          },
++        }] : [],
++      })
++    }
++    for (const { source } of cases) await transform(source, { loader: 'tsx', jsx: 'preserve' })
++    writeFileSync(join(dir, 'workloads.json'), JSON.stringify(cases))
++    const assets = join(dir, 'assets')
++    mkdirSync(assets)
++    const media = generateAssets(assets)
++    console.log('M5.00 Electron bundles and generated media preflight passed')
++    if (mode === '--preflight') return
++    const paths = [
++      'scripts/benchmarks/m500.mjs', 'scripts/benchmarks/m500-main.js', 'scripts/benchmarks/m500-renderer.js',
++      'scripts/benchmarks/m500-fixtures.mjs', 'scripts/benchmarks/m500-oracle.mjs', 'scripts/benchmarks/corpus.mjs', 'packages/encoder/src/encoder.ts',
++      'packages/encoder/src/buffer.ts', 'package-lock.json',
++    ]
++    const head = command('git', ['rev-parse', 'HEAD'])
++    const diff = command('git', ['diff', '--binary', 'HEAD', '--', 'apps', 'packages', 'patches', 'package-lock.json'])
++    record({ kind: 'manifest', head, workspaceDiffSha256: hash(diff),
++      inputs: Object.fromEntries(paths.map(path => [path, hash(readFileSync(join(root, path)))])),
++      command: 'node scripts/benchmarks/m500.mjs --run',
++      host: { arch: arch(), release: release(), cpu: cpus()[0]?.model,
++        conditions: process.env.M500_CONDITIONS || 'unrecorded' },
++      spans, media, samples: { cold: 1, warmups: 3, measured: 10 },
++      cases: cases.map(({ source, ...spec }) => ({ ...spec, sourceSha256: hash(source),
++        assetSha256: Object.fromEntries(spec.assets.map(name => [name, media.generated[name].sha256])) })),
++    })
++    const electron = (await import('electron')).default
++    for (const workload of cases) {
++      const start = performance.now()
++      record({ kind: 'case-start', case: workload.id, start })
++      const result = await launch(electron, dir, workload, raw)
++      record({ kind: 'case-exit', case: workload.id, ...result, start, end: performance.now() })
++      pending.delete(workload.id)
++      if (result.code !== 0) process.exitCode = 1
++    }
++  } catch (error) {
++    if (raw) for (const id of pending) record({ kind: 'case-blocked', case: id, error: String(error.stack ?? error) })
++    throw error
++  } finally {
++    rmSync(dir, { recursive: true, force: true })
++  }
++}
++
++await main()

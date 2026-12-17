@@ -20,8 +20,8 @@ import {
   type McpAgentStatus,
 } from "@/lib/mcp";
 import { byokOnly } from "@/lib/byok-mode";
-import { copyTauriMcpConfiguration, invokeTauriMain, isTauriDesktop } from "@/lib/tauri-desktop";
-import type { McpStatus } from "@desktop/main-channels";
+import { copyTauriMcpConfiguration, invokeTauriMain, isTauriDesktop, tauriCutoverBuild } from "@/lib/tauri-desktop";
+import type { McpApplyResult, McpStatus } from "@desktop/main-channels";
 import { isDesktop } from "@/projects";
 
 import {
@@ -84,6 +84,35 @@ function DashboardAgentsSection() {
   const [status, { refetch }] = createResource(fetchDashboardMcpStatus);
   const [pending, setPending] = createSignal<Partial<Record<AgentId, boolean>>>({});
 
+  const [migration] = createResource(async () => {
+    const core = window.__TAURI__?.core;
+    if (!tauriCutoverBuild || !isTauriDesktop() || !core) return false;
+    const reply = await invokeTauriMain(core, crypto.randomUUID(), "migration:mcp-agents", null);
+    return reply.ok && Array.isArray(reply.data) && reply.data.length > 0;
+  });
+  const [migrating, setMigrating] = createSignal(false);
+
+  const migrate = async () => {
+    const core = window.__TAURI__?.core;
+    if (!core || migrating()) return;
+    setMigrating(true);
+    try {
+      const reply = await invokeTauriMain(core, crypto.randomUUID(), "migration:mcp-apply", null);
+      if (!reply.ok) throw new Error();
+      const result = reply.data as McpApplyResult | null;
+      if (result?.failures.length) {
+        toast.error("Some Electron registrations were skipped", {
+          description: result.failures.map((failure) => labelOf(failure.id)).join(", "),
+        });
+      }
+      await refetch();
+    } catch {
+      toast.error("Could not migrate Electron MCP connections");
+    } finally {
+      setMigrating(false);
+    }
+  };
+
   const labelOf = (id: AgentId) => status()?.agents.find((agent) => agent.id === id)?.label ?? id;
 
   /** Every agent not yet connected. */
@@ -136,6 +165,11 @@ function DashboardAgentsSection() {
       }
     >
       <DashboardSurfaceCard class="flex flex-col gap-3">
+        <Show when={migration()}>
+          <Button variant="secondary" disabled={migrating()} onClick={() => void migrate()}>
+            Migrate Electron connections
+          </Button>
+        </Show>
         <Show
           when={status()}
           fallback={<p class="text-xs text-muted-foreground">Checking agents...</p>}

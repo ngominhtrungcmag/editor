@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Cache, ChildOf, Computed, ItemIndex, Position, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@diffusionstudio/runtime';
+import { Cache, ChildOf, Computed, Host, ItemIndex, Position, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@diffusionstudio/runtime';
+import { IsExcluded } from 'koota';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createRuntimeDocument, getRuntimeDocument } from './document';
@@ -134,6 +135,61 @@ it('ignores late property updates from a destroyed subtree and updates live node
 	expect(live.entity.get(Position)?.x).toBe(21);
 });
 
+it('releases retired subtree hosts after observers run and preserves recycled slots', () => {
+	const group = doc.createElement('Group');
+	const child = doc.createElement('Rect');
+	doc.insertNode(doc.stage, group);
+	doc.insertNode(group, child);
+	const hosts = store(world, Host);
+	const removed: (SceneNode | null | undefined)[] = [];
+	world.onRemove(Host, (entity) => removed.push(entity.get(Host)));
+	expect(hosts.filter(Boolean)).toHaveLength(3);
+
+	doc.removeNode(doc.stage, group);
+	expect(removed).toEqual([child, group]);
+	expect(hosts.filter(Boolean)).toHaveLength(1);
+	expect(group.entity.isAlive()).toBe(false);
+	expect(child.entity.isAlive()).toBe(false);
+
+	const stale = doc.createElement('Rect');
+	doc.insertNode(doc.stage, stale);
+	stale.entity.destroy();
+	const current = doc.createElement('Rect');
+	doc.insertNode(doc.stage, current);
+	expect(current.entity.id()).toBe(stale.entity.id());
+	doc.removeNode(doc.stage, stale);
+	expect(current.entity.get(Host)).toBe(current);
+	expect(doc.stage.children).toEqual([current]);
+});
+
+it('releases disposed hosts and leaves excluded entities and the next mount intact', () => {
+	const excluded = doc.node(world.spawn(IsExcluded));
+	const group = doc.createElement('Group');
+	const child = doc.createElement('Rect');
+	const sibling = doc.createElement('Rect');
+	const previouslyDestroyed = doc.createElement('Rect');
+	doc.insertNode(doc.stage, group);
+	doc.insertNode(group, child);
+	doc.insertNode(doc.stage, sibling);
+	previouslyDestroyed.entity.destroy();
+	const hosts = store(world, Host);
+	expect(hosts.filter(Boolean)).toHaveLength(6);
+
+	doc.dispose();
+	expect(hosts.filter(Boolean)).toEqual([excluded]);
+	expect(excluded.entity.get(Host)).toBe(excluded);
+	expect(doc.stage.entity.isAlive()).toBe(true);
+	expect([group, child, sibling].every(({ entity }) => !entity.isAlive())).toBe(true);
+
+	const next = createRuntimeDocument(world);
+	const current = next.createElement('Rect');
+	next.insertNode(next.stage, current);
+	doc.dispose();
+	expect(getRuntimeDocument(world)).toBe(next);
+	expect(next.stage.entity.get(Host)).toBe(next.stage);
+	expect(current.entity.get(Host)).toBe(current);
+});
+
 it('reconciles ticker-driven children after a scene is discarded', () => {
 	const discarded = doc.createElement('Scene');
 	const live = doc.createElement('Scene');
@@ -182,6 +238,7 @@ it('reconciles ticker-driven children after a scene is discarded', () => {
 	expect(doc.stage.children).toEqual([live]);
 	expect(promoted.entity.isAlive()).toBe(true);
 	expect(getParentEntity(promoted.entity)).toBe(doc.stage.entity);
+	expect(promoted.entity.get(Host)).toBe(promoted);
 });
 
 it('inserts a ticker-driven stage child beside a discarded scene at frame 12', () => {

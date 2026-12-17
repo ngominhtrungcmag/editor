@@ -9,12 +9,13 @@ import { toast } from 'somoto';
 import { MAIN_CHANNELS } from '@desktop/main-channels';
 import { mainBridge } from '@/lib/ipc';
 import { drainTauriProject, withTauriProjectSwitch } from './pending';
-import { tauriProjectRequest, type TauriRecentProject } from '@/lib/tauri-desktop';
+import { tauriCutoverBuild, tauriProjectRequest, type TauriRecentProject } from '@/lib/tauri-desktop';
 import {
 	findProjectRecords,
 	forgetProject as forgetProjectRecord,
 	getProjectRecord,
 	listProjectRecords,
+	importRecentProjects,
 	moveProjectRecord,
 	rememberProject,
 	updateProjectRecord,
@@ -174,8 +175,23 @@ function recentRequest(project: TauriRecentProject): TauriRecentProject {
  * whose folder is gone stays on the list until then: it may well come back
  * (a volume that is not mounted), and if not, opening it says so.
  */
+let recentImport: Promise<void> | undefined;
+async function importTauriRecent() {
+	const entries = await tauriProjectRequest('migration:recent', undefined);
+	if (entries === null) return;
+	await importRecentProjects(entries);
+	await tauriProjectRequest('migration:recent-ack', undefined);
+}
+
 export async function listProjects(): Promise<ProjectRecord[]> {
 	if (!isDesktop()) return [];
+	if (tauriCutoverBuild && isTauriDesktop()) {
+		recentImport ??= importTauriRecent().catch(() => {
+			recentImport = undefined;
+			console.warn('[projects] Offline Recent import is unavailable.');
+		});
+		await recentImport;
+	}
 	return listProjectRecords();
 }
 

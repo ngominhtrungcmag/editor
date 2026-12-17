@@ -5,11 +5,14 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { cutoverIdentifier, cutoverProduct } from "./launch.mjs";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const transport = path("../../apps/desktop-tauri2/sidecar/cli-transport.ts");
 const smoke = process.argv.includes("--smoke");
-const profile = smoke ? "studio.diffusion.orbital.tauri2.smoke" : "studio.diffusion.orbital.tauri2";
+const cutover = process.argv.includes("--cutover");
+if (smoke && cutover) throw new Error("Conflicting CLI identities");
+const profile = smoke ? "studio.diffusion.orbital.tauri2.smoke" : cutover ? cutoverIdentifier : "studio.diffusion.orbital.tauri2";
 const byokPath = path("../../apps/desktop-tauri2/sidecar/byok-path.ts");
 
 function replace(source, expected, replacement) {
@@ -21,7 +24,7 @@ await build({
   entryPoints: [path("../../apps/cli/src/index.ts")],
   outfile: "orbital-cli.mjs",
   bundle: true,
-  define: { ORBITAL_TAURI2_SMOKE: JSON.stringify(smoke) },
+  define: { ORBITAL_TAURI2_SMOKE: JSON.stringify(smoke), ORBITAL_TAURI2_CUTOVER: JSON.stringify(cutover) },
   platform: "node",
   format: "esm",
   banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
@@ -31,9 +34,9 @@ await build({
       build.onLoad({ filter: /\/apps\/cli\/src\/(index|cli-client|mcp-proxy|byok-client)\.ts$/ }, async ({ path }) => {
         let source = await readFile(path, "utf8");
         if (path.endsWith("/index.ts")) {
-          source = replace(source, '.name("diffusion")', '.name("diffusion-tauri2")');
+          if (!cutover) source = replace(source, '.name("diffusion")', '.name("diffusion-tauri2")');
           source = replace(source, "Agents that speak Streamable HTTP should use ${MCP_URL} directly.",
-            "Copy the MCP configuration from Orbital Studio for other agents.");
+            `Copy the MCP configuration from ${cutover ? cutoverProduct : "Orbital Studio"} for other agents.`);
           source = replace(source, `  const abs = resolve(ref);
   if (existsSync(abs)) return abs;
   if (isAbsolute(ref)) fail(\`File not found: \${abs}\`);
@@ -51,8 +54,9 @@ await build({
           source = replace(source, "if (!socketExists(byokSocketPath()) && (await launchApp(true))) await waitForSocket();\n  return connectSocket();",
             'return connectSocket().catch(() => { throw new Error("Open AI Providers in Orbital Studio to start the private BYOK socket."); });');
           source = replace(source, 'const args = background ? ["-g", "-a", APP_NAME, "--args", "--hidden"] : ["-a", APP_NAME];',
-            'const args = background ? ["-g", "-b", "studio.diffusion.orbital.tauri2"] : ["-b", "studio.diffusion.orbital.tauri2"];');
-          source = replace(source, 'export const APP_NAME = "Diffusion Studio";', 'export const APP_NAME = "Orbital Studio";');
+            `const args = background ? ["-g", "-b", ${JSON.stringify(profile)}] : ["-b", ${JSON.stringify(profile)}];`);
+          source = replace(source, 'export const APP_NAME = "Diffusion Studio";',
+            `export const APP_NAME = ${JSON.stringify(cutover ? cutoverProduct : "Orbital Studio")};`);
         } else {
           const start = source.indexOf("  if (supportsByokSocket()");
           const end = source.indexOf("  return { transport: tauriTransport()", start);

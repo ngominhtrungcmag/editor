@@ -22,6 +22,7 @@ import { api } from '@/lib/api';
 import { FREE_CREDITS } from '@/lib/checkout';
 import { setAnalyticsSession, track } from '@/lib/analytics';
 import { mainBridge } from '@/lib/ipc';
+import { beginTauriCallback, isTauriDesktop } from '@/lib/tauri-desktop';
 import { MAIN_CHANNELS } from '@desktop/main-channels';
 import { assert } from '@/utils';
 
@@ -130,7 +131,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
-        toast.error(error.message);
+        toast.error(isTauriDesktop() ? 'Could not complete sign-in.' : error.message);
       }
     };
 
@@ -180,16 +181,25 @@ export function AuthProvider(props: { children: JSX.Element }) {
     track('sign_in_attempt', { method: 'oauth', provider });
 
     if (window.desktop) {
+      let redirectTo = ELECTRON_AUTH_REDIRECT;
+      if (isTauriDesktop()) {
+        try {
+          redirectTo = await beginTauriCallback('auth');
+        } catch {
+          toast.error('Desktop sign-in is unavailable.');
+          return;
+        }
+      }
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: ELECTRON_AUTH_REDIRECT,
+          redirectTo,
           skipBrowserRedirect: true,
         },
       });
 
       if (error) {
-        toast.error(error.message);
+        toast.error(isTauriDesktop() ? 'Could not start sign-in.' : error.message);
         return;
       }
 

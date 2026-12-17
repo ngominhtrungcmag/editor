@@ -50,7 +50,7 @@ void import(${JSON.stringify(smokeFixture)}).then(
         return 'import { isTauriDesktop } from "@/lib/tauri-desktop";\n' +
           source.replace(entry, "if (isServer || isTauriDesktop()) return true;");
       }
-      if (id.endsWith("/apps/web/src/components/dashboard/mcp-view.tsx")) {
+      if (process.env.ORBITAL_TAURI2_CUTOVER !== "1" && id.endsWith("/apps/web/src/components/dashboard/mcp-view.tsx")) {
         const label = '"diffusion CLI"';
         if (!source.includes(label)) this.error("The Tauri 2 CLI label needs updating.");
         return source.replace(label, '"diffusion-tauri2 CLI"').replace("~/.local/bin/diffusion --help", "~/.local/bin/diffusion-tauri2 --help");
@@ -264,12 +264,22 @@ ${anchors[1]}`)
         + source.replaceAll(patch.from, patch.to);
     },
     generateBundle() {
-      for (const name of ["tauri-callback.html", "tauri-callback.js"]) {
-        this.emitFile({
-          type: "asset",
-          fileName: `auth/${name}`,
-          source: readFileSync(new URL(`../../apps/desktop-tauri2/public/auth/${name}`, import.meta.url)),
-        });
+      const html = readFileSync(new URL("../../apps/desktop-tauri2/public/auth/tauri-callback.html", import.meta.url), "utf8");
+      const script = readFileSync(new URL("../../apps/desktop-tauri2/public/auth/tauri-callback.js", import.meta.url), "utf8");
+      for (const [flow, page, scheme] of [
+        ["auth", "tauri-callback", "orbital-tauri2"],
+        ["auth", "tauri2-callback", "orbital-tauri2"],
+        ["checkout", "tauri2-callback", "orbital-tauri2"],
+        ["auth", "tauri-cutover-callback", "diffusion"],
+        ["checkout", "tauri-cutover-callback", "diffusion"],
+      ]) {
+        const source = html.replace("./tauri-callback.js", `./${page}.js`);
+        this.emitFile({ type: "asset", fileName: `${flow}/${page}.html`, source: flow === "auth" ? source :
+          source.replaceAll("Orbital Studio sign-in", "Orbital Studio checkout")
+            .replace("This sign-in link is invalid or has expired.", "This checkout link is invalid or has expired.") });
+        this.emitFile({ type: "asset", fileName: `${flow}/${page}.js`, source: script
+          .replace('const scheme = "orbital-tauri2";', `const scheme = "${scheme}";`)
+          .replace('const flow = "auth";', `const flow = "${flow}";`) });
       }
     },
     transformIndexHtml(html) {

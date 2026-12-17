@@ -1,0 +1,117 @@
+--- a/scripts/benchmarks/m500.mjs
++++ b/scripts/benchmarks/m500.mjs
+@@ -10,7 +10,7 @@
+ import { fileURLToPath } from 'node:url'
+ import { build, transform } from 'esbuild'
+ import { cases } from './m500-fixtures.mjs'
+-import { audioAligned, expectedRegions, fps, frames, occupancy, oracleFrames } from './m500-oracle.mjs'
++import { expectedRegions, fps, frames, occupancy, oracleFrames } from './m500-oracle.mjs'
+ 
+ const [mode, ...rest] = process.argv.slice(2)
+ assert(rest.length === 0 && ['--self-test', '--preflight', '--run'].includes(mode),
+@@ -72,8 +72,6 @@
+     }
+   }
+   assert.equal(occupancy([219, 44, 40, 255, 0, 0, 0, 255], [224, 32, 32], 30), 0.5)
+-  assert(audioAligned(1 / fps, 2.032, 0, 2))
+-  assert(!audioAligned(0, 2.0693333333333332, 0, 2))
+   assert.throws(() => replaceOnce('aa', 'a', 'b'))
+   assert.throws(() => replaceOnce('aa', 'z', 'b'))
+   const source = readFileSync(join(root, 'packages/encoder/src/encoder.ts'), 'utf8')
+--- a/scripts/benchmarks/m500-renderer.js
++++ b/scripts/benchmarks/m500-renderer.js
+@@ -6,7 +6,7 @@
+   RenderSurface, resetCamera, Root, SourceError, transformSystem, Workarea,
+ } from '@diffusionstudio/runtime'
+ import { AudioSampleSink, BlobSource, CanvasSink, Input, MP4, VideoSample } from 'mediabunny'
+-import { audioAligned, expectedRegions, fps, frames, occupancy, oracleFrames } from './m500-oracle.mjs'
++import { expectedRegions, fps, frames, occupancy, oracleFrames } from './m500-oracle.mjs'
+ 
+ function check(condition, message) {
+   if (!condition) throw new Error(message)
+@@ -141,21 +141,18 @@
+   }
+ }
+ 
+-async function validateAudio(track, oracle, evidence, videoEnd, failed) {
++async function validateAudio(track, oracle, evidence) {
+   check(track && await track.getCodec() === 'aac', 'Expected AAC')
+   const first = await track.getFirstTimestamp()
+   const end = await track.computeDuration()
+-  const videoFirst = evidence.timestamps[0]
+-  evidence.audio = { first, end, videoFirst, videoEnd, decodedFirst: null, decodedEnd: null, windows: [] }
+-  if (!audioAligned(first, end, videoFirst, videoEnd)) failed.push(`${evidence.scene}: AAC packet A/V drift exceeds one frame`)
++  evidence.audio = { first, end, windows: [] }
++  check(Math.abs(first) <= 1 / fps && Math.abs(end - frames / fps) <= 1 / fps, 'A/V drift exceeds one frame')
+   const sums = oracle.windows.map(() => ({ count: 0, square: 0, sin: 0, cos: 0 }))
+   let previousEnd = -Infinity
+   for await (const sample of new AudioSampleSink(track).samples()) {
+     try {
+       check(sample.timestamp >= previousEnd - 2 / sample.sampleRate, 'Audio timestamps overlap or regress')
+       previousEnd = sample.timestamp + sample.duration
+-      evidence.audio.decodedFirst ??= sample.timestamp
+-      evidence.audio.decodedEnd = previousEnd
+       const data = new Float32Array(sample.numberOfFrames)
+       sample.copyTo(data, { planeIndex: 0, format: 'f32-planar' })
+       for (let i = 0; i < data.length; i++) {
+@@ -173,19 +170,14 @@
+       sample.close()
+     }
+   }
+-  const { decodedFirst, decodedEnd } = evidence.audio
+-  if (decodedFirst === null || !audioAligned(decodedFirst, decodedEnd, videoFirst, videoEnd)) {
+-    failed.push(`${evidence.scene}: decoded AAC missing or A/V drift exceeds one frame`)
+-  }
+   for (const [index, { start, end, rms: [min, max] }] of oracle.windows.entries()) {
+     const { count, square, sin, cos } = sums[index]
+     const rms = Math.sqrt(square / count)
+     const correlation = rms > 0 ? Math.hypot(sin, cos) * Math.SQRT2 / (count * rms) : 0
+     evidence.audio.windows.push({ start, end, count, rms, correlation })
+-    const window = `${evidence.scene}: decoded audio ${start}–${end} s`
+-    if (!(count >= (end - start - 1 / fps) * 48000)) failed.push(`${window}: missing samples`)
+-    if (!(rms >= min && rms <= max)) failed.push(`${window}: RMS outside oracle bounds`)
+-    if (min !== 0 && !(correlation >= oracle.minCorrelation)) failed.push(`${window}: expected 440 Hz tone`)
++    check(count >= (end - start - 1 / fps) * 48000, 'Missing decoded audio in oracle window')
++    check(rms >= min && rms <= max, 'Audio RMS outside oracle bounds')
++    check(min === 0 || correlation >= oracle.minCorrelation, 'Expected decoded 440 Hz tone')
+   }
+ }
+ 
+@@ -224,9 +216,8 @@
+       }
+       check(result.timestamps.length === frames && result.timestamps.every((t, i) => Math.abs(t - i / fps) <= 0.0001),
+         'Invalid decoded frame count or presentation timestamps')
+-      const videoEnd = await video.computeDuration()
+-      check(Math.abs(videoEnd - frames / fps) <= 0.0001, 'Invalid video duration')
+-      if (spec.audio) await validateAudio(audio[0], spec.audio, result, videoEnd, failed)
++      check(Math.abs(await video.computeDuration() - frames / fps) <= 0.0001, 'Invalid video duration')
++      if (spec.audio) await validateAudio(audio[0], spec.audio, result)
+     } catch (error) {
+       failed.push(`${spec.id}: ${error.message}`)
+     } finally {
+--- a/scripts/benchmarks/m500-fixtures.mjs
++++ b/scripts/benchmarks/m500-fixtures.mjs
+@@ -23,8 +23,8 @@
+ const cutRegion = phase('clip identity', [0.05, 0.05, 0.1, 0.1], purple, green)
+ const videoRegion = phase('moving footage patch', [0.10, 0.22, 0.12, 0.16], red, blue)
+ const secondVideoRegion = phase('moving footage destination', [0.62, 0.22, 0.12, 0.16], blue, red)
+-const overlay = rect('overlay', 1320, 320, 490, 240, '#20d040', 'end={2}')
+-const overlayRegion = region('overlay', [0.73, 0.33, 0.16, 0.12], green)
++const overlay = rect('overlay', 1320, 60, 490, 240, '#20d040', 'end={2}')
++const overlayRegion = region('overlay', [0.73, 0.09, 0.16, 0.12], green)
+ const audioOracle = {
+   frequency: 440, minCorrelation: 0.75,
+   windows: [{ start: 0.15, end: 0.8, rms: [0.03, 0.35] }, { start: 1.15, end: 1.8, rms: [0, 0.008] }],
+--- a/scripts/benchmarks/m500-oracle.mjs
++++ b/scripts/benchmarks/m500-oracle.mjs
+@@ -2,10 +2,6 @@
+ export const fps = 30
+ export const frames = 60
+ 
+-export function audioAligned(first, end, videoFirst, videoEnd) {
+-  return Math.abs(first - videoFirst) <= 1 / fps && Math.abs(end - videoEnd) <= 1 / fps
+-}
+-
+ export function oracleFrames(spec) {
+   return [...new Set([0, frames / 2, frames - 1, ...spec.transitions.flatMap(frame => [frame - 1, frame])])]
+     .sort((a, b) => a - b)

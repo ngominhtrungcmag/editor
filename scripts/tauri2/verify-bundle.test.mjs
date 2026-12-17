@@ -129,7 +129,24 @@ test("checks minimums, platform, dependency paths and signatures for each slice"
     /nonportable LC_RPATH/, /architectures arm64 differ from main/, /orbital-cli signature: invalid seal/,
     /app deep signature: invalid seal/,
   ]) assert.match(issues, expected);
-  assert.doesNotMatch(issues, /minos 15\.0/);
+  assert.match(issues, /LSMinimumSystemVersionByArchitecture arm64 exceeds macOS 14\.0/);
+  assert.match(issues, /\[arm64\]: minos 15\.0 exceeds macOS 14\.0/);
+});
+
+test("rejects either Bun executable slice above macOS 14 even when plist minimums are raised", (t) => {
+  const { plist, mock, verify } = fixture(t);
+  plist.LSMinimumSystemVersion = "27.0";
+  plist.LSMinimumSystemVersionByArchitecture = { x86_64: "27.0" };
+  mock.commands = (name, arch) => [build(
+    (name === "orbital-agent-host" && arch === "arm64") ||
+      (name === "orbital-cli" && arch === "x86_64") ? "27.0" : "14.0",
+  )];
+  assert.deepEqual(verify().issues, [
+    "Info.plist: invalid LSMinimumSystemVersion, expected 14.0",
+    "Info.plist: LSMinimumSystemVersionByArchitecture x86_64 exceeds macOS 14.0",
+    "orbital-agent-host [arm64]: minos 27.0 exceeds macOS 14.0",
+    "orbital-cli [x86_64]: minos 27.0 exceeds macOS 14.0",
+  ]);
 });
 
 test("distribution requires an independently supplied Team ID before invoking any tools", (t) => {

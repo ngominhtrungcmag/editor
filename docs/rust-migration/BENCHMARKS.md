@@ -21,6 +21,31 @@ The minified esbuild harness drives project resolution, desktop Solid compilatio
 
 Across measured cycles in replay.json, reconcile (31567.8 ms), source.compile (761.70 ms), source.write (513.02 ms) dominate. The heavy scene dominates this mix. Investigate mount separately before attributing its cost to a specific algorithm. No evidence for replacing the transform pass. p95 here is the sample maximum, insufficient for promotion. Renderer clock resolution can round short spans to zero.
 
+## EP02 Round 3 preview measurements
+
+The supplied Round 3 results cover trials 2–4 on fresh Electron 43.1.1 processes using copies of the same 720p30 H.264/AAC preview (279.765 s) with network fonts blocked. Trial 1 was excluded for early disposal. Each trial used two warmup pairs and six measured alternating pairs per handler. The five-scene mount and the handler media library had separate lifecycles.
+
+Recalculation from all 18 measured pairs per handler confirms the medians below. Times are milliseconds. Paired savings are the median of baseline minus indexed-copy differences within each pair.
+
+| Handler | Span | Baseline median | Indexed-copy median | Paired savings |
+| --- | --- | ---: | ---: | ---: |
+| Filmstrip | Whole handler | 655.395 | 624.825 | 30.780 |
+| Filmstrip | PNG data URL to bytes | 32.238 | 1.948 | 30.150 |
+| Waveform | Whole handler | 331.920 | 330.633 | 4.068 |
+| Waveform | PNG data URL to bytes | 5.888 | 0.288 | 5.605 |
+
+Reported parity showed identical PNG bytes by SHA-256 in both variants and across the three trials. Filmstrip outputs were 1,242,836 bytes at 1680×1344. Waveform outputs were 234,886 bytes at 1680×1372, with identical silence intervals. The source and input render hashes also matched.
+
+Median sampled peaks for summed Electron working set were 817.063 → 812.985 MiB for filmstrip and 915.852 → 912.204 MiB for waveform. Renderer peaks were 302.157 → 301.407 MiB and 351.360 → 347.922 MiB respectively. These are sampled working sets with limited process coverage and no VRAM data. They cannot establish retention. The conversion span is inside the whole handler. The replay measures handler latency on preview media and provides no timing for interactive editing or export.
+
+## EP02 Round 4 protocol
+
+- Run the TypeScript path offline in headless Electron with a fresh profile and fresh temporary regular-file copies per launch. Reject symlinks, hardlinks and external asset fallbacks. Hash originals before and after, give the compiler only copied inputs, and run the workload without project writes. Keep raw evidence local. Run three fresh launches per workload on the 720p preview and the full 3840×2160 render. A compatible 1080p workload is optional. Cold denotes a fresh process, with disk cache uncontrolled. Time staging separately. Record runtime versions and input provenance and use one configuration throughout.
+- Record cold startup, compile, five-scene mount and settle, warmed filmstrip and waveform, and scripted playback, seeks and scene switches. Report warmup counts separately and check fixture and output parity at the applicable boundaries. Scripted playback measures the exercised runtime path. Report frame cadence and drops separately from seek and switch latency.
+- Run 20 reopen cycles per launch with a fresh mount and media library per cycle. Take a pre-cycle idle sample under the same conditions. Stop playback and pending work, release URLs and listeners, dispose the mount and await library disposal. Return only primitive telemetry and drop cycle references before the caller waits 1 s and samples. Sample again after a final 5 s idle and disclose shared resources.
+- Record stage wall time, per-PID RSS and CPU for Electron and recursive OS descendants, including esbuild. Use Electron metrics to label roles and account for orchestration separately. Sum simultaneous readings only. Report missing or short-lived processes and withhold full-tree gate credit for incomplete coverage. Record heap, external memory, buffers and decoder/resource counters where supported. Mark unavailable data explicitly. RSS alone cannot establish a leak.
+- Report sample counts, median and p95 by stage and workload. Show parent spans, nested or overlapping spans and unattributed time using covered wall time where scopes are comparable. Use the profile to rank R5/R6 and record any stages or counters outside the instrumented boundaries.
+
 ## M1 compose pilot
 
 Run `npm run --silent rust:bench > /tmp/math.json` after setup. See math.json for raw ms per batch, RSS snapshots and Wasm heap. Node 26.15.0, same machine, release parity build. First module import + file read + sync init 0.685 ms (single sample). Three warmups, 20 timed samples, alternating order. Each sample averages batches covering 100,000 entities. Tails are across samples, not individual frames.
@@ -273,3 +298,247 @@ The two optional runs use the same seeded flat generator and full cycle. Each ha
 ## M2.05 interactive and audio gate
 
 The final TypeScript pointer candidate passed exact parity and reduced pooled mixed-1000 timeline median 67.7% and workflow median 18.8%. The baseline-first stratum improved only 7.4% on workflow, and both extended lifecycle runs exceeded the supplemental 512 KiB early post-GC limit. M2 remains HOLD. [Measurements and limits](m2-results.md) · [Reproduce and verify archive](m2-reproduce.md).
+
+## M3 and M4 pilot measurements
+
+Both local arm64 macOS archives record baseline `c04e380`, Node 26.15.0, Rust 1.99.0 and Cargo.lock SHA-256 `9e3a58869c61ff74d9f519d37a03f4a064a6a686412fc82a5917b7b9ceb0f917`. Each workload used three warmups and 20 timed pairs with alternating order. The p50 averages the two middle timed samples and p95 is the 19th sorted timed sample. [M3 raw pairs](m3-bench.json) · [M4 raw pairs](m4-bench.json).
+
+| Workload | Existing path p50 / p95 (ms) | Pilot p50 / p95 (ms) |
+| --- | ---: | ---: |
+| M3 WAV probe | 0.219 / 0.403 | 0.250 / 0.942 |
+| M3 83.33 s WAV analysis | 143.92 / 317.15 | 21.24 / 102.33 |
+| M4 integer rectangle | 0.10 / 0.20 | 0.80 / 1.20 |
+| M4 alpha overlap | 0.10 / 0.20 | 0.80 / 1.60 |
+| M4 ellipse and path | 0.20 / 0.40 | 0.95 / 1.40 |
+
+Cold M3 probe took 3.84 ms in TypeScript and 10.10 ms with the native worker. Cold M4 frames took 30.2 ms on Canvas and 39.8 ms on GPU, including 2.1 ms WASM initialization and 17.8 ms WebGPU setup. M3 includes IPC and copies. M4 includes GPU readback, and both M4 arms use static Koota accessors under the harness CSP. Bounded WAV analysis improved locally. Probe and small GPU frames were slower. Promotion remains HOLD. [M3 method](m3-pilot.md#reproduction) · [M4 method](m4-pilot.md#reproduce).
+
+## December 13 local integration measurements
+
+This round preserves the earlier archives and records the M3 and M4 baselines, initial pilot reports and canonical M4 reruns. Raw reports record warmups, cold observations, samples and percentiles where available. Short runs generally use three warmups and 20 alternating pairs. Long tails from three pairs are descriptive sample maxima. The workspace promotion gates still require mandatory parity, 20% median adapter gain, 10% median workflow gain and at most 5% p95 regression. [Commands and environment](evidence/oxide-20261213/README.md) · [M3 baseline](evidence/oxide-20261213/m3-baseline.json) · [M4 baseline](evidence/oxide-20261213/m4-baseline.json).
+
+### M2.05 retained heap
+
+Historical replay was blocked. The historical reference HEAD differed from the worktree, the pinned nested `nanoid` files were missing and rebuilt `main.cjs` hashes differed despite matching renderer bundles. The current-freeze comparison verifies independent pointer blobs from the archived patch and the pinned `0287cdb` reconciler source. Each arm uses a fresh Electron process and profile per run. Workflow and source/compiled fixture digests match across pairs. The measured 35-cycle runs have 20 pairs after three warmup pairs. Runs of 50, 100 and 200 cycles have three pairs each. Cold and diagnostic runs are separate. [Raw current freeze](evidence/oxide-20261213/m2-retain.json.gz) · [Historical reproduction](m2-reproduce.md).
+
+| Unprofiled 35-cycle run | Baseline p50 / p95 / p99 | Candidate p50 / p95 / p99 |
+| --- | ---: | ---: |
+| Post-GC growth at cycle 35 (bytes) | 1,130,400 / 1,132,724 / 1,133,152 | 1,127,416 / 1,131,176 / 1,235,636 |
+| Per-run workflow median (ms) | 131.418 / 131.590 / 131.641 | 131.497 / 131.560 / 131.572 |
+
+Both arms fail the 524,288-byte gate in every length bucket. Profiled controls measured roughly 29 KiB idle, 49 KiB evaluation and 527 KiB mount-only growth by cycle 35. Full-workflow heap diagnostics reached about 2.84 MB over anchor at cycle 200, then about 1.90 MB after world destruction. The rate slowed in both arms late in this run.
+
+All 94 snapshot byte counts and SHA-256 digests were verified. At cycle 35 in the 200-cycle diagnostic, observed shallow growth for V8 `InstructionStream` was 570,432 bytes in baseline and 565,920 in candidate. Both recorded 447,872 bytes for `(object elements)`. In the candidate at cycle 200, that group showed 1,784,192 bytes after scene disposal and 1,783,728 after world destruction. The sampled path before destruction passes through `queriesHashMap → entities → _sparse`. After destruction it reaches the backing array through a context and the `queries` Set. These are group-level shallow growth figures and one sampled path. Ownership and any leak conclusion remain unresolved pending controlled owner release and dominator analysis. M2.05 remains HOLD.
+
+### M3 media
+
+| Workload | TypeScript p50 / p95 / p99 (ms) | Experimental p50 / p95 / p99 (ms) |
+| --- | ---: | ---: |
+| FFprobe generated PCM16 metadata | 0.223 / 0.397 / 0.560 | 56.484 / 60.711 / 72.114 |
+| Streaming PCM16 short range | 1.599 / 2.067 / 2.246 | 3.462 / 5.251 / 6.157 |
+| Streaming PCM16 15-minute WAV | 1179.261 / 2582.521 / 2582.521 | 95.991 / 147.655 / 147.655 |
+| Electron adapter short probe | 0.095 / 0.179 / 0.191 | 0.127 / 0.194 / 0.200 |
+| Electron adapter long probe | 4.369 / 4.639 / 4.639 | 15.210 / 15.567 / 15.567 |
+
+FFprobe matched one valid FLAC fixture and both malformed-input outcomes. Twelve valid fixtures differ, including PCM16 packet count and average packet rate. Native latency includes process startup and parsing. The probe records native child RSS separately from total Node harness memory. Native observations for color, SAR and pixel format extend beyond the DAPI schema. [Codec corpus](evidence/oxide-20261213/m3-probe.json).
+
+Streaming matches the production seconds-range peak and silence timestamps, including the range where a cropped buffer yields 48 peaks and the production oracle yields 51. Cold short native/TS were 198.75/10.06 ms and cold long 117.77/1046.35 ms. The 15-minute fixture is 172,800,044 bytes. The benchmark uses bounded reads, but full worker and host peak RSS and production workflow benefit still need measurement. [Streaming raw](evidence/oxide-20261213/m3-stream.json).
+
+The fixed Electron adapter benchmark matched probe digests and exercised grab, filmstrip, waveform and thumbnail through TypeScript. Cold probe was 5.85 ms native and 4.33 ms TS. Both measured probe sizes miss the speed target. The startup deadlock fix and fixture boundary checks support the local experiment. Public routing and packaging remain on HOLD. [Adapter raw](evidence/oxide-20261213/m3-adapter.json).
+
+### M4 paint, text, preview and capture
+
+The canonical paint rerun passed all five golden frames with minimum channel SSIM 0.999009 and zero missing interior or edge pixels. The intermediate nested-clips false positive exited 1 and its raw JSON remains local. RED accepted deletion of an isolated 1×1 alpha-64 pixel. GREEN rejects the deletion and accepts nearby antialiasing (AA) redistribution. The edge heuristic checks net alpha loss in a 3×3 neighborhood and permits fringe differences near intact, higher-alpha 2×2 support in both images. It can miss loss near intact coverage or where neighboring alpha gains offset it. Sample, region and SSIM gates still apply. [Canonical paint raw](evidence/oxide-20261213/m4-paint2.json).
+
+| Paint fixture | Canvas p50 / p95 / p99 (ms) | WebGPU p50 / p95 / p99 (ms) |
+| --- | ---: | ---: |
+| Gradients | 0.20 / 0.30 / 0.30 | 0.70 / 1.80 / 1.80 |
+| Nested clips | 0.15 / 0.20 / 0.30 | 0.50 / 0.50 / 0.80 |
+| Image mask and screen blend | 0.60 / 0.80 / 0.80 | 0.50 / 0.70 / 1.10 |
+| Long mixed (three pairs) | 50.00 / 50.90 / 50.90 | 40.90 / 41.80 / 41.80 |
+
+Text atlas readback matched the Canvas hashes exactly in short and long multilingual goldens. Region checks found no missing elements. Font loading, rotated text, unsupported v1 text and device loss exercised Canvas fallback. Short Canvas timing was 1.30/1.50/3.10 ms at p50/p95/p99 versus 2.75/5.80/7.50 ms for the atlas. Font load and first WebGPU setup are recorded separately. [Text raw](evidence/oxide-20261213/m4-text.json).
+
+The canonical SceneIR v1 run used WebGPU for four 960×540 solid workloads. The other 18 workloads, including all 1080p and 4K fixtures, used whole-scene Canvas. Preview and capture recorded 1,080 sustained WebGPU frames each. All 16 workload parity captures matched Canvas hashes exactly, with zero missing pixels and alpha error. Resize, real device loss, explicit reset, project switch and disposal passed. The device-loss regression aborts when an expected GPU frame takes Canvas and excludes invalid samples from summaries and parity. [Canonical performance raw](evidence/oxide-20261213/m4-perf2.json.gz).
+
+| 960×540 solid workload | Short Canvas capture | Short WebGPU capture | Sustained Canvas latency | Sustained WebGPU preview latency | p95 gate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 30 fps, 10 nodes | 1.30 / 1.40 / 1.50 | 1.40 / 2.30 / 2.70 | 8.30 / 8.40 / 8.60 | 8.30 / 8.50 / 8.70 | FAIL |
+| 60 fps, 10 nodes | 1.20 / 1.30 / 1.40 | 1.20 / 1.50 / 2.50 | 8.30 / 8.50 / 8.80 | 8.30 / 8.40 / 8.80 | FAIL |
+| 30 fps, 100 nodes | 1.70 / 1.90 / 1.90 | 1.70 / 2.30 / 2.60 | 8.20 / 8.40 / 8.90 | 8.30 / 8.50 / 8.90 | FAIL |
+| 60 fps, 100 nodes | 1.70 / 1.90 / 2.00 | 1.40 / 1.90 / 2.50 | 8.20 / 8.50 / 9.00 | 8.20 / 8.50 / 8.90 | PASS |
+
+Values are p50 / p95 / p99 in milliseconds. Each workload used three warmups, 20 short samples and three two-second sustained runs per arm with alternating order. Preview latency is a next-animation-frame proxy. Capture measures raw premultiplied RGBA and excludes encoding and storage. The 100% parity and ≥0.99 SSIM gates passed. Median capture gain ranged from −7.7% to +17.6%, below the 20% adapter gate. Median preview latency gain ranged from −1.2% to 0%, below the 10% workflow gate. One workload met the ≤5% p95 regression gate across both measures. The short synthetic windows provide Electron process and committed Wasm memory samples. Device VRAM and longer resource budgets remain unverified. M4 promotion stays HOLD.
+
+## December 13 local gate follow-up measurements
+
+Values in timing tables are p50 / p95 / p99 in milliseconds. The median uses the middle value or mean of the two middle values. Tails use nearest rank, so the three-pair tails are sample maxima. Cold observations and warmups are excluded. The promotion gates still require 100% mandatory parity, at least 20% median adapter gain, at least 10% median workflow gain and at most 5% p95 regression. Visual checks also require SSIM ≥0.99 and the applicable alpha and missing-element checks. [Raw samples, commands and environment](evidence/oxide-gates-20261213/README.md) · [Computed measurements](evidence/oxide-gates-20261213/measurements.json).
+
+### M2.05 retained heap
+
+The Koota before/after comparisons hold each pointer variant fixed, keep the harness and Electron binary fixed, and use the same pinned reconciler and fixture code. The only changed bundled source input is the Koota ESM sparse set. The two renderer bundle hashes changed while main and HTML hashes agree. FFmpeg is outside the retention workload. Both reports match 82 run digests, and each set of 94 snapshot byte counts and SHA-256 digests was verified. [Before](evidence/oxide-gates-20261213/m2-baseline.json.gz) · [After](evidence/oxide-gates-20261213/m2-candidate.json.gz).
+
+| Pointer variant | Cycles | Before first-block median (bytes) | After first-block median (bytes) | Reduction (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 35 | 1,131,496 | 717,036 | 414,460 |
+| Baseline | 50 | 1,134,072 | 720,796 | 413,276 |
+| Baseline | 100 | 1,132,456 | 716,440 | 416,016 |
+| Baseline | 200 | 1,133,596 | 716,552 | 417,044 |
+| Candidate | 35 | 1,127,814 | 712,512 | 415,302 |
+| Candidate | 50 | 1,127,604 | 713,348 | 414,256 |
+| Candidate | 100 | 1,128,332 | 712,392 | 415,940 |
+| Candidate | 200 | 1,127,540 | 712,756 | 414,784 |
+
+First-block growth is the difference in renderer post-GC used bytes between disposed cycles 0 and 35 on each unprofiled run. The 35-cycle schedule uses 20 alternating pointer pairs after three warmup pairs, with three pairs for each longer run and cold and profiled diagnostics separate. For baseline pointer, per-run workflow median percentiles at 35 cycles move from 130.962 / 131.492 / 131.571 to 130.925 / 131.181 / 131.198 ms. For candidate pointer they move from 130.933 / 131.512 / 131.579 to 130.846 / 130.973 / 131.320 ms. The median changes are 0.029% and 0.066%. All 58 measured runs in each dependency state still exceed 524,288 bytes. Both reports exit 1 on that gate.
+
+The focused recycled-handle regression establishes one Koota source of retained entries. In the separate 200-cycle candidate-pointer heap diagnostic, used growth relative to the cycle-0 disposal anchor fell from 2,833,436 to 1,087,960 bytes at disposal and from 1,894,916 to 145,492 after world destruction. That diagnostic estimates the correction's contribution on this workload. Residual first-block growth remains a promotion blocker. Continue with the idle, evaluate, mount and full-workflow controls and compare dominant retained paths with the patched dependency.
+
+The archived reference is `70204ee`, while both new arms use current freeze `c04e380`. The before run verifies the archived lifecycle bundle hashes. The after run records Koota input mismatches against the release and both historical arms and changed historical renderer hashes. Both report the historical HEAD mismatch and skip historical replay. The pointer blobs, archived pointer patch SHA-256 and `0287cdb` reconciler pin are identical across the new pair. [Provenance and archived hashes](evidence/oxide-gates-20261213/provenance.json).
+
+### M3 media
+
+| Workload | TypeScript | Experimental | Median gain | p95 change |
+| --- | ---: | ---: | ---: | ---: |
+| Bounded PCM16 WAV probe | 0.109 / 0.183 / 0.198 | 0.083 / 0.131 / 0.501 | 24.07% | −28.07% |
+| Bounded PCM16 WAV analysis | 61.092 / 70.503 / 71.815 | 7.681 / 8.810 / 8.971 | 87.43% | −87.50% |
+| FFprobe PCM16 metadata | 0.167 / 0.267 / 0.298 | 42.578 / 47.982 / 48.474 | −25,347.93% | +17,848.29% |
+| FFprobe AV1 metadata | 0.176 / 0.256 / 0.263 | 56.024 / 59.968 / 60.988 | −31,795.80% | +23,282.90% |
+| Short PCM streaming | 0.668 / 1.225 / 1.409 | 1.384 / 1.688 / 1.729 | −107.20% | +37.81% |
+| 15-minute PCM streaming | 683.250 / 684.381 / 684.381 | 11.724 / 12.552 / 12.552 | 98.28% | −98.17% |
+| Desktop short WAV probe | 0.050 / 0.142 / 0.147 | 0.049 / 0.108 / 0.131 | 2.87% | −23.63% |
+| Desktop long WAV probe | 2.206 / 2.360 / 2.360 | 5.329 / 8.027 / 8.027 | −141.60% | +240.08% |
+
+The bounded WAV comparison includes IPC and copies. Cold probe is 2.31 ms TypeScript and 4.17 ms native. Both warm operation measurements clear the numeric median and p95 bounds. Production workflow benefit remains unmeasured. The FFprobe run times 12 short valid fixtures with 20 measured pairs each and one long valid fixture with three pairs. All 13 valid fixtures match exactly and both malformed outcomes match. The separate smoke run matches 17 valid and two malformed outcomes. All timed fixtures regress at p50 and p95. Child RSS is missing on every measured fixture. [Bounded WAV](evidence/oxide-gates-20261213/m3-base.json) · [Timed codec corpus](evidence/oxide-gates-20261213/m3-codec.json.gz) · [Codec smoke](evidence/oxide-gates-20261213/m3-codec-smoke.json.gz).
+
+Streaming measures spawn through validated results with its cache disabled. It preserves the 51-peak range case and the 172,800,044-byte file's production timestamp and peak results. Cold short TypeScript/native are 8.79/120.59 ms and cold long 697.73/11.49 ms. The short case misses both numeric performance bounds. The long case clears both on three pairs. Worker and host peak RSS and a production workflow still need evidence. The Electron adapter measures fixture probe through IPC and fallback paths separately. Its short case has three warmups and 20 measured pairs, and long has three measured pairs with zero separately recorded long warmups. Cold TypeScript/native probe is 2.82/3.24 ms. Both sizes miss the adapter gain. The TS-only grab, filmstrip, waveform and thumbnail observations provide no candidate workflow pair. [Streaming](evidence/oxide-gates-20261213/m3-stream.json) · [Desktop adapter](evidence/oxide-gates-20261213/m3-adapter.json).
+
+### M4 paint, text, preview and capture
+
+| Workload | Canvas | WebGPU or atlas | Median gain | p95 change |
+| --- | ---: | ---: | ---: | ---: |
+| SceneIR v1 integer | 0.050 / 0.100 / 0.200 | 0.400 / 0.600 / 0.800 | −700.00% | +500.00% |
+| SceneIR v1 overlap | 0.100 / 0.100 / 0.100 | 0.300 / 0.400 / 0.400 | −200.00% | +300.00% |
+| SceneIR v1 curves | 0.100 / 0.200 / 0.200 | 0.500 / 0.500 / 0.600 | −400.00% | +150.00% |
+| Paint gradients | 0.200 / 0.200 / 0.200 | 1.000 / 1.200 / 1.200 | −400.00% | +500.00% |
+| Paint nested clips | 0.100 / 0.200 / 0.200 | 0.400 / 0.900 / 0.900 | −300.00% | +350.00% |
+| Paint mask and screen | 0.600 / 0.700 / 0.800 | 0.500 / 0.600 / 0.600 | 16.67% | −14.29% |
+| Paint long mixed | 47.300 / 49.600 / 49.600 | 29.400 / 37.300 / 37.300 | 37.84% | −24.80% |
+| Text short | 1.100 / 1.200 / 1.200 | 2.100 / 2.400 / 7.600 | −90.91% | +100.00% |
+| Text long | 3.500 / 3.500 / 3.500 | 4.800 / 5.100 / 5.100 | −37.14% | +45.71% |
+
+The SceneIR v1 baseline passed three goldens. Paint passed five goldens across four timed fixtures with minimum channel SSIM 0.999009, zero missing edge and interior pixels and exact fallback checks. The isolated alpha-64 loss and AA control regression passed. The long mixed paint latency clears the local numeric bounds on three pairs. Full workflows remain unmeasured for paint and text. The successful text rerun matches both short and long Canvas hashes with zero missing region coverage and alpha error. Font loading, unsupported v1 text, rotation and device loss exercised Canvas fallback. The first attempt exited 1 with ENOENT while hashing an esbuild disabled virtual input before Electron launch. The hardware rerun exited 0 and preserved the visual oracle and CSP. [SceneIR v1](evidence/oxide-gates-20261213/m4-base.json) · [Paint](evidence/oxide-gates-20261213/m4-paint.json) · [Text rerun](evidence/oxide-gates-20261213/m4-text-final.json).
+
+| 960×540 solid workload | Short Canvas capture | Short WebGPU capture | Sustained Canvas latency | Sustained WebGPU preview latency | Capture median gain | Capture / preview p95 change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 fps, 10 nodes | 1.20 / 1.30 / 1.30 | 1.00 / 1.80 / 2.10 | 8.30 / 8.50 / 9.30 | 8.30 / 8.40 / 8.50 | 16.67% | +38.46% / −1.18% |
+| 60 fps, 10 nodes | 1.15 / 1.20 / 1.20 | 0.95 / 1.50 / 1.70 | 8.30 / 8.40 / 8.50 | 8.30 / 8.40 / 8.70 | 17.39% | +25.00% / 0.00% |
+| 30 fps, 100 nodes | 1.70 / 1.80 / 1.80 | 1.60 / 1.90 / 2.10 | 8.30 / 8.40 / 8.60 | 8.30 / 8.50 / 9.10 | 5.88% | +5.56% / +1.19% |
+| 60 fps, 100 nodes | 1.60 / 1.80 / 1.90 | 1.50 / 1.80 / 2.00 | 8.30 / 8.60 / 9.30 | 8.30 / 8.40 / 9.30 | 6.25% | 0.00% / −2.33% |
+
+Each matrix workload uses three warmups, 20 short samples and three two-second sustained windows per arm, alternating arm order. The capture bound includes raw premultiplied RGBA readback and excludes encoding and storage. The preview workflow proxy waits for the next animation callback following GPU completion. Its median gain is 0% for all four workloads. Capture misses 20% for all four. Only the 60 fps, 100-node workload passes both p95 bounds. All 16 parity captures use actual WebGPU as candidate with byte-exact Canvas hashes, SSIM ≥0.99, zero missing pixels and zero alpha error. The sustained samples contain 1,080 WebGPU preview frames and 1,080 WebGPU capture frames. Eighteen workloads use Canvas due to size, node count or unsupported capabilities. A real device destroy falls back to Canvas with reason `device-lost`. Resize, explicit reset, project switch, disposal and the wrong-backend sampling regression pass. Electron process memory and Wasm committed bytes are sampled. Device VRAM and production preview/export budgets remain unverified. [Full performance run](evidence/oxide-gates-20261213/m4-perf.json.gz).
+
+### M2.05 residual retention follow-up
+
+| Cycle-35 workload | Archived baseline / candidate (bytes) | Replicated baseline / candidate (bytes) |
+| --- | ---: | ---: |
+| Idle | 29,240 / 29,552 | 29,240 / 29,552 |
+| Evaluate | 49,448 / 49,440 | 49,128 / 49,440 |
+| Mount | 415,568 / 418,064 | 417,744 / 418,020 |
+| Full | 741,440 / 733,692 | 738,168 / 733,920 |
+
+Heap diagnostics use each process's cycle-0 disposed anchor. All 58 unprofiled early samples exceed 524,288 bytes in each full report. The replication's ranges are 716,192–721,772 bytes for the baseline pointer and 712,240–721,448 bytes for the candidate pointer. All 82 keyed parity digests, edits and fixture hashes match. The retention bundles match despite the different `transcode.ts` input hash.
+
+| Cycles | Runs per pointer | Archived process wall p95 (s) | Replicated process wall p95 (s) | Archived workflow p95 (ms) | Replicated workflow p95 (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 35 | 20 | 10.633 / 10.636 | 10.675 / 10.667 | 132.67 / 132.45 | 132.32 / 131.50 |
+| 50 | 3 | 14.631 / 14.652 | 14.673 / 14.674 | 132.49 / 132.32 | 131.33 / 131.69 |
+| 100 | 3 | 28.015 / 28.001 | 28.050 / 28.025 | 132.75 / 132.52 | 131.95 / 131.87 |
+| 200 | 3 | 54.717 / 54.770 | 54.808 / 54.750 | 132.55 / 132.57 | 131.72 / 131.19 |
+
+Each timing cell lists baseline then candidate. Process wall time covers the Electron child invocation, including startup and exit. Workflow p95 is the nearest-rank percentile over pooled per-project `workflowMs` samples from the unprofiled short and long runs. The raw summary also reports p95 of per-run workflow medians. The long wall p95 is the maximum of three runs. Replicated process-tree working sets reached 529,840 / 522,800 KiB in those unprofiled runs and 756,032 / 753,824 KiB across the full report including diagnostics. These are maxima of summed Electron working sets at recorded checkpoints. Transient peaks between checkpoints and the production release workflow remain unmeasured. [Raw runs and archived controls](evidence/m205-next/README.md).
+
+### M2.06 renderer cache baseline
+
+The bundled renderer probe passed the build check. Electron terminated with SIGABRT before collecting bytes, RGBA, wall time, p95 or process-tree RSS. [Bundle hashes and host command](evidence/m206/README.md).
+
+### M2.06 candidate gate
+
+The manager baseline recorded 198,144,000 sampled atlas, rotation and shader-source bytes, 1,199.81 ms wall time, 16.80 ms frame p95 and 552,320 KiB peak sampled process-tree RSS. The candidate harness adds masked-effect, lifecycle and pressure checks. Compare its three fresh processes and use the archived baseline to pin the original media fixture and output. Candidate renderer measurements are pending. [Raw baseline location and reproduction command](evidence/m206/README.md#candidate-handoff).
+
+### M2.06 sustained renderer gate
+
+The manager ran `node scripts/benchmarks/m206.mjs --compare .squad/plans/m206-base.json` at the default 12 cycles and with `M206_CYCLES=96`. Both runs returned exact fixture and RGBA parity. At 96 cycles the disabled, bounded and oversized arms respectively recorded 5678.29, 8097.48 and 8422.71 ms wall time, 18.70, 19.00 and 20.10 ms frame p95, and 660656, 1404096 and 1780944 KiB peak sampled process-tree RSS. Sampled cache peaks were 198144000, 128102400 and 0 bytes respectively. The sustained RSS gate failed and the candidate was rolled back. [All raw samples, shorter run and replay instructions](evidence/m206/README.md#final-gate-and-rollback).
+
+### M3.04-prod desktop byte IPC
+
+The worker checks produced exact peak parity for the byte protocol and passed nine legacy descriptor tests. The Electron harness bundles successfully. Real Electron wall time, p95 and simultaneous process-tree RSS remain pending. The comparison uses the same dirty source graph, explicit off/serve modes, 60-second and 15-minute inputs, and a two-second fallback control. [Reproduction commands and gate](evidence/m304-prod/README.md).
+
+
+### M3.04-prod controlled Electron results
+
+Both arms used the same dirty graph at HEAD `c04e3806d82163461129bb76059016d69296dbc0`. The TypeScript arm ran with byte IPC off. The Rust arm explicitly served worker results on eligible inputs. Values are TS / Rust in ms or KiB.
+
+| Round and workload | Adapter median (ms) | Workflow median (ms) | Workflow p95 (ms) | Harness wall median (ms) | Peak sampled tree RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1, 15 min | 474.85 / 681.30 | 491.75 / 696.85 | 496.30 / 711.10 | 492.82 / 697.85 | 559,616 / 689,664 |
+| 2, 15 min | 467.25 / 274.50 | 482.65 / 290.40 | 488.50 / 295.40 | 483.50 / 291.39 | 574,128 / 628,496 |
+| 2, 60 s | 33.20 / 22.10 | 49.15 / 36.25 | 53.60 / 38.80 | 49.84 / 36.88 | 550,240 / 524,624 |
+
+Each table row uses ten measured pairs after three warmups. Nearest-rank p95 equals the maximum at this sample size. Round 1 stopped on the 60-second cold pair because the sampler missed the worker. Round 2 observed positive worker RSS on every eligible pair and recorded exact peak, silence and PNG parity, including a fractional range. Its two-second cold control served TypeScript in both arms. Simultaneous process-tree RSS was summed per sample, including the worker. Sampling can miss short-lived peaks and summed RSS can count shared pages more than once. The 15-minute measured RSS increased by 9.5% in round 2, which fails the no-increase gate. [Raw reports, hashes and replay commands](evidence/m304-prod/README.md).
+
+### M5.00 — Six-case Canvas/Mediabunny export
+
+The baseline harness covers vector 1080p, moving 4K footage, footage with overlay and AAC, Vietnamese subtitles, a synthetic two-scene WhyGrain proxy, and HTML-in-canvas fallback. Each case records fresh open/compile/mount through OPFS close, simultaneous process-tree RSS, classified timing spans and decoded output validation. Offline preflight passed. Wall time, p95 and RSS are pending the manager’s Electron run. [Commands and raw evidence format](evidence/m500/README.md).
+
+### M5.00 — Round 1 results
+
+Four cases completed ten measured samples after one cold sample and three warmups. Peak RSS is the highest measured sample's simultaneous process-tree RSS.
+
+| Case | Median wall (ms) | p95 wall (ms) | Peak sampled tree RSS (KiB) |
+| --- | ---: | ---: | ---: |
+| Vector 1080p | 289.54 | 291.64 | 644,864 |
+| Footage 4K | 904.84 | 907.13 | 637,984 |
+| Vietnamese subtitle | 287.96 | 290.31 | 631,888 |
+| HTML fallback | 407.48 | 410.93 | 631,488 |
+
+Overlay AAC and WhyGrain proxy failed their cold samples and have no summary. The AAC packet endpoint exceeded the video endpoint by 69.33 ms in all three audio scenes. [Raw evidence and final rerun](evidence/m500/README.md#round-1-and-final-rerun).
+
+### M5.00 — Round 2 results
+
+Four workloads completed one cold sample, three warmups and ten measured samples. Peak RSS is the highest measured sample’s simultaneous process-tree RSS.
+
+| Case | Median wall (ms) | p95 wall (ms) | Peak sampled tree RSS (KiB) |
+| --- | ---: | ---: | ---: |
+| Vector 1080p | 289.21 | 290.57 | 665,600 |
+| Footage 4K | 903.65 | 907.67 | 650,928 |
+| Vietnamese subtitle | 286.36 | 289.08 | 665,920 |
+| HTML fallback | 407.51 | 412.59 | 656,064 |
+
+Overlay AAC and WhyGrain proxy failed their cold samples. Neither case has an aggregate measurement. The destination occupancy was 0.7706 against 0.95 in the two footage composites. In all three audio scenes, packet and decoded AAC ran from 0 to 2.069333 s while video ran from 0 to 2.000000 s. The 69.333 ms excess exceeds one frame at 30 fps. **HOLD.** [Both compressed reports and replay](evidence/m500/README.md#archive-replay).
+
+### M5.00 — Archive verification
+
+The full offline replay matched the measured workspace diff and all nine manifest input hashes in each round. Both harness self-tests passed. The archived timing and RSS summaries remain the results of the original two Electron rounds. [Replay instructions](evidence/m500/README.md#archive-replay).
+
+### M6.01 deterministic edit loop
+
+Ten recorded Node edits per flat fixture gave median write, changed compile and second disk compile times of 47.0, 85.8 and 85.6 ms at 512 nodes, and 89.8, 189.3 and 178.0 ms at 1000 nodes. These measurements exclude Electron reload, frame rendering and peak process-tree RSS. [Raw spans, CPU profile and Electron gate](evidence/m601/README.md).
+
+With the foreground fixture, the candidate reduced inclusive stamp samples from 1,762 of 12,039 to 1,312 of 11,875. Exact TSX hashes matched. The candidate ran alongside workspace checks, and the paired Electron wall and RSS gate is pending. [Revised fixture profiles](evidence/m601/README.md#foreground-probe-and-stamp-candidate).
+
+### M6.01 final Electron pairs
+
+HEAD `c04e3806d82163461129bb76059016d69296dbc0`. The table uses ten measured edits per arm after three warmups per launch. Nearest-rank p95 is the maximum. Peak RSS is the largest simultaneous process-tree RSS sum sampled during the measured edits. Each cell lists baseline / candidate.
+
+| Round and nodes | Median wall (ms) | p95 wall (ms) | Peak sampled tree RSS (KiB) | Median write / changed compile / capture compile by arm (ms) |
+| --- | ---: | ---: | ---: | --- |
+| 1, 512 | 258.35 / 242.14 | 261.68 / 247.52 | 1,017,184 / 1,016,240 | 38.19 / 66.64 / 64.89 → 38.54 / 67.39 / 48.91 |
+| 1, 1000 | 515.79 / 469.66 | 538.37 / 475.80 | 1,261,488 / 1,201,392 | 71.47 / 125.15 / 128.74 → 70.29 / 121.76 / 93.01 |
+| 2, 512 | 261.93 / 241.92 | 280.19 / 258.94 | 1,028,720 / 979,184 | 38.99 / 67.18 / 65.41 → 39.84 / 67.33 / 46.61 |
+| 2, 1000 | 509.21 / 512.80 | 534.59 / 523.19 | 1,270,928 / 1,204,272 | 71.21 / 125.11 / 125.82 → 71.77 / 167.19 / 89.33 |
+
+Both rounds passed exact TSX and decoded frame parity, including fresh capture after an intervening disk edit. Every workload missed the required 20% median wall improvement. **HOLD.** [Compressed reports, manifest SHA-256 values and replay](evidence/m601/README.md#final-gate-and-replay).
+
+### P2 December Tauri 2 and Electron release fixtures
+
+On macOS arm64, ten alternating measured pairs followed a matched release preflight pair and three warmup pairs. Tauri 2 and Electron median window times were 219 and 560 ms, and median draft open/edit/save/reload times were 315 and 631 ms. Median idle process-tree RSS was 310 and 603 MiB, and median peak sampled RSS was 369 and 752 MiB. The bundles weighed 215,106,813 and 381,756,427 bytes. The synthetic Electron arm ran under the outer Seatbelt profile with its Chromium sandbox disabled and a private fixture singleton marker. [Full statistics, bundle hashes, fixture changes and raw traces](evidence/p2dec-verification.md)

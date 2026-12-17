@@ -5,11 +5,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { cutoverIdentifier } from "./launch.mjs";
 
 try {
   const [path, mode, ...extra] = process.argv.slice(2);
-  if (process.platform !== "darwin" || extra.length || (mode && mode !== "--smoke") || !path?.endsWith(".app")) {
-    throw new Error("Usage on macOS: node scripts/tauri2/sign-local.mjs <disposable .app> [--smoke]");
+  if (process.platform !== "darwin" || extra.length || (mode && !["--smoke", "--cutover"].includes(mode)) || !path?.endsWith(".app")) {
+    throw new Error("Usage on macOS: node scripts/tauri2/sign-local.mjs <disposable .app> [--smoke|--cutover]");
   }
 
   const app = resolve(path);
@@ -17,7 +18,7 @@ try {
   const identifier = execFileSync("/usr/bin/plutil", [
     "-extract", "CFBundleIdentifier", "raw", join(contents, "Info.plist"),
   ], { encoding: "utf8" }).trim();
-  const expected = mode === "--smoke" ? "studio.diffusion.orbital.tauri2.smoke" : "studio.diffusion.orbital.tauri2";
+  const expected = mode === "--smoke" ? "studio.diffusion.orbital.tauri2.smoke" : mode === "--cutover" ? cutoverIdentifier : "studio.diffusion.orbital.tauri2";
   if (identifier !== expected) {
     throw new Error("Expected the Orbital Studio Tauri 2 bundle");
   }

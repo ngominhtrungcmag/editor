@@ -88,6 +88,10 @@ impl Cleanup {
         self.0.lock().unwrap_or_else(|error| error.into_inner())
     }
 
+    pub(super) fn busy(&self) -> bool {
+        self.lock().staged.is_some()
+    }
+
     pub(super) fn shutdown(&self) {
         let mut state = self.lock();
         state.closed = true;
@@ -114,7 +118,7 @@ impl Exports {
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.cleanup.lock().staged.is_some()
+        self.cleanup.busy()
     }
 
     pub(super) fn request(&mut self, window: &Window, channel: &str, data: Value) -> Result<Value> {

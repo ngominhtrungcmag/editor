@@ -789,3 +789,103 @@ fn stages_verified_bytes_and_cleans_up_after_injected_storage_failure() {
     drop(updater);
     assert_eq!(fixture.staging.path().read_dir().unwrap().count(), 0);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn host_installs_only_a_currently_ready_verified_update() {
+    use super::host::{Lifecycle, LocalChannel};
+
+    struct Channel {
+        manifest: Vec<u8>,
+        interrupted: bool,
+    }
+
+    impl Transport for Channel {
+        fn port(&self) -> u16 {
+            8099
+        }
+
+        fn get(
+            &self,
+            path: &str,
+            limit: u64,
+            _: Instant,
+            _: &dyn Fn() -> bool,
+            sink: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+        ) -> Result<(), Error> {
+            let bytes = if path == "/manifest" {
+                &self.manifest
+            } else {
+                CONTENT
+            };
+            assert!(bytes.len() as u64 <= limit);
+            if path == "/payload" && self.interrupted {
+                sink(&bytes[..3])?;
+                return Err(Error::Io(io::ErrorKind::ConnectionReset));
+            }
+            sink(bytes)?;
+            Ok(())
+        }
+    }
+
+    let fixture = Fixture::new();
+    let protected = tempdir().unwrap();
+    for file in ["project", "settings"] {
+        fs::write(protected.path().join(file), file).unwrap();
+    }
+    let lifecycle = Lifecycle::local(LocalChannel {
+        port: 8099,
+        key: fixture.public_key,
+        staging: fixture.staging.path().into(),
+        installer: |file, _| {
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)?;
+            assert_eq!(bytes, CONTENT);
+            Ok(())
+        },
+    });
+    let mut manifest = fixture.manifest("http://127.0.0.1:8099/payload");
+    manifest["channel"] = json!("local");
+    manifest["os"] = json!(std::env::consts::OS);
+    manifest["arch"] = json!(std::env::consts::ARCH);
+    let mut channel = Channel {
+        manifest: fixture.envelope(manifest),
+        interrupted: false,
+    };
+    let good = channel.manifest.clone();
+    let mut bad: Value = serde_json::from_slice(&good).unwrap();
+    bad["signature"] = json!(STANDARD.encode([0; 64]));
+    channel.manifest = serde_json::to_vec(&bad).unwrap();
+    let current = Version::new(1, 0, 0);
+    assert_eq!(
+        lifecycle.check(&channel, current.clone()),
+        Err(Error::ManifestSignature)
+    );
+    assert!(fixture.staging.path().read_dir().unwrap().next().is_none());
+    channel.manifest = good;
+    channel.interrupted = true;
+    assert_eq!(
+        lifecycle.check(&channel, current.clone()),
+        Err(Error::Io(io::ErrorKind::ConnectionReset))
+    );
+    assert!(fixture.staging.path().read_dir().unwrap().next().is_none());
+    channel.interrupted = false;
+    lifecycle.check(&channel, current).unwrap();
+    assert_eq!(lifecycle.offer(Readiness::default()), None);
+    assert_eq!(lifecycle.offer(READY), Some(Version::new(2, 0, 0)));
+    let busy = Readiness {
+        renderer_busy: true,
+        ..READY
+    };
+    assert_eq!(lifecycle.install(busy), Err(Error::Busy));
+    assert_eq!(lifecycle.offer(READY), Some(Version::new(2, 0, 0)));
+    assert_eq!(lifecycle.install(READY), Ok(()));
+    assert_eq!(lifecycle.install(READY), Err(Error::Pending));
+    assert!(fixture.staging.path().read_dir().unwrap().next().is_none());
+    for file in ["project", "settings"] {
+        assert_eq!(
+            fs::read(protected.path().join(file)).unwrap(),
+            file.as_bytes()
+        );
+    }
+}

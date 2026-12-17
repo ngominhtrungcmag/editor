@@ -12,11 +12,40 @@
 | Baseline đã đọc | [`f510beb2a7e5583a877174baa67dc6522501d54f`](https://github.com/ngominhtrungcmag/editor/commit/f510beb2a7e5583a877174baa67dc6522501d54f), branch `main` |
 | Phiên bản baseline | `0.216.1-beta.1` |
 | Ngày lập kế hoạch | 2026-12-12 |
-| Trạng thái | Đề xuất triển khai — chưa build, chưa benchmark, chưa sửa repository |
+| Ngày cập nhật chiến lược | 2026-12-16 |
+| Trạng thái | Đã có bằng chứng cục bộ cho M0–M6 (nhiều mục HOLD). **Tauri 3 + CEF (`apps/desktop-tauri`) + Rust SWC (`orbital-compile`/`orbital-edit`)** đã chạy MVP Guest Mode trên macOS arm64; song song đó nhánh **Tauri 2 (`apps/desktop-tauri2`)** dùng Wry/WKWebView + Bun sidecar + Rust OS Keychain / native compile-edit / Apple AI đã có bản chạy thực tế (giữ Electron làm fallback `*:electron`). Trọng tâm hiện tại: (1) M2.05 fix leak RAM + cache budget + M3 audio file dài, (2) M5 Native Export kiểu `fframes`, (3) **M8:** hoàn thiện migration từ Electron TS gốc sang Rust + Tauri 2 (`apps/desktop-tauri2`) / Tauri 3 với **Lazy JS Sidecar (Bun/Node) qua RPC** cho Agent SDK / BYOK / MCP và mở OAuth (không thêm tính năng mới làm chậm cutover), và (4) **M9 (Post-Migration):** chỉ triển khai **sau khi migration từ Electron TS gốc sang Rust + Tauri 2 thành công và đạt Gate M8** — bao gồm Enhance Prompt (`M9.01`), TSX Registry (`M9.02`), Spring + `<camera>` (`M9.03`), và Beat Detection Rust + Layout Lint/Safe-Area (`M9.04`). |
 | License baseline | MPL-2.0; kiểm tra riêng license thư viện, codec và thương hiệu |
 | Tên chương trình nội bộ đề xuất | Orbital Oxide (không đổi tên sản phẩm) |
 
-**Cách sử dụng:** Đưa file này vào `docs/rust-migration/PLAN.md` của repository, giao AI Agent thực hiện từng milestone theo thứ tự. Các đường dẫn baseline đã được đọc hoặc xác nhận trong cây thư mục; các đường dẫn mới, tên flag, API, chỉ số và thời lượng dưới đây là thiết kế đề xuất, cần cập nhật theo kết quả kiểm tra. Không coi một milestone là hoàn thành chỉ vì đã viết tài liệu hoặc tạo crate rỗng.
+[STATUS.md](STATUS.md) ghi kết quả và gate đã chạy. Các checklist dưới đây mô tả phạm vi từng milestone. Thiết kế M5 và các mục tiêu hiệu năng vẫn là giả thuyết cần xác minh.
+
+### Thứ tự kiểm chứng cục bộ
+
+Đối chứng dùng TypeScript, Canvas và Mediabunny với math OFF. Dùng profile Electron riêng, fixture nội bộ và từng thay đổi độc lập. Khi sai kết quả, crash, thiếu dữ liệu hoặc vượt ngân sách, giữ đối chứng. Việc phát hành, đóng gói và đổi mặc định cần gate riêng.
+
+| Mốc | Bằng chứng hiện có | Quyết định |
+| --- | --- | --- |
+| M1 | M1 qua kiểm tra artifact và batch synthetic. Compose adapter chậm hơn TS và một lượt startup vượt 5%. | Chỉ kiểm artifact và opt-in synthetic. Giữ math OFF. |
+| M1.5 | Gate replay edit/reload đạt với blob document.ts `0287cdb`. Median mount 1.000 rect giảm từ 10.037,80 xuống 65,40 ms. | Giữ tối ưu TypeScript. Chỉ áp dụng kết quả cho replay chỉnh sửa. |
+| M2 | Parity đạt, 58/58 mẫu retained heap vượt trần 512 KiB. | HOLD. Giữ TypeScript. |
+| M3 | FFprobe parity đạt trên 17/17 fixture smoke và 13/13 fixture đo thời gian, nhưng chậm hơn Mediabunny trên cả 13 ca. PCM16LE 15 phút khớp harness và nhanh hơn, ca ngắn chậm hơn. | HOLD. Giữ probe Mediabunny. Thử waveform desktop ngầm, trả kết quả TypeScript và đo chi phí thực trước khi chốt ngưỡng độ dài. |
+| M4 | 16/16 capture khớp từng byte trong tập con WebGPU, 18/22 workload fallback Canvas. Preview và tail latency chưa đạt gate. | HOLD. Giữ Canvas và dùng lại golden, kiểm fallback và device loss. |
+
+[Trạng thái gate](STATUS.md#december-13-local-gate-follow-up-status) · [Số đo M1.5](BENCHMARKS.md#m1505-release-gate)
+
+### Định hướng ưu tiên mới (cập nhật 2026-12-14)
+
+Thay thước đo tiến độ theo tỷ lệ `%` dòng code Rust bằng **3 KPI sản phẩm cốt lõi** mà người dùng trực tiếp cảm nhận:
+1. **RAM nền & RAM làm việc lâu:** Không phình bộ nhớ sau nhiều lần reload/chuyển scene; giữ mức tiêu thụ nền tối thiểu.
+2. **Độ mượt vòng lặp edit–reload–kéo timeline:** Phản hồi nhanh khi sửa TSX, kéo-thả canvas và thao tác timeline.
+3. **Tốc độ & peak RAM khi export 1080p/4K:** Tách khỏi giới hạn của Chromium và trả RAM về hệ điều hành ngay sau khi xuất xong.
+
+**Lộ trình 3 giai đoạn thực thi:**
+- **Giai đoạn 1 (Ngắn hạn — Diệt leak RAM & chốt thắng lợi tức thì):** Dừng đầu tư mới vào WASM cho M1/M2 và tạm đóng băng M4 WebGPU 2D; dứt điểm M2.05 memory retention (Koota `SparseSet`/retainers) để mở khóa merge tối ưu timeline TS (`712 → 230 ms`); bổ sung trần bộ nhớ (LRU budget) cho frame/texture cache; đưa M3 audio streaming vào dùng cho file dài (file ngắn giữ TS).
+- **Giai đoạn 2 (Trung hạn — Đòn bẩy Rust lớn nhất):** Chạy baseline M5.00 và triển khai M5.04a Native Headless Export trong `orbital-worker` theo mô hình `fframes` (`SceneIR` → cache static subtree → rasterize song song `tiny-skia`/Skia → stream FFmpeg LGPL / VideoToolbox, RAM phẳng; fallback Mediabunny cho Three.js/HTML-in-canvas), đồng thời mở **chế độ Headless CLI không cần mở UI** (chỉ dùng compiler + `orbital-worker` Rust native) để nhiều project chạy song song/theo lô với RAM thấp.
+- **Giai đoạn 3 (Dài hạn — Hoàn thiện vỏ Tauri 3 + CEF & tối ưu vòng lặp):** Tối ưu `source.compile` / `source.write` (M6); hoàn thiện **Tauri 3 + CEF + Rust Core (`orbital-compile`/`orbital-edit`) + Lazy JS Sidecar (Bun/Node)** (M8, học mô hình tách Bun sidecar qua RPC của `rscode` nhưng giữ nguyên 100% UI/UX `apps/web` trên CEF) để phục vụ Agent SDK / BYOK / MCP, đo RAM/khởi động đối chứng Electron và thay thế dần Electron fallback.
+
+> **Vận hành tự chủ cho worker:** Tuân thủ quy trình vòng lặp, luật 2 vòng thử, checklist kiểm chứng và điều kiện dừng cứng tại [AUTONOMOUS-RUNBOOK.md](AUTONOMOUS-RUNBOOK.md).
 
 ## 1. Mục tiêu và nguyên tắc
 
@@ -26,16 +55,36 @@
 - Giữ UI SolidJS, Electron, project format, khả năng mở nhiều scene, CLI `diffusion` / `dapi`, DAPI và MCP hiện hành trong các milestone đầu.
 - Đưa Rust vào các đường xử lý có chi phí CPU, bộ nhớ, độ trễ hoặc độ ổn định đáng kể; dùng WASM cho tính toán dùng chung web/desktop và Rust native cho tác vụ phù hợp với hệ điều hành.
 - Nâng hiệu quả sản xuất WhyGrain: đo cả vòng lặp agent sửa source → compile/reload → capture → review → chỉnh tiếp → export. Không tối ưu thời gian render cuối cùng bằng cách làm chậm các bước trước đó.
+- Tối ưu **RAM tối thiểu và hiệu năng thực tế**: xử lý dứt điểm rò rỉ bộ nhớ, áp đặt trần bộ nhớ (cache budget) cho media/frame trong renderer, đẩy tác vụ nặng/dài sang Rust native và hướng tới hạ RAM nền ở giai đoạn sau.
+- Hỗ trợ **chế độ Headless CLI** (không cần mở cửa sổ UI desktop) để chạy độc lập hoặc song song nhiều project (probe, capture, render/export hàng loạt cho agent, script và CI) với bộ nhớ tối thiểu và cô lập tài nguyên giữa các project.
 - Tiếp tục nhận thay đổi upstream; migration không làm gián đoạn BYOK, Cloud/local mode hay tính năng mới.
 
 ### 1.2 Non-goals
 
 - Không rewrite toàn bộ sang Rust; không đặt mục tiêu phần trăm dòng Rust.
-- Không thay Electron bằng Tauri, SolidJS bằng framework Rust, hoặc Koota ECS bằng Bevy trong phạm vi M0–M3.
+- Không rewrite UI SolidJS sang framework Rust (GPUI, Iced, egui) hoặc thay Koota ECS bằng Bevy trong lộ trình hiện hành để giữ 100% UI/UX, JSX/TSX và khả năng sync upstream; giữ UI web trong **Tauri 3 + CEF** (`apps/desktop-tauri`) và chỉ mượn mô hình **Bun/Node sidecar qua RPC** (tương tự cách `rscode` tách Extension Host) cho Agent SDK / BYOK / MCP ở M8.
 - Không ép các project JSX/TSX hiện có chuyển sang JSON hay Rust. Scene graph/IR mới chỉ là biểu diễn nội bộ có version.
 - Không chuyển adapter AI, agent SDK hoặc secure credential vault sang Rust chỉ để đồng nhất ngôn ngữ.
 - Không thay đổi billing, provider routing, cơ chế opt-in hoặc transport bảo mật BYOK; không tự gọi API tính phí.
 - Không tuyên bố giảm RAM/tăng tốc trước khi có benchmark end-to-end. Việc giữ Electron không tự loại bỏ chi phí Chromium.
+
+### 1.3 Lộ trình thử nghiệm hiệu năng EP02
+
+Các vòng EP02 chạy song song với lộ trình milestone. Thứ tự dưới đây là dự kiến và sẽ được cập nhật theo chi phí đã đo, mức độ lặp lại và phạm vi ảnh hưởng.
+
+| Vòng | Ưu tiên | Phạm vi |
+| --- | --- | --- |
+| R4 | P0 | Profile bộ nhớ theo tiến trình và vòng đời tài nguyên trên đối chứng TypeScript. |
+| R5 | P0 | Xác định đối tượng còn bị giữ và sửa đường giải phóng tài nguyên. |
+| R6 | P0 | Đo và tối ưu decode, streaming, giới hạn bộ đệm và số lần sao chép. |
+| R7 | P1 | Đo độ mượt playback, độ trễ seek và chuyển scene. |
+| R8 | P1 | Đánh giá Rust cho các tác vụ media còn nghẽn sau tối ưu TypeScript, tính cả IPC và sao chép. |
+| R9 | P1 | Đánh giá native export offline sau khi có đối chứng export hợp lệ. |
+| R10 | P2 | Đánh giá GPU renderer khi số đo xác nhận render là điểm nghẽn. |
+
+Ưu tiên bỏ công việc thừa, giải phóng tài nguyên đúng vòng đời, giảm sao chép, đặt trần bộ đệm và xử lý theo luồng trong TypeScript trước khi thử Rust. R4 chỉ thu đối chứng để xếp thứ tự R5/R6.
+
+Mục tiêu cho ứng viên sau R4 gồm giảm ít nhất 20% peak RSS toàn cây tiến trình và 10% median end-to-end trên workload mục tiêu, p95 tăng tối đa 5%, bộ nhớ giữ lại sau giải phóng không tăng tuyến tính theo số vòng, playback ổn định 30 fps, parity và tương thích. Áp dụng gate milestone chặt hơn khi có và giữ đường rollback hiện có. [Giao thức đo](BENCHMARKS.md#ep02-round-4-protocol) · [Rollback](ROLLBACK.md).
 
 ## 2. Học hỏi từ Visual Studio Code
 
@@ -226,7 +275,7 @@ Tên public helper hiện tại như `compose2D`, `multiply2D`, `decompose2D`, `
 
 ## 6. Roadmap và backlog triển khai
 
-M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có thể song song sau khi M1.5 đạt gate nếu không chạm cùng boundary. M6 thu thập trace từ M0 nhưng chỉ tối ưu sau khi có nguyên nhân. Các mốc là cổng chất lượng, không phải cam kết thời gian.
+Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạn 1** (dừng mở rộng WASM M1/M2 và đóng băng M4; dứt điểm M2.05 RAM + cache budget + bật M3 streaming file dài) → **Giai đoạn 2** (M5.00 + M5.04a Native Export kiểu `fframes`) → **Giai đoạn 3** (M6 + M8 hoàn thiện Tauri 3 + CEF + Rust Core + Lazy JS Sidecar Bun/Node qua RPC). Các mốc là cổng chất lượng, không phải cam kết thời gian.
 
 ### M0 — Baseline, profiling và golden corpus
 
@@ -272,6 +321,8 @@ M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có t
 
 ### M2 — Timeline, transform, animation và audio computation
 
+> **Trạng thái cập nhật (2026-12-14):** Hướng port M2 sang Rust WASM đã **dừng/NO-GO** do chi phí copy qua biên WASM và chưa chứng minh được lợi ích end-to-end. Trọng tâm thực tế của M2 là dứt điểm **M2.05 memory retention** (Koota `SparseSet`/retainers), merge tối ưu timeline TypeScript (`712 → 230 ms`), và bổ sung **LRU memory budget** cho frame/texture cache trong renderer.
+
 **Điểm bắt đầu:** `systems/transform.ts`, `systems/motion.ts`, `engine/timeline/layout.ts`, `snapping.ts`, `engine/overlap.ts`, `engine/silence/detect.ts`. Chọn từng module theo M0, không bắt buộc port tất cả.
 
 - [ ] M2.01: Tách input/output thuần dữ liệu từ ECS cho hierarchy transform; giữ entity IDs, parent order, visibility, clip và hit test semantics.
@@ -284,7 +335,7 @@ M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có t
 
 ### M3 — Native media utilities và worker
 
-**Thứ tự:** probe → waveform/silence → thumbnail/filmstrip → asset indexing/hashing → đánh giá CLI adapter. Chưa thay playback engine hay encoder.
+**Thứ tự cục bộ:** giữ probe Mediabunny, đo waveform và khoảng lặng PCM16LE trên fixture ngắn và 15 phút. Chỉ mở rộng thumbnail, filmstrip và CLI sau khi waveform desktop đạt gate riêng.
 
 - [ ] M3.01: Xây `orbital-worker` với handshake, capability, framed IPC, bounded queue, cancellation, crash/restart policy; test fake worker.
 - [ ] M3.02: So sánh FFmpeg sidecar, GStreamer và thư viện Rust phù hợp bằng spike có license/codec matrix. Chọn một backend theo workload, packaging và khả năng support; không mặc định cài cả hai.
@@ -297,6 +348,8 @@ M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có t
 **Gate:** kết quả media đúng contract, hủy không rò tài nguyên, lỗi worker không crash editor, package smoke test và license review pass; ít nhất một tác vụ end-to-end có cải thiện đo được trước khi bật backend mặc định.
 
 ### M4 — Experimental Rust/WASM GPU renderer
+
+> **Trạng thái cập nhật (2026-12-14): Tạm đóng băng (FROZEN / HOLD).** Pilot hiện mới phủ 4/22 workload và không thắng Canvas 2D ở scene nhỏ. Tạm dừng đầu tư tự xây lại 2D/text/compositing bằng WebGPU/WASM để dồn nguồn lực cho **M5 Native Export**; chỉ mở lại nếu có nhu cầu preview đặc thù sau khi M5 đạt gate.
 
 **Đây là milestone lớn nhất về tính tương thích hình ảnh.** Chưa bỏ `render.ts`. WGPU là ứng viên GPU abstraction; Vello hoặc Skia là ứng viên 2D/text/compositing. Spike trước, chọn stack sau. Không mặc định text/font/filter semantics của Canvas 2D được tái hiện chính xác bằng WebGPU.
 
@@ -313,16 +366,21 @@ M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có t
 
 ### M5 — Native headless rendering và encoding
 
+- [ ] M5.00: Đo Canvas/Mediabunny từ mở bản sao project, compile/mount mới, asset/decode, update, render, copy, encode/mux đến đóng file. Ghi các span chồng lấp và thời gian chờ. `videoSource.add` chỉ đo thời gian chờ lần thêm frame. Đo vector 1080p, footage 4K, footage + overlay + AAC, subtitle tiếng Việt, nhiều layer, WhyGrain và ca HTML dùng để kiểm fallback.
+- Smoke cục bộ bằng `node scripts/benchmarks/oxide-local.mjs` dùng compiler và `createEncoder` production trên fixture TSX 16 rect, MP4 AVC 15 frame ở 30 fps với đích ghi file trong profile tạm. Kiểm metadata, timestamp và decode frame đầu/cuối khi Electron chạy được. Đây là phép thử ở biên encoder với capture world dành cho fixture.
+
 - [ ] M5.01: Xác định đường thực thi headless hiện tại, phân biệt headless browser-grade context với native không Chromium. Giữ browser-grade fallback.
-- [ ] M5.02: Thiết kế snapshot job immutable: source revision, IR version, asset hash/path policy, frame range, rational FPS, resolution, font/audio config, seed/time behavior và render capabilities.
+- [ ] M5.02: Thiết kế snapshot job immutable: revision, phiên bản IR, hash asset, range, FPS hữu tỉ, timestamp nguồn, crop, transform, thứ tự, opacity, màu/alpha, font/audio và seed. TS resolve tuần tự. SceneIR v1 chỉ mô tả frame đã resolve, còn thiếu asset, clip và text.
 - [ ] M5.03: Tiếp tục compiler Solid/JSX hiện hành ở Node/host khi cần; native worker tiêu thụ IR và media. Với composition tùy ý, custom shader hoặc animation dựa trên JS, dùng fallback nếu IR không biểu đạt được. Không chạy JS không tin cậy trong process có secret.
-- [ ] M5.04: Native offscreen rendering và native encoding spike; chọn CPU/GPU decode/encode theo capability, màu, codec, license và driver; thử Metal/VideoToolbox trên macOS, backend tương ứng trên Windows/Linux nếu khả dụng.
+- [ ] M5.04: Chọn một job MP4 H.264/AAC với một overlay. Kiểm capability toàn job trước khi ghi và chỉ song song hóa các frame độc lập.
+- [ ] M5.04a: [Spike có điều kiện](m5-fframes-skia-proposal.md). Đo công đoạn chi phối rồi thử decoder native, tiny-skia CPU trước Skia GPU, hoặc VideoToolbox tính cả copy/chuyển màu, tùy hotspot. Dừng nếu bỏ toàn bộ chi phí có thể tiết kiệm vẫn hụt mục tiêu. FFrames là tài liệu tham khảo.
 - [ ] M5.05: Audio mixing, resampling, playback speed, sample-accurate timestamps và A/V sync. Rational FPS 23.976/29.97/30/60 và VFR input; không tích lũy rounding error.
 - [ ] M5.06: Streaming frame pipeline, bounded buffers, backpressure, cancellation, progress, temp output, atomic finalize, disk-full/error handling. Không lưu toàn bộ frame video dài trong RAM.
-- [ ] M5.07: Headless CLI/agent integration qua DAPI, test `capture`/export không mở cửa sổ với scene đã support. Test crash giữa job, duplicate request ID, project switch, asset thay đổi, output đã tồn tại.
+- [ ] M5.07: Headless CLI/agent integration qua DAPI, test `capture`/export không mở cửa sổ với scene đã support. Kiểm UI và DAPI trước CLI/MCP. Kiểm crash giữa job, disk full, thiết bị mất, project/revision đổi, asset thay đổi và file đích đã tồn tại. Chỉ retry từ đầu với snapshot còn hợp lệ. Hủy hoặc revision cũ thì loại kết quả và dọn file tạm.
+- [ ] M5.07a: **Chế độ Headless CLI đa project (không mở UI):** Cho phép gọi trực tiếp qua CLI (`diffusion`/`dapi`) chỉ dùng compiler (Node/Bun) + `orbital-worker` Rust native mà không khởi động cửa sổ desktop cho các scene nằm trong tập con `SceneIR` hỗ trợ. Cô lập hoàn toàn temp, cache, lock và output theo từng `projectId`/`jobId` (không tranh chấp port DAPI hay profile dùng chung) để chạy nhiều project đồng thời hoặc theo lô (`--concurrency` giới hạn theo CPU/GPU/RAM). Trả progress/kết quả JSON/NDJSON và exit code chuẩn cho agent/CI; scene không hỗ trợ (Three.js, HTML-in-canvas) báo rõ capability hoặc chuyển có kiểm soát sang browser-grade headless fallback.
 - [ ] M5.08: Benchmark render 1080p/4K, visual quality tại codec/bitrate tương đương, A/V drift, RAM/VRAM và throughput 1/2 workers. Chọn concurrency theo CPU/GPU/RAM, không chạy vô hạn.
 
-**Gate:** scene được công bố hỗ trợ render headless, có parity hình/âm thanh và export metadata, không hỏng project; unsupported project trả thông tin rõ hoặc dùng fallback theo policy. Không tuyên bố full native headless cho mọi JSX khi còn phụ thuộc browser runtime.
+**Gate:** 100% parity bắt buộc về workarea, frame count, timestamp, codec theo extension, hành vi hủy và hợp đồng UI/DAPI/CLI/MCP. SSIM ≥0,99 khi áp dụng, kiểm thủ công chữ/alpha và A/V lệch ≤1 frame đến frame cuối. M5.04a đề xuất giảm ≥20% wall export, p95 và peak RSS toàn cây không tăng, bộ nhớ không tăng tuyến tính theo thời lượng. Giữ Canvas khi thiếu số đo hoặc không đạt. Xét preview sau export.
 
 ### M6 — Agent production performance
 
@@ -345,9 +403,57 @@ M0 → M1 → M1.5 → M2/M3 → M4 → M5 → M6 → M7 → M8. M2 và M3 có t
 
 **Gate:** đầy đủ evidence, không P0/P1 regression, rollback được diễn tập, release notes trung thực. TypeScript implementation chỉ cân nhắc xóa sau ít nhất hai chu kỳ release ổn định đề xuất và maintainer phê duyệt; giữ oracle hoặc fixtures nếu cần.
 
-### M8 — Desktop architecture review (tùy chọn)
+### M8 — Tauri 3 + CEF + Rust Core & Lazy JS Sidecar (Agent / MCP / CLI / BYOK / OAuth)
 
-Đo memory/process overhead của Electron còn lại, WebView capability matrix, browser API/GPU/codec, packaging và ảnh hưởng upstream. Chỉ thực hiện spike Tauri nếu lợi ích đáng kể và có yêu cầu sản phẩm rõ. Kết luận có thể là tiếp tục Electron vĩnh viễn. Không coi thay shell là định nghĩa hoàn thành Rust migration.
+- **Hiện trạng đã đạt (M8.00 — macOS arm64 MVP):**
+  - Đã dựng `apps/desktop-tauri` (`tauri 3.0.0-alpha.7`, `tauri-runtime-cef 3.0.0-alpha.8`), `orbital-compile` và `orbital-edit` (`swc_core` chạy trong child process cách ly), `scoped_fs`, Guest Mode, ad-hoc signing và bộ test đơn vị/smoke `.app`.
+  - Electron (`apps/desktop`) được giữ làm fallback (`npm run dev:desktop:electron`, `build:desktop:electron`, `make:electron`).
+- **Kiến trúc 3 lớp (CEF Renderer ↔ Tauri 3 Rust Host ↔ Lazy JS Sidecar):**
+  - **CEF Renderer (`apps/web`):** Giữ nguyên 100% UI SolidJS, Koota, Canvas/WebCodecs, kết nối qua `tauri-desktop.ts`.
+  - **Tauri 3 Rust Host (`apps/desktop-tauri`):** Sở hữu cửa sổ CEF và vòng đời app, `scoped_fs`, child compiler/editor (`orbital-compile`/`orbital-edit`), OS Keychain (`SecureStorage`), vòng đời lazy sidecar (chỉ spawn khi dùng Agent/BYOK/MCP; 0 MB RAM nền khi không dùng) và `DAPI_WIRE` broker.
+  - **Lazy JS Sidecar (Bun `bun build --compile` ưu tiên sau spike; Node-compatible ESM fallback dùng chung giao thức RPC):** Tái sử dụng trực tiếp `packages/agent-chat/src/host/` (Claude Agent SDK, Codex, Pi, Antigravity), `apps/desktop/src/ai-providers/gateway.ts` và `apps/desktop/src/dapi/server.ts` (`ByokSocketServer` + MCP). Giao tiếp với Rust Host qua stdio JSON-RPC hoặc Unix socket riêng kèm session token (fail-closed); không truyền raw credential ra renderer hay agent ngoài.
+- **Backlog triển khai M8:**
+  - [ ] M8.01: Hoàn tất 2 bản vá ổn định nền (chuyển project không cần restart + compile local `.json` import) và commit tách lớp sạch nhánh Tauri 3 + CEF.
+  - [ ] M8.02: Benchmark đối chứng **Tauri 3 + CEF vs Electron** (cold start, idle RAM, peak RSS khi edit/reload, kích thước bundle) trên macOS arm64.
+  - [ ] M8.03: Spike runtime sidecar (Bun single binary vs Node ESM với `@anthropic-ai/claude-agent-sdk`, `ws`, Unix socket, spawn CLI con) và chốt protocol RPC (handshake, token, lazy spawn, timeout, crash/restart, clean shutdown).
+  - [ ] M8.04: **Lát cắt 1 — Agent Chat Sidecar:** Nối `agent-chat:endpoint` trong `apps/desktop-tauri/src/bridge.rs` sang sidecar chạy `packages/agent-chat/src/host/` (Claude Code, Codex, Pi, Antigravity), thay stub trong `services.rs`; kiểm chứng streaming, cancel và 0 MB sidecar RAM khi chưa mở chat.
+  - [ ] M8.05: **Lát cắt 2 — MCP / DAPI & CLI Bridge:** Xây cầu RPC 2 chiều `dapi:call`/`dapi:reply` qua Rust Host xuống CEF renderer; nối `mcp:status`, `mcp:apply`, `cli:status/install/uninstall` và tương thích CLI `diffusion`/`dapi`.
+  - [ ] M8.06: **Lát cắt 3 — BYOK & Credential Vault:** Implement `SecureStorage` bằng Rust OS Keychain (macOS Security framework) cấp riêng cho sidecar qua RPC nội bộ; nối `credentials:*`, `byok:*` và `ByokSocketServer`; giữ nguyên mọi ràng buộc mục 10 (fail-closed, không tự retry paid call, không fallback Cloud).
+  - [ ] M8.07: **OAuth, Signing & Cutover:** Mở `ENABLED = true` trong `apps/desktop-tauri/src/auth.rs` sau khi deploy hosted callback + PKCE; hoàn tất Apple Developer signing/notarization; đánh giá Linux/Windows; giữ Electron fallback cho đến khi mọi gate M8 đạt.
+
+**Gate M8:** Full parity cho Guest + Agent + MCP/CLI + BYOK + OAuth, pass security/BYOK checklist mục 10, zero idle sidecar overhead, benchmark Tauri 3 + CEF vs Electron có số liệu thật, và đường rollback `npm run dev:desktop:electron` hoạt động nguyên vẹn.
+
+### M9 — Post-Migration: Enhance Prompt & Motion / Agent-First Capabilities
+
+> **Điều kiện tiên quyết (Precondition):** Chỉ bắt đầu sau khi migration từ Electron TS gốc sang Rust + Tauri 2 hoàn tất và đạt đầy đủ **Gate M8**. Không block quá trình cutover; triển khai ưu tiên trực tiếp trên kiến trúc **Rust + Tauri 2** (không cần nhân đôi công sức trên Electron TS gốc).
+
+Mở rộng năng lực sáng tạo và độ tin cậy cho cả người dùng lẫn coding agent theo các chuẩn thịnh hành từ **HyperFrames** và **Motion**:
+
+- [ ] M9.01: **Enhance Prompt (GenAI Prompt Box & Agent Composer — triển khai trên kiến trúc Rust + Tauri 2):**
+  - **Phase 1 (MVP — GenAI Prompt Box, Text-only):**
+    - Context-aware theo `GenerationConfig` trong `apps/web/src/components/genai/prompt-input.tsx`: `IMAGE` (phân biệt tạo mới vs `image-edit` khi có `imageRefIds`), `VIDEO` (khớp `duration`, `generateAudio`, chuyển tiếp `startFrameImageId` ↔ `endFrameImageId`), `AUDIO` (music vs SFX kèm `duration`/`loop`), và **không tự viết lại lời thoại ở mode `VOICE`** (ẩn/tắt Enhance hoặc chỉ chuẩn hóa dấu câu/gợi ý `style`).
+    - Tôn trọng giới hạn `maxLength` của từng model trong `packages/ai-providers/src/catalog.ts` (ví dụ Runway Veo 3.1 / ElevenLabs SFX `1_000` ký tự; FLUX/fal/Music `4_000` ký tự), và hỗ trợ tùy chọn chuẩn hóa/dịch prompt sang tiếng Anh.
+    - **Ranh giới Cloud vs BYOK (không trộn lẫn, không silent fallback):** Cloud mode gọi endpoint text-LLM nhẹ phía Cloud; BYOK mode thêm adapter `enhancePrompt` dùng chung trong `packages/ai-providers` tận dụng key `google` (Gemini Flash) và `openai` (GPT mini) đã lưu trong Rust OS Keychain (`apps/desktop-tauri2/src/vault.rs`). Nếu user chỉ bật `fal`/`runway`/`elevenlabs` thì disable nút kèm tooltip hướng dẫn bật provider LLM hoặc handoff qua `Ask Agent`.
+    - Nối IPC channel mới (`BYOK_ENHANCE_PROMPT` hoặc tương đương) trên `apps/desktop/src/main-channels.ts` và Tauri 2 Rust Host + Bun sidecar (`apps/desktop-tauri2/src/bridge.rs`, `apps/desktop-tauri2/sidecar/byok.ts`).
+    - **UX non-destructive:** nút Enhance (+ phím tắt) trên thanh action của `PromptInput`, chỉ điền kết quả vào textarea (không tự bấm Generate), có **Revert / Original** 1 click, **Cancel** (`AbortController`), khóa Generate khi đang chạy, hiển thị lỗi qua `byokNote`; Phase 1 chỉ gửi text + metadata, không gửi byte ảnh.
+  - **Phase 2 (Mở rộng trên Tauri 2 + Rust / macOS):**
+    - Tích hợp **Apple FoundationModels** on-device qua `apps/desktop/native/apple-ai/main.swift` và `apps/desktop-tauri2/src/apple_ai.rs` (macOS 26+, miễn phí, offline, 0 MB sidecar RAM khi chỉ dùng Apple AI).
+    - Tùy chọn Vision-aware enhance (đọc ảnh tham chiếu / start-end frame) có cảnh báo privacy và giới hạn kích thước payload rõ ràng.
+    - Mở rộng chế độ "Refine brief" (cho xem/chỉnh trước khi gửi) cho Agent Chat Composer (`apps/web/src/agent-chat/composer.tsx`) và Dashboard Home (`apps/web/src/components/dashboard/home-view.tsx`).
+- [ ] M9.02: **Editable SolidJS TSX Component & Block Registry (`catalog` + `add`):**
+  - Xây dựng kho block/component SolidJS TSX có thể cài trực tiếp thành source chỉnh sửa được vào project (lower thirds, transitions, kinetic titles, caption styles, browser/device mockups, animated code diff, charts, overlays).
+  - Cung cấp lệnh CLI/MCP `diffusion catalog --query ... --json` (tìm kiếm local/offline từ manifest đã cache) và `diffusion add <name> [--vars ...]` (ghi file vào project kèm snippet gắn vào `<scene>` và hỗ trợ `@inspect` variables cho màu/font/text).
+  - Quy ước prefix `id` rõ ràng để không xung đột khi gắn nhiều block và tương thích 100% với write-back 2 chiều GUI ↔ TSX.
+- [ ] M9.03: **Spring Physics & Renderable 2D `<camera>` Rig:**
+  - **Spring Physics:** Bổ sung hàm/primitive nội suy lò xo tất định (`spring({ stiffness, damping, mass, velocity })`) dùng chung cho keyframes/motion trong `packages/runtime`, đồng bộ hoàn toàn theo frame clock (deterministic cho cả preview lẫn headless export M5).
+  - **Renderable `<camera>`:** Tách khái niệm viewport camera của editor (`<stage camera>`) với node `<camera>` có thể animate bên trong `<scene>` (hỗ trợ `zoomTo(nodeId)`, `follow(nodeId)`, `pan`, `dolly`, `shake` theo seed tất định) phục vụ product demo, punch-in và screen recording.
+  - Đảm bảo hỗ trợ write-back trên timeline/inspector và tương thích với cả Canvas renderer lẫn `SceneIR` cho M5 Native Export.
+- [ ] M9.04: **Beat Detection (Rust Native) & Composition Layout Lint / Safe-Area Guides:**
+  - **Beat Detection (Rust native):** Triển khai bộ phân tích BPM / beat timestamps / onset peaks trong `orbital-worker` (offline, miễn phí, không gọi Cloud), expose qua CLI/MCP (`beats --json`) và hiển thị beat markers trên timeline để agent và người dùng căn cắt cảnh / motion theo nhịp nhạc.
+  - **Composition Lint & Visual Review:** Thêm lệnh `check --json` phát hiện lỗi bố cục/kỹ thuật phổ biến (text tràn khung, overlap ngoài ý muốn, clip rỗng, thiếu font/asset, code không tất định như `Date.now()`/`Math.random()`) kèm gợi ý `Fix:` cho agent; bổ sung contact-sheet multi-frame review trước khi render.
+  - **Safe-Area Guides:** Hiển thị lớp hướng dẫn 90% action-safe và 80% title-safe trên canvas (chỉ hiển thị trong editor, không xuất ra video render), đặc biệt cho định dạng dọc 9:16 (TikTok/Reels/Shorts).
+
+**Gate M9:** Mocked provider tests & kiểm tra ranh giới BYOK/Cloud cho `M9.01`, deterministic parity giữa preview và export cho Spring/`<camera>`, unit + golden tests cho Rust Beat Detection và `check --json`, zero regression trên write-back 2 chiều và BYOK/Cloud boundary.
 
 ## 7. Test strategy — oracle, parity và dữ liệu thật
 
@@ -393,7 +499,7 @@ Các kích thước trên là fixture mục tiêu, chưa có sẵn trong reposit
 1. Release build cùng input, platform, font, GPU/codec settings, output quality; ghi SHA, binary version và flags. Không so debug Rust với release JS hoặc ngược lại.
 2. Warm-up tối thiểu 3 lần, đo 10–20 lần cho task ngắn; task dài đo ít nhất 3 lần nếu khả thi. Ghi median, p95/p99 khi đủ mẫu, min/max và raw samples. Không loại outlier tùy ý.
 3. Đo cold startup/module init riêng; alternation TS/Rust để giảm bias cache/thermal; ghi power/thermal, concurrent workload và GPU availability.
-4. Đo microbench kernel, full adapter gồm copy/IPC, và end-to-end app. Với memory, ghi cả renderer/main/worker RSS hoặc metric tương đương và VRAM nếu đo được, không chỉ WASM heap.
+4. Đo microbench kernel, full adapter gồm copy/IPC, và end-to-end app. Lấy tổng RSS của cây tiến trình tại từng mẫu rồi lấy đỉnh. Ghi RSS từng tiến trình ở cùng mẫu, GPU memory nếu có, CPU-seconds và wall time. Chỉ dùng RSS riêng của child để chẩn đoán child.
 5. Chạy agent replay deterministic trước; live-agent run có model/provider/version riêng, không quy thời gian LLM biến động cho Rust. Không dùng paid provider khi chưa được phê duyệt.
 6. CI thông thường kiểm tra correctness; performance gate chỉ áp trên runner/hardware đủ ổn định. Nếu runner ồn, dùng manual controlled benchmark thay vì tạo kết quả giả.
 
@@ -485,6 +591,7 @@ Dựa trên [docs/byok/SECURITY.md](https://github.com/ngominhtrungcmag/editor/b
 - [ ] Kiểm tra file path, permissions, IPC sender/runtime schema, payload limits, media signature, timeout. Native worker chỉ được đọc/ghi theo request hợp lệ.
 - [ ] Không thay namespace/tool schema của MCP nếu chưa có versioning và migration được duyệt. Test CLI/agent hiện có, bao gồm error/exit behavior.
 - [ ] Chỉ mocked provider tests trong migration CI. Live provider/API tính phí cần phê duyệt riêng.
+- [ ] **Enhance Prompt (`M9.01`, post-migration):** Không truyền raw API key ra renderer, không silent fallback từ BYOK sang Cloud khi thiếu key LLM, và Phase 1 không gửi byte ảnh tham chiếu ra ngoài khi chưa có opt-in rõ ràng.
 
 ## 11. Upstream sync, branch và quy trình PR
 
@@ -582,8 +689,9 @@ Không chuyển Tauri, không rewrite renderer, không thay codec/provider.
 
 - Microsoft: [VS Code 1.148](https://code.visualstudio.com/updates/v1_148), [VS Code 1.149](https://code.visualstudio.com/updates/v1_149), [TextMate Rust port PR #315](https://github.com/microsoft/vscode-textmate/pull/315), [vscode-ripgrep](https://github.com/microsoft/vscode-ripgrep).
 - Orbital Studio: [commit baseline](https://github.com/ngominhtrungcmag/editor/commit/f510beb2a7e5583a877174baa67dc6522501d54f), [runtime math](https://github.com/ngominhtrungcmag/editor/tree/main/packages/runtime/src/math), [renderer](https://github.com/ngominhtrungcmag/editor/blob/main/packages/runtime/src/systems/render.ts), [encoder](https://github.com/ngominhtrungcmag/editor/tree/main/packages/encoder), [JSX write-back](https://github.com/ngominhtrungcmag/editor/blob/main/apps/desktop/src/edit.ts), [BYOK docs](https://github.com/ngominhtrungcmag/editor/tree/main/docs/byok).
-- Ứng viên cần spike/version/license review trước khi chọn: [wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/), [wgpu](https://github.com/gfx-rs/wgpu), [Vello](https://github.com/linebender/vello), [rust-skia](https://github.com/rust-skia/rust-skia), [FFmpeg](https://ffmpeg.org/legal.html), [GStreamer Rust](https://gitlab.freedesktop.org/gstreamer/gstreamer-rs), [napi-rs](https://napi.rs/), [Oxc](https://oxc.rs/), [MCP Rust SDK](https://github.com/modelcontextprotocol/rust-sdk).
+- Ứng viên cần spike/version/license review trước khi chọn: [wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/), [wgpu](https://github.com/gfx-rs/wgpu), [Vello](https://github.com/linebender/vello), [rust-skia](https://github.com/rust-skia/rust-skia), [FFmpeg](https://ffmpeg.org/legal.html), [GStreamer Rust](https://gitlab.freedesktop.org/gstreamer/gstreamer-rs), [napi-rs](https://napi.rs/), [Oxc](https://oxc.rs/), [MCP Rust SDK](https://github.com/modelcontextprotocol/rust-sdk), [Tauri v2](https://v2.tauri.app/).
+- Tham chiếu kiến trúc ngoài repo: [dmtrKovalenko/fframes](https://github.com/dmtrKovalenko/fframes) (mô hình native export Skia + static subtree cache + FFmpeg), [rokartur/rscode](https://github.com/rokartur/rscode) (mô hình tách Rust core/GPUI + Bun sidecar qua RPC cho hệ sinh thái JS/TS).
 
 **Giới hạn của kế hoạch:** Các nguồn Microsoft và cấu trúc/một số file baseline Orbital Studio đã được kiểm tra, không phải audit đầy đủ repository. Chưa có checkout build, CPU/GPU profile, benchmark, corpus WhyGrain thực tế hay platform/codec support matrix được chạy trong phiên lập plan. Tên Orbital Oxide, kiến trúc bridge, milestone, flag, fixture, ADR và performance thresholds là quyết định đề xuất để maintainer xác nhận hoặc điều chỉnh dựa trên M0. Không có thay đổi, commit hay push vào repo trong quá trình xuất file này.
 
-**Next action:** Xem [STATUS.md](STATUS.md) và triển khai riêng M1.5. Mục 14 là prompt gốc cho M0–M1, chỉ dùng khi cần tái lập hai milestone đó.
+Xem [STATUS.md](STATUS.md) trước khi đo waveform desktop và baseline M5.00. Mục 14 lưu prompt gốc để tái lập M0–M1.

@@ -12,10 +12,12 @@ use std::{
 };
 use tauri::{Manager, WebviewWindow};
 
-#[cfg(not(feature = "packaged-smoke"))]
+#[cfg(not(any(feature = "packaged-smoke", feature = "electron-cutover")))]
 const SERVICE: &str = "studio.diffusion.orbital.tauri2.provider-credential.v1";
 #[cfg(feature = "packaged-smoke")]
 const SERVICE: &str = "studio.diffusion.orbital.tauri2.smoke.provider-credential.v1";
+#[cfg(all(not(feature = "packaged-smoke"), feature = "electron-cutover"))]
+const SERVICE: &str = "studio.diffusion.editor.tauri.provider-credential.v1";
 const PROVIDERS: &[&str] = &["google", "fal", "elevenlabs", "openai", "runway"];
 const ITEM_NOT_FOUND: i32 = -25300;
 static CREDENTIAL_WRITES: Mutex<()> = Mutex::new(());
@@ -463,6 +465,8 @@ mod tests {
     fn selects_the_keychain_service_for_this_build() {
         let expected = if cfg!(feature = "packaged-smoke") {
             "studio.diffusion.orbital.tauri2.smoke.provider-credential.v1"
+        } else if cfg!(feature = "electron-cutover") {
+            "studio.diffusion.editor.tauri.provider-credential.v1"
         } else {
             "studio.diffusion.orbital.tauri2.provider-credential.v1"
         };
@@ -1395,21 +1399,25 @@ mod paid_rpc_tests {
     fn compile_vault_fixture(directory: &Path) -> std::path::PathBuf {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let executable = directory.join("mock-sidecar");
+        let output = std::process::Command::new("node")
+            .arg(root.join("scripts/tauri2/pinned-bun.mjs"))
+            .args([
+                "--",
+                "build",
+                "--compile",
+                "--no-compile-autoload-dotenv",
+                "--no-compile-autoload-bunfig",
+            ])
+            .arg(root.join("scripts/tauri2/vault-fixture.ts"))
+            .arg("--outfile")
+            .arg(&executable)
+            .current_dir(directory)
+            .output()
+            .expect("run the pinned Bun fixture compiler");
         assert!(
-            std::process::Command::new("bun")
-                .args([
-                    "build",
-                    "--compile",
-                    "--no-compile-autoload-dotenv",
-                    "--no-compile-autoload-bunfig"
-                ])
-                .arg(root.join("scripts/tauri2/vault-fixture.ts"))
-                .arg("--outfile")
-                .arg(&executable)
-                .output()
-                .unwrap()
-                .status
-                .success()
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
         );
         executable
     }

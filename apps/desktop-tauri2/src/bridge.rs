@@ -457,7 +457,7 @@ struct DapiReplyError {
     code: Option<String>,
 }
 
-struct CancelDapi<'a>(&'a SyncSender<Work>, uuid::Uuid);
+struct CancelDapi<'a>(&'a WorkQueue, uuid::Uuid);
 
 impl Drop for CancelDapi<'_> {
     fn drop(&mut self) {
@@ -690,7 +690,7 @@ impl Drop for ActiveWork {
 struct PageLoads<T>(Mutex<Option<T>>);
 
 impl<T> PageLoads<T> {
-    fn publish(&self, queue: &SyncSender<Work>, load: T) {
+    fn publish(&self, queue: &WorkQueue, load: T) {
         *self.0.lock().unwrap() = Some(load);
         // A full queue already has work that will wake the receiver.
         let _ = queue.try_send(Work::WakeLoad);
@@ -706,13 +706,83 @@ pub struct Host {
     drops: Arc<finder_drop::Drops>,
     #[cfg(target_os = "macos")]
     exports: export_save::Cleanup,
-    queue: SyncSender<Work>,
+    queue: WorkQueue,
     closing: Closing,
     #[cfg(target_os = "macos")]
     activity: Activity,
     navigation: Arc<Navigation>,
     page_loads: Arc<PageLoads<(u64, Window, tauri::Url)>>,
     dapi_generation: Arc<Mutex<Option<uuid::Uuid>>>,
+}
+
+#[derive(Clone)]
+struct WorkQueue {
+    sender: SyncSender<Work>,
+    #[cfg(target_os = "macos")]
+    update: Option<Arc<UpdateWork>>,
+}
+
+impl WorkQueue {
+    fn bounded(capacity: usize, track_updates: bool) -> (Self, mpsc::Receiver<Work>) {
+        let (sender, receiver) = mpsc::sync_channel(capacity);
+        #[cfg(not(target_os = "macos"))]
+        let _ = track_updates;
+        (
+            Self {
+                sender,
+                #[cfg(target_os = "macos")]
+                update: track_updates.then(|| Arc::new(UpdateWork::default())),
+            },
+            receiver,
+        )
+    }
+
+    fn try_send(&self, job: Work) -> std::result::Result<(), mpsc::TrySendError<Work>> {
+        #[cfg(target_os = "macos")]
+        if let Some(update) = &self.update {
+            // Admission and install share this lock. Count accepted work until it finishes.
+            let mut pending = update.pending.lock().unwrap();
+            self.sender.try_send(job)?;
+            *pending += 1;
+            return Ok(());
+        }
+        self.sender.try_send(job)
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct UpdateWork {
+    pending: Mutex<usize>,
+    writes_pending: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(target_os = "macos")]
+impl UpdateWork {
+    fn try_idle(&self) -> Option<std::sync::MutexGuard<'_, usize>> {
+        self.pending.try_lock().ok().filter(|pending| **pending == 0)
+    }
+
+    fn finished(&self) {
+        *self.pending.lock().unwrap() -= 1;
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct UpdateJob<'a> {
+    work: &'a UpdateWork,
+    app: Option<&'a AppHandle>,
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for UpdateJob<'_> {
+    fn drop(&mut self) {
+        self.work.finished();
+        if let Some(app) = self.app {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || crate::updater::host::refresh(&handle));
+        }
+    }
 }
 
 #[derive(Default)]
@@ -805,7 +875,7 @@ impl Host {
 
     fn start_worker(app: Option<AppHandle>, data: PathBuf) -> std::io::Result<Self> {
         let analytics = analytics::Consent::start(data.clone());
-        let (send, work) = mpsc::sync_channel(32);
+        let (send, work) = WorkQueue::bounded(32, cfg!(feature = "updater-fixture"));
         let events = send.clone();
         let closing = Closing::default();
         let close_ready = closing.clone();
@@ -827,6 +897,8 @@ impl Host {
         let exports = export_save::Exports::default();
         #[cfg(target_os = "macos")]
         let export_cleanup = exports.cleanup();
+        #[cfg(target_os = "macos")]
+        let worker_update = send.update.clone();
         std::thread::Builder::new()
             .name("orbital-project".into())
             .spawn(move || {
@@ -849,6 +921,8 @@ impl Host {
                 let mut dapi = DapiPending::new();
                 let mut paid_transfer: Option<(uuid::Uuid, PaidTransfer)> = None;
                 for job in work {
+                    #[cfg(target_os = "macos")]
+                    let update = worker_update.as_deref().map(|work| UpdateJob { work, app: app.as_ref() });
                     if let Some((generation, window, url)) = worker_loads.take() {
                         *worker_generation.lock().unwrap() = None;
                         dapi.clear();
@@ -1134,6 +1208,13 @@ impl Host {
                         Work::ChatHistoryQueueTest(run) => run(&state.closing, &mut state.project),
                         Work::Stop => break,
                     }
+                    #[cfg(target_os = "macos")]
+                    if let Some(update) = &update {
+                        update.work.writes_pending.store(
+                            !state.imports.is_empty() || state.project.as_ref().is_some_and(|project| project.write_failed),
+                            std::sync::atomic::Ordering::Relaxed,
+                        );
+                    }
                 }
             })?;
         Ok(Self {
@@ -1275,6 +1356,27 @@ impl Host {
     #[cfg(target_os = "macos")]
     pub(crate) fn ai_busy(&self) -> bool {
         self.activity.busy()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn exporting(&self) -> bool {
+        self.exports.busy()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn update_writes_pending(&self) -> bool {
+        let state = self.closing.state.lock().unwrap();
+        state.stopped
+            || state.attempt.is_some()
+            || state.clearing_chat_history
+            || self.queue.update.as_ref().is_some_and(|update| {
+                update.writes_pending.load(std::sync::atomic::Ordering::Relaxed)
+            })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn try_update_idle(&self) -> Option<std::sync::MutexGuard<'_, usize>> {
+        self.queue.update.as_ref()?.try_idle()
     }
 
     pub fn request_close(&self, window: Window) {
@@ -1680,6 +1782,12 @@ pub fn main_request(invoke: Invoke) -> bool {
         }
     };
     let request = &envelope.request;
+    if cfg!(feature = "updater-fixture")
+        && !matches!(request.channel.as_str(), "window:document-ready" | "window:set-busy")
+    {
+        invoke.resolver.reject("Unavailable in the updater fixture.");
+        return true;
+    }
     if request.id.is_empty() || request.id.len() > 128 || request.channel.len() > 80 {
         invoke.resolver.resolve(reply_value(
             request.id.clone(),
@@ -1800,7 +1908,7 @@ impl Session {
     fn request(
         &mut self,
         window: &Window,
-        events: &SyncSender<Work>,
+        events: &WorkQueue,
         navigation: &Navigation,
         document: &mut Document,
         candidate: &mut Option<Project>,
@@ -2168,7 +2276,7 @@ Selected folder
     fn dispatch(
         &mut self,
         window: &Window,
-        events: &SyncSender<Work>,
+        events: &WorkQueue,
         channel: &str,
         data: Value,
     ) -> Result<Value> {
@@ -2226,7 +2334,7 @@ Selected folder
                             .listen(window, &self.data)
                         {
                             return Ok(
-                                json!({"mcpServers": {"diffusion-tauri2": {"command": cli_binary()?, "args": ["mcp", "--byok"]}}}),
+                                json!({"mcpServers": {(crate::identity::MCP_NAME): {"command": cli_binary()?, "args": ["mcp", "--byok"]}}}),
                             );
                         }
                         return Err(
@@ -2239,7 +2347,9 @@ Selected folder
                 if !binary.is_file() || window.try_state::<LocalServices>().is_none() {
                     return Err("Local MCP is unavailable.".into());
                 }
-                Ok(json!({"mcpServers": {"diffusion-tauri2": {"command": binary, "args": args}}}))
+                Ok(
+                    json!({"mcpServers": {(crate::identity::MCP_NAME): {"command": binary, "args": args}}}),
+                )
             }
             "mcp:status" if data.is_null() => Ok(json!({"url": "", "agents": []})),
             "mcp:status" | "mcp:apply" | "cli:status" | "cli:install" | "cli:uninstall" => {
@@ -2273,6 +2383,49 @@ Selected folder
                     let redirect = window.state::<auth::Callback>().begin()?;
                     Ok(json!({ "redirectTo": redirect.as_str() }))
                 }
+            }
+            #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+            "migration:recent" | "migration:recent-ack" | "migration:mcp-agents" => {
+                parse::<()>(data)?;
+                let unavailable = |_| "Could not access the offline migration handoff.";
+                match channel {
+                    "migration:recent" => Ok(json!(
+                        crate::migration::recent_projects(&self.data).map_err(unavailable)?
+                    )),
+                    "migration:mcp-agents" => Ok(json!(
+                        crate::migration::mcp_agents(&self.data).map_err(unavailable)?
+                    )),
+                    _ => {
+                        crate::migration::acknowledge_recent_projects(&self.data)
+                            .map_err(unavailable)?;
+                        Ok(Value::Null)
+                    }
+                }
+            }
+            #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+            "migration:mcp-apply" => {
+                parse::<()>(data)?;
+                let agents = crate::migration::mcp_agents(&self.data)
+                    .map_err(|_| "Could not access the offline migration handoff.")?
+                    .filter(|agents| !agents.is_empty())
+                    .ok_or("No Electron MCP handoff is available.")?;
+                if !confirm(
+                    window,
+                    "Migrate Electron MCP connections?",
+                    "Matching Electron registrations will be updated to use this app.".into(),
+                    "Migrate",
+                ) {
+                    return Ok(Value::Null);
+                }
+                window.state::<crate::sidecar::Supervisor>().call(
+                    "desktop.settings",
+                    json!({
+                        "channel": "mcp:migrate-electron", "data": agents, "binary": cli_binary()?,
+                        "profile": &self.data,
+                        "home": window.app_handle().path().home_dir()?,
+                    }),
+                    Duration::from_secs(5), &[],
+                ).map_err(|_| "Could not migrate Electron MCP connections.".into())
             }
             "projects:current" => {
                 parse::<()>(data)?;
@@ -2682,9 +2835,14 @@ Selected folder
                 }))?;
                 Ok(Value::Null)
             }
-            "checkout:get-pending-callback" => {
+            "checkout:get-pending-callback" | "checkout:tauri-begin" => {
                 parse::<()>(data)?;
-                Ok(Value::Null)
+                let callback = &window.state::<auth::Checkout>().0;
+                if channel == "checkout:get-pending-callback" {
+                    Ok(json!(callback.take()))
+                } else {
+                    Ok(json!({ "redirectTo": callback.begin()?.as_str() }))
+                }
             }
             #[cfg(not(target_os = "macos"))]
             "ai-source:get" => {
@@ -3536,7 +3694,7 @@ mod tests {
         let (entered, confirming) = mpsc::sync_channel(1);
         let (approve, approval) = mpsc::sync_channel(1);
 
-        assert!(host.queue.send(Work::FinderQueueTest(Box::new(move |drops, active| {
+        assert!(host.queue.try_send(Work::FinderQueueTest(Box::new(move |drops, active| {
             *active = Some(project);
             drops.spawn(move || {
                 let _ = entered.send(());
@@ -3546,7 +3704,7 @@ mod tests {
         confirming.recv_timeout(Duration::from_secs(3))?;
         let scope = tauri::async_runtime::block_on(host.dapi_scope());
         let _ = approve.send(());
-        let _ = host.queue.send(Work::Stop);
+        let _ = host.queue.try_send(Work::Stop);
         assert_eq!(scope?, (Some(generation), Some(dir)));
         Ok(())
     }
@@ -3969,7 +4127,7 @@ mod tests {
         let (advance, resume) = mpsc::sync_channel(1);
         let (started, pending) = mpsc::sync_channel(1);
 
-        assert!(host.queue.send(Work::ChatHistoryQueueTest(Box::new(move |closing, active| {
+        assert!(host.queue.try_send(Work::ChatHistoryQueueTest(Box::new(move |closing, active| {
             *active = Some(project);
             let job = ChatHistoryClear::spawn(closing, move |clear| {
                 for step in ["confirmation", "RPC"] {
@@ -4984,6 +5142,24 @@ export default () => <stage id="stage"><scene id="scene">
 mod handoff_tests {
     use super::*;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn updater_idle_includes_queued_and_rejected_work() {
+        let (queue, worker) = WorkQueue::bounded(2, true);
+        let update = queue.update.as_ref().unwrap();
+        assert!(update.try_idle().is_some());
+        assert!(queue.try_send(Work::WakeLoad).is_ok());
+        assert!(queue.try_send(Work::WakeLoad).is_ok());
+        assert!(queue.try_send(Work::WakeLoad).is_err());
+        worker.recv().unwrap();
+        assert!(update.try_idle().is_none());
+        update.finished();
+        assert!(update.try_idle().is_none());
+        worker.recv().unwrap();
+        update.finished();
+        assert!(update.try_idle().is_some());
+    }
+
     #[test]
     fn renderer_diagnostics_leave_the_last_project_queue_slot_for_save() {
         let navigation = Navigation::default();
@@ -5026,7 +5202,7 @@ mod handoff_tests {
 
     #[test]
     fn latest_page_load_survives_a_full_work_queue() {
-        let (queue, work) = mpsc::sync_channel(1);
+        let (queue, work) = WorkQueue::bounded(1, false);
         let loads = PageLoads(Mutex::new(None));
         queue.try_send(Work::DapiInvalidate).unwrap();
 
@@ -5086,7 +5262,7 @@ mod handoff_tests {
     #[cfg(unix)]
     #[test]
     fn chat_history_rejects_stale_refresh_while_current_load_is_queued() {
-        let (queue, work) = mpsc::sync_channel(1);
+        let (queue, work) = WorkQueue::bounded(1, false);
         let loads = PageLoads(Mutex::new(None));
         let mut admission = DocumentAdmission::default();
         let previous = Document::default().token();

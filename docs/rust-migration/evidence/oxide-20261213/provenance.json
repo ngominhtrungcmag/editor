@@ -1,0 +1,163 @@
+{
+  "productBase": "c04e3806d82163461129bb76059016d69296dbc0",
+  "syntheticCheckoutHead": "2ed4e76cbc0c506136316f9f08fc80dd7d068392",
+  "docPreimageSha256": {
+    "docs/rust-migration/STATUS.md": "07d4e7d6d028d9bd85af7e355f95ec0a0bcf8767ee1641c122006aae674c3696",
+    "docs/rust-migration/BENCHMARKS.md": "0c4b496f1ecd337b9d73259864eaa21f6f8a6a2429476ba2c50cbdb2267aa853",
+    "docs/rust-migration/ADR.md": "c3f61d863b8dcf002fb76a3df7843cc68584d65e77b076a07b9e8094eba26323",
+    "docs/rust-migration/MODULE-MAP.md": "6b98b6c496b0b90bb5eaa080c65f74d6a974f660b241b2b57d6ec3c29bd7ad9e",
+    "docs/rust-migration/COMPATIBILITY.md": "544050c677b108fe2ae89116d334dbf220f9805f3bc5632b8456fc0f28b8d046",
+    "docs/rust-migration/ROLLBACK.md": "c1a50a1016ff74b64e85c873d3a76b578c31670280e900ec73890fcfa439260c"
+  },
+  "sourceSha256": {
+    "rust/crates/orbital-worker/src/bin/stream-wav.rs": "a2472e25bdec553f69a0e6dd389155f5c05ef4f9d82b638ad335068803f780c4",
+    "scripts/benchmarks/m2-retain-heap.mjs": "ebe5d3e5d1c85acc880048b7c4da076381e402a5d0d9a484e858b00b14f9376b",
+    "scripts/benchmarks/m2-retain-main.js": "f91a87b094ee4ae3481b3d933972a2894fbca05bad1ad4c56d926a9ee74a6a39",
+    "scripts/benchmarks/m2-retain-renderer.js": "b92a4ba946c5035fee291644e7bd9ecf923eb96f94bf73bf02d08030cb897ac6",
+    "scripts/benchmarks/m2-retain-test.mjs": "7a2b005223e1381115a48b211b79e922fd82723c7f2f416cc9012f1805c60855",
+    "scripts/rust/m3/adapter-electron.mjs": "1e2fba083666e598703ab9e2999a89dded5e162db9b2d5aee13052b5159d58af",
+    "scripts/rust/m3/adapter-launch.mjs": "d0294fc1aa949eaf79761cca9341103021d87ef620beb7240ad64980414fc00e",
+    "scripts/rust/m3/adapter-main.mjs": "330a1063c2507d0c0ab5803efa0fe8bf14b10614f2edcb64f3b54fcb08c37e3a",
+    "scripts/rust/m3/adapter-renderer.mjs": "d437b31e0e4987c11fda2ef9699a7aeb1851bed185717ca37b67a96c1920280b",
+    "scripts/rust/m3/adapter-test.mjs": "3686cba44c55f6cc6492f9baca4a1b7420d5da28beef080f174bc07b8d69e0a5",
+    "scripts/rust/m3/probe-corpus.mjs": "af3b86d305f39e6c1b4eaa2cdcba8efd5c6d023c97a90108b6318e897f2998d1",
+    "scripts/rust/m3/probe-native.mjs": "c13d8cdb57452506725a7749d4c9c87ba0f195cf28d9c3ad680423d23a84bc0b",
+    "scripts/rust/m3/probe-test.mjs": "d5b6f2a6fd8aeaab6e832dcab1d348a3343ff284c16dc48c406e3a63d06cba14",
+    "scripts/rust/m3/stream-host.mjs": "cb45939f4f5b711bbf6fbe7849a61189a71dab9e53d7dba27fcfe19f2a477512",
+    "scripts/rust/m3/stream-test.mjs": "453b3bf80d0ad2501c042ba50ecd6bf76f9acbdc4e14fc2f4adfb8b45ee09629",
+    "scripts/rust/m4/paint-browser.mjs": "a4c78a67792441df1ca3ae3a7696a8ecd1e70921227f757feb50c88374169237",
+    "scripts/rust/m4/paint-fixtures.mjs": "8b90d44ef4b08f1a9a2af2269a52cf62b3b48d31daf48773be0f1c5b2fc04879",
+    "scripts/rust/m4/paint-gpu.mjs": "bda04edec68f8e83576ebc692cd89d96c8c197650f24b376be6d61825604c99b",
+    "scripts/rust/m4/paint-regression.mjs": "66f9ac7df4a8f6f60d510a5e8f141079adb076b452b9982a7727801276a0ed43",
+    "scripts/rust/m4/paint-scene.mjs": "92c4ca62c2d619c391716883721747551833e93931bb101640d9f65cb64621a5",
+    "scripts/rust/m4/paint-test.mjs": "0bbc82ca5c2ff47f6cd1f97407aeb3bbf6f5ec6f05329a146711b472a31ac404",
+    "scripts/rust/m4/perf-browser.mjs": "bdc41442742ba4d2c000da4cac3538f322e36e4220e10b4a51dcd308fe5af828",
+    "scripts/rust/m4/perf-electron.mjs": "eee0eaa5b3bd637681a26bcea5f7d79fdda31f4f1b8d9da5c80821873f928fb8",
+    "scripts/rust/m4/perf-gpu.mjs": "1a775a84c86f224ea70363c87957c89e1541d906a7ce8bc5ed859985fa4771c5",
+    "scripts/rust/m4/perf-model.mjs": "473464dd43a5d0303c5bfcc5679edeaa1e7b9fdf308e53872a9a31e8f1b0ecfb",
+    "scripts/rust/m4/perf-regression.mjs": "8ae1531a2c3df20655efcda7d1fd058447823c3023baca36448e148902342783",
+    "scripts/rust/m4/perf-stage.mjs": "7d81f397301ad30a11ac1d6c66a41f6ee3621af89e20ab25f2d6a1da044442db",
+    "scripts/rust/m4/perf-test.mjs": "f3994d356bebaa6e117a76cdf83cd25446f1c660a1513bef55beca3a478a61f2",
+    "scripts/rust/m4/text-browser.mjs": "be047f5bdc4f1030a340bea3065a074542bca12cdab061c13a58423c032e31c6",
+    "scripts/rust/m4/text-fixtures.mjs": "ce9df8d0d0bf6d5f27deda79a2cf805f80590894d9bde617fa7f488b7ca78b09",
+    "scripts/rust/m4/text-gpu.mjs": "0d50622a4817fa2d7b1019fa3848b356ae2407cb9b2f7d1d3fea7b2a35779063",
+    "scripts/rust/m4/text-test.mjs": "d3016ce0709c980c7d5befb4370666a6b77f1bb83f8937ece966efcf457cca5b"
+  },
+  "evidence": {
+    "m2-retain.json.gz": {
+      "planArtifact": "oxide-retain2/raw.json",
+      "inputSha256": "3b392c74fa9f8732e01eca42f486adfaab0aca0cd23f160c59295797157264f8",
+      "jsonSha256": "b08fb2be52f31964856445ca0afe4a89253a599bb54f17f2dceaff9401aa9b08",
+      "archiveSha256": "54204479961b965955bbdb46fa260861b0b05c618f155083570df8d4659731de"
+    },
+    "m3-adapter.json": {
+      "planArtifact": "ox-adapter2.json",
+      "inputSha256": "e30a3542013d651c2be5c8281274e2186c277cd922f07b957a4cea2b6c1e00e1",
+      "jsonSha256": "e30a3542013d651c2be5c8281274e2186c277cd922f07b957a4cea2b6c1e00e1",
+      "archiveSha256": "e30a3542013d651c2be5c8281274e2186c277cd922f07b957a4cea2b6c1e00e1"
+    },
+    "m3-stream.json": {
+      "planArtifact": "ox-stream-test---bench.json",
+      "inputSha256": "36ce83e28b03a0921bc4ab12c0c6ec915f1c17b371af67b35e7c8fc40b2c7d94",
+      "jsonSha256": "36ce83e28b03a0921bc4ab12c0c6ec915f1c17b371af67b35e7c8fc40b2c7d94",
+      "archiveSha256": "36ce83e28b03a0921bc4ab12c0c6ec915f1c17b371af67b35e7c8fc40b2c7d94"
+    },
+    "m3-probe.json": {
+      "planArtifact": "ox-probe-test---bench.json",
+      "inputSha256": "ec35410bd0703185571ec9a5cdd16058d9f7722ae3ad996441962e476d547343",
+      "jsonSha256": "8c8824173a1a432ea8a56e25202a747c09bcab3d9af27ee5f33aadde80342bfb",
+      "archiveSha256": "8c8824173a1a432ea8a56e25202a747c09bcab3d9af27ee5f33aadde80342bfb"
+    },
+    "m4-text.json": {
+      "planArtifact": "ox-text-test-.json",
+      "inputSha256": "763edb56c966e7c4bb47c85431042453d1b96137c40fea33ae5915b495370ef9",
+      "jsonSha256": "763edb56c966e7c4bb47c85431042453d1b96137c40fea33ae5915b495370ef9",
+      "archiveSha256": "763edb56c966e7c4bb47c85431042453d1b96137c40fea33ae5915b495370ef9"
+    },
+    "m4-paint.json": {
+      "planArtifact": "ox-paint-test-.json",
+      "inputSha256": "e153d65273742ce56e62d78c3643dc26323f8846accd64e4efd160f53476ad61",
+      "jsonSha256": "e153d65273742ce56e62d78c3643dc26323f8846accd64e4efd160f53476ad61",
+      "archiveSha256": "e153d65273742ce56e62d78c3643dc26323f8846accd64e4efd160f53476ad61"
+    },
+    "m4-perf.json.gz": {
+      "planArtifact": "ox-perf-test-.json",
+      "inputSha256": "b3e9beaa7161eb2345e2021dd02b5559716b717663e4d7ef7c8da09d799ec02e",
+      "jsonSha256": "b3e9beaa7161eb2345e2021dd02b5559716b717663e4d7ef7c8da09d799ec02e",
+      "archiveSha256": "4df6407441796048f53feb02adf1aa24d16cb434c5ed8980b6b9ef16bbbd6938"
+    },
+    "m3-baseline.json": {
+      "planArtifact": "m34-base3.json",
+      "inputSha256": "22e5696d28a4121f1e247e36918e3e7f3bc57607532d851f9e4962da2d71d57d",
+      "jsonSha256": "22e5696d28a4121f1e247e36918e3e7f3bc57607532d851f9e4962da2d71d57d",
+      "archiveSha256": "22e5696d28a4121f1e247e36918e3e7f3bc57607532d851f9e4962da2d71d57d"
+    },
+    "m4-baseline.json": {
+      "planArtifact": "m34-base4.log",
+      "inputSha256": "a7b0c4368162908010e3bd28a19a910f744b4b3752d04d5a9f6480558f014158",
+      "jsonSha256": "036a2807eec5f5b86326aacc53640a4a27e261769ad65d6298981d4e4ed1b25f",
+      "archiveSha256": "036a2807eec5f5b86326aacc53640a4a27e261769ad65d6298981d4e4ed1b25f"
+    },
+    "m4-paint2.json": {
+      "planArtifact": "oxide-resume-paint2.json",
+      "inputSha256": "af9c6035741ef2b18a9ee8a34e83013ff6bb2b4df2b05d7efa857200c2d78b7c",
+      "jsonSha256": "af9c6035741ef2b18a9ee8a34e83013ff6bb2b4df2b05d7efa857200c2d78b7c",
+      "archiveSha256": "af9c6035741ef2b18a9ee8a34e83013ff6bb2b4df2b05d7efa857200c2d78b7c"
+    },
+    "m4-perf2.json.gz": {
+      "planArtifact": "oxide-resume-perf2.json",
+      "inputSha256": "e141196f221d05dee9f68f9e1c7173eedf4ce3bfccae66491d02272c5ff82989",
+      "jsonSha256": "e141196f221d05dee9f68f9e1c7173eedf4ce3bfccae66491d02272c5ff82989",
+      "archiveSha256": "5c06bc1c605a100d03dbe19390c106eae0ed79b73682c1c76ecd013e22fd2803"
+    }
+  },
+  "historicalSourceSha256": {
+    "rust/crates/orbital-worker/src/bin/stream-wav.rs": "a2472e25bdec553f69a0e6dd389155f5c05ef4f9d82b638ad335068803f780c4",
+    "scripts/benchmarks/m2-retain-heap.mjs": "ebe5d3e5d1c85acc880048b7c4da076381e402a5d0d9a484e858b00b14f9376b",
+    "scripts/benchmarks/m2-retain-main.js": "f91a87b094ee4ae3481b3d933972a2894fbca05bad1ad4c56d926a9ee74a6a39",
+    "scripts/benchmarks/m2-retain-renderer.js": "b92a4ba946c5035fee291644e7bd9ecf923eb96f94bf73bf02d08030cb897ac6",
+    "scripts/benchmarks/m2-retain-test.mjs": "7a2b005223e1381115a48b211b79e922fd82723c7f2f416cc9012f1805c60855",
+    "scripts/rust/m3/adapter-electron.mjs": "1e2fba083666e598703ab9e2999a89dded5e162db9b2d5aee13052b5159d58af",
+    "scripts/rust/m3/adapter-launch.mjs": "d0294fc1aa949eaf79761cca9341103021d87ef620beb7240ad64980414fc00e",
+    "scripts/rust/m3/adapter-main.mjs": "330a1063c2507d0c0ab5803efa0fe8bf14b10614f2edcb64f3b54fcb08c37e3a",
+    "scripts/rust/m3/adapter-renderer.mjs": "d437b31e0e4987c11fda2ef9699a7aeb1851bed185717ca37b67a96c1920280b",
+    "scripts/rust/m3/adapter-test.mjs": "3686cba44c55f6cc6492f9baca4a1b7420d5da28beef080f174bc07b8d69e0a5",
+    "scripts/rust/m3/probe-corpus.mjs": "af3b86d305f39e6c1b4eaa2cdcba8efd5c6d023c97a90108b6318e897f2998d1",
+    "scripts/rust/m3/probe-native.mjs": "c13d8cdb57452506725a7749d4c9c87ba0f195cf28d9c3ad680423d23a84bc0b",
+    "scripts/rust/m3/probe-test.mjs": "d5b6f2a6fd8aeaab6e832dcab1d348a3343ff284c16dc48c406e3a63d06cba14",
+    "scripts/rust/m3/stream-host.mjs": "cb45939f4f5b711bbf6fbe7849a61189a71dab9e53d7dba27fcfe19f2a477512",
+    "scripts/rust/m3/stream-test.mjs": "453b3bf80d0ad2501c042ba50ecd6bf76f9acbdc4e14fc2f4adfb8b45ee09629",
+    "scripts/rust/m4/paint-browser.mjs": "48c2e724aa42eff22991a0330c222cd0bb32524ff91d3c1bfadae3cd0a1a3790",
+    "scripts/rust/m4/paint-fixtures.mjs": "8b90d44ef4b08f1a9a2af2269a52cf62b3b48d31daf48773be0f1c5b2fc04879",
+    "scripts/rust/m4/paint-gpu.mjs": "bda04edec68f8e83576ebc692cd89d96c8c197650f24b376be6d61825604c99b",
+    "scripts/rust/m4/paint-scene.mjs": "92c4ca62c2d619c391716883721747551833e93931bb101640d9f65cb64621a5",
+    "scripts/rust/m4/paint-test.mjs": "0bbc82ca5c2ff47f6cd1f97407aeb3bbf6f5ec6f05329a146711b472a31ac404",
+    "scripts/rust/m4/perf-browser.mjs": "d8fa6f12b03ab8f25a6ab365dbf9c8f3332d8cda566b033278996a38a5dc4b57",
+    "scripts/rust/m4/perf-electron.mjs": "eee0eaa5b3bd637681a26bcea5f7d79fdda31f4f1b8d9da5c80821873f928fb8",
+    "scripts/rust/m4/perf-gpu.mjs": "1a775a84c86f224ea70363c87957c89e1541d906a7ce8bc5ed859985fa4771c5",
+    "scripts/rust/m4/perf-model.mjs": "473464dd43a5d0303c5bfcc5679edeaa1e7b9fdf308e53872a9a31e8f1b0ecfb",
+    "scripts/rust/m4/perf-stage.mjs": "7d81f397301ad30a11ac1d6c66a41f6ee3621af89e20ab25f2d6a1da044442db",
+    "scripts/rust/m4/perf-test.mjs": "f3994d356bebaa6e117a76cdf83cd25446f1c660a1513bef55beca3a478a61f2",
+    "scripts/rust/m4/text-browser.mjs": "be047f5bdc4f1030a340bea3065a074542bca12cdab061c13a58423c032e31c6",
+    "scripts/rust/m4/text-fixtures.mjs": "ce9df8d0d0bf6d5f27deda79a2cf805f80590894d9bde617fa7f488b7ca78b09",
+    "scripts/rust/m4/text-gpu.mjs": "0d50622a4817fa2d7b1019fa3848b356ae2407cb9b2f7d1d3fea7b2a35779063",
+    "scripts/rust/m4/text-test.mjs": "d3016ce0709c980c7d5befb4370666a6b77f1bb83f8937ece966efcf457cca5b"
+  },
+  "baseline": {
+    "productBase": "c04e3806d82163461129bb76059016d69296dbc0",
+    "syntheticCheckoutHead": "2ed4e76cbc0c506136316f9f08fc80dd7d068392"
+  },
+  "environment": {
+    "os": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "memoryBytes": 25769803776,
+    "node": "v26.15.0",
+    "electron": "43.1.1",
+    "chromium": "150.0.7871.114",
+    "gpu": "Apple Metal 3",
+    "rust": "1.99.0",
+    "wasmBindgen": "0.2.117"
+  }
+}
