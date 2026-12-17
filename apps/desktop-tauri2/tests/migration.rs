@@ -798,14 +798,19 @@ fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
     assert!(migration::install(&fx.staging, &destination).is_err());
     put(&destination, "new-setting", b"preserve");
     for agent in ["codex", "cursor"] {
-        put(&destination, &format!(".electron-mcp-{agent}.json"), b"fixture journal");
+        put(
+            &destination,
+            &format!(".electron-mcp-{agent}.json"),
+            b"fixture journal",
+        );
     }
     assert!(migration::rollback(&destination, |_| Err(())).is_err());
     assert!(destination.is_dir());
     migration::rollback(&destination, |agents| {
         assert_eq!(agents, ["codex", "cursor"]);
         Ok(())
-    }).unwrap();
+    })
+    .unwrap();
     assert!(!destination.exists());
     assert_eq!(
         fs::read(destination.with_extension("rollback").join("new-setting")).unwrap(),
@@ -816,7 +821,12 @@ fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
         b"synthetic safeStorage ciphertext"
     );
     migration::install(&fx.staging, &destination).unwrap();
-    assert!(migration::rollback(&destination, |_| panic!("rollback collision must precede MCP changes")).is_err());
+    assert!(
+        migration::rollback(&destination, |_| panic!(
+            "rollback collision must precede MCP changes"
+        ))
+        .is_err()
+    );
     assert!(destination.is_dir());
 }
 
