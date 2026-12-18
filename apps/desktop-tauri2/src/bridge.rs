@@ -1627,18 +1627,13 @@ pub(crate) fn repair_settings(app: &AppHandle) {
             {
                 return Ok(());
             }
-            let bin_dir = binary
-                .parent()
-                .ok_or("The bundled CLI directory is unavailable.")?;
-            let supervisor = crate::sidecar::Supervisor::new(bin_dir.to_path_buf());
-            let result = supervisor.call(
-                "desktop.settings",
-                json!({"channel": "settings:repair", "data": null, "binary": binary, "executable": executable, "home": home}),
-                Duration::from_secs(5),
-                &[],
-            );
-            supervisor.shutdown();
-            let result = result.map_err(|_| "The local settings sidecar is unavailable.")?;
+            let result = crate::settings::dispatch(
+                "settings:repair",
+                Value::Null,
+                &binary,
+                &home,
+                Some(&executable),
+            )?;
             if result["failures"].as_u64().unwrap_or_default() != 0 {
                 eprintln!("Some existing Orbital CLI or MCP registrations could not be repaired.");
             }
@@ -2495,20 +2490,16 @@ Selected folder
                 if !matches!(channel, "mcp:status" | "mcp:apply") {
                     parse::<()>(data.clone())?;
                 }
-                #[cfg(unix)]
-                return window
-                    .state::<crate::sidecar::Supervisor>()
-                    .call(
-                        "desktop.settings",
-                        json!({
-                            "channel": channel, "data": data, "binary": cli_binary()?,
-                            "home": window.app_handle().path().home_dir()?,
-                        }),
-                        Duration::from_secs(5),
-                        &[],
-                    )
-                    .map_err(|_| "Local MCP and CLI settings are unavailable.".into());
-                #[cfg(not(unix))]
+                #[cfg(target_os = "macos")]
+                return crate::settings::dispatch(
+                    channel,
+                    data,
+                    &cli_binary()?,
+                    &window.app_handle().path().home_dir()?,
+                    None,
+                )
+                .map_err(|_| "Local MCP and CLI settings are unavailable.".into());
+                #[cfg(not(target_os = "macos"))]
                 Err("Local MCP and CLI settings are unavailable.".into())
             }
             "auth:get-pending-callback" | "auth:tauri-begin" => {
@@ -2553,15 +2544,14 @@ Selected folder
                 ) {
                     return Ok(Value::Null);
                 }
-                window.state::<crate::sidecar::Supervisor>().call(
-                    "desktop.settings",
-                    json!({
-                        "channel": "mcp:migrate-electron", "data": agents, "binary": cli_binary()?,
-                        "profile": &self.data,
-                        "home": window.app_handle().path().home_dir()?,
-                    }),
-                    Duration::from_secs(5), &[],
-                ).map_err(|_| "Could not migrate Electron MCP connections.".into())
+                crate::settings::dispatch(
+                    "mcp:migrate-electron",
+                    json!(agents),
+                    &cli_binary()?,
+                    &window.app_handle().path().home_dir()?,
+                    Some(&self.data),
+                )
+                .map_err(|_| "Could not migrate Electron MCP connections.".into())
             }
             "projects:current" => {
                 parse::<()>(data)?;

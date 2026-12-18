@@ -867,7 +867,7 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
         use crate::{
             bridge::{Host, confirm, dapi_timeout},
             diagnostics::{Logs, Media, Screenshots},
-            sidecar::{Error, Supervisor},
+            sidecar::Error,
         };
         use tauri::Manager;
 
@@ -1025,13 +1025,7 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
                 }
                 Ok(reply)
             };
-            let callbacks = [("dapi:call", &call as &dyn Fn(Value) -> Result<Value, Error>)];
-            let result = app.state::<Supervisor>().call(
-                "mcp.request",
-                json!({"body": request, "version": env!("CARGO_PKG_VERSION")}),
-                deadline.saturating_duration_since(tokio::time::Instant::now()),
-                if report { &[] } else { &callbacks },
-            );
+            let result = crate::mcp::dispatch(&request, &call, deadline.into_std());
             // The issue can already exist by the time gh replies.
             if report {
                 return result;

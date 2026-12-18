@@ -17,12 +17,12 @@ import { resolveBun } from "./pinned-bun.mjs";
 const stage = fileURLToPath(new URL("../../apps/desktop-tauri2/target/sidecars/", import.meta.url));
 const entry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
 
-test("compiled sidecar lists and invokes DAPI, denies TCP BYOK and manages isolated CLI aliases", { timeout: 15000 }, async (t) => {
+test("compiled Bun oracle lists and invokes DAPI, denies TCP BYOK and manages isolated CLI aliases", { timeout: 15000 }, async (t) => {
   const bun = resolveBun();
   mkdirSync(stage, { recursive: true });
   const temp = mkdtempSync(join(stage, "mcp-test-"));
   const exe = join(temp, "agent-host");
-  execFileSync(bun, ["build", ...compileFlags, entry, "--outfile", exe], { cwd: temp });
+  execFileSync(bun, ["build", ...compileFlags, "--define", "ORBITAL_TAURI2_LEGACY_TEST=true", entry, "--outfile", exe], { cwd: temp });
   const proc = spawn(exe, [], { env: {}, stdio: ["pipe", "pipe", "ignore"] });
   const exited = once(proc, "close");
   t.after(async () => {

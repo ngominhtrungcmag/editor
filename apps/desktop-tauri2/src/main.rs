@@ -12,12 +12,16 @@ mod editors;
 mod identity;
 #[cfg(target_os = "macos")]
 mod macos_fullscreen;
+#[cfg(unix)]
+mod mcp;
 #[cfg(target_os = "macos")]
 #[cfg_attr(not(feature = "electron-cutover"), allow(dead_code))]
 mod migration;
 mod projects;
 mod scoped_fs;
 mod services;
+#[cfg(target_os = "macos")]
+mod settings;
 #[cfg(unix)]
 mod sidecar;
 mod startup;
@@ -441,17 +445,13 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
         eprintln!("Could not locate the bundled MCP helper or the agent configuration directory.");
         return false;
     };
-    let supervisor = sidecar::Supervisor::new(bin.clone());
-    let result = supervisor.call(
-        "desktop.settings",
-        serde_json::json!({
-            "channel": "mcp:rollback-electron", "data": agents, "binary": bin.join("orbital-cli"),
-            "profile": profile, "home": home,
-        }),
-        std::time::Duration::from_secs(15),
-        &[],
+    let result = settings::dispatch(
+        "mcp:rollback-electron",
+        serde_json::json!(agents),
+        &bin.join("orbital-cli"),
+        &home,
+        Some(profile),
     );
-    supervisor.shutdown();
     if let Ok(result) = result
         && let Some(failures) = result["failures"].as_array()
     {
@@ -741,6 +741,8 @@ fn run_app() {
             let host = app.state::<bridge::Host>();
             host.loading();
             host.stop();
+            #[cfg(unix)]
+            mcp::clear_previews();
             #[cfg(target_os = "macos")]
             if let Some(agent) = app.try_state::<vault::PrivateAgent>() {
                 agent.stop();
