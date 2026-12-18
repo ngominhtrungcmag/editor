@@ -978,16 +978,17 @@ fn run_byok_request(
         return Err("Select BYOK in the active desktop document.");
     }
     let poll = poll_args(channel, &data);
-    let invalid_input = |message: &str| {
-        Ok(json!({"error": {"code": "invalid-input", "message": message}}))
-    };
+    let invalid_input =
+        |message: &str| Ok(json!({"error": {"code": "invalid-input", "message": message}}));
     let valid = match channel {
         "credentials:test" => test && self::request(&data, None).is_ok(),
         "byok:jobs" | "byok:diagnostics" => data.is_null(),
         "byok:job" => poll.is_some(),
         "byok:generate" => {
             data.as_object().is_some_and(|fields| fields.len() == 3)
-                && data["provider"].as_str().is_some_and(|provider| PROVIDERS.contains(&provider))
+                && data["provider"]
+                    .as_str()
+                    .is_some_and(|provider| PROVIDERS.contains(&provider))
                 && data["input"].is_object()
                 && data.get("target").is_some()
         }
@@ -1006,7 +1007,9 @@ fn run_byok_request(
             || target.get("path") != Some(&Value::Null)
             || data["input"].get("output").is_some()
         {
-            return invalid_input("Paid jobs on Tauri require the default project library destination.");
+            return invalid_input(
+                "Paid jobs on Tauri require the default project library destination.",
+            );
         }
     }
     let images = if channel == "byok:generate" && !data["input"]["images"].is_null() {
@@ -1036,7 +1039,7 @@ fn run_byok_request(
             .get(index)
             .and_then(|image| image.get(offset..))
             .ok_or(Error::Denied)?;
-        if bytes.is_empty() || offset % (32 * 1024) != 0 {
+        if bytes.is_empty() || !offset.is_multiple_of(32 * 1024) {
             return Err(Error::Denied);
         }
         Ok(json!(STANDARD.encode(&bytes[..bytes.len().min(32 * 1024)])))
@@ -1133,14 +1136,14 @@ fn run_byok_request(
     };
     if owns_poll {
         let mut active = active_poll.lock().map_err(|_| busy)?;
-        if let Some(poll) = active.take() {
-            if let Some(cancel) = poll.cancel {
-                let _ = cancel.send(if poll.delivered {
-                    result.clone()
-                } else {
-                    Err(busy)
-                });
-            }
+        if let Some(poll) = active.take()
+            && let Some(cancel) = poll.cancel
+        {
+            let _ = cancel.send(if poll.delivered {
+                result.clone()
+            } else {
+                Err(busy)
+            });
         }
     }
     result
@@ -1437,16 +1440,27 @@ mod paid_rpc_tests {
             })
         };
         let credential = |_| Ok(json!("synthetic-fixture-key"));
-        let image = |_| Ok(json!("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/hWQAAAAASUVORK5CYII="));
+        let image = |_| {
+            Ok(json!(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/hWQAAAAASUVORK5CYII="
+            ))
+        };
         let cancel = |_| Ok(json!(false));
         let reverse = [
-            ("byok.binding", &binding as &dyn Fn(Value) -> Result<Value, crate::sidecar::Error>),
+            (
+                "byok.binding",
+                &binding as &dyn Fn(Value) -> Result<Value, crate::sidecar::Error>,
+            ),
             ("byok.credential", &credential),
             ("byok.input-chunk", &image),
             ("byok.cancel-pending", &cancel),
         ];
         let timeout = Duration::from_secs(2);
-        assert!(supervisor.call("runtime.ping", Value::Null, timeout, &[]).is_ok());
+        assert!(
+            supervisor
+                .call("runtime.ping", Value::Null, timeout, &[])
+                .is_ok()
+        );
         let request = |supervisor: &Supervisor, channel, data| {
             supervisor.call(
                 "desktop.byok",
@@ -1456,17 +1470,28 @@ mod paid_rpc_tests {
             )
         };
         assert_eq!(
-            request(&supervisor, "byok:generate", json!({
-                "provider": "runway",
-                "input": {"prompt": "Fixture", "images": [{"size": 68, "mediaType": "image/png"}]},
-                "target": {"kind": "library", "projectDir": project["dir"], "path": null}
-            })),
+            request(
+                &supervisor,
+                "byok:generate",
+                json!({
+                    "provider": "runway",
+                    "input": {"prompt": "Fixture", "images": [{"size": 68, "mediaType": "image/png"}]},
+                    "target": {"kind": "library", "projectDir": project["dir"], "path": null}
+                })
+            ),
             Err(crate::sidecar::Error::Timeout)
         );
         assert!(directory.join("mock-checkpoint-stalled-1").exists());
-        assert!(!confirm_paid_checkpoints(&supervisor, directory, Duration::from_millis(75)));
+        assert!(!confirm_paid_checkpoints(
+            &supervisor,
+            directory,
+            Duration::from_millis(75)
+        ));
         assert!(supervisor.has_session());
-        assert_eq!(std::fs::read_to_string(directory.join("mock-requests")).unwrap(), "POST\n");
+        assert_eq!(
+            std::fs::read_to_string(directory.join("mock-requests")).unwrap(),
+            "POST\n"
+        );
 
         std::fs::write(directory.join("mock-checkpoint-release-1"), "").unwrap();
         assert!(!confirm_paid_checkpoints(&supervisor, directory, timeout));
@@ -1478,7 +1503,10 @@ mod paid_rpc_tests {
         );
         for (channel, data) in [
             ("byok:job", json!({"id": oversized})),
-            ("credentials:test", json!({"provider": "fal", "extra": oversized})),
+            (
+                "credentials:test",
+                json!({"provider": "fal", "extra": oversized}),
+            ),
             ("byok:jobs", json!({"extra": oversized})),
             ("byok:diagnostics", json!({"extra": oversized})),
             ("byok:generate", json!({"input": {"prompt": oversized}})),
@@ -1499,12 +1527,20 @@ mod paid_rpc_tests {
                 &|| true,
                 &|_, _, _, _| panic!("invalid request reached credentials"),
                 &|_| panic!("invalid request reached import"),
-            ).unwrap();
+            )
+            .unwrap();
             assert_eq!(reply["error"]["code"], "invalid-input");
         }
         assert!(supervisor.has_session());
-        assert!(!confirm_paid_checkpoints(&supervisor, directory, Duration::from_millis(75)));
-        assert_eq!(std::fs::read_to_string(directory.join("mock-requests")).unwrap(), "POST\n");
+        assert!(!confirm_paid_checkpoints(
+            &supervisor,
+            directory,
+            Duration::from_millis(75)
+        ));
+        assert_eq!(
+            std::fs::read_to_string(directory.join("mock-requests")).unwrap(),
+            "POST\n"
+        );
         std::fs::write(directory.join("mock-checkpoint-release-2"), "").unwrap();
         assert!(confirm_paid_checkpoints(&supervisor, directory, timeout));
         supervisor.shutdown();
@@ -1516,7 +1552,10 @@ mod paid_rpc_tests {
         assert!(!jobs.to_string().contains("synthetic-fixture-key"));
         let polled = request(&restarted, "byok:job", json!({"id": id})).unwrap();
         assert_eq!(polled["data"]["status"], "running");
-        assert_eq!(std::fs::read_to_string(directory.join("mock-requests")).unwrap(), "POST\nGET\n");
+        assert_eq!(
+            std::fs::read_to_string(directory.join("mock-requests")).unwrap(),
+            "POST\nGET\n"
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { importTauriMedia } from './tauri-media-import';
+import { importTauriMedia, writeTauriAsset } from './tauri-media-import';
 
 const chunkBytes = 1024 * 1024;
 const selected = new File([new Uint8Array(17 * chunkBytes + 1)], 'clip.mp4');
@@ -76,4 +76,34 @@ it('sends no bytes or abort after a denied native confirmation', async () => {
 	invoke.mockImplementation((_command, { request: { id } }) => ({ id, ok: false, error: 'Import declined' }));
 	await expect(importTauriMedia(selected)).rejects.toThrow('Import declined');
 	expect(invoke).toHaveBeenCalledOnce();
+});
+
+it('writes binary data to the scoped destination in bounded chunks before closing', async () => {
+	const bytes = new Uint8Array(chunkBytes + 1).fill(0x80);
+	bytes[0] = 0;
+	bytes[chunkBytes] = 0xff;
+	const chunks: Buffer[] = [];
+	invoke.mockImplementation((_command, { request: { id, channel, data } }) => {
+		if (channel === 'file:write-open') {
+			expect(data).toEqual({ dir: '/project', path: 'assets/masks/video.mask', size: bytes.length });
+			return { id, ok: true, data: { id: 'write' } };
+		}
+		expect(data.id).toBe('write');
+		if (channel === 'file:write-chunk') chunks.push(Buffer.from(data.base64, 'base64'));
+		if (channel === 'file:write-close') expect(chunks.map((chunk) => chunk.length)).toEqual([chunkBytes, 1]);
+		return { id, ok: true, data: null };
+	});
+	await writeTauriAsset('/project', 'assets/masks/video.mask', new Blob([bytes]));
+	expect(Buffer.concat(chunks).equals(Buffer.from(bytes))).toBe(true);
+	expect(invoke.mock.lastCall?.[1].request.channel).toBe('file:write-close');
+});
+
+it.each(['file:write-chunk', 'file:write-close'])('aborts an asset write when %s fails', async (failure) => {
+	invoke.mockImplementation((_command, { request: { id, channel } }) => {
+		if (channel === 'file:write-open') return { id, ok: true, data: { id: 'write' } };
+		if (channel === failure) return { id, ok: false, error: 'Write failed' };
+		return { id, ok: true, data: null };
+	});
+	await expect(writeTauriAsset('/project', 'assets/video.mask', new Blob(['x']))).rejects.toThrow('Write failed');
+	expect(invoke.mock.lastCall?.[1].request).toMatchObject({ channel: 'file:write-abort', data: { id: 'write' } });
 });

@@ -1,7 +1,7 @@
 use crate::{
     LocalServices, analytics, auth, compiler,
     projects::{MEDIA_FOLDER, Project, RecentMatch, Snapshot, millis},
-    scoped_fs::{Folder, Result, UnsupportedExchange, is_import, mark_import},
+    scoped_fs::{Folder, Result, UnsupportedExchange, checked_relative, is_import, mark_import},
     startup::Document,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -32,11 +32,11 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 #[path = "clipboard.rs"]
 mod clipboard;
 #[cfg(target_os = "macos")]
-#[path = "finder_drop.rs"]
-mod finder_drop;
-#[cfg(target_os = "macos")]
 #[path = "export_save.rs"]
 mod export_save;
+#[cfg(target_os = "macos")]
+#[path = "finder_drop.rs"]
+mod finder_drop;
 
 const FALLBACK: &str = "This desktop operation requires npm run dev:desktop:electron.";
 const CHUNK_SIZE: usize = 1024 * 1024;
@@ -265,6 +265,8 @@ struct TransferChunk {
 struct Transfer {
     id: uuid::Uuid,
     file: File,
+    original: rustix::fs::Stat,
+    remaining: u64,
 }
 
 #[derive(Deserialize)]
@@ -356,6 +358,20 @@ struct ImportChunk {
     base64: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssetWriteOpen {
+    dir: PathBuf,
+    path: PathBuf,
+    size: u64,
+}
+
+struct AssetWrite {
+    parent: PathBuf,
+    baseline: Option<(File, rustix::fs::Stat)>,
+    stage: MediaImport,
+}
+
 struct MediaImport {
     folder: Folder,
     staged: Option<PathBuf>,
@@ -364,6 +380,26 @@ struct MediaImport {
     size: u64,
     received: u64,
     digest: Option<[u8; 32]>,
+}
+
+impl MediaImport {
+    fn decode_chunk(&self, base64: String) -> Result<Vec<u8>> {
+        if base64.is_empty() || base64.len() > MAX_CHUNK_BASE64 {
+            return Err("Invalid media import chunk size.".into());
+        }
+        let bytes = STANDARD.decode(base64)?;
+        let next = self.received + bytes.len() as u64;
+        if bytes.len() > CHUNK_SIZE || next > self.size {
+            return Err("Media import chunk exceeds the remaining size or 1 MiB.".into());
+        }
+        Ok(bytes)
+    }
+
+    fn append_chunk(&mut self, bytes: &[u8]) -> Result<()> {
+        self.file.write_all(bytes)?;
+        self.received += bytes.len() as u64;
+        Ok(())
+    }
 }
 
 fn digest_matches(file: &File, size: u64, expected: [u8; 32]) -> Result<bool> {
@@ -399,8 +435,18 @@ struct Compose {
     transform: [f64; 9],
 }
 
+#[cfg(all(test, unix))]
+type QueueTest<T> = Box<dyn FnOnce(&T, &mut Option<Project>) + Send>;
+
+struct QueuedRequest {
+    window: Window,
+    envelope: Envelope,
+    clear_generation: Option<u64>,
+    reply: InvokeResolver,
+}
+
 enum Work {
-    Request(Window, Envelope, Option<u64>, InvokeResolver),
+    Request(Box<QueuedRequest>),
     WakeLoad,
     Changed(uuid::Uuid, PathBuf, Vec<PathBuf>),
     DapiCall(
@@ -425,9 +471,9 @@ enum Work {
     DapiCancel(uuid::Uuid),
     DapiInvalidate,
     #[cfg(all(test, target_os = "macos"))]
-    FinderQueueTest(Box<dyn FnOnce(&finder_drop::Drops, &mut Option<Project>) + Send>),
+    FinderQueueTest(QueueTest<finder_drop::Drops>),
     #[cfg(all(test, unix))]
-    ChatHistoryQueueTest(Box<dyn FnOnce(&Closing, &mut Option<Project>) + Send>),
+    ChatHistoryQueueTest(QueueTest<Closing>),
     Stop,
 }
 
@@ -737,7 +783,7 @@ impl WorkQueue {
         )
     }
 
-    fn try_send(&self, job: Work) -> std::result::Result<(), mpsc::TrySendError<Work>> {
+    fn try_send(&self, job: Work) -> std::result::Result<(), Box<mpsc::TrySendError<Work>>> {
         #[cfg(target_os = "macos")]
         if let Some(update) = &self.update {
             // Admission and install share this lock. Count accepted work until it finishes.
@@ -746,7 +792,7 @@ impl WorkQueue {
             *pending += 1;
             return Ok(());
         }
-        self.sender.try_send(job)
+        self.sender.try_send(job).map_err(Box::new)
     }
 }
 
@@ -760,7 +806,10 @@ struct UpdateWork {
 #[cfg(target_os = "macos")]
 impl UpdateWork {
     fn try_idle(&self) -> Option<std::sync::MutexGuard<'_, usize>> {
-        self.pending.try_lock().ok().filter(|pending| **pending == 0)
+        self.pending
+            .try_lock()
+            .ok()
+            .filter(|pending| **pending == 0)
     }
 
     fn finished(&self) {
@@ -832,7 +881,9 @@ impl DocumentAdmission {
         generation: u64,
         send: &mut dyn FnMut() -> std::io::Result<usize>,
     ) -> Option<std::io::Result<usize>> {
-        self.check_chat_history(token, generation).is_ok().then(send)
+        self.check_chat_history(token, generation)
+            .is_ok()
+            .then(send)
     }
 
     fn admits(&self, token: Option<uuid::Uuid>) -> bool {
@@ -910,6 +961,7 @@ impl Host {
                     watch: None,
                     transfer: None,
                     imports: BTreeMap::new(),
+                    asset_writes: BTreeMap::new(),
                     #[cfg(target_os = "macos")]
                     exports,
                     closing: close_ready,
@@ -926,6 +978,7 @@ impl Host {
                     if let Some((generation, window, url)) = worker_loads.take() {
                         *worker_generation.lock().unwrap() = None;
                         dapi.clear();
+                        state.asset_writes.clear();
                         #[cfg(target_os = "macos")]
                         state.exports.reset();
                         let previous = document.token();
@@ -937,15 +990,13 @@ impl Host {
                         worker_drops.set_scope(&document, state.project.as_ref());
                     }
                     match job {
-                        Work::Request(
-                            window,
-                            Envelope {
-                                document: token,
-                                request,
-                            },
-                            _clear_generation,
-                            reply,
-                        ) => {
+                        Work::Request(job) => {
+                            let QueuedRequest {
+                                window,
+                                envelope: Envelope { document: token, request },
+                                clear_generation: _clear_generation,
+                                reply,
+                            } = *job;
                             let admitted = document.admits(token)
                                 && worker_navigation.admission.lock().unwrap().admits(token);
                             #[cfg(target_os = "macos")]
@@ -1077,7 +1128,7 @@ impl Host {
                                         let dir = project.path.clone();
                                         candidate = Some(project);
                                         if state.request(
-                                            &window, &events, &worker_navigation, &mut document,
+                                            RequestContext { window: &window, events: &events, navigation: &worker_navigation }, &mut document,
                                             &mut candidate, "projects:switch", json!({ "dir": dir }), None,
                                         ).is_err() {
                                             *worker_generation.lock().unwrap() = generation;
@@ -1120,9 +1171,7 @@ impl Host {
                                     }).map(|_| transfer)
                                 });
                                 let response = state.request(
-                                    &window,
-                                    &events,
-                                    &worker_navigation,
+                                    RequestContext { window: &window, events: &events, navigation: &worker_navigation },
                                     &mut document,
                                     &mut candidate,
                                     &request.channel,
@@ -1211,7 +1260,7 @@ impl Host {
                     #[cfg(target_os = "macos")]
                     if let Some(update) = &update {
                         update.work.writes_pending.store(
-                            !state.imports.is_empty() || state.project.as_ref().is_some_and(|project| project.write_failed),
+                            !state.imports.is_empty() || !state.asset_writes.is_empty() || state.project.as_ref().is_some_and(|project| project.write_failed),
                             std::sync::atomic::Ordering::Relaxed,
                         );
                     }
@@ -1309,7 +1358,11 @@ impl Host {
     }
 
     pub fn navigation_allowed(&self) {
-        self.navigation.admission.lock().unwrap().cancel_chat_history();
+        self.navigation
+            .admission
+            .lock()
+            .unwrap()
+            .cancel_chat_history();
     }
 
     pub fn loading(&self) {
@@ -1330,7 +1383,8 @@ impl Host {
         drop(pending);
         #[cfg(target_os = "macos")]
         self.drops.listen(&window);
-        self.page_loads.publish(&self.queue, (generation, window, url));
+        self.page_loads
+            .publish(&self.queue, (generation, window, url));
     }
 
     pub fn stop(&self) {
@@ -1370,7 +1424,9 @@ impl Host {
             || state.attempt.is_some()
             || state.clearing_chat_history
             || self.queue.update.as_ref().is_some_and(|update| {
-                update.writes_pending.load(std::sync::atomic::Ordering::Relaxed)
+                update
+                    .writes_pending
+                    .load(std::sync::atomic::Ordering::Relaxed)
             })
     }
 
@@ -1400,9 +1456,12 @@ impl Host {
             #[cfg(unix)]
             {
                 // Keep the quit deadline unarmed while the clear awaits consent or persistence.
-                let state = closing.changed.wait_while(closing.state.lock().unwrap(), |state| {
-                    state.clearing_chat_history && !state.stopped
-                }).unwrap();
+                let state = closing
+                    .changed
+                    .wait_while(closing.state.lock().unwrap(), |state| {
+                        state.clearing_chat_history && !state.stopped
+                    })
+                    .unwrap();
                 if state.stopped {
                     return;
                 }
@@ -1552,7 +1611,7 @@ fn cli_binary() -> Result<PathBuf> {
     feature = "custom-protocol"
 ))]
 pub(crate) fn repair_settings(app: &AppHandle) {
-    if app.config().identifier != "studio.diffusion.orbital.tauri2" {
+    if app.config().identifier != "studio.orbital.editor" {
         return;
     }
     let app = app.clone();
@@ -1568,16 +1627,13 @@ pub(crate) fn repair_settings(app: &AppHandle) {
             {
                 return Ok(());
             }
-            let bin_dir = binary.parent().ok_or("The bundled CLI directory is unavailable.")?;
-            let supervisor = crate::sidecar::Supervisor::new(bin_dir.to_path_buf());
-            let result = supervisor.call(
-                "desktop.settings",
-                json!({"channel": "settings:repair", "data": null, "binary": binary, "executable": executable, "home": home}),
-                Duration::from_secs(5),
-                &[],
-            );
-            supervisor.shutdown();
-            let result = result.map_err(|_| "The local settings sidecar is unavailable.")?;
+            let result = crate::settings::dispatch(
+                "settings:repair",
+                Value::Null,
+                &binary,
+                &home,
+                Some(&executable),
+            )?;
             if result["failures"].as_u64().unwrap_or_default() != 0 {
                 eprintln!("Some existing Orbital CLI or MCP registrations could not be repaired.");
             }
@@ -1587,6 +1643,47 @@ pub(crate) fn repair_settings(app: &AppHandle) {
             eprintln!("Orbital CLI and MCP startup repair is unavailable.");
         }
     });
+}
+
+fn is_asset_cache_entry(path: &Path) -> bool {
+    if checked_relative(path).is_err() || path.components().count() != 3 {
+        return false;
+    }
+    let mut parts = path.iter();
+    if parts.next().and_then(|part| part.to_str()) != Some("cache") {
+        return false;
+    }
+    let extension = match parts.next().and_then(|part| part.to_str()) {
+        Some("thumbnails") => "webp",
+        Some("peaks" | "waveforms") => "u8",
+        _ => return false,
+    };
+    let name = Path::new(parts.next().unwrap());
+    name.to_str().is_some_and(|name| {
+        !name.starts_with('.') && !name.contains(':') && !name.chars().any(char::is_control)
+    }) && name.extension().is_some_and(|value| value == extension)
+}
+
+fn readable_project_file<'a>(project: &Project, input: &'a Path) -> Result<&'a Path> {
+    let relative = input.strip_prefix(&project.path).unwrap_or(input);
+    if is_asset_cache_entry(relative) {
+        return Ok(relative);
+    }
+    project.media_path(input)
+}
+
+fn is_reserved_paid_asset(path: &Path) -> bool {
+    // Exact paid output names are published only by the digest-verified import.
+    path.parent() == Some(Path::new(MEDIA_FOLDER))
+        && path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|stem| {
+                let stem = stem.to_ascii_lowercase();
+                stem.strip_prefix("image-").is_some_and(|suffix| {
+                    uuid::Uuid::try_parse(suffix.get(..36).unwrap_or_default()).is_ok()
+                })
+            })
 }
 
 fn supported_media_extension(extension: &str) -> bool {
@@ -1736,7 +1833,10 @@ pub fn main_request(invoke: Invoke) -> bool {
     let payload = invoke.message.payload();
     if let InvokeBody::Json(body) = payload
         && let Some(request) = body.get("request")
-        && request.get("channel").and_then(Value::as_str) == Some("file:import-chunk")
+        && matches!(
+            request.get("channel").and_then(Value::as_str),
+            Some("file:import-chunk" | "file:write-chunk")
+        )
         && request["data"]["base64"]
             .as_str()
             .is_some_and(|value| value.len() > MAX_CHUNK_BASE64)
@@ -1747,7 +1847,7 @@ pub fn main_request(invoke: Invoke) -> bool {
                 .filter(|id| id.len() <= 128)
                 .unwrap_or_default()
                 .into(),
-            Err("Media import chunk exceeds 1 MiB.".into()),
+            Err("File chunk exceeds 1 MiB.".into()),
         ));
         return true;
     }
@@ -1783,9 +1883,14 @@ pub fn main_request(invoke: Invoke) -> bool {
     };
     let request = &envelope.request;
     if cfg!(feature = "updater-fixture")
-        && !matches!(request.channel.as_str(), "window:document-ready" | "window:set-busy")
+        && !matches!(
+            request.channel.as_str(),
+            "window:document-ready" | "window:set-busy"
+        )
     {
-        invoke.resolver.reject("Unavailable in the updater fixture.");
+        invoke
+            .resolver
+            .reject("Unavailable in the updater fixture.");
         return true;
     }
     if request.id.is_empty() || request.id.len() > 128 || request.channel.len() > 80 {
@@ -1803,8 +1908,12 @@ pub fn main_request(invoke: Invoke) -> bool {
     // Retire the ticket immediately so the copy can stop between writes.
     #[cfg(target_os = "macos")]
     if request.channel == "finder-drop:cancel" {
-        let response = host.drops.cancel_ticket(envelope.document, request.data.clone());
-        invoke.resolver.resolve(reply_value(request.id.clone(), response));
+        let response = host
+            .drops
+            .cancel_ticket(envelope.document, request.data.clone());
+        invoke
+            .resolver
+            .resolve(reply_value(request.id.clone(), response));
         return true;
     }
     // The project worker is waiting for this receipt and cannot service its queue.
@@ -1822,17 +1931,29 @@ pub fn main_request(invoke: Invoke) -> bool {
     let clear_generation = (request.channel == "projects:clear-chat-history")
         .then(|| host.navigation.admission.lock().unwrap().clear_generation);
     let queue = host.queue.clone();
-    if let Err(
-        mpsc::TrySendError::Full(Work::Request(_, envelope, _, reply))
-        | mpsc::TrySendError::Disconnected(Work::Request(_, envelope, _, reply)),
-    ) = queue.try_send(Work::Request(window, envelope, clear_generation, invoke.resolver))
+    if let Err(error) = queue.try_send(Work::Request(Box::new(QueuedRequest {
+        window,
+        envelope,
+        clear_generation,
+        reply: invoke.resolver,
+    }))) && let mpsc::TrySendError::Full(Work::Request(job))
+    | mpsc::TrySendError::Disconnected(Work::Request(job)) = *error
     {
+        let QueuedRequest {
+            envelope, reply, ..
+        } = *job;
         reply.resolve(reply_value(
             envelope.request.id,
             Err("The desktop project queue is busy or closed.".into()),
         ));
     }
     true
+}
+
+struct RequestContext<'a> {
+    window: &'a Window,
+    events: &'a WorkQueue,
+    navigation: &'a Navigation,
 }
 
 struct Session {
@@ -1845,6 +1966,7 @@ struct Session {
     watch: Option<(uuid::Uuid, RecommendedWatcher)>,
     transfer: Option<Transfer>,
     imports: BTreeMap<uuid::Uuid, MediaImport>,
+    asset_writes: BTreeMap<uuid::Uuid, AssetWrite>,
     closing: Closing,
     #[cfg(target_os = "macos")]
     activity: Activity,
@@ -1883,6 +2005,9 @@ impl Session {
         if self.exports.busy() {
             return Err("Finish or cancel the export before switching projects.".into());
         }
+        if !self.asset_writes.is_empty() {
+            return Err("Finish or cancel asset writes before switching projects.".into());
+        }
         if !self.imports.is_empty() {
             return Err("Finish or cancel media imports before switching projects.".into());
         }
@@ -1907,9 +2032,11 @@ impl Session {
 
     fn request(
         &mut self,
-        window: &Window,
-        events: &WorkQueue,
-        navigation: &Navigation,
+        RequestContext {
+            window,
+            events,
+            navigation,
+        }: RequestContext<'_>,
         document: &mut Document,
         candidate: &mut Option<Project>,
         channel: &str,
@@ -1979,8 +2106,8 @@ impl Session {
                             return Ok(Value::Null);
                         };
                         let mut project = self.open_recent(&path.into_path()?)?;
-                        if let Some(recent) = recent.as_ref() {
-                            if !recent.locate(&mut project, |previous, selected| {
+                        if let Some(recent) = recent.as_ref()
+                            && !recent.locate(&mut project, |previous, selected| {
                                 confirm(
                                     window,
                                     "Link this project folder?",
@@ -1993,7 +2120,6 @@ impl Session {
                                 )
                             })? {
                                 return Ok(Value::Null);
-                            }
                         }
                         #[cfg(target_os = "macos")]
                         if let Some(recent) = recent.as_ref()
@@ -2254,7 +2380,11 @@ Selected folder
                 crate::window_ui::set_project(window.app_handle(), None);
                 *document = next;
                 if let Some(generation) = loaded {
-                    navigation.admission.lock().unwrap().publish(generation, document.token());
+                    navigation
+                        .admission
+                        .lock()
+                        .unwrap()
+                        .publish(generation, document.token());
                 }
                 Ok(Value::Null)
             }
@@ -2317,7 +2447,8 @@ Selected folder
                 parse::<()>(data)?;
                 #[cfg(unix)]
                 {
-                    window.state::<crate::sidecar::Supervisor>()
+                    window
+                        .state::<crate::sidecar::Supervisor>()
                         .chat_endpoint(chat_data_dir(window)?, chat_cli())
                         .map_err(|_| "The local agent host is unavailable.".into())
                 }
@@ -2359,20 +2490,16 @@ Selected folder
                 if !matches!(channel, "mcp:status" | "mcp:apply") {
                     parse::<()>(data.clone())?;
                 }
-                #[cfg(unix)]
-                return window
-                    .state::<crate::sidecar::Supervisor>()
-                    .call(
-                        "desktop.settings",
-                        json!({
-                            "channel": channel, "data": data, "binary": cli_binary()?,
-                            "home": window.app_handle().path().home_dir()?,
-                        }),
-                        Duration::from_secs(5),
-                        &[],
-                    )
-                    .map_err(|_| "Local MCP and CLI settings are unavailable.".into());
-                #[cfg(not(unix))]
+                #[cfg(target_os = "macos")]
+                return crate::settings::dispatch(
+                    channel,
+                    data,
+                    &cli_binary()?,
+                    &window.app_handle().path().home_dir()?,
+                    None,
+                )
+                .map_err(|_| "Local MCP and CLI settings are unavailable.".into());
+                #[cfg(not(target_os = "macos"))]
                 Err("Local MCP and CLI settings are unavailable.".into())
             }
             "auth:get-pending-callback" | "auth:tauri-begin" => {
@@ -2417,15 +2544,14 @@ Selected folder
                 ) {
                     return Ok(Value::Null);
                 }
-                window.state::<crate::sidecar::Supervisor>().call(
-                    "desktop.settings",
-                    json!({
-                        "channel": "mcp:migrate-electron", "data": agents, "binary": cli_binary()?,
-                        "profile": &self.data,
-                        "home": window.app_handle().path().home_dir()?,
-                    }),
-                    Duration::from_secs(5), &[],
-                ).map_err(|_| "Could not migrate Electron MCP connections.".into())
+                crate::settings::dispatch(
+                    "mcp:migrate-electron",
+                    json!(agents),
+                    &cli_binary()?,
+                    &window.app_handle().path().home_dir()?,
+                    Some(&self.data),
+                )
+                .map_err(|_| "Could not migrate Electron MCP connections.".into())
             }
             "projects:current" => {
                 parse::<()>(data)?;
@@ -2692,6 +2818,10 @@ Selected folder
                 self.cancel_transfer(id);
                 Ok(Value::Null)
             }
+            "file:write-open" => self.asset_write_open(parse(data)?),
+            "file:write-chunk" => self.asset_write_chunk(parse(data)?),
+            "file:write-close" => self.asset_write_close(parse::<TransferChunk>(data)?.id),
+            "file:write-abort" => self.asset_write_abort(parse::<TransferChunk>(data)?.id),
             "file:import-chunk" => self.import_chunk(parse(data)?),
             "file:import-close" => {
                 let TransferChunk { id } = parse(data)?;
@@ -2801,7 +2931,8 @@ Selected folder
                     .as_ref()
                     .is_none_or(|project| !project.write_failed);
                 if let Some(attempt) = self.closing.state.lock().unwrap().attempt.as_mut() {
-                    let ready = ok && saved && self.imports.is_empty();
+                    let ready =
+                        ok && saved && self.imports.is_empty() && self.asset_writes.is_empty();
                     #[cfg(target_os = "macos")]
                     let ready = ready && !self.exports.busy() && !self.activity.busy();
                     if attempt.answer(id, ready, Instant::now()) {
@@ -3046,7 +3177,11 @@ Selected folder
 
     fn media(&mut self, channel: &str, Media { dir, source }: Media) -> Result<Value> {
         let project = self.active(&dir)?;
-        let path = project.media_path(&source)?;
+        let path = if channel == "projects:fs-stat" {
+            readable_project_file(project, &source)?
+        } else {
+            project.media_path(&source)?
+        };
         let stat = match project.root.metadata(path) {
             Ok(stat) => stat,
             Err(error)
@@ -3114,8 +3249,11 @@ Selected folder
             );
         }
         let name = Path::new(relative.file_name().unwrap());
-        let extension = name.extension().and_then(|extension| extension.to_str())
-            .ok_or("Only imported media can be moved to trash.")?.to_ascii_lowercase();
+        let extension = name
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .ok_or("Only imported media can be moved to trash.")?
+            .to_ascii_lowercase();
         if extension == "ts" || !supported_media_extension(&extension) {
             return Err("Only imported media can be moved to trash.".into());
         }
@@ -3158,7 +3296,7 @@ Selected folder
         }
         let project = self.project.as_ref().ok_or("Open a project first.")?;
         project.authorize(&project.path)?;
-        let path = project.media_path(&request.absolute_path)?;
+        let path = readable_project_file(project, &request.absolute_path)?;
         let file = project
             .root
             .open_file(path)?
@@ -3168,8 +3306,15 @@ Selected folder
             .and_then(|name| name.to_str())
             .ok_or("Invalid media file name.")?;
         let id = uuid::Uuid::new_v4();
-        let mtime = millis(&rustix::fs::fstat(&file)?);
-        self.transfer = Some(Transfer { id, file });
+        let original = rustix::fs::fstat(&file)?;
+        let mtime = millis(&original);
+        let remaining = u64::try_from(original.st_size)?;
+        self.transfer = Some(Transfer {
+            id,
+            file,
+            original,
+            remaining,
+        });
         Ok(json!({ "id": id, "name": name, "mtime": mtime }))
     }
 
@@ -3182,14 +3327,195 @@ Selected folder
             return Err("Unknown project file transfer.".into());
         };
         let mut bytes = Vec::with_capacity(CHUNK_SIZE);
-        let read = (&mut transfer.file)
-            .take(CHUNK_SIZE as u64)
-            .read_to_end(&mut bytes);
+        let read = (|| -> Result<()> {
+            let count = (&mut transfer.file)
+                .take(CHUNK_SIZE as u64)
+                .read_to_end(&mut bytes)? as u64;
+            let current = rustix::fs::fstat(&transfer.file)?;
+            let original = &transfer.original;
+            if current.st_size != original.st_size
+                || current.st_mtime != original.st_mtime
+                || current.st_mtime_nsec != original.st_mtime_nsec
+                || count != transfer.remaining.min(CHUNK_SIZE as u64)
+            {
+                return Err(
+                    "Project media changed while it was being read. Retry the read.".into(),
+                );
+            }
+            transfer.remaining -= count;
+            Ok(())
+        })();
         if read.is_err() || bytes.is_empty() {
             self.transfer = None;
         }
         read?;
         Ok(json!({ "base64": STANDARD.encode(&bytes), "done": bytes.is_empty() }))
+    }
+
+    fn asset_write_open(&mut self, request: AssetWriteOpen) -> Result<Value> {
+        let AssetWriteOpen { dir, path, size } = request;
+        if size > MAX_IMPORT_SIZE || self.asset_writes.len() >= MAX_IMPORTS {
+            return Err("Asset write exceeds the file size or open write limit.".into());
+        }
+        let project = self.active(&dir)?;
+        checked_relative(&path)?;
+        if !is_asset_cache_entry(&path) {
+            project.media_path(&path)?;
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if !path.starts_with(MEDIA_FOLDER)
+                || path.components().count() < 2
+                || extension == "ts"
+                || !supported_media_extension(&extension)
+                || path
+                    .file_name()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("package.json"))
+                || is_reserved_paid_asset(&path)
+            {
+                return Err("Write destination is outside the project asset scope.".into());
+            }
+        }
+        if path.as_os_str().as_encoded_bytes().contains(&b':')
+            || path
+                .to_str()
+                .is_none_or(|text| text.chars().any(char::is_control))
+        {
+            return Err("Invalid asset write path.".into());
+        }
+        let parent = path.parent().unwrap().to_path_buf();
+        let mut parts = parent.iter();
+        let first = Path::new(parts.next().unwrap());
+        let mut folder = if project.root.metadata(first)?.is_some() {
+            project.root.child(first)?
+        } else {
+            project.root.make_child(first)?
+        };
+        for part in parts {
+            let part = Path::new(part);
+            folder = if folder.metadata(part)?.is_some() {
+                folder.child(part)?
+            } else {
+                folder.make_child(part)?
+            };
+        }
+        let name = PathBuf::from(path.file_name().unwrap());
+        let baseline = folder
+            .open_file(&name)?
+            .map(|file| {
+                let stat = rustix::fs::fstat(&file)?;
+                folder.check_media(&name, &stat)?;
+                Result::Ok((file, stat))
+            })
+            .transpose()?;
+        let id = uuid::Uuid::new_v4();
+        let staged = PathBuf::from(format!(".orbital-recovery-{id}"));
+        let file = folder.create_file(&staged)?;
+        self.asset_writes.insert(
+            id,
+            AssetWrite {
+                parent,
+                baseline,
+                stage: MediaImport {
+                    folder,
+                    staged: Some(staged),
+                    name,
+                    file,
+                    size,
+                    received: 0,
+                    digest: None,
+                },
+            },
+        );
+        Ok(json!({ "id": id }))
+    }
+
+    fn asset_write_chunk(&mut self, ImportChunk { id, base64 }: ImportChunk) -> Result<Value> {
+        let mut write = self
+            .asset_writes
+            .remove(&id)
+            .ok_or("Unknown asset write.")?;
+        self.check_asset_write(&write)?;
+        let bytes = write.stage.decode_chunk(base64)?;
+        write.stage.append_chunk(&bytes)?;
+        self.asset_writes.insert(id, write);
+        Ok(Value::Null)
+    }
+
+    fn asset_write_close(&mut self, id: uuid::Uuid) -> Result<Value> {
+        let mut write = self
+            .asset_writes
+            .remove(&id)
+            .ok_or("Unknown asset write.")?;
+        if write.stage.received != write.stage.size {
+            return Err("Asset write did not reach its declared size.".into());
+        }
+        self.check_asset_write(&write)?;
+        let stage = &mut write.stage;
+        if write.parent == Path::new(MEDIA_FOLDER) {
+            let mark = match &write.baseline {
+                Some((file, _)) => is_import(file, &stage.name)?,
+                None => true,
+            };
+            if mark {
+                mark_import(&stage.file, &stage.name)?;
+            }
+        }
+        stage.file.sync_all()?;
+        let staged = stage.staged.as_deref().unwrap();
+        if let Some((file, baseline)) = &write.baseline {
+            stage.folder.check_media(&stage.name, baseline)?;
+            stage.folder.rename(staged, &stage.name, true)?;
+            // Preserve a concurrent replacement if another process won the race before exchange.
+            let cleanup = stage
+                .folder
+                .check_media(staged, baseline)
+                .and_then(|()| stage.folder.unlink_file(staged, file));
+            if let Err(error) = cleanup {
+                return Err(format!(
+                    "{error} The displaced file is preserved at {}.",
+                    write.parent.join(staged).display()
+                )
+                .into());
+            }
+        } else {
+            stage.folder.rename(staged, &stage.name, false)?;
+        }
+        stage.staged = None;
+        stage
+            .folder
+            .check_file(&stage.name, &stage.file, stage.size)?;
+        Ok(Value::Null)
+    }
+
+    fn asset_write_abort(&mut self, id: uuid::Uuid) -> Result<Value> {
+        if let Some(mut write) = self.asset_writes.remove(&id) {
+            let stage = &mut write.stage;
+            stage
+                .folder
+                .unlink_file(stage.staged.as_deref().unwrap(), &stage.file)?;
+            stage.staged = None;
+        }
+        Ok(Value::Null)
+    }
+
+    fn check_asset_write(&self, write: &AssetWrite) -> Result<()> {
+        let project = self.project.as_ref().ok_or("Open a project first.")?;
+        project.authorize(&project.path)?;
+        let stage = &write.stage;
+        if !stage
+            .folder
+            .same_directory(&project.root.child(&write.parent)?)?
+        {
+            return Err("Project asset folder changed during write.".into());
+        }
+        stage.folder.check_file(
+            stage.staged.as_deref().unwrap(),
+            &stage.file,
+            stage.received,
+        )
     }
 
     fn import_open(
@@ -3290,17 +3616,9 @@ Selected folder
     fn import_chunk(&mut self, request: ImportChunk) -> Result<Value> {
         let ImportChunk { id, base64 } = request;
         let mut import = self.imports.remove(&id).ok_or("Unknown media import.")?;
-        if base64.is_empty() || base64.len() > MAX_CHUNK_BASE64 {
-            return Err("Invalid media import chunk size.".into());
-        }
-        let bytes = STANDARD.decode(base64)?;
-        let next = import.received + bytes.len() as u64;
-        if bytes.len() > CHUNK_SIZE || next > import.size {
-            return Err("Media import chunk exceeds the remaining size or 1 MiB.".into());
-        }
+        let bytes = import.decode_chunk(base64)?;
         self.check_import(&import)?;
-        import.file.write_all(&bytes)?;
-        import.received = next;
+        import.append_chunk(&bytes)?;
         self.imports.insert(id, import);
         Ok(Value::Null)
     }
@@ -3506,7 +3824,11 @@ fn recover_exchange(
 
 #[cfg(unix)]
 fn chat_data_dir(window: &Window) -> Result<PathBuf> {
-    Ok(window.app_handle().path().app_local_data_dir()?.join("agent-chat"))
+    Ok(window
+        .app_handle()
+        .path()
+        .app_local_data_dir()?
+        .join("agent-chat"))
 }
 
 #[cfg(unix)]
@@ -3527,25 +3849,44 @@ fn clear_chat_history(
     data: &Path,
     recent: RecentProject,
 ) -> Result<Value> {
-    let current_document = || admission.lock().unwrap().check_chat_history(token, generation);
-    let Some(project_id) = confirmed_chat_history_target(data, &recent, current_document, |path| {
-        let proceed = "Clear Chat History";
-        let response = window.dialog()
-            .message(format!("Permanently remove chat history for the project at\n\n{path:?}"))
-            .title("Clear chat history?")
-            .parent(window)
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(proceed.into(), "Cancel".into()))
-            .blocking_show_with_result();
-        Ok(matches!(response, MessageDialogResult::Custom(label) if label == proceed))
-    })? else {
+    let current_document = || {
+        admission
+            .lock()
+            .unwrap()
+            .check_chat_history(token, generation)
+    };
+    let Some(project_id) =
+        confirmed_chat_history_target(data, &recent, current_document, |path| {
+            let proceed = "Clear Chat History";
+            let response = window
+                .dialog()
+                .message(format!(
+                    "Permanently remove chat history for the project at\n\n{path:?}"
+                ))
+                .title("Clear chat history?")
+                .parent(window)
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    proceed.into(),
+                    "Cancel".into(),
+                ))
+                .blocking_show_with_result();
+            Ok(matches!(response, MessageDialogResult::Custom(label) if label == proceed))
+        })?
+    else {
         return Ok(Value::Null);
     };
-    window.state::<crate::sidecar::Supervisor>()
+    window
+        .state::<crate::sidecar::Supervisor>()
         .clear_chat_history(chat_data_dir(window)?, chat_cli(), &project_id, &|send| {
-            admission.lock().unwrap().send_chat_history(token, generation, send)
+            admission
+                .lock()
+                .unwrap()
+                .send_chat_history(token, generation, send)
         })
-        .map_err(|_| "Could not clear project chat history. Try again to verify what remains.".into())
+        .map_err(|_| {
+            "Could not clear project chat history. Try again to verify what remains.".into()
+        })
 }
 
 #[cfg(unix)]
@@ -3694,13 +4035,19 @@ mod tests {
         let (entered, confirming) = mpsc::sync_channel(1);
         let (approve, approval) = mpsc::sync_channel(1);
 
-        assert!(host.queue.try_send(Work::FinderQueueTest(Box::new(move |drops, active| {
-            *active = Some(project);
-            drops.spawn(move || {
-                let _ = entered.send(());
-                let _ = approval.recv_timeout(Duration::from_secs(10));
-            }).unwrap();
-        }))).is_ok());
+        assert!(
+            host.queue
+                .try_send(Work::FinderQueueTest(Box::new(move |drops, active| {
+                    *active = Some(project);
+                    drops
+                        .spawn(move || {
+                            let _ = entered.send(());
+                            let _ = approval.recv_timeout(Duration::from_secs(10));
+                        })
+                        .unwrap();
+                })))
+                .is_ok()
+        );
         confirming.recv_timeout(Duration::from_secs(3))?;
         let scope = tauri::async_runtime::block_on(host.dapi_scope());
         let _ = approve.send(());
@@ -4127,18 +4474,24 @@ mod tests {
         let (advance, resume) = mpsc::sync_channel(1);
         let (started, pending) = mpsc::sync_channel(1);
 
-        assert!(host.queue.try_send(Work::ChatHistoryQueueTest(Box::new(move |closing, active| {
-            *active = Some(project);
-            let job = ChatHistoryClear::spawn(closing, move |clear| {
-                for step in ["confirmation", "RPC"] {
-                    phase.send(step)?;
-                    resume.recv_timeout(Duration::from_secs(10))?;
-                }
-                clear.check_running()?;
-                Ok(Value::Null)
-            });
-            assert!(started.send(job).is_ok());
-        }))).is_ok());
+        assert!(
+            host.queue
+                .try_send(Work::ChatHistoryQueueTest(Box::new(
+                    move |closing, active| {
+                        *active = Some(project);
+                        let job = ChatHistoryClear::spawn(closing, move |clear| {
+                            for step in ["confirmation", "RPC"] {
+                                phase.send(step)?;
+                                resume.recv_timeout(Duration::from_secs(10))?;
+                            }
+                            clear.check_running()?;
+                            Ok(Value::Null)
+                        });
+                        assert!(started.send(job).is_ok());
+                    }
+                )))
+                .is_ok()
+        );
         let job = pending.recv_timeout(Duration::from_secs(3))??;
         for step in ["confirmation", "RPC"] {
             assert_eq!(entered.recv_timeout(Duration::from_secs(3))?, step);
@@ -4171,11 +4524,22 @@ mod tests {
             id: info["id"].as_str().unwrap().into(),
             legacy_identity: None,
         };
-        assert_eq!(confirmed_chat_history_target(&data, &recent, || Ok(()), |path| {
-            assert_eq!(path, project.path);
-            Ok(false)
-        })?, None);
-        assert_eq!(confirmed_chat_history_target(&data, &recent, || Ok(()), |_| Ok(true))?, Some(recent.id.clone()));
+        assert_eq!(
+            confirmed_chat_history_target(
+                &data,
+                &recent,
+                || Ok(()),
+                |path| {
+                    assert_eq!(path, project.path);
+                    Ok(false)
+                }
+            )?,
+            None
+        );
+        assert_eq!(
+            confirmed_chat_history_target(&data, &recent, || Ok(()), |_| Ok(true))?,
+            Some(recent.id.clone())
+        );
         let mut active = DocumentAdmission::default();
         let token = Document::default().token();
         active.publish(0, token);
@@ -4184,30 +4548,55 @@ mod tests {
         let error = confirmed_chat_history_target(&data, &recent, current_document, |_| {
             admission.lock().unwrap().cancel_chat_history();
             Ok(true)
-        }).unwrap_err();
-        assert_eq!(error.to_string(), "The desktop document is no longer active.");
-        assert!(confirmed_chat_history_target(&data, &recent, current_document, |_| {
-            panic!("stale document prompted")
-        }).is_err());
+        })
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "The desktop document is no longer active."
+        );
+        assert!(
+            confirmed_chat_history_target(&data, &recent, current_document, |_| {
+                panic!("stale document prompted")
+            })
+            .is_err()
+        );
         let id = std::mem::replace(&mut recent.id, "different-project".into());
-        assert!(confirmed_chat_history_target(&data, &recent, || Ok(()), |_| panic!("stale project prompted")).is_err());
+        assert!(
+            confirmed_chat_history_target(
+                &data,
+                &recent,
+                || Ok(()),
+                |_| panic!("stale project prompted")
+            )
+            .is_err()
+        );
         recent.id = id;
         let replacement = data.join("replacement");
-        assert!(confirmed_chat_history_target(&data, &recent, || Ok(()), |path| {
-            let old = data.join("moved");
-            std::fs::rename(path, &old).unwrap();
-            std::fs::create_dir(&replacement).unwrap();
-            for entry in std::fs::read_dir(&old).unwrap() {
-                let entry = entry.unwrap();
-                if entry.file_type().unwrap().is_file() {
-                    std::fs::copy(entry.path(), replacement.join(entry.file_name())).unwrap();
+        assert!(
+            confirmed_chat_history_target(
+                &data,
+                &recent,
+                || Ok(()),
+                |path| {
+                    let old = data.join("moved");
+                    std::fs::rename(path, &old).unwrap();
+                    std::fs::create_dir(&replacement).unwrap();
+                    for entry in std::fs::read_dir(&old).unwrap() {
+                        let entry = entry.unwrap();
+                        if entry.file_type().unwrap().is_file() {
+                            std::fs::copy(entry.path(), replacement.join(entry.file_name()))
+                                .unwrap();
+                        }
+                    }
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&replacement, std::fs::Permissions::from_mode(0o700))
+                        .unwrap();
+                    std::fs::rename(&replacement, path).unwrap();
+                    Ok(true)
                 }
-            }
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&replacement, std::fs::Permissions::from_mode(0o700)).unwrap();
-            std::fs::rename(&replacement, path).unwrap();
-            Ok(true)
-        }).is_err());
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -5012,12 +5401,160 @@ export default () => <stage id="stage"><scene id="scene">
             watch: None,
             transfer: None,
             imports: BTreeMap::new(),
+            asset_writes: BTreeMap::new(),
             #[cfg(target_os = "macos")]
             exports: export_save::Exports::default(),
             closing: Closing::default(),
             #[cfg(target_os = "macos")]
             activity: Activity::default(),
         })
+    }
+
+    fn open_asset_write(
+        state: &mut Session,
+        dir: &Path,
+        path: &str,
+        size: u64,
+    ) -> Result<uuid::Uuid> {
+        let opened = state.asset_write_open(AssetWriteOpen {
+            dir: dir.to_path_buf(),
+            path: path.into(),
+            size,
+        })?;
+        parse::<TransferChunk>(opened).map(|reply| reply.id)
+    }
+
+    fn asset_bytes(state: &mut Session, id: uuid::Uuid, bytes: &[u8]) -> Result<Value> {
+        state.asset_write_chunk(ImportChunk {
+            id,
+            base64: STANDARD.encode(bytes),
+        })
+    }
+
+    #[test]
+    fn asset_write_roundtrips_nested_binary_and_cache_and_replaces_atomically() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let mut state = draft_session(&root)?;
+        let dir = state.project.as_ref().unwrap().path.clone();
+        let relative = "assets/masks/Tracking.mask";
+        let path = dir.join(relative);
+        let first = vec![0x80; CHUNK_SIZE];
+        let last = [0, 1, 0xff];
+        let id = open_asset_write(
+            &mut state,
+            &dir,
+            relative,
+            (first.len() + last.len()) as u64,
+        )?;
+        asset_bytes(&mut state, id, &first)?;
+        assert!(!path.exists());
+        assert!(state.switch_ready().is_err());
+        asset_bytes(&mut state, id, &last)?;
+        state.asset_write_close(id)?;
+        assert_eq!(std::fs::read(&path)?, [first.as_slice(), &last].concat());
+        let id = open_asset_write(&mut state, &dir, relative, 2)?;
+        asset_bytes(&mut state, id, &[0, 0xff])?;
+        assert_eq!(
+            std::fs::metadata(&path)?.len(),
+            (first.len() + last.len()) as u64
+        );
+        state.asset_write_close(id)?;
+        assert_eq!(std::fs::read(&path)?, [0, 0xff]);
+        let id = open_asset_write(&mut state, &dir, "cache/peaks/test.u8", 0)?;
+        state.asset_write_close(id)?;
+        let cache = dir.join("cache/peaks/test.u8");
+        let opened = state.transfer(TransferRequest {
+            selector: "#__electron-file-import-input__".into(),
+            absolute_path: cache.clone(),
+        })?;
+        assert_eq!(opened["name"], "test.u8");
+        assert_eq!(std::fs::metadata(cache)?.len(), 0);
+        state.switch_ready()?;
+        Ok(())
+    }
+
+    #[test]
+    fn asset_write_denies_other_projects_traversal_source_and_links() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let mut state = draft_session(&root)?;
+        let dir = state.project.as_ref().unwrap().path.clone();
+        let outside = root.join("outside");
+        std::fs::create_dir(&outside)?;
+        std::fs::write(outside.join("keep.png"), b"keep")?;
+        let assets = dir.join("assets");
+        std::fs::create_dir_all(&assets)?;
+        std::os::unix::fs::symlink(&outside, assets.join("linked"))?;
+        std::os::unix::fs::symlink(outside.join("keep.png"), assets.join("symlink.png"))?;
+        std::fs::hard_link(outside.join("keep.png"), assets.join("hardlink.png"))?;
+        let paid = format!("assets/image-{}-2.png", uuid::Uuid::new_v4());
+        for path in [
+            "/tmp/outside.png",
+            "other/photo.png",
+            "assets/../escape.png",
+            "assets//bad.png",
+            "assets/.hidden/photo.png",
+            "assets/node_modules/x.png",
+            "assets/source.ts",
+            "assets/source.tsx",
+            "assets/package.json",
+            "assets/linked/keep.png",
+            "assets/symlink.png",
+            "assets/hardlink.png",
+            "cache/peaks/wrong.js",
+            "cache/other/file.u8",
+            &paid,
+        ] {
+            assert!(
+                open_asset_write(&mut state, &dir, path, 1).is_err(),
+                "{path}"
+            );
+        }
+        assert!(open_asset_write(&mut state, &outside, "assets/photo.png", 1).is_err());
+        assert!(state.asset_writes.is_empty());
+        assert_eq!(std::fs::read(outside.join("keep.png"))?, b"keep");
+        Ok(())
+    }
+
+    #[test]
+    fn asset_write_cleans_abort_and_partial_failures_without_replacing_destination() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let mut state = draft_session(&root)?;
+        let dir = state.project.as_ref().unwrap().path.clone();
+        let relative = "assets/output.png";
+        let path = dir.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::write(&path, b"original")?;
+        let id = open_asset_write(&mut state, &dir, relative, 4)?;
+        asset_bytes(&mut state, id, b"new")?;
+        state.asset_write_abort(id)?;
+        state.asset_write_abort(id)?;
+        let id = open_asset_write(&mut state, &dir, relative, 4)?;
+        asset_bytes(&mut state, id, b"new")?;
+        assert!(state.asset_write_close(id).is_err());
+        let id = open_asset_write(&mut state, &dir, relative, 4)?;
+        asset_bytes(&mut state, id, b"new")?;
+        assert!(asset_bytes(&mut state, id, b"too long").is_err());
+        assert!(state.asset_writes.is_empty());
+        assert_eq!(std::fs::read(&path)?, b"original");
+        assert_eq!(std::fs::read_dir(path.parent().unwrap())?.count(), 1);
+        let id = open_asset_write(&mut state, &dir, "assets/race.png", 1)?;
+        asset_bytes(&mut state, id, b"x")?;
+        std::fs::write(dir.join("assets/race.png"), b"collision")?;
+        assert!(state.asset_write_close(id).is_err());
+        assert_eq!(std::fs::read(dir.join("assets/race.png"))?, b"collision");
+        let id = open_asset_write(&mut state, &dir, relative, 1)?;
+        asset_bytes(&mut state, id, b"x")?;
+        let moved = dir.join("moved");
+        std::fs::rename(dir.join("assets"), &moved)?;
+        std::os::unix::fs::symlink(&moved, dir.join("assets"))?;
+        assert!(state.asset_write_close(id).is_err());
+        assert_eq!(std::fs::read(moved.join("output.png"))?, b"original");
+        assert_eq!(std::fs::read_dir(moved)?.count(), 2);
+        state.switch_ready()?;
+        Ok(())
     }
 
     fn open_import(state: &mut Session, name: &str, size: u64) -> Result<uuid::Uuid> {
@@ -5091,6 +5628,7 @@ export default () => <stage id="stage"><scene id="scene">
             watch: None,
             transfer: None,
             imports: BTreeMap::new(),
+            asset_writes: BTreeMap::new(),
             #[cfg(target_os = "macos")]
             exports: export_save::Exports::default(),
             closing: Closing::default(),
@@ -5134,6 +5672,18 @@ export default () => <stage id="stage"><scene id="scene">
         assert!(state.transfer.is_some());
         state.cancel_transfer(id);
         assert!(state.transfer_next(TransferChunk { id }).is_err());
+
+        let absolute_path = state.project.as_ref().unwrap().path.join("media.bin");
+        let reply = state.transfer(TransferRequest {
+            selector: "#__electron-file-import-input__".into(),
+            absolute_path: absolute_path.clone(),
+        })?;
+        let id = uuid::Uuid::parse_str(reply["id"].as_str().unwrap())?;
+        assert_eq!(state.transfer_next(TransferChunk { id })?["done"], false);
+        std::fs::write(absolute_path, b"truncated")?;
+        let error = state.transfer_next(TransferChunk { id }).unwrap_err();
+        assert!(error.to_string().contains("Project media changed"));
+        assert!(state.transfer.is_none());
         Ok(())
     }
 }
@@ -5193,7 +5743,10 @@ mod handoff_tests {
         }
         dispatch(Some(token), "projects:save", Value::Null);
         navigation.admission.lock().unwrap().invalidate();
-        assert_eq!(dispatch(Some(token), "diagnostics:log", diagnostic)["ok"], false);
+        assert_eq!(
+            dispatch(Some(token), "diagnostics:log", diagnostic)["ok"],
+            false
+        );
         assert_eq!(logs.all().as_array().unwrap().len(), 64);
         let queued: Vec<_> = pending.try_iter().collect();
         assert_eq!(queued.len(), 32);
@@ -5236,10 +5789,19 @@ mod handoff_tests {
             host.navigation_allowed();
             let current = admission.lock().unwrap();
             assert!(current.check_chat_history(token, queued).is_err());
-            assert!(current.send_chat_history(token, queued, &mut || panic!("stale send")).is_none());
+            assert!(
+                current
+                    .send_chat_history(token, queued, &mut || panic!("stale send"))
+                    .is_none()
+            );
             let retry = current.clear_generation;
             assert!(current.check_chat_history(token, retry).is_ok());
-            assert_eq!(current.send_chat_history(token, retry, &mut || Ok(1)).unwrap()?, 1);
+            assert_eq!(
+                current
+                    .send_chat_history(token, retry, &mut || Ok(1))
+                    .unwrap()?,
+                1
+            );
             assert_eq!(host.dapi_generation(), Some(dapi));
         }
 
@@ -5253,7 +5815,12 @@ mod handoff_tests {
             assert!(current.check_chat_history(token, retry).is_err());
             current.publish(loaded, next);
             assert!(current.check_chat_history(token, retry).is_err());
-            assert_eq!(current.send_chat_history(next, retry, &mut || Ok(1)).unwrap()?, 1);
+            assert_eq!(
+                current
+                    .send_chat_history(next, retry, &mut || Ok(1))
+                    .unwrap()?,
+                1
+            );
         }
         host.stop();
         Ok(())
@@ -5277,7 +5844,11 @@ mod handoff_tests {
         admission.publish(load_a.0, token_a);
         for stale in [previous, token_a] {
             assert!(admission.check_chat_history(stale, 0).is_err());
-            assert!(admission.send_chat_history(stale, 0, &mut || panic!("stale send")).is_none());
+            assert!(
+                admission
+                    .send_chat_history(stale, 0, &mut || panic!("stale send"))
+                    .is_none()
+            );
         }
         let load_b = loads.take().unwrap();
         assert_eq!(load_a.1, load_b.1);

@@ -14,7 +14,7 @@ import { ElectronFileHandle } from '@/lib/electron-file-handle';
 import { ElectronWritableFileHandle } from '@/lib/electron-file-writable';
 import { isAbsoluteSource, isUrlSource, normalizeManifest } from '@diffusionstudio/assets';
 import { isTauriDesktop } from './host';
-import { importTauriMedia } from './tauri-media-import';
+import { importTauriMedia, writeTauriAsset } from './tauri-media-import';
 
 import type { Manifest, ProjectFS } from '@diffusionstudio/assets';
 import type { PaidMediaImport } from './tauri-media-import';
@@ -49,6 +49,7 @@ export function projectMediaSource(dir: string, source: string): string {
 	const relative = absolute && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
 
 	if ((absolute && relative === path) || relative.split('/').some(
+		// eslint-disable-next-line no-control-regex -- Control characters are invalid in media paths.
 		(part) => !part || part === '.' || part === '..' || /[\\:\x00-\x1f\x7f]/.test(part),
 	)) throw new Error('Media path is outside the active project.');
 	return relative;
@@ -91,7 +92,7 @@ export function createProjectFS(dir: string): ProjectFS {
 		list: async (source) => mainBridge.call(MAIN_CHANNELS.PROJECTS_FS_LIST, { dir, source: scoped(source) }),
 		stat: async (source) => mainBridge.call(MAIN_CHANNELS.PROJECTS_FS_STAT, { dir, source: scoped(source) }),
 		file: async (source) => importedFiles.get(scoped(source)) ?? new ElectronFileHandle(absolute(source)).getFile(),
-		write: (path, blob) => writeBlob(absolute(path), blob),
+		write: (path, blob) => tauri ? writeTauriAsset(dir, scoped(path), blob) : writeBlob(absolute(path), blob),
 		remove: async (path) => mainBridge.call(MAIN_CHANNELS.PROJECTS_FS_REMOVE, { dir, path: scoped(path) }),
 		requireRemoveSuccess: tauri,
 		realPath: async (source) => mainBridge.call(MAIN_CHANNELS.PROJECTS_FS_REAL_PATH, { dir, source: scoped(source) }),

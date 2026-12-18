@@ -10,7 +10,7 @@ import {
 	canEncodeVideo,
 } from 'mediabunny';
 import {
-	setActive, framesToSeconds,
+	setActive,
 	assert, store, isScene,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
 	AudioBus, AudioBusHandle,
@@ -79,8 +79,9 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		? Math.max(workareaStart, Math.min(sceneEnd, workarea.end || sceneEnd))
 		: sceneEnd;
 
-	const playheadStartSeconds = framesToSeconds(workareaStart, frameRate);
-	const duration = framesToSeconds(workareaEnd - workareaStart, frameRate);
+	const totalFrames = workareaEnd - workareaStart;
+	const playheadStartSeconds = workareaStart / frameRate;
+	const duration = totalFrames / frameRate;
 
 	// Before the two below read them: ogg is an audio container, so asking for
 	// one is asking for the audio alone — and with `videoEnabled` derived
@@ -249,7 +250,6 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			await output.start();
 			const start = performance.now();
 			const startTime = start;
-			const totalFrames = Math.floor(duration * frameRate);
 
 			let audioRenderingDone = false;
 			let audioRenderingCompleted: Promise<AudioBuffer> | null = null;
@@ -356,7 +356,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 }
 
 async function loadAudioWorklet(worklet: AudioWorklet): Promise<void> {
-	// Vite emits the module beside the renderer assets, including in packaged CEF.
+	// Vite emits the module beside the renderer assets, including in packaged desktop builds.
 	if ((import.meta as ImportMeta & { env?: unknown }).env && !import.meta.url.startsWith('file:')) {
 		await worklet.addModule(new URL('./audio-worklet.js?no-inline', import.meta.url).href);
 		return;

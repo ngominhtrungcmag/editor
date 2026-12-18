@@ -305,25 +305,11 @@ it("allowlists only the local guest dashboard views", () => {
   }
 });
 
-function setupFileInput() {
-  class Input {
-    type = "file";
-    files: File[] = [];
-  }
-  const input = new Input();
-  const lookup = vi.fn(() => input);
-  vi.stubGlobal("document", { getElementById: lookup });
-  vi.stubGlobal("HTMLInputElement", Input);
-  vi.stubGlobal("DataTransfer", class {
-    files: File[] = [];
-    items = { add: (file: File) => this.files.push(file) };
-  });
-  return { input, lookup };
-}
-
-it("assembles one seekable file larger than 16 MiB before acknowledging the transfer", async () => {
-  const { mainBridge, invoke } = await setup();
-  const { input, lookup } = setupFileInput();
+it("assembles one seekable file larger than 16 MiB without a DOM file input", async () => {
+  const { invoke } = await setup();
+  const { ElectronFileHandle } = await import("./electron-file-handle");
+  vi.stubGlobal("document", undefined);
+  vi.stubGlobal("DataTransfer", undefined);
   const mtime = 1_765_000_000_123;
   const chunkBytes = 1024 * 1024;
   const first = Buffer.alloc(chunkBytes, 1).toString("base64");
@@ -336,19 +322,13 @@ it("assembles one seekable file larger than 16 MiB before acknowledging the tran
     } else {
       expect(request.channel).toBe("file:transfer-next");
       expect(request.data).toEqual({ id: "media-transfer" });
-      expect(input.files).toHaveLength(0);
       data = next < 17 ? { base64: next === 0 ? first : rest, done: false } : { base64: "", done: true };
       next++;
     }
     return { id: request.id, ok: true, data };
   });
 
-  await expect(mainBridge.call(MAIN_CHANNELS.FILE_TRANSFER, {
-    selector: "#__electron-file-import-input__", absolutePath: "/project/library/clip.mp4",
-  })).resolves.toBeUndefined();
-  expect(lookup).toHaveBeenCalledWith("__electron-file-import-input__");
-  expect(input.files).toHaveLength(1);
-  const [file] = input.files;
+  const file = await new ElectronFileHandle("/project/library/clip.mp4").getFile();
   expect(file.name).toBe("clip.mp4");
   expect(file.lastModified).toBe(mtime);
   expect(file.size).toBe(17 * chunkBytes);
@@ -361,8 +341,7 @@ it("assembles one seekable file larger than 16 MiB before acknowledging the tran
 });
 
 it("cancels a failed file transfer without publishing a partial file", async () => {
-  const { mainBridge, invoke } = await setup();
-  const { input } = setupFileInput();
+  const { desktop, invoke } = await setup();
   invoke.mockImplementationOnce(async (_command, { request }) => ({
     id: request.id, ok: true, data: { id: "media-transfer", name: "clip.mp4", mtime: 0 },
   })).mockImplementationOnce(async (_command, { request }) => ({
@@ -371,10 +350,7 @@ it("cancels a failed file transfer without publishing a partial file", async () 
     id: request.id, ok: true, data: null,
   }));
 
-  await expect(mainBridge.call(MAIN_CHANNELS.FILE_TRANSFER, {
-    selector: "#__electron-file-import-input__", absolutePath: "/project/library/clip.mp4",
-  })).rejects.toThrow("Invalid Tauri file chunk");
-  expect(input.files).toHaveLength(0);
+  await expect(desktop.readTauriProjectFile("/project/library/clip.mp4")).rejects.toThrow("Invalid Tauri file chunk");
   expect(invoke).toHaveBeenLastCalledWith("main_request", {
     request: { id: expect.any(String), channel: "file:transfer-cancel", data: { id: "media-transfer" } },
   });
@@ -383,18 +359,14 @@ it("cancels a failed file transfer without publishing a partial file", async () 
 it.each([undefined, "123", NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])(
   "cancels before reading chunks when the file timestamp is invalid (%s)",
   async (mtime) => {
-    const { mainBridge, invoke } = await setup();
-    const { input } = setupFileInput();
+    const { desktop, invoke } = await setup();
     invoke.mockImplementationOnce(async (_command, { request }) => ({
       id: request.id, ok: true, data: { id: "media-transfer", name: "clip.mp4", mtime },
     })).mockImplementationOnce(async (_command, { request }) => ({
       id: request.id, ok: true, data: null,
     }));
 
-    await expect(mainBridge.call(MAIN_CHANNELS.FILE_TRANSFER, {
-      selector: "#__electron-file-import-input__", absolutePath: "/project/library/clip.mp4",
-    })).rejects.toThrow("Invalid Tauri file transfer");
-    expect(input.files).toHaveLength(0);
+    await expect(desktop.readTauriProjectFile("/project/library/clip.mp4")).rejects.toThrow("Invalid Tauri file transfer");
     expect(invoke.mock.calls.map(([, { request }]) => request.channel))
       .toEqual([MAIN_CHANNELS.FILE_TRANSFER, "file:transfer-cancel"]);
   },

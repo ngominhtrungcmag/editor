@@ -172,3 +172,46 @@ S19 is **CLOSED** for local arm64 packaging. On arm64 macOS 27.4, standard make 
 - [ ] Notarize and staple the distribution artifact.
 - [ ] Verify Gatekeeper acceptance on a clean machine.
 - [ ] Validate delivery through a test channel and rehearse rollback.
+
+### A4 local arm64 acceptance — 2026-12-18
+
+A4 is a local verification branch only. Verified ancestry is `ccc7472b` including `49b9296e` and `906a71f9`, then local A2 tip `f873f7be` → `c6df61d8` and A3 tip `768907e7`; the resulting merge tips are `85bf3dbd` and `f824b4a6` with both parent lines retained. `ENABLED=false` remains unchanged.
+
+| Gate | Local result | Scope decision |
+| --- | --- | --- |
+| Disposable preflight | Offline `npm ci --offline` failed `ENOTCACHED` for `nanoid-6.0.1.tgz` after one attempt. Online locked `npm ci` and `postinstall` then passed. Pinned Bun 1.4.5 arm64 resolved and ran offline. | HOLD for offline reproducibility. |
+| TypeScript and web | `npm run check` passed. `npm run lint` passed with four pre-existing warnings. `npm test` passed 807 tests with one skipped. Web `tsc -b` and real Tauri Vite build passed. | Local PASS only. |
+| Rust | Cargo fmt check, `cargo clippy --all-targets -- -D warnings`, and locked Cargo tests passed. Cargo ran 180 + 25 + 2 tests, with two ignored second-volume tests. | Local PASS only. |
+| Integrated Tauri suites | Node passed 51 with two skips. Pinned Bun passed 25. Migration cases ran in the integrated Cargo and Bun suites using disposable fixtures and mock-only providers. | Local PASS only. |
+| Packaging | Standard `make` and explicit `make --cutover` built arm64 bundles and passed local ad hoc preflight. Standard bundle is 209M, cutover is 209M, both report version `0.1.0`. | No release PASS. Signing, notarization and Gatekeeper remain BLOCKED. |
+| Fallback and parity | Electron desktop build passed. No GUI Save As retry was attempted. | Save As and stock GUI distribution checks remain BLOCKED. |
+
+Measured command wall times were `npm ci` 47s online after the offline miss, Vite 5.17s, Cargo tests 29.5s, Node Tauri tests 6.0s, Bun Tauri tests 6.4s, standard make 86s and cutover make 109s. No process-tree RSS or p95 measurement was collected in this run.
+
+Distribution remains BLOCKED for Save As, projects:delete Recent-only behavior, stock GUI, OAuth and checkout, signing/notary/Gatekeeper, macOS 14 runtime, hosted CI, and Intel, Windows and Linux. The Tauri/Rust bundle contract is `0.1.0`; the historical Electron and npm package line remains `0.216.1-beta.1` and is intentionally separate. Real profiles, Keychain, BYOK vaults, paid APIs, live OAuth or Checkout, GPL/nonfree codecs, `.tsx` or MCP schema changes were not exercised. Electron fallback remains available. No unsafe gate is promoted.
+
+## A5 Electron removal slice — HOLD
+
+Base SHA `2dbe95cde9c368b6d1ee235af08fbd10063e1a91`. Removed the `apps/desktop` workspace, preload/native Electron helpers, Forge configuration and dependencies, root/workspace Electron scripts, and Electron-only CI packaging references. Tauri 2 remains the active desktop path. MCP migration and rollback code, SolidJS/Koota/TSX, WASM M1/M2 freeze, WebGPU M4, Bun/Node sidecars, Keychain/profile/BYOK, and OAuth/Checkout disabled state were retained.
+
+This is a local A5 slice and is **HOLD** until the required npm, Cargo, Node/Bun, packaging and bundle gates complete twice where applicable. No release PASS is claimed. Electron fallback rollback remains possible by reverting the A5 commit or checking out the base SHA. Save As, distribution signing/notarization/Gatekeeper, hosted CI, Intel/Windows/Linux, real profiles, paid APIs, live OAuth/Checkout, GPL/nonfree codecs, p95 and peak RSS remain unverified or blocked.
+
+## B1 local CLI acceptance
+
+The baseline is `a05ea745c1f3c09fe17962914ed8774f640439f8`. The candidate includes the approved one-file legacy fixture restoration as `0a7aa437f65e4e9ed7536e2a277c191142bd896a`, blob `d0c3d33c1b7433891a4a4587f94e66baf3e55fbc`. All results are local to the isolated macOS arm64 worktree.
+
+| Gate | Result |
+| --- | --- |
+| Dependencies and web | `npm ci` applied Koota 0.6.6. `npm run check`, `npm run lint` and `npm test` each exited zero. Lint reported four existing warnings. The workspace tests passed 568 with one skip. Standard and cutover used the real production Vite renderer before host Cargo. |
+| Packaged CLI parity | The first controlled comparison found differences in help output and argument errors. The second matched stdout, stderr, exit status and mock tool calls across the command matrix, including `ctx`, `m`/`media`, and the `orbital`, `diffusion`, `dapi` and `orbital-smoke` names. It exercised the stdio TCP route and BYOK denial. A separate Rust Unix-socket test verified private stdio SSE delivery and revalidation before the next request. |
+| Rust | Formatting, locked Clippy with warnings denied, and locked tests passed for the CLI and host. The CLI passed two tests. The host passed 207 with two ignored. |
+| Tauri scripts | `node --test scripts/tauri2/*.test.mjs` passed 52 with two skips, including DAPI and the CLI comparison. `bun test scripts/tauri2/*.test.ts` passed 25. |
+| Local packaging | Standard make, cutover make and the packaged smoke build passed ad hoc bundle verification with app plist version 0.1.0 and macOS 14.0 deployment targets. |
+
+The installed FFmpeg was built with GPL enabled. The separate GUI media smoke runner was left unexercised. The smoke bundle and mocked CLI tests are covered above. Local evidence and measurements are recorded in [BENCHMARKS.md](BENCHMARKS.md#b1-packaged-cli-startup).
+
+### B1 private MCP follow-up
+
+The first independent private comparison at `9f914fb6` found that Rust added a negotiated version header to raw stdio and omitted the direct client's optional SSE GET. The final synthetic Unix comparison passed all 24 case pairs across standard, cutover and smoke. It matched relevant HTTP headers, GETs, JSON-RPC messages, stdout, stderr and exit status. The cases exercised direct BYOK generate, job and report, permissions, early Cloud-only rejection, and stdio initialize and tool calls. No bearer headers appeared on Unix requests, and the sandbox denied IP traffic and app launch.
+
+The permanent Node comparison also checks direct and raw stdio headers against Bun over synthetic TCP, including closure of a mock direct SSE stream when the command exits. The scoped Rust, Node, Bun and npm acceptance gates and all three ad hoc bundle checks passed. [Refreshed startup samples](BENCHMARKS.md#b1-startup-after-the-mcp-wire-fix)

@@ -2667,6 +2667,7 @@ dependencies = [
  "orbital-compile",
  "orbital-edit",
  "orbital-math",
+ "regex",
  "ring",
  "rustix",
  "semver",
@@ -2681,6 +2682,7 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "toml",
  "url",
  "uuid",
 ]

@@ -8,10 +8,10 @@ import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { imageOutput, MAX_MEDIA_BYTES, mp3Output, mp4Output, validateFalJob, wavOutput } from "@diffusionstudio/ai-providers";
 import { ByokError, byokFindModel } from "@diffusionstudio/dapi";
-import { FalRecovery, type RecoveryRecord } from "../../desktop/src/ai-providers/fal-recovery";
+import { FalRecovery, type RecoveryRecord } from "../../../packages/desktop-host/src/ai-providers/fal-recovery";
 import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
 import type { ProviderJobRef } from "@diffusionstudio/ai-providers";
-import { tempPathFor } from "../../desktop/src/atomic";
+import { tempPathFor } from "../../../packages/desktop-host/src/atomic";
 
 export type PaidProvider = Exclude<ByokProvider, "apple">;
 export type Binding = { generation: string; seal: string };

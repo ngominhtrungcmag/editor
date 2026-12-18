@@ -709,8 +709,8 @@ function installSmoke() {{
         let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let settings = include_str!("../sidecar/settings.ts")
             .replace(
-                "\"../../desktop/src/mcp-config\"",
-                &json!(app.join("../desktop/src/mcp-config.ts")).to_string(),
+                "\"../../../packages/desktop-host/src/mcp-config\"",
+                &json!(app.join("../../packages/desktop-host/src/mcp-config.ts")).to_string(),
             )
             .replace(
                 "\"./mcp-config\"",
@@ -732,11 +732,13 @@ const old = join(root, "moved", cliLocation);
 await mkdir(dirname(binary), { recursive: true });
 for (const path of [binary, executable]) await writeFile(path, "fixture", { mode: 0o700 });
 const plist = join(dirname(binary), "../Info.plist");
-const plistText = '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>studio.diffusion.orbital.tauri2</string><key>CFBundleExecutable</key><string>orbital-desktop-tauri2</string></dict></plist>';
+const plistText = '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>studio.orbital.editor</string><key>CFBundleExecutable</key><string>orbital-desktop-tauri2</string></dict></plist>';
 await writeFile(plist, plistText);
-const [cli, alias] = cliLinks(home);
+const [cli] = cliLinks(home);
+const legacyCli = join(dirname(cli), "diffusion-tauri2");
 await mkdir(dirname(cli), { recursive: true });
 await symlink(old, cli);
+await symlink(old, legacyCli);
 const set = async (id, text) => {
   const path = settingsPath(home, AGENT_TARGETS.find((target) => target.id === id).config);
   await mkdir(dirname(path), { recursive: true });
@@ -744,18 +746,18 @@ const set = async (id, text) => {
   return path;
 };
 const oldJson = JSON.stringify(old);
-const cursorText = `{"keep":${oldJson},"large":12345678901234567890123456,"mcpServers":{"other":{"command":"other"},"diffusion-tauri2":{"command":${oldJson},"args":["mcp"],"env":{"keep":"yes"}}}}`;
+const cursorText = `{"keep":${oldJson},"large":12345678901234567890123456,"mcpServers":{"other":{"command":"other"},"orbital":{"command":${oldJson},"args":["mcp"],"env":{"keep":"yes"}}}}`;
 const cursor = await set("cursor", cursorText);
-const codexText = `# preserve\n[mcp_servers.diffusion-tauri2]\ncommand = ${oldJson}\nargs = ["mcp"]\n[other]\nfoo = true\n`;
+const codexText = `# preserve\n[mcp_servers.orbital]\ncommand = ${oldJson}\nargs = ["mcp"]\n[other]\nfoo = true\n`;
 const codex = await set("codex", codexText);
 const aclConfig = await set("antigravity", cursorText);
 await run("/bin/chmod", ["+a", "everyone deny write", aclConfig]);
 const aclBefore = await lstat(aclConfig, { bigint: true });
-const openCodeText = `{"mcp":{"diffusion-tauri2":{"type":"local","command":[${oldJson},"mcp"]}}}`;
+const openCodeText = `{"mcp":{"orbital":{"type":"local","command":[${oldJson},"mcp"]}}}`;
 const openCode = await set("opencode2", openCodeText);
-const customEntry = `{"mcpServers":{"diffusion-tauri2":{"command":${oldJson},"args":["mcp","--byok"]}}}`;
+const customEntry = `{"mcpServers":{"orbital":{"command":${oldJson},"args":["mcp","--byok"]}}}`;
 const custom = await set("claude-code", customEntry);
-const mixedArgs = `{"mcpServers":{"diffusion-tauri2":{"command":${oldJson},"args":["mcp",false]}}}`;
+const mixedArgs = `{"mcpServers":{"orbital":{"command":${oldJson},"args":["mcp",false]}}}`;
 const mixed = await set("gemini-cli", mixedArgs);
 const malformed = await set("vscode", "{broken");
 const outside = join(root, "outside");
@@ -834,13 +836,13 @@ await symlink(dirname(dirname(dirname(dirname(binary)))), join(fakeHome, "Applic
 const fakeBinary = join(fakeHome, "Applications", cliLocation);
 assert.equal((await desktopSettings({ ...expected, home: fakeHome, binary: fakeBinary,
   executable: join(dirname(fakeBinary), "orbital-desktop-tauri2") })).repaired, 0);
-await writeFile(plist, plistText.replace("studio.diffusion.orbital.tauri2", "studio.diffusion.orbital.tauri2.smoke"));
+await writeFile(plist, plistText.replace("studio.orbital.editor", "studio.orbital.editor.smoke"));
 assert.equal((await desktopSettings(expected)).repaired, 0);
 assert.equal(await readlink(cli), old);
 await writeFile(plist, plistText);
 assert.equal((await desktopSettings(expected)).repaired, 4);
 assert.equal(await readlink(cli), binary);
-await assert.rejects(lstat(alias), { code: "ENOENT" });
+assert.equal(await readlink(legacyCli), old);
 const newJson = JSON.stringify(binary);
 assert.deepEqual(await readFile(cursor), Buffer.from(cursorText.replace(`"command":${oldJson}`, `"command":${newJson}`)));
 assert.equal((await lstat(cursor)).mode & 0o777, 0o640);

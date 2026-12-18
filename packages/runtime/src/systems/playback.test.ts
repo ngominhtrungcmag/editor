@@ -3,11 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { expect, it, vi } from 'vitest';
-import { AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, Playback, Time } from '../traits';
+import { AssetId, Audio, AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, FramePromises, Geometry, Library, Mode, Playback, Root, Time } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
 import { playbackSystem } from './playback';
 
-import type { AudioDecoder } from '../media/audio';
+import { AudioDecoder } from '../media/audio';
+import type { AssetLibrary } from '@diffusionstudio/assets';
 
 it('reschedules nested audio after the preview and audio clocks diverge', () => {
 	const world = createRuntimeWorld('preview');
@@ -35,6 +36,44 @@ it('reschedules nested audio after the preview and audio clocks diverge', () => 
 		});
 		expect(reset).toHaveBeenCalledTimes(1);
 	} finally {
+		world.destroy();
+	}
+});
+
+it('schedules the first offline audio frame when a decoder initializes on that frame', async () => {
+	const world = createRuntimeWorld('offline');
+	const ready = Promise.withResolvers<void>();
+	const init = vi.spyOn(AudioDecoder.prototype, 'init').mockImplementation(async function(this: AudioDecoder) {
+		await ready.promise;
+		this.ready = true;
+	});
+	const play = vi.spyOn(AudioDecoder.prototype, 'playTo').mockResolvedValue();
+	try {
+		world.set(Mode, { value: 'offline-audio' });
+		world.set(FramePromises, { list: [] });
+		world.set(AudioEngine, { context: {
+			currentTime: 0,
+			createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+		} as unknown as OfflineAudioContext });
+		world.set(Library, {
+			get: () => ({ id: 'tone', type: 'AUDIO', duration: 1, sampleRate: 48000, channels: 1 }),
+		} as unknown as AssetLibrary);
+		const scene = world.spawn(Geometry, ChildOf(world.get(Root)!), Playback({ playing: true }), Computed({ duration: 30 }));
+		world.spawn(Geometry, Audio, ChildOf(scene), Computed({ start: 0, end: 30 }), AssetId({ value: 'tone' }));
+
+		playbackSystem(world);
+		expect(init).toHaveBeenCalledOnce();
+		expect(play).not.toHaveBeenCalled();
+		ready.resolve();
+		await Promise.all(world.get(FramePromises)!.list!);
+		expect(play).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({
+			relativeFrom: 0,
+			currentTime: 0,
+			relativeDelay: 0,
+		}));
+	} finally {
+		init.mockRestore();
+		play.mockRestore();
 		world.destroy();
 	}
 });

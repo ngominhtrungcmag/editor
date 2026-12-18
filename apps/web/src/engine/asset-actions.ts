@@ -104,6 +104,7 @@ export async function importClipboard(library: AssetLibrary, media: ClipboardMed
               }
               const source = projectMediaSource("", result.path);
               // Use the committed file name if the original cannot be represented as a library name.
+              // eslint-disable-next-line no-control-regex -- Control characters are invalid in library names.
               const name = /^[^/\\:\x00-\x1f\x7f]+$/.test(result.name) && ![".", ".."].includes(result.name)
                 ? result.name : undefined;
               assets.push(...reported(await library.import([source], { folder, name })));

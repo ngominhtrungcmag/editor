@@ -4,9 +4,12 @@
 
 import { spawnSync } from "node:child_process";
 import { closeSync, constants, lstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
-import { join, posix, relative, resolve } from "node:path";
+import { basename, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cutoverIdentifier, identifier as defaultIdentifier, smokeIdentifier } from "./launch.mjs";
 
+const { bundle } = JSON.parse(readFileSync(new URL("../../apps/desktop-tauri2/tauri.conf.json", import.meta.url), "utf8"));
+const resources = [...Object.values(bundle.resources), basename(bundle.icon.find((icon) => icon.endsWith(".icns")))];
 const main = "orbital-desktop-tauri2";
 const executables = [main, "orbital-agent-host", "orbital-cli", "orbital-apple-ai"];
 const architectures = ["arm64", "x86_64"];
@@ -95,16 +98,17 @@ function inspectSlice(output, arch, minimum, report) {
   }
 }
 
-export function verifyBundle(path, { smoke = false, distribution = false, teamId } = {}, invoke = run) {
+export function verifyBundle(path, { smoke = false, cutover = false, distribution = false, teamId } = {}, invoke = run) {
   if (distribution && (typeof teamId !== "string" || !teamIdPattern.test(teamId))) {
     return { issues: ["distribution: requires --team-id with 10 uppercase ASCII letters or digits"], signature: undefined };
   }
+  if (smoke && cutover) return { issues: ["conflicting bundle identities"], signature: undefined };
   const app = resolve(path);
   if (/[\x00-\x1f\x7f]/.test(app)) throw new Error("app path contains a control character");
   const contents = join(app, "Contents");
   const paths = executables.map((name) => join(contents, "MacOS", name));
   const plistPath = join(contents, "Info.plist");
-  const identifier = `studio.diffusion.orbital.tauri2${smoke ? ".smoke" : ""}`;
+  const identifier = smoke ? smokeIdentifier : cutover ? cutoverIdentifier : defaultIdentifier;
   const issues = [];
   const files = new Map();
   const signatures = new Set();
@@ -121,6 +125,9 @@ export function verifyBundle(path, { smoke = false, distribution = false, teamId
 
   function walk(path, label) {
     const entry = lstatSync(path);
+    if (/\.asar(?:\.unpacked)?$|^Electron Framework\.framework$/i.test(basename(path))) {
+      report(label, "unexpected Electron payload");
+    }
     if (entry.isDirectory()) {
       for (const child of readdirSync(path)) {
         const item = join(path, child);
@@ -132,7 +139,7 @@ export function verifyBundle(path, { smoke = false, distribution = false, teamId
     } else if (entry.isFile()) {
       const executable = Boolean(entry.mode & 0o111);
       const mach = hasMachMagic(path);
-      files.set(path, { executable, mach });
+      files.set(path, { executable, mach, size: entry.size });
       if (!paths.includes(path) && (executable || mach)) report(label, "unexpected executable or Mach-O");
     } else {
       safeTree = false;
@@ -144,6 +151,10 @@ export function verifyBundle(path, { smoke = false, distribution = false, teamId
     if (!app.endsWith(".app") || !lstatSync(app).isDirectory()) throw new Error("expected a real .app directory");
     walk(app, "app");
   });
+
+  for (const name of resources) {
+    if (!files.get(join(contents, "Resources", name))?.size) report(name, "missing or empty bundle resource");
+  }
 
   const plist = inspect("Info.plist", () => {
     if (!files.has(plistPath)) throw new Error("missing regular Info.plist");
@@ -160,6 +171,15 @@ export function verifyBundle(path, { smoke = false, distribution = false, teamId
       CFBundleVersion: expectedVersion,
     })) {
       if (info[key] !== expected) report("Info.plist", `expected ${key}=${expected}`);
+    }
+    const urlTypes = info.CFBundleURLTypes;
+    const expectedScheme = cutover ? "diffusion" : "orbital-tauri2";
+    if (smoke ? urlTypes !== undefined :
+      !Array.isArray(urlTypes) || urlTypes.length !== 1 ||
+      urlTypes[0]?.CFBundleURLName !== `${identifier}.auth` || urlTypes[0].CFBundleTypeRole !== "Viewer" ||
+      !Array.isArray(urlTypes[0].CFBundleURLSchemes) || urlTypes[0].CFBundleURLSchemes.length !== 1 ||
+      urlTypes[0].CFBundleURLSchemes[0] !== expectedScheme) {
+      report("Info.plist", smoke ? "expected no URL scheme" : `expected only the ${expectedScheme} URL scheme`);
     }
     if (info.LSMinimumSystemVersion !== minimumMacOS) {
       report("Info.plist", `invalid LSMinimumSystemVersion, expected ${minimumMacOS}`);
@@ -262,10 +282,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const distribution = flags.includes("--distribution");
     if (process.platform !== "darwin" || !path?.endsWith(".app") ||
       (teamIndex >= 0 && (!distribution || teamId === undefined)) ||
-      new Set(flags).size !== flags.length || flags.some((flag) => !["--smoke", "--distribution"].includes(flag))) {
-      throw new Error("Usage on macOS: node scripts/tauri2/verify-bundle.mjs <.app> [--smoke] [--distribution --team-id TEAMID]");
+      new Set(flags).size !== flags.length || flags.some((flag) => !["--smoke", "--cutover", "--distribution"].includes(flag))) {
+      throw new Error("Usage on macOS: node scripts/tauri2/verify-bundle.mjs <.app> [--smoke|--cutover] [--distribution --team-id TEAMID]");
     }
-    const result = verifyBundle(path, { smoke: flags.includes("--smoke"), distribution, teamId });
+    const result = verifyBundle(path, { smoke: flags.includes("--smoke"), cutover: flags.includes("--cutover"), distribution, teamId });
     if (result.issues.length) throw new Error(result.issues.join("\n"));
     console.log(result.signature === "ad hoc" ? "Offline ad hoc preflight passed (local use only)."
       : "Offline Developer ID preflight passed. Notarization and Gatekeeper were outside this check.");

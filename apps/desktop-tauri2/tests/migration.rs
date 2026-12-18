@@ -765,10 +765,43 @@ fn skips_unsafe_source_entries_and_copies_valid_siblings() {
 }
 
 #[test]
+fn retries_an_empty_profile_after_interrupted_staging() {
+    let fx = Fixture::new();
+    let interrupted = ".migration-53828f38-2784-4b95-8c36-d8dd404fdbe9";
+    put(
+        &fx.staging,
+        &format!("{interrupted}/prepared/byok-mode"),
+        b"by",
+    );
+    private_dirs(&fx.staging);
+    let destination = fx.source.parent().unwrap().join("orbital-profile");
+
+    assert_eq!(
+        migration::install(&fx.staging, &destination)
+            .unwrap_err()
+            .problem,
+        Problem::Missing
+    );
+    assert!(!destination.exists());
+    assert_eq!(fx.prepare().outcome, Outcome::Published);
+    assert_eq!(fx.prepare().outcome, Outcome::Duplicate);
+    migration::install(&fx.staging, &destination).unwrap();
+    assert_eq!(destination.read_dir().unwrap().count(), 1);
+    migration::rollback(&destination, |_| panic!("empty profile has no MCP journal")).unwrap();
+    assert!(!destination.exists());
+    assert!(destination.with_extension("rollback").is_dir());
+    assert_eq!(
+        fs::read(fx.staging.join(interrupted).join("prepared/byok-mode")).unwrap(),
+        b"by"
+    );
+    assert_eq!(fx.source.read_dir().unwrap().count(), 0);
+}
+
+#[test]
 fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
     let fx = Fixture::new();
     fx.chat();
-    let recent = br#"[{"dir":"/fixture/My Project","id":"project_1","recordedAt":"2026-12-17T00:00:00.000Z","lastOpenedAt":"2026-12-17T01:00:00.000Z"}]"#;
+    let recent = r#"[{"dir":"/fixture/Dự án 東京","id":"project_1","recordedAt":"2026-12-17T00:00:00.000Z","lastOpenedAt":"2026-12-17T01:00:00.000Z"}]"#.as_bytes();
     put(&fx.source, "recent-projects.json", recent);
     put(&fx.source, "agent-mcp.json", br#"["codex","cursor"]"#);
     put(
@@ -776,7 +809,9 @@ fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
         "credentials.vault",
         b"synthetic safeStorage ciphertext",
     );
-    let destination = fx.source.parent().unwrap().join("tauri-profile");
+    let destination = fx.source.parent().unwrap().join("Hồ sơ Orbital");
+    let previous_tauri = fx.root.path().join("studio.diffusion.orbital.tauri2");
+    put(&previous_tauri, "settings.json", b"fixture settings");
     fx.prepare();
     migration::install(&fx.staging, &destination).unwrap();
     assert_eq!(
@@ -796,16 +831,49 @@ fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
             .is_none()
     );
     assert!(migration::install(&fx.staging, &destination).is_err());
+    #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+    {
+        let handoff = migration::recent_projects(&destination).unwrap().unwrap();
+        assert_eq!(serde_json::to_vec(&handoff).unwrap(), recent);
+        assert_eq!(
+            migration::mcp_agents(&destination).unwrap().unwrap(),
+            ["codex", "cursor"]
+        );
+        assert!(migration::credentials_need_reentry(&destination).unwrap());
+        migration::acknowledge_recent_projects(&destination).unwrap();
+        assert!(migration::recent_projects(&destination).unwrap().is_none());
+        assert!(!migration::command(
+            &[
+                "install".into(),
+                fx.staging.as_os_str().into(),
+                destination.as_os_str().into(),
+            ],
+            |_, _| panic!("install must not restore MCP registrations"),
+        ));
+    }
     put(&destination, "new-setting", b"preserve");
     for agent in ["codex", "cursor"] {
-        put(&destination, &format!(".electron-mcp-{agent}.json"), b"fixture journal");
+        put(
+            &destination,
+            &format!(".electron-mcp-{agent}.json"),
+            b"fixture journal",
+        );
     }
-    assert!(migration::rollback(&destination, |_| Err(())).is_err());
+    assert!(
+        migration::rollback(&destination, |agents| {
+            assert_eq!(agents, ["codex", "cursor"]);
+            fs::remove_file(destination.join(".electron-mcp-codex.json")).unwrap();
+            Err(())
+        })
+        .is_err()
+    );
     assert!(destination.is_dir());
+    assert!(!destination.with_extension("rollback").exists());
     migration::rollback(&destination, |agents| {
-        assert_eq!(agents, ["codex", "cursor"]);
+        assert_eq!(agents, ["cursor"]);
         Ok(())
-    }).unwrap();
+    })
+    .unwrap();
     assert!(!destination.exists());
     assert_eq!(
         fs::read(destination.with_extension("rollback").join("new-setting")).unwrap(),
@@ -815,8 +883,21 @@ fn installs_handoffs_and_keeps_electron_and_rollback_intact() {
         fs::read(fx.source.join("credentials.vault")).unwrap(),
         b"synthetic safeStorage ciphertext"
     );
+    assert_eq!(
+        fs::read(fx.source.join("recent-projects.json")).unwrap(),
+        recent
+    );
+    assert_eq!(
+        fs::read(previous_tauri.join("settings.json")).unwrap(),
+        b"fixture settings"
+    );
     migration::install(&fx.staging, &destination).unwrap();
-    assert!(migration::rollback(&destination, |_| panic!("rollback collision must precede MCP changes")).is_err());
+    assert!(
+        migration::rollback(&destination, |_| panic!(
+            "rollback collision must precede MCP changes"
+        ))
+        .is_err()
+    );
     assert!(destination.is_dir());
 }
 
@@ -907,4 +988,239 @@ fn rejects_inheritable_acl_on_backup_and_destination_before_writing() {
         Problem::Permission
     );
     assert_eq!(parent.read_dir().unwrap().count(), 0);
+}
+
+#[test]
+fn rollback_preserves_dotted_profiles_and_project_bytes() {
+    let fx = Fixture::new();
+    let base = fx.source.parent().unwrap();
+    let legacy = base.join("studio.diffusion.orbital.tauri2");
+    let destination = base.join("studio.orbital.editor");
+    let retained = base.join("studio.orbital.editor.rollback");
+    put(&legacy, "settings.json", br#"{"fixture":"legacy"}"#);
+    chmod(&legacy, 0o700);
+    put(
+        base,
+        "Dự án 東京/scene.jsx",
+        b"export default () => null;\n",
+    );
+    put(base, "Dự án 東京/media.bin", [0, 17, 255]);
+
+    assert_eq!(
+        migration::rollback(&legacy, |_| panic!("legacy Tauri has no Electron journal"))
+            .unwrap_err()
+            .problem,
+        Problem::Unsafe
+    );
+
+    let ai_source = br#"{"source":"byok"}"#;
+    put(&fx.source, "ai-source.json", ai_source);
+    fx.prepare();
+    migration::install(&fx.staging, &destination).unwrap();
+    put(&destination, "settings.json", br#"{"fixture":"new"}"#);
+    fs::create_dir(&retained).unwrap();
+    put(
+        &retained,
+        "settings.json",
+        br#"{"fixture":"existing backup"}"#,
+    );
+    assert_eq!(
+        migration::rollback(&destination, |_| panic!("existing backup blocks rollback"))
+            .unwrap_err()
+            .problem,
+        Problem::Unsafe
+    );
+    assert_eq!(
+        fs::read(destination.join("settings.json")).unwrap(),
+        br#"{"fixture":"new"}"#
+    );
+    let earlier = base.join("earlier-backup");
+    fs::rename(&retained, &earlier).unwrap();
+    migration::rollback(&destination, |_| panic!("fixture has no Electron journal")).unwrap();
+
+    assert!(!destination.exists());
+    assert_eq!(
+        fs::read(earlier.join("settings.json")).unwrap(),
+        br#"{"fixture":"existing backup"}"#
+    );
+    assert_eq!(
+        fs::read(retained.join("settings.json")).unwrap(),
+        br#"{"fixture":"new"}"#
+    );
+    assert_eq!(
+        fs::read(legacy.join("settings.json")).unwrap(),
+        br#"{"fixture":"legacy"}"#
+    );
+    assert_eq!(fs::read(retained.join("byok-mode")).unwrap(), b"byok");
+    assert_eq!(
+        fs::read(fx.source.join("ai-source.json")).unwrap(),
+        ai_source
+    );
+    assert_eq!(
+        fs::read(base.join("Dự án 東京/scene.jsx")).unwrap(),
+        b"export default () => null;\n"
+    );
+    assert_eq!(
+        fs::read(base.join("Dự án 東京/media.bin")).unwrap(),
+        [0, 17, 255]
+    );
+}
+
+fn previous_tauri_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().canonicalize().unwrap();
+    let source = base.join(migration::PREVIOUS_TAURI_ID);
+    let target = base.join(migration::ORBITAL_ID);
+    put(
+        &source,
+        "Drafts/267054ac12cd48c593957da41d2503ce/package.json",
+        b"{ \"projectId\": \"267054ac12cd48c593957da41d2503ce\", \"main\": \"index.tsx\" }\r\n",
+    );
+    put(
+        &source,
+        "Drafts/267054ac12cd48c593957da41d2503ce/index.tsx",
+        b"export default 0;\r\n",
+    );
+    put(
+        &source,
+        "Drafts/267054ac12cd48c593957da41d2503ce/assets/raw.png",
+        [0, 255, 0, 128],
+    );
+    chmod(&source, 0o700);
+    (root, source, target)
+}
+
+#[test]
+fn previous_tauri_import_copies_only_approved_bytes_and_refuses_overwrite() {
+    let (_root, source, target) = previous_tauri_fixture();
+    let excluded = [
+        "agent-chat/chats/private/events.jsonl",
+        "recent-projects.json",
+        "mcp/endpoint.json",
+        "fal-recovery/pending.json",
+        "credentials.vault",
+        "session.json",
+        "byok-mode",
+        "Drafts/267054ac12cd48c593957da41d2503ce/.env",
+        "Drafts/267054ac12cd48c593957da41d2503ce/credentials.json",
+        "Drafts/267054ac12cd48c593957da41d2503ce/assets/private.pem",
+    ];
+    for file in excluded {
+        put(&source, file, b"fixture-secret");
+    }
+    let import = || migration::import_previous_tauri(&source, &target).unwrap();
+    assert_eq!(import(), Outcome::Published);
+    for file in [
+        "Drafts/267054ac12cd48c593957da41d2503ce/package.json",
+        "Drafts/267054ac12cd48c593957da41d2503ce/index.tsx",
+        "Drafts/267054ac12cd48c593957da41d2503ce/assets/raw.png",
+    ] {
+        assert_eq!(
+            fs::read(source.join(file)).unwrap(),
+            fs::read(target.join(file)).unwrap()
+        );
+    }
+    for file in excluded {
+        assert_eq!(fs::read(source.join(file)).unwrap(), b"fixture-secret");
+        assert!(!target.join(file).exists());
+    }
+    assert_eq!(import(), Outcome::Duplicate);
+
+    let entry = "Drafts/267054ac12cd48c593957da41d2503ce/index.tsx";
+    put(&target, entry, b"locally edited");
+    assert_eq!(
+        import(),
+        Outcome::Conflict(vec![Path::new(migration::ORBITAL_ID).join(entry)])
+    );
+    assert_eq!(fs::read(target.join(entry)).unwrap(), b"locally edited");
+}
+
+#[test]
+fn previous_tauri_import_validates_paths_and_keeps_existing_profiles() {
+    let (_root, source, target) = previous_tauri_fixture();
+    let base = source.parent().unwrap();
+    let wrong_source = base.join("studio.diffusion.editor");
+    fs::rename(&source, &wrong_source).unwrap();
+    let import = |from: &Path, to: &Path| {
+        migration::import_previous_tauri(from, to)
+            .unwrap_err()
+            .problem
+    };
+    assert_eq!(import(&wrong_source, &target), Problem::Unsafe);
+    symlink(&wrong_source, &source).unwrap();
+    assert_eq!(import(&source, &target), Problem::Unsafe);
+    fs::remove_file(&source).unwrap();
+    fs::rename(&wrong_source, &source).unwrap();
+
+    assert_eq!(import(&source, &wrong_source), Problem::Unsafe);
+    assert_eq!(
+        import(&source, &source.join(migration::ORBITAL_ID)),
+        Problem::Overlap
+    );
+    symlink(base, base.join("alias")).unwrap();
+    assert_eq!(
+        import(
+            &base.join("alias").join(migration::PREVIOUS_TAURI_ID),
+            &target
+        ),
+        Problem::Unsafe
+    );
+    symlink(&source, &target).unwrap();
+    assert_eq!(import(&source, &target), Problem::Unsafe);
+    fs::remove_file(&target).unwrap();
+
+    put(&target, "local.txt", b"keep");
+    chmod(&target, 0o700);
+    assert!(matches!(
+        migration::import_previous_tauri(&source, &target).unwrap(),
+        Outcome::Conflict(_)
+    ));
+    assert_eq!(fs::read(target.join("local.txt")).unwrap(), b"keep");
+    assert_eq!(target.read_dir().unwrap().count(), 1);
+}
+
+#[test]
+fn previous_tauri_import_rolls_back_partial_copy_and_can_retry() {
+    let (_root, source, target) = previous_tauri_fixture();
+    let bad = "Drafts/zz-invalid/package.json";
+    put(&source, bad, b"corrupt manifest");
+    let import = || migration::import_previous_tauri(&source, &target);
+    let check_rolled_back = || {
+        assert!(!target.exists());
+        assert_eq!(source.parent().unwrap().read_dir().unwrap().count(), 1);
+    };
+    assert_eq!(import().unwrap_err().problem, Problem::Corrupt);
+    check_rolled_back();
+    fs::remove_dir_all(source.join("Drafts/zz-invalid")).unwrap();
+
+    let asset = source.join("Drafts/267054ac12cd48c593957da41d2503ce/assets");
+    symlink("raw.png", asset.join("linked.png")).unwrap();
+    assert_eq!(import().unwrap_err().problem, Problem::Unsafe);
+    check_rolled_back();
+    fs::remove_file(asset.join("linked.png")).unwrap();
+    fs::hard_link(asset.join("raw.png"), asset.join("linked.png")).unwrap();
+    assert_eq!(import().unwrap_err().problem, Problem::Unsafe);
+    check_rolled_back();
+    fs::remove_file(asset.join("linked.png")).unwrap();
+    assert_eq!(import().unwrap(), Outcome::Published);
+}
+
+#[test]
+fn concurrent_previous_tauri_import_publishes_once() {
+    let (_root, source, target) = previous_tauri_fixture();
+    let barrier = std::sync::Barrier::new(2);
+    let run = || {
+        barrier.wait();
+        migration::import_previous_tauri(&source, &target).unwrap()
+    };
+    let (a, b) = std::thread::scope(|threads| {
+        let a = threads.spawn(run);
+        let b = run();
+        (a.join().unwrap(), b)
+    });
+    assert!(matches!(
+        (a, b),
+        (Outcome::Published, Outcome::Duplicate) | (Outcome::Duplicate, Outcome::Published)
+    ));
+    assert_eq!(source.parent().unwrap().read_dir().unwrap().count(), 2);
 }

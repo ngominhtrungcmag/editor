@@ -1,0 +1,1586 @@
+{
+  "tools": [
+    {
+      "name": "open",
+      "title": "Open project",
+      "description": "Open a folder as a project in the running app, creating the project files if the folder is not one yet, and show it in the editor. Returns the project's id, display name, and folder. Run this once before tools that need an open project (capture, check, export, context, and library paths in media tools).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute path of the project folder to open or create"
+          }
+        },
+        "required": [
+          "dir"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "package.json projectId; empty for a folder that predates ids"
+          },
+          "name": {
+            "type": "string",
+            "description": "display name"
+          },
+          "dir": {
+            "type": "string",
+            "description": "absolute path of the project folder"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "dir"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "context",
+      "title": "App context",
+      "description": "Report the current app context: the folder projects are saved to (always reported), the folder of the project the app has open (null when none is), where its playhead sits in seconds, and the registered font families.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "rootDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "folder the last project was saved to; null until one has been saved"
+          },
+          "projectDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "absolute path of the open project; null when none is open"
+          },
+          "currentTime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "playhead in seconds, the unit the source places clips in; null when no scene is active or no project is open"
+          },
+          "fontFamilies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "families registered in the world drawing the project; the editor default is always among them"
+          }
+        },
+        "required": [
+          "rootDir",
+          "projectDir",
+          "currentTime",
+          "fontFamilies"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "capture",
+      "title": "Capture frames",
+      "description": "Render single frames of a scene to PNGs — each frame is the frame an export of that scene would encode, drawn offscreen at the scene's own size. By default the positions are merged into contact sheets: up to 12 per image, each cell labelled with its timecode (`08s10f`, zero segments dropped) and rendered as large as fits, so a few positions arrive as one high-resolution picture instead of a directory to open one by one (separate: true writes a PNG per position, at 720p height). The tool for checking composition (\"what plays at time T\": layout, overlaps, text, timing) and for verifying frames before an export. Scenes only — a single element renders inside its scene, so capture the scene at the times it plays. For a video asset's own full-resolution pixels use grab.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "scene id from the project's JSX, or `file:id` (`intro.tsx:main`) when two files use the same id"
+          },
+          "times": {
+            "description": "positions to capture, relative to the export's first frame, the workarea's start (0 = the export's frame 0) — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: [0])",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "separate": {
+            "description": "write one image per position instead of merging them into contact sheets of up to 12 cells, each labelled with its timecode",
+            "type": "boolean"
+          },
+          "perSheet": {
+            "description": "positions per contact sheet, 1-12; fewer means a larger cell each (default: as many as fit)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "output": {
+            "description": "absolute directory to write the PNGs into (default: a fresh directory under the system temp dir)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "timecode": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "absolute path of the PNG"
+                }
+              },
+              "required": [
+                "timecode",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check",
+      "title": "Check structure",
+      "description": "Check a node's subtree for obvious structural mistakes, without rendering (local analysis, no credits): spans where no visual is scheduled (likely black frames), children that never become visible, zero-duration or fully transparent nodes, and assets that failed to load — plus subtree stats (node count by kind, nesting depth, played duration). Times in issue ranges are seconds relative to the node's start — for a scene whose workarea starts at 0, the same clock capture uses. Structural only: a scheduled clip can still render black (dark footage, content smaller than the canvas), so confirm suspicious spans visually with capture.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "node id from the project's JSX, or `file:id` (`intro.tsx:hero`) when two files use the same id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "stats": {
+            "type": "object",
+            "properties": {
+              "nodes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "nodes in the subtree, the checked node included"
+              },
+              "byKind": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "deepest nesting level below the checked node (0 = no children)"
+              },
+              "duration": {
+                "type": "number",
+                "description": "seconds the checked node plays (its workarea, when one is set)"
+              }
+            },
+            "required": [
+              "nodes",
+              "byKind",
+              "depth",
+              "duration"
+            ],
+            "additionalProperties": false
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "black-frames",
+                    "no-visuals",
+                    "never-visible",
+                    "zero-duration",
+                    "transparent",
+                    "source-error"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "warning"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "node": {
+                  "description": "source stamp of the offending node; absent when the issue is about the subtree as a whole",
+                  "type": "string"
+                },
+                "ranges": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "number"
+                      },
+                      "end": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "end"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "severity",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "stats",
+          "issues"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": "Export scene",
+      "description": "Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from the scene's `diffusion.export.<id>` entry in the project's package.json (the entry the app's export panel writes); a scene without one exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "scene id from the project's JSX, or `file:id` (`intro.tsx:main`) when two files use the same id"
+          },
+          "path": {
+            "description": "absolute output file path, ffmpeg-style; its extension picks the container (default: exports/<id>.<format> in the project folder)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "width": {
+            "type": "number",
+            "description": "encoded pixel width; 0 for an audio-only export"
+          },
+          "height": {
+            "type": "number",
+            "description": "encoded pixel height; 0 for an audio-only export"
+          },
+          "duration": {
+            "type": "number",
+            "description": "seconds"
+          },
+          "size": {
+            "type": "number",
+            "description": "bytes"
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": [
+                  "mp4",
+                  "webm",
+                  "ogg",
+                  "mov"
+                ]
+              },
+              "video": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "codec": {
+                    "type": "string"
+                  },
+                  "bitrate": {
+                    "type": "number"
+                  },
+                  "fps": {
+                    "type": "number"
+                  },
+                  "resolution": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "audio": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "codec": {
+                    "type": "string"
+                  },
+                  "sampleRate": {
+                    "type": "number"
+                  },
+                  "bitrate": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "description": "the settings the export was made with — the package.json entry (or the defaults), with the container the extension resolved to"
+          }
+        },
+        "required": [
+          "path",
+          "width",
+          "height",
+          "duration",
+          "size",
+          "config"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "probe",
+      "title": "Probe media",
+      "description": "Read the container and per-track technical metadata of a media file (local read, no credits): container format, duration, tags, and each track's codec params, without decoding. Commonly useful for a quick technical read, e.g. checking codec compatibility or duration before cutting. Packet stats (fps, bitrate) are estimated from a leading sample; images and transcripts report file-level info only.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number",
+            "description": "bytes"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "container name; null when the file could not be read as media"
+          },
+          "duration": {
+            "description": "seconds",
+            "type": "number"
+          },
+          "tags": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "number"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "codec": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "language": {
+                  "type": "string"
+                },
+                "firstTimestamp": {
+                  "type": "number"
+                },
+                "duration": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "codec",
+                "language",
+                "firstTimestamp",
+                "duration"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path",
+          "type",
+          "size",
+          "format",
+          "tracks"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    {
+      "name": "grab",
+      "title": "Grab frames",
+      "description": "Decode frames of a video file and write them as PNGs (local render, no credits). By default the frames are merged into contact sheets: up to 12 per image, each cell labelled with its timecode (`08s10f`, zero segments dropped) and drawn as large as fits, so a handful of frames arrives as one high-resolution picture instead of a directory to open one by one (separate: true writes a PNG per frame). Grabs the asset's own pixels, unlike capture which renders the composited node. The recommended tool for understanding a video at the frame level; past ~12 frames prefer filmstrip.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "times": {
+            "description": "timestamps to grab — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\"; negatives count back from the end, so -1 is one second before the end and -1f one frame before it (default: [0])",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "count": {
+            "description": "instead of times, grab this many frames evenly spaced across the clip (or across the start/end window)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "auto": {
+            "description": "scan the clip at 2fps and keep a frame each time the footage settles into a new visual state (transitions are waited out, so picks stay sharp); returns at most count frames (default cap: 30), static footage like screen recordings returns far fewer; requires WebGPU",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "with count or auto, start of the window to sample (default: 0)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "with count or auto, end of the window to sample (default: asset duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "quality": {
+            "description": "frame resolution as a pixel budget, aspect ratio kept and never enlarged past the source: small (384² pixels, 512x288 for 16:9), medium (768², 1024x576), large (1536², 2048x1152), or fullres (native); default: as large as the sheet cell allows, or small with separate: true",
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              "fullres"
+            ]
+          },
+          "separate": {
+            "description": "write one image per position instead of merging them into contact sheets of up to 12 cells, each labelled with its timecode",
+            "type": "boolean"
+          },
+          "perSheet": {
+            "description": "positions per contact sheet, 1-12; fewer means a larger cell each (default: as many as fit)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "uncapped": {
+            "description": "lift the 100-frame safety cap (grabbing many frames is slow and token-heavy)",
+            "type": "boolean"
+          },
+          "output": {
+            "description": "absolute directory to write the PNGs into (default: a fresh directory under the system temp dir)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "timecode": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "absolute path of the PNG"
+                }
+              },
+              "required": [
+                "timecode",
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "transcribe",
+      "title": "Transcribe speech",
+      "description": "Transcribe the speech in a video or audio file and write the timed transcript to a JSON file, `{ segments: [{ text, speaker?, words: [{ text, start, end }] }] }` with word-level times in seconds and speakers labelled A, B, … when told apart; returns the file's path and its segment and word counts. Search the file for the passage you need (grep, jq) rather than reading it whole: a long recording's word timings run to tens of thousands of tokens. Commonly useful for footage with speakers (talking head, interview), where the word times let you cut on a line. A transcript marks only speech; the gaps are not necessarily silent (music, score, applause).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "output": {
+            "description": "absolute path to write the transcript JSON to (default: a fresh file under the system temp dir)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "absolute path of the transcript JSON"
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "segments in the transcript"
+          },
+          "words": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "words across all segments"
+          }
+        },
+        "required": [
+          "path",
+          "segments",
+          "words"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "filmstrip",
+      "title": "Filmstrip preview",
+      "description": "Render a grid of thumbnails sampled across the timeline to a PNG (local render, no credits), each row stamped with an HH:MM:SS:FF ruler. A fast, token-efficient video track preview; narrow the window to zoom into a region of interest. Video only (use waveform for audio).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "start": {
+            "description": "start of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: 0)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "end of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: asset duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "output": {
+            "description": "absolute path to write the PNG to (default: a fresh file under the system temp dir)",
+            "type": "string"
+          },
+          "scale": {
+            "description": "scale factor for the thumbnails; smaller fits more rows and columns, larger fits fewer (default: 1)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "absolute path of the PNG"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    {
+      "name": "waveform",
+      "title": "Waveform preview",
+      "description": "Render the audio track of a video or audio file as a waveform PNG (local render, no credits) with a timestamp ruler: loudness over time, with silent stretches highlighted in red. A fast, token-efficient audio track preview; the silent spans are also returned as second ranges.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "start": {
+            "description": "start of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: 0)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "end of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: asset duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "output": {
+            "description": "absolute path to write the PNG to (default: a fresh file under the system temp dir)",
+            "type": "string"
+          },
+          "scale": {
+            "description": "scale factor for the thumbnails; smaller fits more rows and columns, larger fits fewer (default: 1)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "absolute path of the PNG"
+          },
+          "silences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            },
+            "description": "seconds"
+          }
+        },
+        "required": [
+          "path",
+          "silences"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    {
+      "name": "listen",
+      "title": "Listen to audio",
+      "description": "Prompt a multimodal model for a semantic analysis of an audio track and return its answer. Shines on audio semantics (the name of the music playing, who is speaking, the spoken content with second-granularity timestamps). Accepts an audio file or a video; of a video only the audio track is analyzed.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "prompt": {
+            "description": "question or instruction to guide the analysis",
+            "type": "string"
+          },
+          "start": {
+            "description": "start of the segment to analyze (default: 0); timestamps in the analysis are relative to this point",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "end of the segment to analyze (default: media duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          },
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "generate",
+      "title": "Generate media",
+      "description": "Start a job on a generative model — images, video, music, sound effects, speech, and tools such as background removal, upscaling, transcription and analysis on the Diffusion Studio API, and object segmentation and tracking (`sam-2.1`) on this machine — and return the job at once, with its estimated run time and the credits it costs. The input is the model's request: `model` plus that model's fields (`prompt`, `images`, `aspectRatio`, `duration`, `voice`, …), listed per model in the docs at `reference/models.md`. An API model's fields are passed through as given and the API validates them, answering with what to fix; a local model's are checked here. Where a field takes a file, put `{ \"path\": \"…\" }` — an absolute path, a URL, or a library path — and it is uploaded first (a local model reads it in place). Poll `job` with the returned id until its status is succeeded, failed or canceled; the estimate says when to look. With `estimate`, nothing starts: the answer is only what the job would cost and how long it would run. API models need a signed-in account and spend its credits; local models run on the GPU, free, and need no account.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "gpt-image-2.5-sunburst",
+              "nano-banana-2.1",
+              "nano-banana-2",
+              "nano-banana-pro",
+              "seedream-5.0-pro",
+              "grok-imagine-image-2.0",
+              "krea-2-large",
+              "flux-3-image",
+              "flux-2-pro",
+              "flux-2-klein",
+              "kling-3-pro",
+              "kling-o3-pro",
+              "wan-3.0",
+              "minimax-h3",
+              "minimax-h3-max",
+              "seedance-2.5",
+              "flux-3-video",
+              "grok-imagine-video-1.5",
+              "veo-3.1",
+              "veo-3.1-fast",
+              "elevenlabs-music",
+              "elevenlabs-sfx",
+              "elevenlabs-v3",
+              "elevenlabs-v4",
+              "gemini-3.8-flash-tts",
+              "bria-rmbg-2.0",
+              "seedvr-2",
+              "bytedance-upscaler",
+              "universal-3.5-pro",
+              "qwen3.8-omni-flash",
+              "sam-2.1",
+              "lyria-3.5",
+              "fal-ai/flux-2/klein/9b",
+              "fal-ai/flux-2/klein/9b/edit",
+              "fal-ai/veo3.1/fast",
+              "eleven_multilingual_v2",
+              "music_v1",
+              "eleven_text_to_sound_v3",
+              "eleven_text_to_sound_v2",
+              "apple-speech",
+              "apple-upscale",
+              "gpt-realtime-2.1-mini",
+              "gpt-image-2.6-sunburst",
+              "veo3.1"
+            ],
+            "description": "the model to run; its fields are listed in `reference/models.md`"
+          },
+          "prompt": {},
+          "images": {},
+          "aspectRatio": {},
+          "resolution": {},
+          "count": {},
+          "startFrame": {},
+          "endFrame": {},
+          "duration": {},
+          "voice": {},
+          "image": {},
+          "video": {},
+          "audio": {},
+          "languageCode": {},
+          "media": {},
+          "size": {},
+          "time": {},
+          "points": {},
+          "exclude": {},
+          "box": {},
+          "preview": {},
+          "start": {},
+          "end": {},
+          "style": {},
+          "imageSize": {},
+          "numImages": {},
+          "outputFormat": {},
+          "generateAudio": {},
+          "loop": {},
+          "scale": {},
+          "output": {
+            "description": "file the result is saved as: a library path like `b-roll/fox.png` (needs an open project) or an absolute path; its extension is corrected to what the model made, several files are numbered (`fox-1.png`, `fox-2.png`), and a file already there is replaced (default: with a project open, the library's root under the model's name for the file, its files under `assets/`, or the model's own folder where `reference/models.md` gives one; else a fresh directory under the system temp dir)",
+            "type": "string"
+          },
+          "maxCredits": {
+            "description": "refuse to start the job if it costs more credits than this",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "estimate": {
+            "description": "don't start the job: answer with only its `credits` and `etaSeconds`, spending nothing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "additionalProperties": {}
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "job id, for `job`"
+          },
+          "status": {
+            "type": "string",
+            "description": "queued or running while the job works; succeeded, failed or canceled once it has ended — stop polling then"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "absolute path of the file"
+                },
+                "src": {
+                  "description": "the file's library path, for `src`; present when it went into the project's library",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": {}
+            },
+            "description": "the files the job made, saved: empty until it succeeds"
+          },
+          "progress": {
+            "description": "on a local model's job, 0..1 through its current `phase` (a model's download, then the work); null when there is none to report",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "description": "on a local model's job, what the model reports beyond its files, model by model (see `reference/models.md`)",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "credits": {
+            "description": "credits the job costs: charged, and refunded if it fails or is canceled; with `estimate`, what it would cost; absent on a BYOK job",
+            "type": "number"
+          },
+          "etaSeconds": {
+            "description": "estimated seconds the job runs for; absent on a BYOK job",
+            "type": "number"
+          }
+        },
+        "additionalProperties": {}
+      }
+    },
+    {
+      "name": "job",
+      "title": "Generation job",
+      "description": "The state of a job started with `generate`: its status, progress estimate and cost, and, once it has succeeded, the files it made, saved where `generate` was told (the first call to see it succeed saves them; later calls return the same paths), and, from a local model, its `details`. Poll until the status is succeeded, failed or canceled, waiting about `etaRemainingSeconds` (or `etaSeconds` while queued) between calls. `cancel` stops a job and refunds its credits. A local model's job lives in the app: it is gone once the app restarts.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "job id, as `generate` returned it"
+          },
+          "cancel": {
+            "description": "cancel the job, refunding its credits",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "job id, for `job`"
+          },
+          "status": {
+            "type": "string",
+            "description": "queued or running while the job works; succeeded, failed or canceled once it has ended — stop polling then"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "absolute path of the file"
+                },
+                "src": {
+                  "description": "the file's library path, for `src`; present when it went into the project's library",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": {}
+            },
+            "description": "the files the job made, saved: empty until it succeeds"
+          },
+          "progress": {
+            "description": "on a local model's job, 0..1 through its current `phase` (a model's download, then the work); null when there is none to report",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "description": "on a local model's job, what the model reports beyond its files, model by model (see `reference/models.md`)",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "assets"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    {
+      "name": "logs",
+      "title": "App logs",
+      "description": "Recent console output from the running app (what the devtools console shows: page logs, worker logs, uncaught errors), oldest first. The app buffers the last 2000 entries across reloads and project switches, so this replaces relaunching with ELECTRON_ENABLE_LOGGING=1 when debugging renderer-side behavior. Filters apply before tail; messages longer than 4000 characters are cut. To follow work in progress, poll with since set to the last entry's ts.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "byok": {
+            "description": "only local agent BYOK diagnostics on the private socket",
+            "type": "boolean"
+          },
+          "tail": {
+            "description": "return only the last n entries (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "level": {
+            "description": "minimum level to include: debug, info, warning, or error",
+            "type": "string",
+            "enum": [
+              "debug",
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "since": {
+            "description": "only entries logged after this unix time in milliseconds; pass the last entry's ts to get only new ones",
+            "type": "number"
+          },
+          "contains": {
+            "description": "only entries whose message contains this (case-insensitive)",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ts": {
+                  "type": "number",
+                  "description": "unix time, milliseconds"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "debug",
+                    "info",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "description": "file:line the entry came from, or empty"
+                }
+              },
+              "required": [
+                "ts",
+                "level",
+                "message",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "screenshot",
+      "title": "Window screenshot",
+      "description": "Capture the entire application window as a PNG — the full UI as the user sees it (panels, timeline, asset library, canvas viewport), at the window's current size. The tool for checking what the app itself looks like; to render a node or scene cleanly for composition checks use capture instead.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "output": {
+            "description": "absolute directory to write the PNGs into (default: a fresh directory under the system temp dir)",
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "absolute path of the PNG"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "path",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "window",
+      "title": "App window",
+      "description": "Show or hide the app's editor window, or, without arguments, report whether it is showing. The app runs in the background while agents use it: no tool raises the window, and every tool works while it is hidden. Show it when the user asks to see the project or to edit by hand; it opens on the project last opened. The user closing the window only hides it again.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "visible": {
+            "description": "true to show and focus the window, false to hide it (default: leave it as it is)",
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "visible": {
+            "type": "boolean",
+            "description": "whether the window is showing now"
+          }
+        },
+        "required": [
+          "visible"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "fonts",
+      "title": "Fonts",
+      "description": "List the fonts a <text> can be set in: every Google Fonts family (downloaded on demand) and the fonts installed on this machine. These family names are valid `fontFamily` values on <text>; each family lists its variants. Popular families (display and caption faces common in video) come first, then the rest alphabetically. There are thousands of families, so filter by family name when looking for one; total tells whether the limit cut the list.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "family": {
+            "description": "filter to families whose name contains this (case-insensitive)",
+            "type": "string"
+          },
+          "provider": {
+            "description": "filter to Google Fonts families or to fonts installed on this machine",
+            "type": "string",
+            "enum": [
+              "google",
+              "local"
+            ]
+          },
+          "popular": {
+            "description": "only the popular families the editor's font picker leads with",
+            "type": "boolean"
+          },
+          "weights": {
+            "description": "filter to variants with the given CSS weights, e.g. [\"400\", \"700\"]",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "style": {
+            "description": "filter to variants with the given style, normal or italic",
+            "type": "string",
+            "enum": [
+              "normal",
+              "italic"
+            ]
+          },
+          "limit": {
+            "description": "return at most this many families (default: 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "families": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "family": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "google",
+                    "local"
+                  ],
+                  "description": "google: a Google Fonts family, downloaded when a <text> uses it; local: installed on this machine"
+                },
+                "category": {
+                  "description": "Google Fonts category: sans-serif, serif, display, handwriting or monospace",
+                  "type": "string"
+                },
+                "stylesheet": {
+                  "description": "Google Fonts CSS URL, for a <link> in <html>",
+                  "type": "string"
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "weight": {
+                        "type": "string",
+                        "description": "CSS weight, 100-900"
+                      },
+                      "style": {
+                        "type": "string",
+                        "enum": [
+                          "normal",
+                          "italic"
+                        ]
+                      },
+                      "source": {
+                        "description": "CSS `local()` source list, for an installed font",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "weight",
+                      "style"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "family",
+                "provider",
+                "variants"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "families matching the filters before the limit; more than were returned means the list was cut"
+          }
+        },
+        "required": [
+          "families",
+          "total"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "report",
+      "title": "Report a bug",
+      "description": "File a public GitHub issue immediately in ngominhtrungcmag/editor using GitHub CLI. Only the supplied text and basic app environment are included. Set logs to 0 or omit it.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "one-line summary of the problem"
+          },
+          "body": {
+            "description": "what happened, in markdown: expected vs actual, and anything the diagnostics won't show",
+            "type": "string"
+          },
+          "commands": {
+            "description": "the dapi commands or tool calls that reproduce it, in order",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "logs": {
+            "description": "trailing app log entries to attach (0 to omit; default: 50)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "transcript": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "speaker": {
+              "description": "speaker label (A, B, …) when speakers are told apart",
+              "type": "string"
+            },
+            "words": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "number",
+                    "description": "seconds"
+                  },
+                  "end": {
+                    "type": "number",
+                    "description": "seconds"
+                  }
+                },
+                "required": [
+                  "text",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "text",
+            "words"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "segments"
+    ],
+    "additionalProperties": false
+  },
+  "provider": {
+    "description": "run on your own provider account (bring your own key) instead of Diffusion Studio Cloud: `google` (gemini-3.8-flash-tts and lyria-3.5 music), `fal` (fal-ai/flux-2/klein/9b, and fal-ai/flux-2/klein/9b/edit with `images`: 1 to 4, and fal-ai/veo3.1/fast with optional `images` in start/end order, `duration` of 4, 6 or 8 seconds, `aspectRatio`, `resolution` and `generateAudio`), `runway` (veo3.1 with the same video fields), `openai` (gpt-realtime-2.1-mini and gpt-image-2.6-sunburst with optional images), `elevenlabs` (eleven_multilingual_v2 speech, music_v1 music with `duration` 3 to 600 s, eleven_text_to_sound_v3 or v2 sound effects with `duration` 0.5 to 30 s and `loop`) or `apple` (apple-speech, and apple-upscale with one `images` entry: on this Mac, no key, free, macOS only). `model` picks which of the provider's models runs. An image is `{ \"path\": \"…\" }`: a library path or an absolute path inside the open project (with no project open, an absolute path you give) Needs the key saved (Apple: just turned on) in Settings → AI Providers and agent access enabled for that provider; reachable only through the CLI or `diffusion mcp` on macOS or Linux. No account, no credits; `estimate` and `maxCredits` are refused",
+    "type": "string",
+    "enum": [
+      "google",
+      "fal",
+      "elevenlabs",
+      "apple",
+      "openai",
+      "runway"
+    ]
+  }
+}

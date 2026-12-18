@@ -2,6 +2,10 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum TransferError {
     Reentry,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only the mock vault can report a conflict today")
+    )]
     Conflict,
     Unavailable,
 }

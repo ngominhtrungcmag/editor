@@ -11,6 +11,7 @@ export function offlineAudioStream(
   context: OfflineAudioContext,
   channels: number,
   write: (buffer: AudioBuffer) => Promise<void>,
+  packetFrames?: number,
 ) {
   let rendering: Promise<AudioBuffer> | undefined;
   let rejectPause: ((error: unknown) => void) | undefined;
@@ -54,9 +55,10 @@ export function offlineAudioStream(
     },
     async writeThrough(seconds: number): Promise<void> {
       if (!mix) throw new Error("Offline audio has not finished rendering.");
-      const end = Math.min(mix.length, Math.floor(seconds * context.sampleRate));
+      let end = Math.min(mix.length, Math.floor(seconds * context.sampleRate));
+      if (packetFrames && Number.isFinite(seconds)) end -= end % packetFrames;
       while (written < end) {
-        const frames = Math.min(CHUNK_FRAMES, end - written);
+        const frames = Math.min(packetFrames ?? CHUNK_FRAMES, end - written);
         const chunk = context.createBuffer(channels, frames, context.sampleRate);
         for (let channel = 0; channel < channels; channel++) {
           chunk.copyToChannel(mix.getChannelData(channel).subarray(written, written + frames), channel);

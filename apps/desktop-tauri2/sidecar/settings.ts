@@ -10,7 +10,7 @@ import { access, lstat, mkdir, open, readFile, readlink, realpath, rename, rmdir
 import { randomUUID } from "node:crypto";
 import { constants as osConstants, homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
-import { AGENT_TARGETS, sameCommand, type ServerEntry } from "../../desktop/src/mcp-config";
+import { AGENT_TARGETS, sameCommand, type ServerEntry } from "../../../packages/desktop-host/src/mcp-config";
 import { SERVER_NAME, bundleId, cliNames, cutover, productName, readServer, removeServer, upsertServer } from "./mcp-config";
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";

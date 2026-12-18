@@ -26,6 +26,8 @@ Scenes only: a scene is the unit an export renders, and the error names the scen
 
 ## Output path
 
+Tauri 2 DAPI exports return a file in a private temporary directory. Omit the output argument. The transfer is limited to 4 MiB. Use the app’s Export Video dialog to choose a destination or save larger renders. The path rules below apply to the Electron host.
+
 The `path` extension picks the container — `.mp4`, `.webm`, `.ogg` (audio only), `.mov` — overriding the configured format, so the file is always what its name says. A path without one of those extensions is an error. Omitted, the file lands at `exports/<id>.<format>` in the project folder (parent directories are created); an existing file is overwritten. The path must be absolute over MCP; from a shell, a relative path resolves against the working directory.
 
 A container decides which codecs it can hold, and an entry is usually written for one: the default entry names AAC audio, which WebM and Ogg cannot contain. Rather than fail the export on the codec, a codec the chosen container cannot hold is swapped for the container's own — Opus for WebM and Ogg audio, VP9 for WebM video, AVC and AAC the other way round — and the echoed `config` says which codecs the file was actually made with. Codecs the container can hold stay as the entry wrote them, so a `.mp4` export of a VP9/Opus entry is exactly that.

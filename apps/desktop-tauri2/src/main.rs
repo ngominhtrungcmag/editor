@@ -12,11 +12,16 @@ mod editors;
 mod identity;
 #[cfg(target_os = "macos")]
 mod macos_fullscreen;
-#[cfg(all(target_os = "macos", feature = "electron-cutover"))]
+#[cfg(unix)]
+mod mcp;
+#[cfg(target_os = "macos")]
+#[cfg_attr(not(feature = "electron-cutover"), allow(dead_code))]
 mod migration;
 mod projects;
 mod scoped_fs;
 mod services;
+#[cfg(target_os = "macos")]
+mod settings;
 #[cfg(unix)]
 mod sidecar;
 mod startup;
@@ -36,7 +41,22 @@ const APP_ORIGIN: &str = "tauri://localhost";
 #[cfg(any(target_os = "windows", target_os = "android"))]
 const APP_ORIGIN: &str = "http://tauri.localhost";
 
-struct LocalServices(tauri::async_runtime::JoinHandle<()>);
+struct LocalServices {
+    task: tauri::async_runtime::JoinHandle<()>,
+    #[cfg(target_os = "macos")]
+    discovery: Option<std::path::PathBuf>,
+}
+
+impl LocalServices {
+    fn stop(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(path) = &self.discovery {
+            // The app still holds its profile instance lock.
+            let _ = std::fs::remove_file(path);
+        }
+        self.task.abort();
+    }
+}
 #[cfg(target_os = "macos")]
 struct LaunchListener(tauri::async_runtime::JoinHandle<()>);
 
@@ -224,7 +244,6 @@ mod launch {
             .open(directory.join(format!("{key}.lock")))
     }
 
-    #[cfg(feature = "electron-cutover")]
     pub fn lock_for_migration(bundle: &str) -> io::Result<File> {
         let key = format!("{:x}", Sha256::digest(bundle.as_bytes()));
         let lock = open_lock(&directory()?, &key)?;
@@ -336,7 +355,7 @@ mod launch {
     }
 
     pub async fn listen(app: AppHandle, listener: UnixListener) {
-        let result = async {
+        let result: io::Result<()> = async {
             let listener = tokio::net::UnixListener::from_std(listener)?;
             loop {
                 let (stream, _) = listener.accept().await?;
@@ -354,13 +373,43 @@ mod launch {
             }
         }
         .await;
-        if let Err::<(), io::Error>(_) = result {
+        if result.is_err() {
             eprintln!("Orbital could not receive subsequent launches.");
         }
     }
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some("--previous-tauri-import".as_ref()) {
+        use std::path::Path;
+        let args: Vec<_> = std::env::args_os().skip(2).take(3).collect();
+        let [source, target] = args.as_slice() else {
+            eprintln!(
+                "Usage: --previous-tauri-import <absolute previous Tauri profile> <absolute Orbital profile>"
+            );
+            std::process::exit(1);
+        };
+        let (Ok(_target), Ok(_source)) = (
+            launch::lock_for_migration(migration::ORBITAL_ID),
+            launch::lock_for_migration(migration::PREVIOUS_TAURI_ID),
+        ) else {
+            eprintln!("Close both Tauri apps before importing the previous profile.");
+            std::process::exit(1);
+        };
+        let status = match migration::import_previous_tauri(Path::new(source), Path::new(target)) {
+            Ok(migration::Outcome::Published | migration::Outcome::Duplicate) => 0,
+            Ok(migration::Outcome::Conflict(_)) => {
+                eprintln!("Previous Tauri import found a conflicting Orbital profile.");
+                1
+            }
+            Err(error) => {
+                eprintln!("Previous Tauri import failed ({:?}).", error.problem);
+                1
+            }
+        };
+        std::process::exit(status);
+    }
     #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
     if std::env::args_os().nth(1).as_deref() == Some("--electron-migration".as_ref()) {
         let args: Vec<_> = std::env::args_os().skip(2).take(4).collect();
@@ -375,7 +424,11 @@ fn main() {
         } else {
             None
         };
-        std::process::exit(if migration::command(&args, restore_electron_mcp) { 0 } else { 1 });
+        std::process::exit(if migration::command(&args, restore_electron_mcp) {
+            0
+        } else {
+            1
+        });
     }
     if std::env::args_os().nth(1).as_deref() == Some(compiler::CHILD_ARG.as_ref()) {
         std::process::exit(compiler::child_main());
@@ -385,21 +438,20 @@ fn main() {
 
 #[cfg(all(target_os = "macos", feature = "electron-cutover"))]
 fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
-    let (Ok(bin), Some(home)) = (tauri::utils::platform::external_bin_dir(), std::env::home_dir()) else {
+    let (Ok(bin), Some(home)) = (
+        tauri::utils::platform::external_bin_dir(),
+        std::env::home_dir(),
+    ) else {
         eprintln!("Could not locate the bundled MCP helper or the agent configuration directory.");
         return false;
     };
-    let supervisor = sidecar::Supervisor::new(bin.clone());
-    let result = supervisor.call(
-        "desktop.settings",
-        serde_json::json!({
-            "channel": "mcp:rollback-electron", "data": agents, "binary": bin.join("orbital-cli"),
-            "profile": profile, "home": home,
-        }),
-        std::time::Duration::from_secs(15),
-        &[],
+    let result = settings::dispatch(
+        "mcp:rollback-electron",
+        serde_json::json!(agents),
+        &bin.join("orbital-cli"),
+        &home,
+        Some(profile),
     );
-    supervisor.shutdown();
     if let Ok(result) = result
         && let Some(failures) = result["failures"].as_array()
     {
@@ -407,7 +459,9 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
             if let Some(id) = failure["id"].as_str()
                 && agents.iter().any(|agent| agent == id)
             {
-                eprintln!("MCP rollback for {id} needs attention. Restore its original Electron registration or restore the exact migrated entry and retry.");
+                eprintln!(
+                    "MCP rollback for {id} needs attention. Restore its original Electron registration or restore the exact migrated entry and retry."
+                );
             }
         }
         if !failures.is_empty() {
@@ -415,7 +469,9 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
         }
         if let Some(restored) = result["removed"].as_array()
             && restored.len() == agents.len()
-            && agents.iter().all(|agent| restored.iter().any(|entry| entry.as_str() == Some(agent)))
+            && agents
+                .iter()
+                .all(|agent| restored.iter().any(|entry| entry.as_str() == Some(agent)))
         {
             return true;
         }
@@ -426,7 +482,11 @@ fn restore_electron_mcp(profile: &std::path::Path, agents: &[String]) -> bool {
 
 #[cfg(all(
     feature = "updater-fixture",
-    any(feature = "packaged-smoke", feature = "electron-cutover", not(target_os = "macos"))
+    any(
+        feature = "packaged-smoke",
+        feature = "electron-cutover",
+        not(target_os = "macos")
+    )
 ))]
 compile_error!("updater-fixture requires its own macOS application");
 
@@ -469,7 +529,7 @@ fn run_app() {
         .invoke_handler(bridge::main_request)
         .setup(move |app| {
             #[cfg(feature = "packaged-smoke")]
-            if app.config().identifier != "studio.diffusion.orbital.tauri2.smoke" {
+            if app.config().identifier != "studio.orbital.editor.smoke" {
                 return Err("The smoke fixture requires its own bundle identifier.".into());
             }
             #[cfg(feature = "electron-cutover")]
@@ -512,15 +572,22 @@ fn run_app() {
             }) {
                 Ok((services, run)) => {
                     #[cfg(target_os = "macos")]
-                    if services.publish(&data).is_err() {
-                        eprintln!("Orbital MCP discovery is unavailable.");
-                    }
+                    let discovery = services
+                        .publish(&data)
+                        .map_err(|_| {
+                            eprintln!("Orbital MCP discovery is unavailable.");
+                        })
+                        .ok();
                     let task = tauri::async_runtime::spawn(async {
                         if run.await.is_err() {
                             eprintln!("Orbital local services listener stopped.");
                         }
                     });
-                    app.manage(LocalServices(task));
+                    app.manage(LocalServices {
+                        task,
+                        #[cfg(target_os = "macos")]
+                        discovery,
+                    });
                 }
                 Err(_) => eprintln!("Orbital local services are unavailable."),
             }
@@ -669,11 +736,13 @@ fn run_app() {
             #[cfg(target_os = "macos")]
             window_ui::remove_tray(app);
             if let Some(services) = app.try_state::<LocalServices>() {
-                services.0.abort();
+                services.stop();
             }
             let host = app.state::<bridge::Host>();
             host.loading();
             host.stop();
+            #[cfg(unix)]
+            mcp::clear_previews();
             #[cfg(target_os = "macos")]
             if let Some(agent) = app.try_state::<vault::PrivateAgent>() {
                 agent.stop();
@@ -705,6 +774,27 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn shutdown_withdraws_mcp_discovery() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let data = tempfile::tempdir().unwrap();
+        let (services, run) = services::Services::bind(|_| Box::pin(async { None })).unwrap();
+        let path = services.publish(data.path()).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let local = LocalServices {
+            task: tauri::async_runtime::spawn(async { run.await.unwrap() }),
+            discovery: Some(path.clone()),
+        };
+        local.stop();
+        assert_eq!(
+            std::fs::metadata(path).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn launch_flags_are_exact_and_only_the_first_protocol_url_is_forwarded() {
         let parse = |args: &[&str]| launch::Launch::from_args(args.iter().map(|arg| (*arg).into()));
         assert!(!parse(&[]).hidden);
@@ -730,20 +820,39 @@ mod tests {
         let auth = auth::Callback::fixture(dir.path().into(), auth::Flow::Auth);
         let checkout = auth::Callback::fixture(dir.path().into(), auth::Flow::Checkout);
         let redirect = checkout.begin().unwrap();
-        let state = redirect.query_pairs().find(|(key, _)| key == "state").unwrap().1;
-        let url = format!("{}://checkout/callback?status=success&plan=plus&state={state}", identity::SCHEME);
-        let cold = auth::Checkout(auth::Callback::fixture(dir.path().into(), auth::Flow::Checkout));
+        let state = redirect
+            .query_pairs()
+            .find(|(key, _)| key == "state")
+            .unwrap()
+            .1;
+        let url = format!(
+            "{}://checkout/callback?status=success&plan=plus&state={state}",
+            identity::SCHEME
+        );
+        let cold = auth::Checkout(auth::Callback::fixture(
+            dir.path().into(),
+            auth::Flow::Checkout,
+        ));
         let run = || {
             let forwarded = launch::Launch::from_args(["--hidden".into(), url.as_str().into()]);
             let mut event = None;
-            forwarded.dispatch(|url| {
-                event = route_callback(Some(&auth), Some(&cold), &url).map(auth::Flow::event);
-            }, || panic!("hidden launch opened a window"));
+            forwarded.dispatch(
+                |url| {
+                    event = route_callback(Some(&auth), Some(&cold), &url).map(auth::Flow::event);
+                },
+                || panic!("hidden launch opened a window"),
+            );
             event
         };
         assert_eq!(run(), Some("checkout:callback"));
         assert_eq!(run(), None);
-        assert_eq!(cold.0.take().unwrap(), format!("{}://checkout/callback?status=success&plan=plus", identity::SCHEME));
+        assert_eq!(
+            cold.0.take().unwrap(),
+            format!(
+                "{}://checkout/callback?status=success&plan=plus",
+                identity::SCHEME
+            )
+        );
         assert_eq!(cold.0.take(), None);
         assert_eq!(auth.take(), None);
     }

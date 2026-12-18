@@ -162,7 +162,7 @@ impl Services {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn publish(&self, data: &std::path::Path) -> io::Result<()> {
+    pub fn publish(&self, data: &std::path::Path) -> io::Result<std::path::PathBuf> {
         use std::{
             fs,
             io::Write,
@@ -191,9 +191,10 @@ impl Services {
             }),
         )?;
         file.flush()?;
-        file.persist(dir.join("endpoint.json"))?;
+        let endpoint = dir.join("endpoint.json");
+        file.persist(&endpoint)?;
         self.access.published.store(true, Ordering::Release);
-        Ok(())
+        Ok(endpoint)
     }
 }
 
@@ -395,8 +396,12 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn screenshot_consent_times_out_and_holds_slot_until_dismissed() {
-        static PROMPT: ScreenshotPrompt = ScreenshotPrompt(std::sync::atomic::AtomicBool::new(false));
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        static PROMPT: ScreenshotPrompt =
+            ScreenshotPrompt(std::sync::atomic::AtomicBool::new(false));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         runtime.block_on(async {
             let (started, open) = tokio::sync::oneshot::channel();
             let (answer, dismissed) = tokio::sync::oneshot::channel();
@@ -419,7 +424,10 @@ mod tests {
                 assert!(tokio::time::Instant::now() < deadline);
                 tokio::task::yield_now().await;
             }
-            assert_eq!(PROMPT.ask(deadline, || false).await, Err("Screenshot access was declined."));
+            assert_eq!(
+                PROMPT.ask(deadline, || false).await,
+                Err("Screenshot access was declined.")
+            );
         });
     }
 
@@ -435,7 +443,11 @@ mod tests {
         let (live, stop) = tokio::sync::watch::channel(());
         assert!(screenshot_scope_is_current(deadline, &stop, || true));
         assert!(!screenshot_scope_is_current(deadline, &stop, || false));
-        assert!(!screenshot_scope_is_current(tokio::time::Instant::now(), &stop, || true));
+        assert!(!screenshot_scope_is_current(
+            tokio::time::Instant::now(),
+            &stop,
+            || true
+        ));
         drop(live);
         assert!(!screenshot_scope_is_current(deadline, &stop, || true));
     }
@@ -855,7 +867,7 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
         use crate::{
             bridge::{Host, confirm, dapi_timeout},
             diagnostics::{Logs, Media, Screenshots},
-            sidecar::{Error, Supervisor},
+            sidecar::Error,
         };
         use tauri::Manager;
 
@@ -905,12 +917,18 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
                 })
                 .await;
             if let Err(message) = consent {
-                return Some((StatusCode::OK, json!({
-                    "jsonrpc": "2.0", "id": request["id"],
-                    "result": { "isError": true, "content": [{ "type": "text", "text": message }] }
-                })));
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "jsonrpc": "2.0", "id": request["id"],
+                        "result": { "isError": true, "content": [{ "type": "text", "text": message }] }
+                    }),
+                ));
             }
-            let current = tokio::time::timeout_at(deadline, app.state::<Host>().dapi_scope()).await.ok()?.ok()?;
+            let current = tokio::time::timeout_at(deadline, app.state::<Host>().dapi_scope())
+                .await
+                .ok()?
+                .ok()?;
             if current != origin || tokio::time::Instant::now() >= deadline {
                 return None;
             }
@@ -919,7 +937,11 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
         let response = tauri::async_runtime::spawn_blocking(move || {
             let host = app.state::<Host>();
             let (generation, project) = &origin;
-            let current = || runtime.block_on(host.dapi_scope()).is_ok_and(|scope| scope == origin);
+            let current = || {
+                runtime
+                    .block_on(host.dapi_scope())
+                    .is_ok_and(|scope| scope == origin)
+            };
             let opened = std::cell::RefCell::new(None);
             let screenshot = std::cell::RefCell::<Option<Media>>::new(None);
             let call = |params: Value| {
@@ -935,7 +957,10 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
                     return Ok(json!({"ok": true, "data": logs.query(&params["args"])}));
                 }
                 if tool == "screenshot" {
-                    let approved = || screenshot_requested && screenshot_scope_is_current(deadline, &stop, current);
+                    let approved = || {
+                        screenshot_requested
+                            && screenshot_scope_is_current(deadline, &stop, current)
+                    };
                     if screenshot.borrow().is_some() || !approved() {
                         return Err(Error::Denied);
                     }
@@ -949,7 +974,9 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
                     *screenshot.borrow_mut() = Some(capture);
                     return Ok(json!({"ok": true, "data": descriptor}));
                 }
-                if tool == "media:read" && let Some(capture) = screenshot.borrow_mut().as_mut() {
+                if tool == "media:read"
+                    && let Some(capture) = screenshot.borrow_mut().as_mut()
+                {
                     let chunk = capture.read(&params["args"]).ok_or(Error::Denied)?;
                     return Ok(json!({"ok": true, "data": chunk}));
                 }
@@ -993,28 +1020,31 @@ pub(crate) async fn dispatch(app: tauri::AppHandle, request: Value) -> Option<(S
                     }
                 })?;
                 if tool == "open" && reply["ok"] == true {
-                    *opened.borrow_mut() = params["args"]["dir"].as_str().map(std::path::PathBuf::from);
+                    *opened.borrow_mut() =
+                        params["args"]["dir"].as_str().map(std::path::PathBuf::from);
                 }
                 Ok(reply)
             };
-            let callbacks = [("dapi:call", &call as &dyn Fn(Value) -> Result<Value, Error>)];
-            let result = app.state::<Supervisor>().call(
-                "mcp.request",
-                json!({"body": request, "version": env!("CARGO_PKG_VERSION")}),
-                deadline.saturating_duration_since(tokio::time::Instant::now()),
-                if report { &[] } else { &callbacks },
-            );
+            let result = crate::mcp::dispatch(&request, &call, deadline.into_std());
             // The issue can already exist by the time gh replies.
             if report {
                 return result;
             }
             // A successful open replies after the native handoff to its target.
             let admitted = runtime.block_on(host.dapi_scope()).is_ok_and(|scope| {
-                scope == origin || opened.borrow().as_ref().is_some_and(|target| scope.1.as_ref() == Some(target))
+                scope == origin
+                    || opened
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|target| scope.1.as_ref() == Some(target))
             });
             if admitted { result } else { Err(Error::Denied) }
         });
-        let response = tokio::time::timeout_at(deadline, response).await.ok()?.ok()?.ok()?;
+        let response = tokio::time::timeout_at(deadline, response)
+            .await
+            .ok()?
+            .ok()?
+            .ok()?;
         let status =
             StatusCode::from_u16(u16::try_from(response["status"].as_u64()?).ok()?).ok()?;
         Some((status, response["body"].clone()))
@@ -1061,9 +1091,9 @@ fn screenshot_scope_is_current(
 fn requests_screenshot(request: &Value) -> bool {
     request["method"] == "tools/call"
         && request["params"]["name"] == "screenshot"
-        && request["params"].get("arguments").is_none_or(|args| {
-            args.is_object() && args.get("output").is_none()
-        })
+        && request["params"]
+            .get("arguments")
+            .is_none_or(|args| args.is_object() && args.get("output").is_none())
 }
 
 #[cfg(unix)]
@@ -1071,7 +1101,8 @@ fn requests_screenshot(request: &Value) -> bool {
 struct ScreenshotPrompt(std::sync::atomic::AtomicBool);
 
 #[cfg(unix)]
-static SCREENSHOT_PROMPT: ScreenshotPrompt = ScreenshotPrompt(std::sync::atomic::AtomicBool::new(false));
+static SCREENSHOT_PROMPT: ScreenshotPrompt =
+    ScreenshotPrompt(std::sync::atomic::AtomicBool::new(false));
 
 #[cfg(unix)]
 impl ScreenshotPrompt {
@@ -1098,9 +1129,9 @@ impl ScreenshotPrompt {
             tokio::time::Instant::now() < deadline && confirm()
         });
         match tokio::time::timeout_at(deadline, answer).await {
-            Ok(Ok(approved)) if tokio::time::Instant::now() < deadline => {
-                approved.then_some(()).ok_or("Screenshot access was declined.")
-            }
+            Ok(Ok(approved)) if tokio::time::Instant::now() < deadline => approved
+                .then_some(())
+                .ok_or("Screenshot access was declined."),
             _ => Err("Screenshot consent expired."),
         }
     }

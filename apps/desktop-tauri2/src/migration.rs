@@ -81,7 +81,7 @@ pub struct Report {
 }
 
 type Result<T> = std::result::Result<T, Issue>;
-type Identity = (u64, u64);
+type Identity = (fs::Dev, u64);
 
 fn issue(path: impl Into<PathBuf>, problem: Problem) -> Issue {
     Issue {
@@ -101,7 +101,7 @@ fn io_issue(path: impl Into<PathBuf>, error: impl Into<io::Error>) -> Issue {
 }
 
 fn identity(stat: &Stat) -> Identity {
-    (stat.st_dev as u64, stat.st_ino as u64)
+    (stat.st_dev, stat.st_ino)
 }
 
 fn permissions(stat: &Stat, needed: u32, forbidden: u32) -> bool {
@@ -1018,11 +1018,11 @@ impl Output {
                 conflicts,
             } => {
                 let path = folder.path.join(leaf);
-                if let Some(file) = comparable(folder.read(leaf, true))? {
-                    if equal_files(input, file).map_err(|e| io_issue(&path, e))? {
-                        conflicts.remove(&path);
-                        return Ok(());
-                    }
+                if let Some(file) = comparable(folder.read(leaf, true))?
+                    && equal_files(input, file).map_err(|e| io_issue(&path, e))?
+                {
+                    conflicts.remove(&path);
+                    return Ok(());
                 }
                 conflicts.insert(path);
                 Ok(())
@@ -1238,6 +1238,98 @@ fn destination(path: &Path) -> Result<(Folder, Vec<Identity>, &OsStr)> {
         .ok_or_else(|| issue("destination", Problem::Unsafe))?;
     let (folder, identities) = Folder::root(parent, "destination")?;
     Ok((folder, identities, leaf))
+}
+
+pub const PREVIOUS_TAURI_ID: &str = "studio.diffusion.orbital.tauri2";
+pub const ORBITAL_ID: &str = "studio.orbital.editor";
+const TAURI_IMPORTED: &str = ".previous-tauri-import-v1";
+
+/// Import only the approved project source and media from a closed previous Tauri 2 profile.
+pub fn import_previous_tauri(source: &Path, target: &Path) -> Result<Outcome> {
+    if source.file_name() != Some(name(PREVIOUS_TAURI_ID)) {
+        return Err(issue("source", Problem::Unsafe));
+    }
+    let (parent, parent_ids, leaf) = destination(target)?;
+    if leaf != name(ORBITAL_ID) {
+        return Err(issue("destination", Problem::Unsafe));
+    }
+    let (source, source_ids) = Folder::root(source, "source")?;
+    if parent_ids.contains(source_ids.last().unwrap()) {
+        return Err(issue("destination", Problem::Overlap));
+    }
+
+    let populate = |output: &mut Output| {
+        let mut report = Report {
+            outcome: Outcome::Published,
+            missing: vec![],
+            skipped: vec![],
+        };
+        copy_drafts(&source, output, &mut report)?;
+        if let Some(path) = report.skipped.into_iter().next() {
+            return Err(issue(path, Problem::Unsafe));
+        }
+        // A previous profile with no Drafts has no approved data to import.
+        if report
+            .missing
+            .iter()
+            .any(|path| path == Path::new("Drafts"))
+        {
+            return Err(issue("Drafts", Problem::Missing));
+        }
+        output.write(name(TAURI_IMPORTED), &[][..])
+    };
+
+    let compare_existing = |stat: Stat| {
+        if source_ids.contains(&identity(&stat)) {
+            return Err(issue("destination", Problem::Overlap));
+        }
+        let target = parent.child(leaf, true)?;
+        if identity(&fs::fstat(&target.fd).map_err(|e| io_issue("destination", e))?)
+            != identity(&stat)
+        {
+            return Err(issue("destination", Problem::Unsafe));
+        }
+        let mut output = Output::compare(Some(target))?;
+        populate(&mut output)?;
+        let Output::Compare { conflicts, .. } = output else {
+            unreachable!()
+        };
+        Ok(if conflicts.is_empty() {
+            Outcome::Duplicate
+        } else {
+            Outcome::Conflict(conflicts.into_iter().collect())
+        })
+    };
+
+    match parent.stat(leaf) {
+        Ok(stat) => return compare_existing(stat),
+        Err(error) if error.problem == Problem::Missing => {}
+        Err(error) => return Err(error),
+    }
+    let scratch_name = format!(".tauri-import-{}", Uuid::new_v4());
+    let scratch = parent.create(name(&scratch_name))?;
+    let result = (|| {
+        populate(&mut Output::Write(scratch.duplicate()?))?;
+        fs::fsync(&scratch.fd).map_err(|e| io_issue("destination", e))?;
+        match fs::renameat_with(
+            &parent.fd,
+            scratch_name.as_str(),
+            &parent.fd,
+            leaf,
+            RenameFlags::NOREPLACE,
+        ) {
+            Ok(()) => Ok(true),
+            Err(Errno::EXIST | Errno::NOTEMPTY) => Ok(false),
+            Err(error) => Err(io_issue("destination", error)),
+        }
+    })();
+    if matches!(result, Ok(true)) {
+        fs::fsync(&parent.fd).map_err(|e| io_issue("destination", e))?;
+        return Ok(Outcome::Published);
+    }
+    discard(&parent, name(&scratch_name), &scratch)?;
+    result?;
+    compare_existing(parent.stat(leaf)?)
 }
 
 pub fn install(staging: &Path, target: &Path) -> Result<()> {

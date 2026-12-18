@@ -154,3 +154,44 @@ test("the WebM muxer writes video throughout a long interleaved export", async (
   assert.equal(written, offline.length);
   assert.ok(videoBytesWritten >= frames * videoPayload.length);
 });
+
+test("fractional frame boundaries retain the final sample after a failed write and a fresh export", async () => {
+  const fps = 30000 / 1001;
+  const frames = 2;
+  const rate = 8000;
+  const length = Math.ceil(frames * rate / fps);
+  const failed = context(length, 1);
+  const broken = offlineAudioStream(failed, 1, async () => { throw new Error("disk full"); });
+  await broken.complete();
+  await assert.rejects(broken.writeThrough(Infinity), /disk full/);
+  broken.dispose();
+
+  const audio = context(length, 1);
+  const chunks = [];
+  const retry = offlineAudioStream(audio, 1, async (chunk) => chunks.push(...chunk.getChannelData(0)));
+  for (let frame = 1; frame <= frames; frame++) await retry.advance(frame / fps);
+  await retry.complete();
+  for (let frame = 1; frame <= frames; frame++) await retry.writeThrough(frame / fps);
+  assert.equal(chunks.length, Math.floor(frames * rate / fps));
+  await retry.writeThrough(Infinity);
+  assert.deepEqual(chunks, Array.from({ length }, (_, i) => i));
+});
+
+test("emits only complete AAC blocks until the final PCM drain", async () => {
+  const audio = context(4111);
+  const frames = [];
+  let written = 0;
+  const stream = offlineAudioStream(audio, 2, async (chunk) => {
+    frames.push(chunk.length);
+    assert.equal(chunk.getChannelData(0)[0], written);
+    written += chunk.length;
+  }, 1024);
+  await stream.complete();
+  await stream.writeThrough(0.2);
+  assert.deepEqual(frames, [1024]);
+  await stream.writeThrough(100);
+  assert.deepEqual(frames, [1024, 1024, 1024, 1024]);
+  await stream.writeThrough(Infinity);
+  assert.deepEqual(frames, [1024, 1024, 1024, 1024, 15]);
+  assert.equal(written, audio.length);
+});

@@ -38,7 +38,7 @@ static PROBE: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 
 pub(crate) fn enabled(directory: &Path) -> bool {
     File::open(directory.join("apple-ai-enabled"))
-        .and_then(|file| file.take(2).bytes().collect::<std::io::Result<Vec<_>>>())
+        .and_then(|file| bounded(file, 1))
         .is_ok_and(|bytes| bytes == b"1")
 }
 
@@ -508,6 +508,8 @@ mod tests {
         assert!(!enabled(dir.path()));
         set_enabled(dir.path(), true).unwrap();
         assert!(enabled(dir.path()));
+        fs::write(dir.path().join("apple-ai-enabled"), b"10").unwrap();
+        assert!(!enabled(dir.path()));
         set_enabled(dir.path(), false).unwrap();
         assert!(!enabled(dir.path()));
     }

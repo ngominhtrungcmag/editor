@@ -12,9 +12,9 @@ import { promisify } from "node:util";
 import { parse as parseYaml } from "yaml";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { tauriTransport } from "../../apps/desktop-tauri2/sidecar/cli-transport.ts";
+import { identifier, smokeIdentifier } from "./launch.mjs";
 
 const exec = promisify(execFile);
-const identifier = "studio.diffusion.orbital.tauri2";
 const colors = [[237, 32, 170], [37, 217, 229]];
 const safeLogs = new Set([
   "orbital-smoke: export slow initializing encoder",
@@ -194,7 +194,7 @@ async function inspectScreenshot(path) {
 }
 
 async function smoke(bootOnly, app) {
-  const profile = bootOnly ? identifier : `${identifier}.smoke`;
+  const profile = bootOnly ? identifier : smokeIdentifier;
   requireThat(plist(app, "CFBundleIdentifier") === profile, "The bundle has the wrong application identifier.");
   if (!bootOnly) {
     const auth = await exec("/usr/bin/plutil", [

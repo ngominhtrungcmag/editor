@@ -37,6 +37,8 @@ pub(crate) struct Supervisor {
     executable: PathBuf,
     #[cfg(test)]
     entry: Option<PathBuf>,
+    #[cfg(test)]
+    spawns: std::sync::atomic::AtomicUsize,
     state: Mutex<Option<Session>>,
     closed: AtomicBool,
     paid_recovery_lost: AtomicBool,
@@ -85,6 +87,8 @@ impl Supervisor {
             executable: bin_dir.join("orbital-agent-host"),
             #[cfg(test)]
             entry: None,
+            #[cfg(test)]
+            spawns: std::sync::atomic::AtomicUsize::new(0),
             state: Mutex::default(),
             closed: AtomicBool::new(false),
             paid_recovery_lost: AtomicBool::new(false),
@@ -116,10 +120,20 @@ impl Supervisor {
     ) -> Result<Value, Error> {
         let mut config = Self::chat_config(data_dir, cli);
         config["projectId"] = json!(project_id);
-        self.call_inner("agent-chat.clear-history", config, Duration::from_secs(30), &[], Some(guard))
+        self.call_inner(
+            "agent-chat.clear-history",
+            config,
+            Duration::from_secs(30),
+            &[],
+            Some(guard),
+        )
     }
 
-    pub(crate) fn chat_endpoint(&self, data_dir: PathBuf, cli: Option<PathBuf>) -> Result<Value, Error> {
+    pub(crate) fn chat_endpoint(
+        &self,
+        data_dir: PathBuf,
+        cli: Option<PathBuf>,
+    ) -> Result<Value, Error> {
         let endpoint = self.call(
             "agent-chat.endpoint",
             Self::chat_config(data_dir, cli),
@@ -166,8 +180,6 @@ impl Supervisor {
                 | "runtime.host-info"
                 | "agent-chat.endpoint"
                 | "agent-chat.clear-history"
-                | "mcp.request"
-                | "desktop.settings"
                 | "desktop.byok"
                 | "desktop.byok-listen"
         ) {
@@ -217,7 +229,12 @@ impl Supervisor {
         result
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(test)]
+    pub(crate) fn spawn_count(&self) -> usize {
+        self.spawns.load(Ordering::Relaxed)
+    }
+
+    #[cfg(any(test, target_os = "macos"))]
     pub(crate) fn has_session(&self) -> bool {
         self.state.try_lock().map_or(true, |state| state.is_some())
     }
@@ -233,21 +250,27 @@ impl Supervisor {
         self.closed.store(true, Ordering::Release);
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         if let Some(mut session) = state.take() {
-            let deadline = Deadline {
-                end: Instant::now() + SHUTDOWN_TIMEOUT,
-                closed: None,
-            };
-            let id = session.id + 1;
-            if id <= MAX_ID {
-                let frame = encode_frame(&json!({"jsonrpc":"2.0","id":id,"method":"runtime.shutdown","params":null}))
-                    .expect("fixed shutdown frame fits");
-                let _ = session.exchange(id, frame, false, deadline, &[], None);
-            }
+            session.shutdown();
         }
     }
 }
 
 impl Session {
+    fn shutdown(&mut self) {
+        let deadline = Deadline {
+            end: Instant::now() + SHUTDOWN_TIMEOUT,
+            closed: None,
+        };
+        let id = self.id + 1;
+        if id <= MAX_ID {
+            let frame = encode_frame(
+                &json!({"jsonrpc":"2.0","id":id,"method":"runtime.shutdown","params":null}),
+            )
+            .expect("fixed shutdown frame fits");
+            let _ = self.exchange(id, frame, false, deadline, &[], None);
+        }
+    }
+
     fn start(supervisor: &Supervisor, deadline: Deadline<'_>) -> Result<Self, Error> {
         if !supervisor.executable.is_absolute() {
             return Err(Error::Unavailable);
@@ -274,6 +297,8 @@ impl Session {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|_| Error::Unavailable)?;
+        #[cfg(test)]
+        supervisor.spawns.fetch_add(1, Ordering::Relaxed);
         let input = child.stdin.take().expect("piped stdin");
         let output = BufReader::new(child.stdout.take().expect("piped stdout"));
         let mut session = Self {
@@ -372,8 +397,12 @@ impl Session {
                     None => rpc_error(&reverse_id, -32601, "Method not found"),
                 };
                 self.outgoing = encode_frame(&response).unwrap_or_else(|_| {
-                    encode_frame(&rpc_error(&reverse_id, -32603, "Host response exceeds the frame limit"))
-                        .expect("fixed reverse error frame fits")
+                    encode_frame(&rpc_error(
+                        &reverse_id,
+                        -32603,
+                        "Host response exceeds the frame limit",
+                    ))
+                    .expect("fixed reverse error frame fits")
                 });
                 self.finish_send(deadline)?;
                 continue;
@@ -396,7 +425,11 @@ impl Session {
         self.send_frame(deadline, None)
     }
 
-    fn send_frame(&mut self, deadline: Deadline<'_>, guard: Option<SendGuard<'_>>) -> Result<(), Error> {
+    fn send_frame(
+        &mut self,
+        deadline: Deadline<'_>,
+        guard: Option<SendGuard<'_>>,
+    ) -> Result<(), Error> {
         while self.sent < self.outgoing.len() {
             ready(self.input.as_raw_fd(), libc::POLLOUT, deadline)?;
             let mut write = || self.input.write(&self.outgoing[self.sent..]);
@@ -436,7 +469,8 @@ impl Session {
             self.incoming.extend_from_slice(&chunk[..length]);
             self.output.consume(length + usize::from(newline.is_some()));
             if newline.is_some() {
-                let value: Value = serde_json::from_slice(&self.incoming).map_err(|_| Error::Protocol)?;
+                let value: Value =
+                    serde_json::from_slice(&self.incoming).map_err(|_| Error::Protocol)?;
                 self.incoming.clear();
                 return if value["jsonrpc"] == "2.0" {
                     Ok(value)
@@ -597,6 +631,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn native_methods_never_start_the_agent_host() {
+        let source = include_str!("../sidecar/bootstrap.mjs").replace(
+            "if (import.meta.main) start();",
+            "start(undefined, async () => ({ pid: process.pid }));",
+        );
+        let (_dir, supervisor) = fixture(&source);
+        for method in ["mcp.request", "desktop.settings"] {
+            let reply = supervisor.call(method, Value::Null, WAIT, &[]);
+            assert_eq!(supervisor.spawn_count(), 0, "{method}");
+            assert!(!supervisor.has_session());
+            assert_eq!(reply, Err(Error::Denied));
+        }
+    }
+
     const MOCK: &str = r#"
         import { createInterface } from 'node:readline';
         import { appendFileSync } from 'node:fs';
@@ -639,7 +688,10 @@ mod tests {
             });
             let deadline = Instant::now() + WAIT;
             while !runtime.join("starting").exists() {
-                assert!(Instant::now() < deadline, "sidecar never began its handshake");
+                assert!(
+                    Instant::now() < deadline,
+                    "sidecar never began its handshake"
+                );
                 std::thread::sleep(Duration::from_millis(5));
             }
             *admitted.lock().unwrap() = false;
@@ -663,7 +715,11 @@ mod tests {
         let (_dir, supervisor) = fixture(&source);
         assert_eq!(
             supervisor.call("runtime.ping", Value::Null, WAIT, &[]),
-            Ok(if cfg!(feature = "packaged-smoke") { json!("1") } else { Value::Null })
+            Ok(if cfg!(feature = "packaged-smoke") {
+                json!("1")
+            } else {
+                Value::Null
+            })
         );
     }
 
@@ -740,7 +796,12 @@ console.log(JSON.stringify({{jsonrpc:'2.0', id:request.id, result:{result}}}));"
         );
         let (dir, supervisor) = fixture(&source);
         assert_eq!(
-            supervisor.call("desktop.byok", json!({"channel":"byok:generate"}), WAIT, &[]),
+            supervisor.call(
+                "desktop.byok",
+                json!({"channel":"byok:generate"}),
+                WAIT,
+                &[]
+            ),
             Err(Error::Transport)
         );
         assert!(!supervisor.has_session());

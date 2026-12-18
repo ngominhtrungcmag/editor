@@ -4,6 +4,7 @@ import { defineConfig, mergeConfig, type Plugin } from "vite";
 import webConfig from "../../apps/web/vite.config";
 
 const adapter = fileURLToPath(new URL("./html-paint.ts", import.meta.url));
+const aacMuxer = fileURLToPath(new URL("./aac-mp4.ts", import.meta.url));
 const audioAdapter = fileURLToPath(new URL("./offline-audio.ts", import.meta.url));
 const smokeFixture = fileURLToPath(new URL("./smoke-fixture.ts", import.meta.url));
 const patches = [
@@ -51,9 +52,10 @@ void import(${JSON.stringify(smokeFixture)}).then(
           source.replace(entry, "if (isServer || isTauriDesktop()) return true;");
       }
       if (process.env.ORBITAL_TAURI2_CUTOVER !== "1" && id.endsWith("/apps/web/src/components/dashboard/mcp-view.tsx")) {
-        const label = '"diffusion CLI"';
-        if (!source.includes(label)) this.error("The Tauri 2 CLI label needs updating.");
-        return source.replace(label, '"diffusion-tauri2 CLI"').replace("~/.local/bin/diffusion --help", "~/.local/bin/diffusion-tauri2 --help");
+        const help = "~/.local/bin/diffusion --help";
+        if (source.split(help).length !== 2) this.error("The Tauri 2 CLI help needs updating.");
+        const command = smoke ? "orbital-smoke" : "orbital";
+        return source.replace(help, `~/.local/bin/${command} --help`);
       }
       if (smoke && id.endsWith("/apps/web/src/pages/editor.tsx")) {
         const markers = [
@@ -69,7 +71,7 @@ void import(${JSON.stringify(smokeFixture)}).then(
         return source;
       }
       if (id.endsWith("/apps/web/src/context/render.ts")) {
-        const anchors = ["let capture: Capture | undefined;", "    const encoder = await createEncoder", "      },\n    });\n\n    cancelActive", "    capture?.dispose();"];
+        const anchors = ["let capture: Capture | undefined;", "    const encoder = await createEncoder", "      },\n    });\n\n    if (canceled)", "    capture?.dispose();"];
         if (anchors.some((anchor) => source.split(anchor).length !== 2)) {
           this.error("The Tauri 2 export capture setup needs updating.");
         }
@@ -78,9 +80,10 @@ void import(${JSON.stringify(smokeFixture)}).then(
           .replace(anchors[1], `    // Render audio on its own timeline before encoding the video frames.
     if (!audioOnly && config?.audio?.enabled !== false) {
       audioCapture = await createCapture(world, scene, { dir, frameRate: config?.video?.fps, mode: "offline-audio" });
+      if (canceled) return { type: "canceled" };
     }
 ${anchors[1]}`)
-          .replace(anchors[2], "      },\n    }, audioCapture?.world);\n\n    cancelActive")
+          .replace(anchors[2], "      },\n    }, audioCapture?.world);\n\n    if (canceled)")
           .replace(anchors[3], `    audioCapture?.dispose();\n${anchors[3]}`);
         if (!smoke) return source;
         const markers = [
@@ -110,7 +113,7 @@ ${anchors[1]}`)
         );
         adapted = replaceRange(adapted, "\tconst offlineAudioCtx", "\t// Set up mediabunny output", `
   const offlineAudioCtx = audioEnabled
-    ? new OfflineAudioContext(numberOfChannels, Math.ceil(duration * sampleRate), sampleRate)
+    ? new OfflineAudioContext(numberOfChannels, Math.ceil(totalFrames * sampleRate / frameRate), sampleRate)
     : undefined;
   const audioScene = audioWorld === world ? scene : captureScene(audioWorld);
   const startTimeline = (target: World, targetScene: Entity) => {
@@ -141,7 +144,7 @@ ${anchors[1]}`)
 `);
         adapted = replaceRange(adapted, "\t// Audio worklet streams", "\tconst emitProgress", `
   const audioClock = offlineAudioCtx
-    ? offlineAudioStream(offlineAudioCtx, numberOfChannels, (chunk) => audioSource.add(chunk))
+    ? offlineAudioStream(offlineAudioCtx, numberOfChannels, (chunk) => audioSource.add(chunk), aacMp4 ? AAC_BLOCK_FRAMES : undefined)
     : undefined;
 
   const tickFrame = async (target: World, id: number, timestamp: number) => {
@@ -166,6 +169,7 @@ ${anchors[1]}`)
           await tickFrame(audioWorld, audioScene.id(), frame * frameDuration);
           await audioClock.advance((frame + 1) * frameDuration);
         }
+        if (canceled) return { type: 'canceled' };
         await audioClock.complete();
       }
 
@@ -173,19 +177,33 @@ ${anchors[1]}`)
         adapted = replaceRange(adapted, "\t\t\t\tconst playheadSeconds", "\t\t\t\tif (videoEnabled) {",
           "\t\t\t\tif (videoEnabled) await tickFrame(world, sceneId, timestamp);\n\n");
         adapted = replaceRange(adapted, "\t\t\t\tif (audioEnabled) {", "\t\t\t\temitProgress",
-          "\t\t\t\tawait audioClock?.writeThrough(timestamp + frameDuration);\n");
+          "\t\t\t\tif (canceled) return { type: 'canceled' };\n\t\t\t\tawait audioClock?.writeThrough((frame + 1) * frameDuration);\n");
         adapted = replaceRange(adapted, "\t\t\tif (audioEnabled) {", "\t\t\tconsole.info('Finalizing file');",
-          "\t\t\tawait audioClock?.writeThrough(Infinity);\n");
+          "\t\t\tif (canceled) return { type: 'canceled' };\n\t\t\tawait audioClock?.writeThrough(Infinity);\n\t\t\tif (canceled) return { type: 'canceled' };\n");
         adapted = replaceRange(adapted, "async function loadAudioWorklet", "function createThrottledCallback", "");
         adapted = adapted
           .replace("\tAudioSample,\n\tAudioSampleSource,", "\tAudioBufferSource,")
           .replace("AudioBus, AudioBusHandle,", "Silent,")
           .replace("\n\tconst playback = store(world, Playback);", "")
           .replace("new AudioSampleSource(", "new AudioBufferSource(")
+          .replace("const buffer = await TargetBuffer.create(config.target);", `const aacMp4 = offlineAudioCtx && audioCodec === 'aac' &&
+    [32000, 44100, 48000].includes(sampleRate) && (containerFormat === 'mp4' || containerFormat === 'mov')
+    ? tauriAacMp4(containerFormat, config.target, sampleRate, offlineAudioCtx.length)
+    : undefined;
+  const buffer = await TargetBuffer.create(aacMp4?.target ?? config.target);`)
+          .replace("const format = await createOutputFormat(buffer, config.format);",
+            "const format = aacMp4?.format ?? await createOutputFormat(buffer, config.format);")
+          .replace("data: await buffer.close(containerFormat),", `data: await buffer.close(containerFormat).then(
+    (blob) => aacMp4 ? aacMp4.finish(blob) : blob),`)
+          .replace("await output.start();", `await output.start();
+      if (aacMp4) {
+        await audioSource.add(offlineAudioCtx!.createBuffer(numberOfChannels, AAC_BLOCK_FRAMES, sampleRate));
+      }`)
+          .replace("await output.finalize();", "await output.finalize();\n\t\t\tif (canceled) return { type: 'canceled' };")
           .replace("\n\t\t\t\t\tAtomics.store(sharedUint32Array, 0, 2 ** 31 - 1);", "")
           .replace("error: e instanceof Error ? e : new Error('Unknown error'),\n\t\t\t};\n\t\t}",
             "error: e instanceof Error ? e : new Error('Unknown error'),\n\t\t\t};\n\t\t} finally {\n\t\t\taudioClock?.dispose();\n\t\t\tif (output.state === 'started') await output.cancel().catch(() => {});\n\t\t}");
-        adapted = `import { offlineAudioStream } from ${JSON.stringify(audioAdapter)};\n${adapted}`;
+        adapted = `import { offlineAudioStream } from ${JSON.stringify(audioAdapter)};\nimport { AAC_BLOCK_FRAMES, tauriAacMp4 } from ${JSON.stringify(aacMuxer)};\n${adapted}`;
         if (smoke) {
           const phases = [
             ["await output.start();", "starting output"],

@@ -4,7 +4,7 @@
 
 import { BYOK_JOB_PREFIX, BYOK_PROVIDER_IDS, byokCatalog, ByokError, DapiError, generatedPath, isByokJobId, isByokProvider } from "@diffusionstudio/dapi";
 import { createProviderRegistry, ProviderError } from "@diffusionstudio/ai-providers";
-import { ByokGateway } from "../../desktop/src/ai-providers/gateway";
+import { ByokGateway } from "../../../packages/desktop-host/src/ai-providers/gateway";
 import { BoundProviderRecovery, readPaidRelocations, type Binding, type PaidProvider, type PaidRelocation } from "./byok-recovery";
 import { join } from "node:path";
 import { createHash } from "node:crypto";

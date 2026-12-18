@@ -4,7 +4,7 @@
 
 import { lstatSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { INSTRUCTIONS_FILE, instructions } from "../../desktop/src/dapi/docs";
+import { INSTRUCTIONS_FILE, instructions } from "../../../packages/desktop-host/src/dapi/docs";
 
 export function mcpInstructions(executable = process.execPath, source = import.meta.dir): string {
   const bin = dirname(executable);

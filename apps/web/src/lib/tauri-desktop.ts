@@ -114,6 +114,46 @@ export async function invokeTauriMain(
   return result;
 }
 
+export async function readTauriProjectFile(absolutePath: string): Promise<File> {
+  const core = window.__TAURI__?.core;
+  if (!core) throw new Error("Tauri desktop bridge unavailable");
+  const opened = await invokeTauriMain(core, crypto.randomUUID(), MAIN_CHANNELS.FILE_TRANSFER, {
+    selector: "#__electron-file-import-input__",
+    absolutePath,
+  });
+  if (!opened.ok) throw new Error(opened.error);
+  const transfer = opened.data as { id?: unknown; name?: unknown; mtime?: unknown } | null;
+  if (typeof transfer?.id !== "string" || !transfer.id) throw new Error("Invalid Tauri file transfer");
+  const { id, name, mtime } = transfer;
+  const chunks: Blob[] = [];
+  const maxChunkBytes = 1024 * 1024;
+  try {
+    if (typeof name !== "string" || !name
+      || typeof mtime !== "number" || !Number.isSafeInteger(mtime)) {
+      throw new Error("Invalid Tauri file transfer");
+    }
+    while (true) {
+      const reply = await invokeTauriMain(core, crypto.randomUUID(), "file:transfer-next", { id });
+      if (!reply.ok) throw new Error(reply.error);
+      const chunk = reply.data as { base64?: unknown; done?: unknown } | null;
+      if (typeof chunk?.base64 !== "string" || typeof chunk.done !== "boolean"
+        || chunk.done !== (chunk.base64.length === 0) || chunk.base64.length > 4 * Math.ceil(maxChunkBytes / 3)) {
+        throw new Error("Invalid Tauri file chunk");
+      }
+      if (chunk.done) break;
+      const decoded = atob(chunk.base64);
+      if (!decoded.length || decoded.length > maxChunkBytes) throw new Error("Invalid Tauri file chunk");
+      const bytes = new Uint8Array(decoded.length);
+      for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+      chunks.push(new Blob([bytes]));
+    }
+    return new File(chunks, name, { lastModified: mtime });
+  } catch (error) {
+    await invokeTauriMain(core, crypto.randomUUID(), "file:transfer-cancel", { id }).catch(() => {});
+    throw error;
+  }
+}
+
 export async function beginTauriCallback(flow: "auth" | "checkout"): Promise<string> {
   const core = window.__TAURI__?.core;
   if (!isTauriDesktop() || !core) throw new Error("Desktop callback is unavailable.");
@@ -368,52 +408,10 @@ export async function installTauriDesktop(): Promise<void> {
     }
   }
 
-  async function receiveFile(data: unknown): Promise<void> {
-    const transfer = data as { id?: unknown; name?: unknown; mtime?: unknown } | null;
-    if (typeof transfer?.id !== "string" || !transfer.id) throw new Error("Invalid Tauri file transfer");
-    const { id, name, mtime } = transfer;
-    const chunks: Blob[] = [];
-    const maxChunkBytes = 1024 * 1024;
-    try {
-      const input = document.getElementById("__electron-file-import-input__");
-      if (!(input instanceof HTMLInputElement) || input.type !== "file" || typeof name !== "string" || !name
-        || typeof mtime !== "number" || !Number.isSafeInteger(mtime)) {
-        throw new Error("Invalid Tauri file transfer");
-      }
-      while (true) {
-        const reply = await invokeTauriMain(core, crypto.randomUUID(), "file:transfer-next", { id });
-        if (!reply.ok) throw new Error(reply.error);
-        const chunk = reply.data as { base64?: unknown; done?: unknown } | null;
-        if (typeof chunk?.base64 !== "string" || typeof chunk.done !== "boolean"
-          || chunk.done !== (chunk.base64.length === 0) || chunk.base64.length > 4 * Math.ceil(maxChunkBytes / 3)) {
-          throw new Error("Invalid Tauri file chunk");
-        }
-        if (chunk.done) break;
-        const decoded = atob(chunk.base64);
-        if (!decoded.length || decoded.length > maxChunkBytes) throw new Error("Invalid Tauri file chunk");
-        const bytes = new Uint8Array(decoded.length);
-        for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
-        chunks.push(new Blob([bytes]));
-      }
-      const files = new DataTransfer();
-      if (!files.items.add(new File(chunks, name, { lastModified: mtime }))) {
-        throw new Error("Could not attach the transferred file");
-      }
-      input.files = files.files;
-    } catch (error) {
-      await invokeTauriMain(core, crypto.randomUUID(), "file:transfer-cancel", { id }).catch(() => {});
-      throw error;
-    }
-  }
-
   async function request({ id, channel, data }: MainRequest): Promise<void> {
     let reply: MainReply;
     try {
       reply = await invokeTauriMain(core, id, channel, data);
-      if (reply.ok && channel === MAIN_CHANNELS.FILE_TRANSFER) {
-        await receiveFile(reply.data);
-        reply = { id, ok: true, data: undefined };
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Tauri desktop request failed";
       reply = { id, ok: false, error: message };

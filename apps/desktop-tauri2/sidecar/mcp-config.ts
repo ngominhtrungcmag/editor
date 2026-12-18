@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import type { ConfigFormat, ServerEntry } from "../../desktop/src/mcp-config";
+import type { ConfigFormat, ServerEntry } from "../../../packages/desktop-host/src/mcp-config";
 
 import { cliNames } from "./identity";
 export { bundleId, cliNames, cutover, productName } from "./identity";
