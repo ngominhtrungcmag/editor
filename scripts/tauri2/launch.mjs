@@ -17,8 +17,8 @@ export const compileFlags = ["--compile", "--no-compile-autoload-dotenv", "--no-
 const sidecarEntry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
 export const cliExecutable = sidecarExecutable.replace("orbital-agent-host", "orbital-cli");
 const appleExecutable = sidecarExecutable.replace("orbital-agent-host", "orbital-apple-ai");
-const appleSource = fileURLToPath(new URL("../../apps/desktop/native/apple-ai/main.swift", import.meta.url));
-const bundleCli = fileURLToPath(new URL("./bundle-cli.mjs", import.meta.url));
+const appleSource = fileURLToPath(new URL("../../packages/desktop-host/native/apple-ai/main.swift", import.meta.url));
+const rust = fileURLToPath(new URL("../../rust/", import.meta.url));
 const viteConfig = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
 const smokeViteConfig = fileURLToPath(new URL("./vite.smoke.config.ts", import.meta.url));
 const target = join(host, "target");
@@ -85,8 +85,13 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
   run("/usr/bin/codesign", ["--force", "--sign", "-", appleExecutable], { cwd: stage, stdio: "inherit" });
   config.bundle.externalBin.push(`${stagePath}/orbital-apple-ai`);
   run(bun, ["build", ...compileFlags, ...(smoke ? ["--define", "ORBITAL_TAURI2_SMOKE=true"] : cutover ? ["--define", "ORBITAL_TAURI2_CUTOVER=true"] : []), sidecarEntry, "--outfile", sidecarExecutable], { cwd: stage, stdio: "inherit" });
-  run(process.execPath, [bundleCli, ...(smoke ? ["--smoke"] : cutover ? ["--cutover"] : [])], { cwd: stage, stdio: "inherit" });
-  run(bun, ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], { cwd: stage, stdio: "inherit" });
+  const triple = cliExecutable.slice("orbital-cli-".length);
+  const cliTarget = join(buildTarget, "cli-build");
+  run("cargo", ["build", "--release", "--locked", "-p", "orbital-cli", "--target", triple,
+    ...(fixture ? ["--features", fixture] : [])], {
+    cwd: rust, env: { ...env, CARGO_TARGET_DIR: cliTarget }, stdio: "inherit",
+  });
+  run("/bin/cp", [join(cliTarget, triple, "release", "orbital-cli"), cliExecutable], { cwd: stage, stdio: "inherit" });
   const command = cutover ? ["build", "--features", "custom-protocol,electron-cutover"] : commands[mode];
   const packageLocally = mode === "make" || smoke;
   run("cargo", ["tauri", ...command, ...(packageLocally ? ["--no-sign"] : []), "--config", JSON.stringify(config)], { cwd: host, env, stdio: "inherit" });

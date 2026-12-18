@@ -89,12 +89,10 @@ test("builds packaged web assets before running the local CLI", () => {
       [pinnedBun, ["build", ...compileFlags, local("apps/desktop-tauri2/sidecar/main.ts"), "--outfile", sidecarExecutable], {
         cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
       }],
-      [process.execPath, [local("scripts/tauri2/bundle-cli.mjs")], {
-        cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
+      ["cargo", ["build", "--release", "--locked", "-p", "orbital-cli", "--target", cliExecutable.slice("orbital-cli-".length)], {
+        cwd: local("rust/"), env: { ...process.env, CARGO_TARGET_DIR: local("apps/desktop-tauri2/target/cli-build"), MACOSX_DEPLOYMENT_TARGET: "14.0" }, stdio: "inherit",
       }],
-      [pinnedBun, ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], {
-        cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
-      }],
+      ["/bin/cp", [local(`apps/desktop-tauri2/target/cli-build/${cliExecutable.slice("orbital-cli-".length)}/release/orbital-cli`), cliExecutable], stage],
       ["cargo", ["tauri", ...args, "--config",
         JSON.stringify({ bundle: { externalBin: ["target/sidecars/orbital-agent-host", "target/sidecars/orbital-cli", "target/sidecars/orbital-apple-ai"] } })], {
         cwd: local("apps/desktop-tauri2/"), env: { ...process.env, CARGO_TARGET_DIR: local("apps/desktop-tauri2/target"), MACOSX_DEPLOYMENT_TARGET: "14.0" }, stdio: "inherit",
@@ -161,8 +159,8 @@ test("stages the smoke bundle separately and builds only its fixture frontend", 
     options: { cwd: local("apps/desktop-tauri2/target/smoke/sidecars"), stdio: "inherit" },
   }]);
   assert.deepEqual(calls.filter(({ file }) => file === pinnedBun).map(({ args }) => args.at(-1)),
-    [sidecarExecutable, cliExecutable]);
-  assert.equal(calls.find(({ args }) => args.includes(local("scripts/tauri2/bundle-cli.mjs"))).args.at(-1), "--smoke");
+    [sidecarExecutable]);
+  assert.deepEqual(calls.find(({ args }) => args.includes("orbital-cli")).args.slice(-2), ["--features", "smoke"]);
   assert.equal(calls.at(-1).args.at(-1), "--smoke");
 });
 
@@ -199,9 +197,9 @@ test("cutover changes the bundle, scheme and bundled CLI only after explicit opt
   assert.match(readFileSync(local("apps/desktop-tauri2/src/auth.plist"), "utf8"), /<string>orbital-tauri2<\/string>/);
   assert.ok(calls.some(({ args }) => args.includes("ORBITAL_TAURI2_CUTOVER=true")));
   assert.deepEqual(calls.filter(({ file }) => file === pinnedBun).map(({ args }) => args.at(-1)),
-    [sidecarExecutable, cliExecutable]);
+    [sidecarExecutable]);
   assert.equal(cargo.options.env.MACOSX_DEPLOYMENT_TARGET, "14.0");
-  assert.equal(calls.find(({ args }) => args.includes(local("scripts/tauri2/bundle-cli.mjs"))).args.at(-1), "--cutover");
+  assert.deepEqual(calls.find(({ args }) => args.includes("orbital-cli")).args.slice(-2), ["--features", "cutover"]);
   assert.equal(calls.at(-1).args.at(-1), "--cutover");
   assert.throws(() => launch("smoke", run, () => {}, () => {}, true), /requires make/);
 });

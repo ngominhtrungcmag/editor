@@ -1,0 +1,1189 @@
+{
+  "version": "0.216.1-beta.1",
+  "help": "Usage: orbital [options] [command]\n\nThe Orbital Studio CLI: understand and edit footage.\nAnalyze video/audio/images and compose assets.\nUse for any media analysis or video editing task. No ffmpeg needed.\n\nOptions:\n  -V, --version                            output the version number\n  -h, --help                               display help for command\n\nCommands:\n  open [options] [path]                    Launch Orbital Studio (or surface the running instance) and, given a path, open that folder as a project, creating the project files if the folder is not one yet. Prints the project's id, display name, and folder. Run this once before commands that need an open project.\n  mcp [options]                            Serve Orbital Studio's MCP server over stdio, for agents that cannot connect to it by URL (Claude Desktop). Launches the app in the background if it is not running. Copy the MCP configuration from Orbital Studio for other agents.\n  context|ctx                              Report the current app context: the folder projects are saved to (always reported), the folder of the project the app has open (null when none is), where its playhead sits in seconds, and the registered font families.\n  capture [options] <id>                   Render single frames of a scene to PNGs — each frame is the frame an export of that scene would encode, drawn offscreen at the scene's own size. By default the positions are merged into contact sheets: up to 12 per image, each cell labelled with its timecode (`08s10f`, zero segments dropped) and rendered as large as fits, so a few positions arrive as one high-resolution picture instead of a directory to open one by one (separate: true writes a PNG per position, at 720p height). The tool for checking composition (\"what plays at time T\": layout, overlaps, text, timing) and for verifying frames before an export. Scenes only — a single element renders inside its scene, so capture the scene at the times it plays. For a video asset's own full-resolution pixels use grab.\n  export <id> [output]                     Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from the scene's `diffusion.export.<id>` entry in the project's package.json (the entry the app's export panel writes); a scene without one exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.\n  check <id>                               Check a node's subtree for obvious structural mistakes, without rendering (local analysis, no credits): spans where no visual is scheduled (likely black frames), children that never become visible, zero-duration or fully transparent nodes, and assets that failed to load — plus subtree stats (node count by kind, nesting depth, played duration). Times in issue ranges are seconds relative to the node's start — for a scene whose workarea starts at 0, the same clock capture uses. Structural only: a scheduled clip can still render black (dark footage, content smaller than the canvas), so confirm suspicious spans visually with capture. Exits 1 when an error-severity issue is found.\n  probe <path>                             Read the container and per-track technical metadata of a media file (local read, no credits): container format, duration, tags, and each track's codec params, without decoding. Commonly useful for a quick technical read, e.g. checking codec compatibility or duration before cutting. Packet stats (fps, bitrate) are estimated from a leading sample; images and transcripts report file-level info only.\n  transcribe [options] <path>              Transcribe the speech in a video or audio file and write the timed transcript to a JSON file, `{ segments: [{ text, speaker?, words: [{ text, start, end }] }] }` with word-level times in seconds and speakers labelled A, B, … when told apart; returns the file's path and its segment and word counts. Search the file for the passage you need (grep, jq) rather than reading it whole: a long recording's word timings run to tens of thousands of tokens. Commonly useful for footage with speakers (talking head, interview), where the word times let you cut on a line. A transcript marks only speech; the gaps are not necessarily silent (music, score, applause).\n  grab|sample [options] <path>             Decode frames of a video file and write them as PNGs (local render, no credits). By default the frames are merged into contact sheets: up to 12 per image, each cell labelled with its timecode (`08s10f`, zero segments dropped) and drawn as large as fits, so a handful of frames arrives as one high-resolution picture instead of a directory to open one by one (separate: true writes a PNG per frame). Grabs the asset's own pixels, unlike capture which renders the composited node. The recommended tool for understanding a video at the frame level; past ~12 frames prefer filmstrip.\n  filmstrip|film [options] <path>          Render a grid of thumbnails sampled across the timeline to a PNG (local render, no credits), each row stamped with an HH:MM:SS:FF ruler. A fast, token-efficient video track preview; narrow the window to zoom into a region of interest. Video only (use waveform for audio).\n  waveform|wave [options] <path>           Render the audio track of a video or audio file as a waveform PNG (local render, no credits) with a timestamp ruler: loudness over time, with silent stretches highlighted in red. A fast, token-efficient audio track preview; the silent spans are also returned as second ranges.\n  listen [options] <path>                  Prompt a multimodal model for a semantic analysis of an audio track and return its answer. Shines on audio semantics (the name of the music playing, who is speaking, the spoken content with second-granularity timestamps). Accepts an audio file or a video; of a video only the audio track is analyzed.\n  generate|gen [options] [model] [fields]  Start a job on a generative model — images, video, music, sound effects, speech, and tools such as background removal, upscaling, transcription and analysis on the Diffusion Studio API, and object segmentation and tracking (`sam-2.1`) on this machine — and return the job at once, with its estimated run time and the credits it costs. The input is the model's request: `model` plus that model's fields (`prompt`, `images`, `aspectRatio`, `duration`, `voice`, …), listed per model in the docs at `reference/models.md`. An API model's fields are passed through as given and the API validates them, answering with what to fix; a local model's are checked here. Where a field takes a file, put `{ \"path\": \"…\" }` — an absolute path, a URL, or a library path — and it is uploaded first (a local model reads it in place). Poll `job` with the returned id until its status is succeeded, failed or canceled; the estimate says when to look. With `estimate`, nothing starts: the answer is only what the job would cost and how long it would run. API models need a signed-in account and spend its credits; local models run on the GPU, free, and need no account.\n  job [options] <id>                       The state of a job started with `generate`: its status, progress estimate and cost, and, once it has succeeded, the files it made, saved where `generate` was told (the first call to see it succeed saves them; later calls return the same paths), and, from a local model, its `details`. Poll until the status is succeeded, failed or canceled, waiting about `etaRemainingSeconds` (or `etaSeconds` while queued) between calls. `cancel` stops a job and refunds its credits. A local model's job lives in the app: it is gone once the app restarts. Exits 1 when the job failed or was canceled.\n  logs [options]                           Recent console output from the running app (what the devtools console shows: page logs, worker logs, uncaught errors), oldest first. The app buffers the last 2000 entries across reloads and project switches, so this replaces relaunching with ELECTRON_ENABLE_LOGGING=1 when debugging renderer-side behavior. Filters apply before tail; messages longer than 4000 characters are cut. To follow work in progress, poll with since set to the last entry's ts.\n  screenshot [options]                     Capture the entire application window as a PNG — the full UI as the user sees it (panels, timeline, asset library, canvas viewport), at the window's current size. The tool for checking what the app itself looks like; to render a node or scene cleanly for composition checks use capture instead.\n  window [state]                           Show or hide the app's editor window, or, without arguments, report whether it is showing. The app runs in the background while agents use it: no tool raises the window, and every tool works while it is hidden. Show it when the user asks to see the project or to edit by hand; it opens on the project last opened. The user closing the window only hides it again.\n  report|issue [options] [title]           Report a bug in dapi or the app itself. Files a GitHub issue on diffusionstudio/editor with diagnostics attached (dapi version, platform, recent app logs) and returns its URL. Submits immediately and publicly through the gh CLI, which must be installed and authenticated; there is no review step, so only report real defects and check the attached logs for anything private.\n  fonts [options]                          List the fonts a <text> can be set in: every Google Fonts family (downloaded on demand) and the fonts installed on this machine. These family names are valid `fontFamily` values on <text>; each family lists its variants. Popular families (display and caption faces common in video) come first, then the rest alphabetically. There are thousands of families, so filter by family name when looking for one; total tells whether the limit cut the list.\n  help [command]                           display help for command\n",
+  "commands": {
+    "open": {
+      "help": "Usage: orbital open [options] [path]\n\nLaunch Orbital Studio (or surface the running instance) and, given a path, open\nthat folder as a project, creating the project files if the folder is not one\nyet. Prints the project's id, display name, and folder. Run this once before\ncommands that need an open project.\n\nArguments:\n  path              absolute path of the project folder to open or create\n                    (default: none — just launch the app)\n\nOptions:\n  -b, --background  launch or keep the app in the background, without raising a\n                    window\n  -h, --help        display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute path of the project folder to open or create"
+          }
+        },
+        "required": [
+          "dir"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": false
+        }
+      ],
+      "options": [
+        {
+          "long": "--background",
+          "short": "-b",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "mcp": {
+      "help": "Usage: orbital mcp [options]\n\nServe Orbital Studio's MCP server over stdio, for agents that cannot connect to\nit by URL (Claude Desktop). Launches the app in the background if it is not\nrunning. Copy the MCP configuration from Orbital Studio for other agents.\n\nOptions:\n  --byok      Use the private BYOK session\n  -h, --help  display help for command\n",
+      "schema": null,
+      "args": [],
+      "options": [
+        {
+          "long": "--byok",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "context": {
+      "help": "Usage: orbital context|ctx [options]\n\nReport the current app context: the folder projects are saved to (always\nreported), the folder of the project the app has open (null when none is), where\nits playhead sits in seconds, and the registered font families.\n\nOptions:\n  -h, --help  display help for command\n",
+      "alias": "ctx",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "args": [],
+      "options": []
+    },
+    "capture": {
+      "help": "Usage: orbital capture [options] <id>\n\nRender single frames of a scene to PNGs — each frame is the frame an export of\nthat scene would encode, drawn offscreen at the scene's own size. By default the\npositions are merged into contact sheets: up to 12 per image, each cell labelled\nwith its timecode (`08s10f`, zero segments dropped) and rendered as large as\nfits, so a few positions arrive as one high-resolution picture instead of a\ndirectory to open one by one (separate: true writes a PNG per position, at 720p\nheight). The tool for checking composition (\"what plays at time T\": layout,\noverlaps, text, timing) and for verifying frames before an export. Scenes only —\na single element renders inside its scene, so capture the scene at the times it\nplays. For a video asset's own full-resolution pixels use grab.\n\nArguments:\n  id                     scene id from the project's JSX, or `file:id`\n                         (`intro.tsx:main`) when two files use the same id\n\nOptions:\n  -t, --times <time...>  positions to capture, relative to the export's first\n                         frame, the workarea's start (0 = the export's frame 0)\n                         — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default:\n                         [0])\n  -S, --separate         write one image per position instead of merging them\n                         into contact sheets of up to 12 cells, each labelled\n                         with its timecode\n  --per-sheet <n>        positions per contact sheet, 1-12; fewer means a larger\n                         cell each (default: as many as fit)\n  -o, --output <dir>     absolute directory to write the PNGs into (default: a\n                         fresh directory under the system temp dir)\n  -h, --help             display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "scene id from the project's JSX, or `file:id` (`intro.tsx:main`) when two files use the same id"
+          },
+          "times": {
+            "description": "positions to capture, relative to the export's first frame, the workarea's start (0 = the export's frame 0) — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: [0])",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "separate": {
+            "description": "write one image per position instead of merging them into contact sheets of up to 12 cells, each labelled with its timecode",
+            "type": "boolean"
+          },
+          "perSheet": {
+            "description": "positions per contact sheet, 1-12; fewer means a larger cell each (default: as many as fit)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "output": {
+            "description": "absolute directory to write the PNGs into (default: a fresh directory under the system temp dir)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "args": [
+        {
+          "name": "id",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--times",
+          "short": "-t",
+          "value": true,
+          "variadic": true,
+          "numeric": false
+        },
+        {
+          "long": "--separate",
+          "short": "-S",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--per-sheet",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "export": {
+      "help": "Usage: orbital export [options] <id> [output]\n\nEncode a scene to a video file — the same render the app's export runs, covering\nthe scene's workarea. Settings come from the scene's `diffusion.export.<id>`\nentry in the project's package.json (the entry the app's export panel writes); a\nscene without one exports with the defaults (1080p H.264 MP4, AAC audio). The\noutput path's extension picks the container, overriding the configured format; a\ncodec the container cannot hold is swapped for the container's own (Opus for\nWebM and Ogg audio, VP9 for WebM video). Returns the written path and the\nsettings used. One export runs at a time; progress shows in the app. Only export\nwhen asked to: capture is the tool for checking a composition.\n\nArguments:\n  id          scene id from the project's JSX, or `file:id` (`intro.tsx:main`)\n              when two files use the same id\n  output      absolute output file path, ffmpeg-style; its extension picks the\n              container (default: exports/<id>.<format> in the project folder)\n\nOptions:\n  -h, --help  display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "scene id from the project's JSX, or `file:id` (`intro.tsx:main`) when two files use the same id"
+          },
+          "path": {
+            "description": "absolute output file path, ffmpeg-style; its extension picks the container (default: exports/<id>.<format> in the project folder)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "args": [
+        {
+          "name": "id",
+          "required": true
+        },
+        {
+          "name": "output",
+          "required": false
+        }
+      ],
+      "options": []
+    },
+    "check": {
+      "help": "Usage: orbital check [options] <id>\n\nCheck a node's subtree for obvious structural mistakes, without rendering (local\nanalysis, no credits): spans where no visual is scheduled (likely black frames),\nchildren that never become visible, zero-duration or fully transparent nodes,\nand assets that failed to load — plus subtree stats (node count by kind, nesting\ndepth, played duration). Times in issue ranges are seconds relative to the\nnode's start — for a scene whose workarea starts at 0, the same clock capture\nuses. Structural only: a scheduled clip can still render black (dark footage,\ncontent smaller than the canvas), so confirm suspicious spans visually with\ncapture. Exits 1 when an error-severity issue is found.\n\nArguments:\n  id          node id from the project's JSX, or `file:id` (`intro.tsx:hero`)\n              when two files use the same id\n\nOptions:\n  -h, --help  display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "node id from the project's JSX, or `file:id` (`intro.tsx:hero`) when two files use the same id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "args": [
+        {
+          "name": "id",
+          "required": true
+        }
+      ],
+      "options": []
+    },
+    "probe": {
+      "help": "Usage: orbital probe [options] <path>\n\nRead the container and per-track technical metadata of a media file (local read,\nno credits): container format, duration, tags, and each track's codec params,\nwithout decoding. Commonly useful for a quick technical read, e.g. checking\ncodec compatibility or duration before cutting. Packet stats (fps, bitrate) are\nestimated from a leading sample; images and transcripts report file-level info\nonly.\n\nArguments:\n  path        absolute file path or URL (works with or without an open project),\n              or a library path like `b-roll/clip.mp4` (needs an open project)\n\nOptions:\n  -h, --help  display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": true
+        }
+      ],
+      "options": []
+    },
+    "transcribe": {
+      "help": "Usage: orbital transcribe [options] <path>\n\nTranscribe the speech in a video or audio file and write the timed transcript to\na JSON file, `{ segments: [{ text, speaker?, words: [{ text, start, end }] }] }`\nwith word-level times in seconds and speakers labelled A, B, … when told apart;\nreturns the file's path and its segment and word counts. Search the file for the\npassage you need (grep, jq) rather than reading it whole: a long recording's\nword timings run to tens of thousands of tokens. Commonly useful for footage\nwith speakers (talking head, interview), where the word times let you cut on a\nline. A transcript marks only speech; the gaps are not necessarily silent\n(music, score, applause).\n\nArguments:\n  path                 absolute file path or URL (works with or without an open\n                       project), or a library path like `b-roll/clip.mp4` (needs\n                       an open project)\n\nOptions:\n  -o, --output <path>  absolute path to write the transcript JSON to (default: a\n                       fresh file under the system temp dir)\n  -h, --help           display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "output": {
+            "description": "absolute path to write the transcript JSON to (default: a fresh file under the system temp dir)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "grab": {
+      "help": "Usage: orbital grab|sample [options] <path>\n\nDecode frames of a video file and write them as PNGs (local render, no credits).\nBy default the frames are merged into contact sheets: up to 12 per image, each\ncell labelled with its timecode (`08s10f`, zero segments dropped) and drawn as\nlarge as fits, so a handful of frames arrives as one high-resolution picture\ninstead of a directory to open one by one (separate: true writes a PNG per\nframe). Grabs the asset's own pixels, unlike capture which renders the\ncomposited node. The recommended tool for understanding a video at the frame\nlevel; past ~12 frames prefer filmstrip.\n\nArguments:\n  path                    absolute file path or URL (works with or without an\n                          open project), or a library path like\n                          `b-roll/clip.mp4` (needs an open project)\n\nOptions:\n  -t, --times <time...>   timestamps to grab — seconds (\"1.5\"), frames (\"45f\"),\n                          or \"MM:SS\"; negatives count back from the end, so -1\n                          is one second before the end and -1f one frame before\n                          it (default: [0])\n  -c, --count <n>         instead of times, grab this many frames evenly spaced\n                          across the clip (or across the start/end window)\n  -a, --auto              scan the clip at 2fps and keep a frame each time the\n                          footage settles into a new visual state (transitions\n                          are waited out, so picks stay sharp); returns at most\n                          count frames (default cap: 30), static footage like\n                          screen recordings returns far fewer; requires WebGPU\n  -s, --start <time>      with count or auto, start of the window to sample\n                          (default: 0)\n  -e, --end <time>        with count or auto, end of the window to sample\n                          (default: asset duration)\n  -q, --quality <preset>  frame resolution as a pixel budget, aspect ratio kept\n                          and never enlarged past the source: small (384²\n                          pixels, 512x288 for 16:9), medium (768², 1024x576),\n                          large (1536², 2048x1152), or fullres (native);\n                          default: as large as the sheet cell allows, or small\n                          with separate: true\n  -S, --separate          write one image per position instead of merging them\n                          into contact sheets of up to 12 cells, each labelled\n                          with its timecode\n  --per-sheet <n>         positions per contact sheet, 1-12; fewer means a\n                          larger cell each (default: as many as fit)\n  --uncapped              lift the 100-frame safety cap (grabbing many frames is\n                          slow and token-heavy)\n  -o, --output <dir>      absolute directory to write the PNGs into (default: a\n                          fresh directory under the system temp dir)\n  -h, --help              display help for command\n",
+      "alias": "sample",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "times": {
+            "description": "timestamps to grab — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\"; negatives count back from the end, so -1 is one second before the end and -1f one frame before it (default: [0])",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "count": {
+            "description": "instead of times, grab this many frames evenly spaced across the clip (or across the start/end window)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "auto": {
+            "description": "scan the clip at 2fps and keep a frame each time the footage settles into a new visual state (transitions are waited out, so picks stay sharp); returns at most count frames (default cap: 30), static footage like screen recordings returns far fewer; requires WebGPU",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "with count or auto, start of the window to sample (default: 0)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "with count or auto, end of the window to sample (default: asset duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "quality": {
+            "description": "frame resolution as a pixel budget, aspect ratio kept and never enlarged past the source: small (384² pixels, 512x288 for 16:9), medium (768², 1024x576), large (1536², 2048x1152), or fullres (native); default: as large as the sheet cell allows, or small with separate: true",
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              "fullres"
+            ]
+          },
+          "separate": {
+            "description": "write one image per position instead of merging them into contact sheets of up to 12 cells, each labelled with its timecode",
+            "type": "boolean"
+          },
+          "perSheet": {
+            "description": "positions per contact sheet, 1-12; fewer means a larger cell each (default: as many as fit)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "uncapped": {
+            "description": "lift the 100-frame safety cap (grabbing many frames is slow and token-heavy)",
+            "type": "boolean"
+          },
+          "output": {
+            "description": "absolute directory to write the PNGs into (default: a fresh directory under the system temp dir)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--times",
+          "short": "-t",
+          "value": true,
+          "variadic": true,
+          "numeric": false
+        },
+        {
+          "long": "--count",
+          "short": "-c",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--auto",
+          "short": "-a",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--start",
+          "short": "-s",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--end",
+          "short": "-e",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--quality",
+          "short": "-q",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--separate",
+          "short": "-S",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--per-sheet",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--uncapped",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "filmstrip": {
+      "help": "Usage: orbital filmstrip|film [options] <path>\n\nRender a grid of thumbnails sampled across the timeline to a PNG (local render,\nno credits), each row stamped with an HH:MM:SS:FF ruler. A fast, token-efficient\nvideo track preview; narrow the window to zoom into a region of interest. Video\nonly (use waveform for audio).\n\nArguments:\n  path                  absolute file path or URL (works with or without an open\n                        project), or a library path like `b-roll/clip.mp4`\n                        (needs an open project)\n\nOptions:\n  -s, --start <time>    start of the window — seconds (\"1.5\"), frames (\"45f\"),\n                        or \"MM:SS\" (default: 0)\n  -e, --end <time>      end of the window — seconds (\"1.5\"), frames (\"45f\"), or\n                        \"MM:SS\" (default: asset duration)\n  -x, --scale <factor>  scale factor for the thumbnails; smaller fits more rows\n                        and columns, larger fits fewer (default: 1)\n  -o, --output <path>   absolute path to write the PNG to (default: a fresh file\n                        under the system temp dir)\n  -h, --help            display help for command\n",
+      "alias": "film",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "start": {
+            "description": "start of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: 0)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "end of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: asset duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "output": {
+            "description": "absolute path to write the PNG to (default: a fresh file under the system temp dir)",
+            "type": "string"
+          },
+          "scale": {
+            "description": "scale factor for the thumbnails; smaller fits more rows and columns, larger fits fewer (default: 1)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--start",
+          "short": "-s",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--end",
+          "short": "-e",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--scale",
+          "short": "-x",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "waveform": {
+      "help": "Usage: orbital waveform|wave [options] <path>\n\nRender the audio track of a video or audio file as a waveform PNG (local render,\nno credits) with a timestamp ruler: loudness over time, with silent stretches\nhighlighted in red. A fast, token-efficient audio track preview; the silent\nspans are also returned as second ranges.\n\nArguments:\n  path                  absolute file path or URL (works with or without an open\n                        project), or a library path like `b-roll/clip.mp4`\n                        (needs an open project)\n\nOptions:\n  -s, --start <time>    start of the window — seconds (\"1.5\"), frames (\"45f\"),\n                        or \"MM:SS\" (default: 0)\n  -e, --end <time>      end of the window — seconds (\"1.5\"), frames (\"45f\"), or\n                        \"MM:SS\" (default: asset duration)\n  -x, --scale <factor>  scale factor for the thumbnails; smaller fits more rows\n                        and columns, larger fits fewer (default: 1)\n  -o, --output <path>   absolute path to write the PNG to (default: a fresh file\n                        under the system temp dir)\n  -h, --help            display help for command\n",
+      "alias": "wave",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "start": {
+            "description": "start of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: 0)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "end of the window — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: asset duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "output": {
+            "description": "absolute path to write the PNG to (default: a fresh file under the system temp dir)",
+            "type": "string"
+          },
+          "scale": {
+            "description": "scale factor for the thumbnails; smaller fits more rows and columns, larger fits fewer (default: 1)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--start",
+          "short": "-s",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--end",
+          "short": "-e",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--scale",
+          "short": "-x",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "listen": {
+      "help": "Usage: orbital listen [options] <path>\n\nPrompt a multimodal model for a semantic analysis of an audio track and return\nits answer. Shines on audio semantics (the name of the music playing, who is\nspeaking, the spoken content with second-granularity timestamps). Accepts an\naudio file or a video; of a video only the audio track is analyzed.\n\nArguments:\n  path                absolute file path or URL (works with or without an open\n                      project), or a library path like `b-roll/clip.mp4` (needs\n                      an open project)\n\nOptions:\n  -p, --prompt <str>  question or instruction to guide the analysis\n  -s, --start <time>  start of the segment to analyze (default: 0); timestamps\n                      in the analysis are relative to this point\n  -e, --end <time>    end of the segment to analyze (default: media duration)\n  -h, --help          display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "absolute file path or URL (works with or without an open project), or a library path like `b-roll/clip.mp4` (needs an open project)"
+          },
+          "prompt": {
+            "description": "question or instruction to guide the analysis",
+            "type": "string"
+          },
+          "start": {
+            "description": "start of the segment to analyze (default: 0); timestamps in the analysis are relative to this point",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "description": "end of the segment to analyze (default: media duration)",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "args": [
+        {
+          "name": "path",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--prompt",
+          "short": "-p",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--start",
+          "short": "-s",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--end",
+          "short": "-e",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "generate": {
+      "help": "Usage: orbital generate|gen [options] [model] [fields]\n\nStart a job on a generative model — images, video, music, sound effects, speech,\nand tools such as background removal, upscaling, transcription and analysis on\nthe Diffusion Studio API, and object segmentation and tracking (`sam-2.1`) on\nthis machine — and return the job at once, with its estimated run time and the\ncredits it costs. The input is the model's request: `model` plus that model's\nfields (`prompt`, `images`, `aspectRatio`, `duration`, `voice`, …), listed per\nmodel in the docs at `reference/models.md`. An API model's fields are passed\nthrough as given and the API validates them, answering with what to fix; a local\nmodel's are checked here. Where a field takes a file, put `{ \"path\": \"…\" }` — an\nabsolute path, a URL, or a library path — and it is uploaded first (a local\nmodel reads it in place). Poll `job` with the returned id until its status is\nsucceeded, failed or canceled; the estimate says when to look. With `estimate`,\nnothing starts: the answer is only what the job would cost and how long it would\nrun. API models need a signed-in account and spend its credits; local models run\non the GPU, free, and need no account.\n\nArguments:\n  model                  the model to run; its fields are listed in\n                         `reference/models.md`; with --provider it may be left\n                         out: the provider's default model runs (choices:\n                         \"gpt-image-2.5-sunburst\", \"nano-banana-2.1\",\n                         \"nano-banana-2\", \"nano-banana-pro\", \"seedream-5.0-pro\",\n                         \"grok-imagine-image-2.0\", \"krea-2-large\",\n                         \"flux-3-image\", \"flux-2-pro\", \"flux-2-klein\",\n                         \"kling-3-pro\", \"kling-o3-pro\", \"wan-3.0\", \"minimax-h3\",\n                         \"minimax-h3-max\", \"seedance-2.5\", \"flux-3-video\",\n                         \"grok-imagine-video-1.5\", \"veo-3.1\", \"veo-3.1-fast\",\n                         \"elevenlabs-music\", \"elevenlabs-sfx\", \"elevenlabs-v3\",\n                         \"elevenlabs-v4\", \"gemini-3.8-flash-tts\",\n                         \"bria-rmbg-2.0\", \"seedvr-2\", \"bytedance-upscaler\",\n                         \"universal-3.5-pro\", \"qwen3.8-omni-flash\", \"sam-2.1\",\n                         \"lyria-3.5\", \"fal-ai/flux-2/klein/9b\",\n                         \"fal-ai/flux-2/klein/9b/edit\", \"fal-ai/veo3.1/fast\",\n                         \"eleven_multilingual_v2\", \"music_v1\",\n                         \"eleven_text_to_sound_v3\", \"eleven_text_to_sound_v2\",\n                         \"apple-speech\", \"apple-upscale\",\n                         \"gpt-realtime-2.1-mini\", \"gpt-image-2.6-sunburst\",\n                         \"veo3.1\")\n  fields                 the model's other fields as one JSON object, e.g.\n                         '{\"aspectRatio\":\"16:9\",\"images\":[{\"path\":\"./ref.png\"}]}';\n                         a { \"path\" } that exists relative to the working\n                         directory is sent as its absolute path; an \"audio\"\n                         field also takes { \"scene\": \"<id>\" }, the scene's mix\n\nOptions:\n  -p, --prompt <text>    the request's `prompt`, without JSON quoting; wins over\n                         one in the fields\n  -o, --output <path>    file the result is saved as: a library path like\n                         `b-roll/fox.png` (needs an open project) or an absolute\n                         path; its extension is corrected to what the model\n                         made, several files are numbered (`fox-1.png`,\n                         `fox-2.png`), and a file already there is replaced\n                         (default: with a project open, the library's root under\n                         the model's name for the file, its files under\n                         `assets/`, or the model's own folder where\n                         `reference/models.md` gives one; else a fresh directory\n                         under the system temp dir); a path starting with .\n                         resolves against the working directory\n  --provider <provider>  run on your own provider account (bring your own key)\n                         instead of Diffusion Studio Cloud: `google`\n                         (gemini-3.8-flash-tts and lyria-3.5 music), `fal`\n                         (fal-ai/flux-2/klein/9b, and\n                         fal-ai/flux-2/klein/9b/edit with `images`: 1 to 4, and\n                         fal-ai/veo3.1/fast with optional `images` in start/end\n                         order, `duration` of 4, 6 or 8 seconds, `aspectRatio`,\n                         `resolution` and `generateAudio`), `runway` (veo3.1\n                         with the same video fields), `openai`\n                         (gpt-realtime-2.1-mini and gpt-image-2.6-sunburst with\n                         optional images), `elevenlabs` (eleven_multilingual_v2\n                         speech, music_v1 music with `duration` 3 to 600 s,\n                         eleven_text_to_sound_v3 or v2 sound effects with\n                         `duration` 0.5 to 30 s and `loop`) or `apple`\n                         (apple-speech, and apple-upscale with one `images`\n                         entry: on this Mac, no key, free, macOS only). `model`\n                         picks which of the provider's models runs. An image is\n                         `{ \"path\": \"…\" }`: a library path or an absolute path\n                         inside the open project (with no project open, an\n                         absolute path you give) Needs the key saved (Apple:\n                         just turned on) in Settings → AI Providers and agent\n                         access enabled for that provider; reachable only\n                         through the CLI or `diffusion mcp` on macOS or Linux.\n                         No account, no credits; `estimate` and `maxCredits` are\n                         refused\n  --max-credits <n>      refuse to start the job if it costs more credits than\n                         this\n  --estimate             don't start the job: answer with only its `credits` and\n                         `etaSeconds`, spending nothing\n  -h, --help             display help for command\n",
+      "alias": "gen",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "gpt-image-2.5-sunburst",
+              "nano-banana-2.1",
+              "nano-banana-2",
+              "nano-banana-pro",
+              "seedream-5.0-pro",
+              "grok-imagine-image-2.0",
+              "krea-2-large",
+              "flux-3-image",
+              "flux-2-pro",
+              "flux-2-klein",
+              "kling-3-pro",
+              "kling-o3-pro",
+              "wan-3.0",
+              "minimax-h3",
+              "minimax-h3-max",
+              "seedance-2.5",
+              "flux-3-video",
+              "grok-imagine-video-1.5",
+              "veo-3.1",
+              "veo-3.1-fast",
+              "elevenlabs-music",
+              "elevenlabs-sfx",
+              "elevenlabs-v3",
+              "elevenlabs-v4",
+              "gemini-3.8-flash-tts",
+              "bria-rmbg-2.0",
+              "seedvr-2",
+              "bytedance-upscaler",
+              "universal-3.5-pro",
+              "qwen3.8-omni-flash",
+              "sam-2.1",
+              "lyria-3.5",
+              "fal-ai/flux-2/klein/9b",
+              "fal-ai/flux-2/klein/9b/edit",
+              "fal-ai/veo3.1/fast",
+              "eleven_multilingual_v2",
+              "music_v1",
+              "eleven_text_to_sound_v3",
+              "eleven_text_to_sound_v2",
+              "apple-speech",
+              "apple-upscale",
+              "gpt-realtime-2.1-mini",
+              "gpt-image-2.6-sunburst",
+              "veo3.1"
+            ],
+            "description": "the model to run; its fields are listed in `reference/models.md`"
+          },
+          "provider": {
+            "description": "run on your own provider account (bring your own key) instead of Diffusion Studio Cloud: `google` (gemini-3.8-flash-tts and lyria-3.5 music), `fal` (fal-ai/flux-2/klein/9b, and fal-ai/flux-2/klein/9b/edit with `images`: 1 to 4, and fal-ai/veo3.1/fast with optional `images` in start/end order, `duration` of 4, 6 or 8 seconds, `aspectRatio`, `resolution` and `generateAudio`), `runway` (veo3.1 with the same video fields), `openai` (gpt-realtime-2.1-mini and gpt-image-2.6-sunburst with optional images), `elevenlabs` (eleven_multilingual_v2 speech, music_v1 music with `duration` 3 to 600 s, eleven_text_to_sound_v3 or v2 sound effects with `duration` 0.5 to 30 s and `loop`) or `apple` (apple-speech, and apple-upscale with one `images` entry: on this Mac, no key, free, macOS only). `model` picks which of the provider's models runs. An image is `{ \"path\": \"…\" }`: a library path or an absolute path inside the open project (with no project open, an absolute path you give) Needs the key saved (Apple: just turned on) in Settings → AI Providers and agent access enabled for that provider; reachable only through the CLI or `diffusion mcp` on macOS or Linux. No account, no credits; `estimate` and `maxCredits` are refused",
+            "type": "string",
+            "enum": [
+              "google",
+              "fal",
+              "elevenlabs",
+              "apple",
+              "openai",
+              "runway"
+            ]
+          },
+          "prompt": {},
+          "images": {},
+          "aspectRatio": {},
+          "resolution": {},
+          "count": {},
+          "startFrame": {},
+          "endFrame": {},
+          "duration": {},
+          "voice": {},
+          "image": {},
+          "video": {},
+          "audio": {},
+          "languageCode": {},
+          "media": {},
+          "size": {},
+          "time": {},
+          "points": {},
+          "exclude": {},
+          "box": {},
+          "preview": {},
+          "start": {},
+          "end": {},
+          "style": {},
+          "imageSize": {},
+          "numImages": {},
+          "outputFormat": {},
+          "generateAudio": {},
+          "loop": {},
+          "scale": {},
+          "output": {
+            "description": "file the result is saved as: a library path like `b-roll/fox.png` (needs an open project) or an absolute path; its extension is corrected to what the model made, several files are numbered (`fox-1.png`, `fox-2.png`), and a file already there is replaced (default: with a project open, the library's root under the model's name for the file, its files under `assets/`, or the model's own folder where `reference/models.md` gives one; else a fresh directory under the system temp dir)",
+            "type": "string"
+          },
+          "maxCredits": {
+            "description": "refuse to start the job if it costs more credits than this",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "estimate": {
+            "description": "don't start the job: answer with only its `credits` and `etaSeconds`, spending nothing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "additionalProperties": {}
+      },
+      "args": [
+        {
+          "name": "model",
+          "required": false,
+          "choices": [
+            "gpt-image-2.5-sunburst",
+            "nano-banana-2.1",
+            "nano-banana-2",
+            "nano-banana-pro",
+            "seedream-5.0-pro",
+            "grok-imagine-image-2.0",
+            "krea-2-large",
+            "flux-3-image",
+            "flux-2-pro",
+            "flux-2-klein",
+            "kling-3-pro",
+            "kling-o3-pro",
+            "wan-3.0",
+            "minimax-h3",
+            "minimax-h3-max",
+            "seedance-2.5",
+            "flux-3-video",
+            "grok-imagine-video-1.5",
+            "veo-3.1",
+            "veo-3.1-fast",
+            "elevenlabs-music",
+            "elevenlabs-sfx",
+            "elevenlabs-v3",
+            "elevenlabs-v4",
+            "gemini-3.8-flash-tts",
+            "bria-rmbg-2.0",
+            "seedvr-2",
+            "bytedance-upscaler",
+            "universal-3.5-pro",
+            "qwen3.8-omni-flash",
+            "sam-2.1",
+            "lyria-3.5",
+            "fal-ai/flux-2/klein/9b",
+            "fal-ai/flux-2/klein/9b/edit",
+            "fal-ai/veo3.1/fast",
+            "eleven_multilingual_v2",
+            "music_v1",
+            "eleven_text_to_sound_v3",
+            "eleven_text_to_sound_v2",
+            "apple-speech",
+            "apple-upscale",
+            "gpt-realtime-2.1-mini",
+            "gpt-image-2.6-sunburst",
+            "veo3.1"
+          ]
+        },
+        {
+          "name": "fields",
+          "required": false
+        }
+      ],
+      "options": [
+        {
+          "long": "--prompt",
+          "short": "-p",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--provider",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--max-credits",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--estimate",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "job": {
+      "help": "Usage: orbital job [options] <id>\n\nThe state of a job started with `generate`: its status, progress estimate and\ncost, and, once it has succeeded, the files it made, saved where `generate` was\ntold (the first call to see it succeed saves them; later calls return the same\npaths), and, from a local model, its `details`. Poll until the status is\nsucceeded, failed or canceled, waiting about `etaRemainingSeconds` (or\n`etaSeconds` while queued) between calls. `cancel` stops a job and refunds its\ncredits. A local model's job lives in the app: it is gone once the app restarts.\nExits 1 when the job failed or was canceled.\n\nArguments:\n  id          job id, as `generate` returned it\n\nOptions:\n  --cancel    cancel the job, refunding its credits\n  -h, --help  display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "job id, as `generate` returned it"
+          },
+          "cancel": {
+            "description": "cancel the job, refunding its credits",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "args": [
+        {
+          "name": "id",
+          "required": true
+        }
+      ],
+      "options": [
+        {
+          "long": "--cancel",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "logs": {
+      "help": "Usage: orbital logs [options]\n\nRecent console output from the running app (what the devtools console shows:\npage logs, worker logs, uncaught errors), oldest first. The app buffers the last\n2000 entries across reloads and project switches, so this replaces relaunching\nwith ELECTRON_ENABLE_LOGGING=1 when debugging renderer-side behavior. Filters\napply before tail; messages longer than 4000 characters are cut. To follow work\nin progress, poll with since set to the last entry's ts.\n\nOptions:\n  -n, --tail <n>         return only the last n entries (default: 100)\n  -l, --level <level>    minimum level to include: debug, info, warning, or\n                         error\n  --since <ms>           only entries logged after this unix time in\n                         milliseconds; pass the last entry's ts to get only new\n                         ones\n  -c, --contains <text>  only entries whose message contains this\n                         (case-insensitive)\n  -h, --help             display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "byok": {
+            "description": "only local agent BYOK diagnostics on the private socket",
+            "type": "boolean"
+          },
+          "tail": {
+            "description": "return only the last n entries (default: 100)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "level": {
+            "description": "minimum level to include: debug, info, warning, or error",
+            "type": "string",
+            "enum": [
+              "debug",
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "since": {
+            "description": "only entries logged after this unix time in milliseconds; pass the last entry's ts to get only new ones",
+            "type": "number"
+          },
+          "contains": {
+            "description": "only entries whose message contains this (case-insensitive)",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "args": [],
+      "options": [
+        {
+          "long": "--tail",
+          "short": "-n",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--level",
+          "short": "-l",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--since",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        },
+        {
+          "long": "--contains",
+          "short": "-c",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "screenshot": {
+      "help": "Usage: orbital screenshot [options]\n\nCapture the entire application window as a PNG — the full UI as the user sees it\n(panels, timeline, asset library, canvas viewport), at the window's current\nsize. The tool for checking what the app itself looks like; to render a node or\nscene cleanly for composition checks use capture instead.\n\nOptions:\n  -o, --output <dir>  absolute directory to write the PNGs into (default: a\n                      fresh directory under the system temp dir)\n  -h, --help          display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "output": {
+            "description": "absolute directory to write the PNGs into (default: a fresh directory under the system temp dir)",
+            "type": "string"
+          }
+        }
+      },
+      "args": [],
+      "options": [
+        {
+          "long": "--output",
+          "short": "-o",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        }
+      ]
+    },
+    "window": {
+      "help": "Usage: orbital window [options] [state]\n\nShow or hide the app's editor window, or, without arguments, report whether it\nis showing. The app runs in the background while agents use it: no tool raises\nthe window, and every tool works while it is hidden. Show it when the user asks\nto see the project or to edit by hand; it opens on the project last opened. The\nuser closing the window only hides it again.\n\nArguments:\n  state       show (and focus) or hide the window (default: leave it as it is)\n\nOptions:\n  -h, --help  display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "visible": {
+            "description": "true to show and focus the window, false to hide it (default: leave it as it is)",
+            "type": "boolean"
+          }
+        }
+      },
+      "args": [
+        {
+          "name": "state",
+          "required": false
+        }
+      ],
+      "options": []
+    },
+    "report": {
+      "help": "Usage: orbital report|issue [options] [title]\n\nReport a bug in dapi or the app itself. Files a GitHub issue on\ndiffusionstudio/editor with diagnostics attached (dapi version, platform, recent\napp logs) and returns its URL. Submits immediately and publicly through the gh\nCLI, which must be installed and authenticated; there is no review step, so only\nreport real defects and check the attached logs for anything private.\n\nArguments:\n  title                    one-line summary of the problem\n\nOptions:\n  --byok                   show local BYOK agent diagnostics without filing an\n                           issue\n  -b, --body <text>        what happened, in markdown: expected vs actual, and\n                           anything the diagnostics won't show\n  -c, --commands <cmd...>  the dapi commands or tool calls that reproduce it, in\n                           order\n  --logs <n>               trailing app log entries to attach (0 to omit;\n                           default: 50)\n  -h, --help               display help for command\n",
+      "alias": "issue",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "one-line summary of the problem"
+          },
+          "body": {
+            "description": "what happened, in markdown: expected vs actual, and anything the diagnostics won't show",
+            "type": "string"
+          },
+          "commands": {
+            "description": "the dapi commands or tool calls that reproduce it, in order",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "logs": {
+            "description": "trailing app log entries to attach (0 to omit; default: 50)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "args": [
+        {
+          "name": "title",
+          "required": false
+        }
+      ],
+      "options": [
+        {
+          "long": "--byok",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--body",
+          "short": "-b",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--commands",
+          "short": "-c",
+          "value": true,
+          "variadic": true,
+          "numeric": false
+        },
+        {
+          "long": "--logs",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        }
+      ]
+    },
+    "fonts": {
+      "help": "Usage: orbital fonts [options]\n\nList the fonts a <text> can be set in: every Google Fonts family (downloaded on\ndemand) and the fonts installed on this machine. These family names are valid\n`fontFamily` values on <text>; each family lists its variants. Popular families\n(display and caption faces common in video) come first, then the rest\nalphabetically. There are thousands of families, so filter by family name when\nlooking for one; total tells whether the limit cut the list.\n\nOptions:\n  -f, --family <pattern>      filter to families whose name contains this\n                              (case-insensitive)\n  -p, --provider <provider>   filter to Google Fonts families or to fonts\n                              installed on this machine\n  --popular                   only the popular families the editor's font picker\n                              leads with\n  -w, --weights <weights...>  filter to variants with the given CSS weights,\n                              e.g. [\"400\", \"700\"]\n  -s, --style <style>         filter to variants with the given style, normal or\n                              italic\n  -l, --limit <n>             return at most this many families (default: 50)\n  -h, --help                  display help for command\n",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "family": {
+            "description": "filter to families whose name contains this (case-insensitive)",
+            "type": "string"
+          },
+          "provider": {
+            "description": "filter to Google Fonts families or to fonts installed on this machine",
+            "type": "string",
+            "enum": [
+              "google",
+              "local"
+            ]
+          },
+          "popular": {
+            "description": "only the popular families the editor's font picker leads with",
+            "type": "boolean"
+          },
+          "weights": {
+            "description": "filter to variants with the given CSS weights, e.g. [\"400\", \"700\"]",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "style": {
+            "description": "filter to variants with the given style, normal or italic",
+            "type": "string",
+            "enum": [
+              "normal",
+              "italic"
+            ]
+          },
+          "limit": {
+            "description": "return at most this many families (default: 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "args": [],
+      "options": [
+        {
+          "long": "--family",
+          "short": "-f",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--provider",
+          "short": "-p",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--popular",
+          "value": false,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--weights",
+          "short": "-w",
+          "value": true,
+          "variadic": true,
+          "numeric": false
+        },
+        {
+          "long": "--style",
+          "short": "-s",
+          "value": true,
+          "variadic": false,
+          "numeric": false
+        },
+        {
+          "long": "--limit",
+          "short": "-l",
+          "value": true,
+          "variadic": false,
+          "numeric": true
+        }
+      ]
+    }
+  },
+  "defaults": {
+    "google": "gemini-3.8-flash-tts",
+    "fal": "fal-ai/flux-2/klein/9b",
+    "elevenlabs": "eleven_multilingual_v2",
+    "apple": "apple-speech",
+    "openai": "gpt-realtime-2.1-mini",
+    "runway": "veo3.1"
+  }
+}

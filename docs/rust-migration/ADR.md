@@ -93,3 +93,17 @@ Security and lifecycle boundaries:
 - **Rust Host ownership:** `apps/desktop-tauri2` owns OS Keychain access (`SecureStorage` `encryptString`/`decryptString` exposed only to the sidecar over private RPC), scoped filesystem permissions (`scoped_fs.rs`), child compiler/editor execution, `DAPI_WIRE` brokering to the WKWebView renderer, and lazy sidecar process lifecycle (0 MB idle sidecar overhead when Agent/BYOK/MCP is unused).
 - **Credential & paid-call isolation:** Never expose raw credentials to the WKWebView renderer, external agents, or logs; preserve fail-closed BYOK routing, single-submit paid semantics, and no Cloud fallback.
 - **OAuth gating:** Keep `ENABLED = false` in `apps/desktop-tauri2/src/auth.rs` until the hosted callback (`tauri2-callback.html`) and PKCE flow for `orbital-tauri2://` are deployed and approved.
+
+## ADR-A5 — Remove Electron from the active workspace
+
+The active desktop workspace is `apps/desktop-tauri2`. Delete the obsolete Electron workspace, Forge configuration and Electron-only scripts and CI. Keep migration and MCP rollback code in Tauri and use Git commit/tag rollback for restoring the legacy Electron tree. This slice does not alter credentials, profiles, BYOK, OAuth/Checkout, MCP schema, TSX, WASM, WebGPU, or Bun/Node sidecar contracts.
+
+## B1 decision · Build the packaged CLI in Rust
+
+Tauri's launcher stages the locked release build of `orbital-cli` for the selected standard, cutover or smoke identity and passes macOS 14.0 as its deployment target. The launcher retains the existing pinned Bun agent-host build. The npm and Electron CLI implementation stays in `apps/cli` and provides the executable oracle through `scripts/tauri2/bundle-cli.mjs`.
+
+Clap parses the command line and the Rust binary maps it to the existing MCP tool arguments. The checked-in CLI contract JSON records help, options, schema metadata and BYOK defaults from the oracle. To refresh it, run `bundle-cli.mjs --contract` from a scratch directory and execute the resulting `orbital-cli.mjs` with Bun. The standard contract stores the full output. With `--cutover` or `--smoke`, retain the root help and the help for `open` and `mcp`. The comparisons exercise package identity, command mapping and the user-visible output.
+
+TCP discovery opens a bounded private regular file without following its final symlink, admits loopback MCP URLs and sends the bearer header with redirects disabled. BYOK calls validate the private Unix socket before each request. BYOK stdio selects that socket explicitly, and the TCP stdio route rejects BYOK tool calls. Tool definitions, the renderer and provider implementations remain on their existing runtime paths.
+
+The TypeScript bundle script remains available to reproduce the previous packaging path and rerun the comparison. Roll back a CLI cutover locally by restoring the launcher and its test expectations to the pre-B1 version. [Acceptance](STATUS.md#b1-local-cli-acceptance) · [Measurements](BENCHMARKS.md#b1-packaged-cli-startup)

@@ -542,3 +542,23 @@ Both rounds passed exact TSX and decoded frame parity, including fresh capture a
 ### P2 December Tauri 2 and Electron release fixtures
 
 On macOS arm64, ten alternating measured pairs followed a matched release preflight pair and three warmup pairs. Tauri 2 and Electron median window times were 219 and 560 ms, and median draft open/edit/save/reload times were 315 and 631 ms. Median idle process-tree RSS was 310 and 603 MiB, and median peak sampled RSS was 369 and 752 MiB. The bundles weighed 215,106,813 and 381,756,427 bytes. The synthetic Electron arm ran under the outer Seatbelt profile with its Chromium sandbox disabled and a private fixture singleton marker. [Full statistics, bundle hashes, fixture changes and raw traces](evidence/p2dec-verification.md)
+
+## B1 packaged CLI startup
+
+Standard `node scripts/tauri2/launch.mjs make` bundles on the same arm64 Mac17,9 running macOS 27.4 (26D5036g), Node 26.15.1, Bun 1.4.5 and Rust 1.100.1. Both builds ran Vite with the same production configuration and were signed ad hoc. The baseline uses `a05ea745` and the candidate includes the approved legacy fixture restoration `0a7aa437`. App bytes sum regular file lengths in the bundle. CLI bytes are the signed `Contents/MacOS/orbital-cli` file length.
+
+| Artifact | Bun baseline | Rust candidate | Reduction |
+| --- | ---: | ---: | ---: |
+| App bytes | 218,825,720 | 132,591,368 | 39.41% |
+| CLI bytes | 89,741,728 | 3,507,376 | 96.09% |
+
+Each flag launched 12 fresh processes per arm. Wall time is monotonic elapsed time around `/usr/bin/time -lp` and the child process. RSS uses that tool's macOS maximum resident set size in bytes for each process. The p95 uses nearest rank and is the maximum at this sample count. Samples include the first invocation after signing. Filesystem caches were retained and the two arms ran sequentially.
+
+| Flag | Bun median / p95 wall, ms | Rust median / p95 wall, ms | Bun median / p95 RSS, bytes | Rust median / p95 RSS, bytes |
+| --- | ---: | ---: | ---: | ---: |
+| `--version` | 62.61 / 1,405.57 | 9.76 / 1,287.30 | 48,062,464 / 51,429,376 | 3,063,808 / 3,080,192 |
+| `--help` | 61.53 / 73.76 | 9.99 / 15.91 | 48,054,272 / 51,281,920 | 2,670,592 / 2,686,976 |
+
+The first `--version` launch dominates the p95 on both builds. The packaged CLI reports `0.216.1-beta.1` to retain the npm CLI contract. The app plist stays on the independent Tauri release line `0.1.0`.
+
+Raw local bundle, test and measurement evidence is under `/tmp/oxide-b1-d53670324f46/`, including `baseline-make.log`, `baseline-benchmark.json`, `candidate-benchmark.json`, `measure.py`, the first comparison logs and the final gate logs. [Acceptance](STATUS.md#b1-local-cli-acceptance)

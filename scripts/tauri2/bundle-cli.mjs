@@ -9,6 +9,7 @@ import { cutoverIdentifier, cutoverProduct, identifier, smokeIdentifier } from "
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const transport = path("../../apps/desktop-tauri2/sidecar/cli-transport.ts");
+const contract = process.argv.includes("--contract");
 const smoke = process.argv.includes("--smoke");
 const cutover = process.argv.includes("--cutover");
 if (smoke && cutover) throw new Error("Conflicting CLI identities");
@@ -44,6 +45,22 @@ await build({
   return ref;`, '  return ref.replace(/^\\.\\//, "");');
           source = replace(source, '.action(() => runProxy().catch(appError));',
             '.option("--byok", "Use the private BYOK session")\n  .action((options) => runProxy(options.byok).catch(appError));');
+          if (contract) source = replace(source, 'program.parse(argv, { from: "node" });', `
+const commands = Object.fromEntries(program.commands.map((cmd) => {
+  const name = cmd.name();
+  const schema = name === "mcp" ? null : z.toJSONSchema(toolByName(name).input, { io: "input", unrepresentable: "any" });
+  return [name, {
+    help: cmd.helpInformation(), alias: cmd.alias(), schema,
+    args: cmd.registeredArguments.map((arg) => ({ name: arg.name(), required: arg.required, choices: arg.argChoices })),
+    options: cmd.options.map((opt) => ({
+      long: opt.long, short: opt.short, value: opt.required,
+      variadic: opt.variadic, numeric: opt.parseArg === numeric
+    }))
+  }];
+}));
+const defaults = Object.fromEntries(toolByName("generate").input.shape.provider.unwrap().options.map((id) => [id, byokDefaultModel(id).id]));
+console.log(JSON.stringify({ version, help: program.helpInformation(), commands, defaults }));
+`);
           return { loader: "ts", contents: source };
         }
         if (path.endsWith("/byok-client.ts")) {
