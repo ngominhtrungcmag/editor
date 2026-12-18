@@ -15,14 +15,27 @@ import { compileFlags } from "./launch.mjs";
 import { resolveBun } from "./pinned-bun.mjs";
 
 const stage = fileURLToPath(new URL("../../apps/desktop-tauri2/target/sidecars/", import.meta.url));
-const entry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
+const entry = fileURLToPath(new URL("./dapi-oracle.ts", import.meta.url));
+
+test("production Bun graph excludes the legacy desktop oracle", { skip: process.platform !== "darwin", timeout: 15000 }, (t) => {
+  mkdirSync(stage, { recursive: true });
+  const temp = mkdtempSync(join(stage, "production-graph-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const main = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
+  const graph = join(temp, "graph.json");
+  execFileSync(resolveBun(), ["build", ...compileFlags, main, "--outfile", "agent-host", `--metafile=${graph}`], { cwd: temp });
+  const inputs = Object.keys(JSON.parse(readFileSync(graph, "utf8")).inputs);
+  const includes = (file) => inputs.some((path) => path.endsWith(`/sidecar/${file}.ts`));
+  for (const file of ["mcp", "settings", "report", "mcp-config"]) assert.equal(includes(file), false, file);
+  for (const file of ["chat", "byok", "private-byok", "byok-recovery"]) assert.equal(includes(file), true, file);
+});
 
 test("compiled Bun oracle lists and invokes DAPI, denies TCP BYOK and manages isolated CLI aliases", { timeout: 15000 }, async (t) => {
   const bun = resolveBun();
   mkdirSync(stage, { recursive: true });
   const temp = mkdtempSync(join(stage, "mcp-test-"));
   const exe = join(temp, "agent-host");
-  execFileSync(bun, ["build", ...compileFlags, "--define", "ORBITAL_TAURI2_LEGACY_TEST=true", entry, "--outfile", exe], { cwd: temp });
+  execFileSync(bun, ["build", ...compileFlags, entry, "--outfile", exe], { cwd: temp });
   const proc = spawn(exe, [], { env: {}, stdio: ["pipe", "pipe", "ignore"] });
   const exited = once(proc, "close");
   t.after(async () => {
