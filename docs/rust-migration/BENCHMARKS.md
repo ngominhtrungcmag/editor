@@ -562,3 +562,16 @@ Each flag launched 12 fresh processes per arm. Wall time is monotonic elapsed ti
 The first `--version` launch dominates the p95 on both builds. The packaged CLI reports `0.216.1-beta.1` to retain the npm CLI contract. The app plist stays on the independent Tauri release line `0.1.0`.
 
 Raw local bundle, test and measurement evidence is under `/tmp/oxide-b1-d53670324f46/`, including `baseline-make.log`, `baseline-benchmark.json`, `candidate-benchmark.json`, `measure.py`, the first comparison logs and the final gate logs. [Acceptance](STATUS.md#b1-local-cli-acceptance)
+
+### B1 startup after the MCP wire fix
+
+The final standard ad hoc bundle measured **132,763,240 app bytes** and **3,679,248 CLI bytes**. The original Bun baseline above measured 218,825,720 and 89,741,728 bytes respectively. The final CLI signed executable SHA-256 is `14bd824333433cbc4455780fda11f8d6d39b4a990185d84b5867045501735704`.
+
+The refreshed Rust samples use 12 fresh invocations per flag and the same startup harness. The baseline row above comes from the original baseline run.
+
+| Flag | Rust median / p95 wall, ms | Rust median / p95 RSS, bytes |
+| --- | ---: | ---: |
+| `--version` | 4.74 / 814.93 | 3,112,960 / 3,145,728 |
+| `--help` | 4.24 / 4.64 | 2,785,280 / 2,801,664 |
+
+The `--version` p95 includes the first process after signing. Raw startup samples and the 24 private comparison pairs are in `/private/tmp/b1-private-final.DLxK7T/`.

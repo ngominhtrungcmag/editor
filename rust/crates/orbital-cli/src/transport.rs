@@ -254,6 +254,18 @@ pub(crate) struct Session {
     headers: HeaderMap,
 }
 
+impl Route {
+    fn endpoint(&self) -> Result<(&str, Option<&Path>), Error> {
+        match self {
+            Self::Tcp { url, .. } => Ok((url, None)),
+            Self::Socket(path) => {
+                validate_socket(path)?;
+                Ok(("http://localhost/mcp", Some(path)))
+            }
+        }
+    }
+}
+
 impl Session {
     fn open(private: bool) -> Result<Self, Error> {
         let route = if private {
@@ -275,44 +287,46 @@ impl Session {
         })
     }
 
+    fn request_headers(&self, method: &Method) -> HeaderMap {
+        let mut headers = self.headers.clone();
+        headers.insert(
+            "accept",
+            HeaderValue::from_static(if *method == Method::GET {
+                "text/event-stream"
+            } else {
+                "application/json, text/event-stream"
+            }),
+        );
+        if let Route::Tcp { authorization, .. } = &self.route {
+            headers.insert("authorization", authorization.clone());
+        }
+        headers
+    }
+
     fn request(
         &mut self,
         method: Method,
         message: Option<&Value>,
         timeout: Duration,
-    ) -> Result<Option<Response>, Error> {
+    ) -> Result<Response, Error> {
         let mut builder = Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5));
-        let url = match &self.route {
-            Route::Tcp { url, .. } => url.as_str(),
-            Route::Socket(path) => {
-                validate_socket(path)?;
-                builder = builder.unix_socket(path.as_path());
-                "http://localhost/mcp"
-            }
-        };
+        let (url, socket) = self.route.endpoint()?;
+        if let Some(path) = socket {
+            builder = builder.unix_socket(path);
+        }
         let mut request = builder
             .build()?
             .request(method.clone(), url)
             .timeout(timeout)
-            .headers(self.headers.clone())
-            .header("accept", "application/json, text/event-stream");
-        if let Route::Tcp { authorization, .. } = &self.route {
-            request = request.header("authorization", authorization);
-        }
+            .headers(self.request_headers(&method));
         if let Some(message) = message {
             request = request.json(message);
         }
         let response = request.send()?;
-        if response.status() == 202
-            || response.status() == 204
-            || (method == Method::GET && response.status() == 405)
-        {
-            return Ok(None);
-        }
-        if !response.status().is_success() {
+        if !response.status().is_success() && !(method == Method::GET && response.status() == 405) {
             let text = response.text().unwrap_or_default();
             return Err(
                 format!("Streamable HTTP error: Error {method}ing to endpoint: {text}").into(),
@@ -321,7 +335,7 @@ impl Session {
         if let Some(id) = response.headers().get("mcp-session-id") {
             self.headers.insert("mcp-session-id", id.clone());
         }
-        Ok(Some(response))
+        Ok(response)
     }
 
     fn send(
@@ -329,11 +343,46 @@ impl Session {
         message: &Value,
         timeout: Duration,
         receive: impl FnMut(Value) -> Result<bool, Error>,
-    ) -> Result<(), Error> {
-        let Some(response) = self.request(Method::POST, Some(message), timeout)? else {
-            return Ok(());
-        };
-        receive_response(response, receive)
+    ) -> Result<bool, Error> {
+        let response = self.request(Method::POST, Some(message), timeout)?;
+        let accepted = response.status() == 202;
+        if !accepted && response.status() != 204 {
+            receive_response(response, receive)?;
+        }
+        Ok(accepted)
+    }
+
+    fn listen_direct(&self) -> Result<tokio::runtime::Runtime, Error> {
+        let listener = self.clone();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()?;
+        // The direct client has no unsolicited server-message handlers. Dropping
+        // this runtime on either RPC outcome cancels its optional event stream.
+        runtime.spawn(async move {
+            let Ok((url, socket)) = listener.route.endpoint() else {
+                return;
+            };
+            let mut builder = reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(5));
+            if let Some(path) = socket {
+                builder = builder.unix_socket(path);
+            }
+            if let Ok(client) = builder.build()
+                && let Ok(mut response) = client
+                    .get(url)
+                    .headers(listener.request_headers(&Method::GET))
+                    .send()
+                    .await
+                && response.status().is_success()
+            {
+                while let Ok(Some(_)) = response.chunk().await {}
+            }
+        });
+        Ok(runtime)
     }
 
     fn rpc(
@@ -366,7 +415,7 @@ impl Session {
         Ok(response["result"].clone())
     }
 
-    fn initialize(&mut self, version: &str) -> Result<(), Error> {
+    fn initialize(&mut self, version: &str) -> Result<Option<tokio::runtime::Runtime>, Error> {
         let response = self.rpc(
             0,
             "initialize",
@@ -383,11 +432,12 @@ impl Session {
             "mcp-protocol-version",
             HeaderValue::from_str(protocol).map_err(|_| "Invalid MCP protocol version")?,
         );
-        self.send(
+        let accepted = self.send(
             &json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
             DEADLINE,
             |_| Ok(true),
-        )
+        )?;
+        accepted.then(|| self.listen_direct()).transpose()
     }
 
     pub(crate) fn call(
@@ -404,10 +454,10 @@ impl Session {
         });
         let connect = || {
             let mut session = Self::open(private)?;
-            session.initialize(version)?;
-            Ok::<_, Error>(session)
+            let events = session.initialize(version)?;
+            Ok::<_, Error>((session, events))
         };
-        let mut session = connect().map_err(|error| {
+        let (mut session, _events) = connect().map_err(|error| {
             if private {
                 "Open AI Providers in Orbital Studio to start the private BYOK socket.".into()
             } else {
@@ -476,7 +526,7 @@ fn ping() -> Result<(), Error> {
     let mut session = Session::open(false)?;
     let version = serde_json::from_str::<Value>(include_str!("../standard.json"))
         .expect("valid command contract");
-    session.initialize(version["version"].as_str().unwrap())?;
+    let _events = session.initialize(version["version"].as_str().unwrap())?;
     session.rpc(1, "ping", Value::Null, DEADLINE)?;
     Ok(())
 }
@@ -585,14 +635,8 @@ fn proxy_stream(
             }
             continue;
         }
-        let mut protocol = None;
-        session
+        let accepted = session
             .send(&message, Duration::from_secs(3600), |reply| {
-                if message["method"] == "initialize"
-                    && let Some(version) = reply["result"]["protocolVersion"].as_str()
-                {
-                    protocol = HeaderValue::from_str(version).ok();
-                }
                 let answered = message
                     .get("id")
                     .is_some_and(|id| reply.get("id") == Some(id));
@@ -600,20 +644,19 @@ fn proxy_stream(
                 Ok(answered)
             })
             .map_err(|error| Error::from(format!("[{NAME} mcp] {error}")))?;
-        if let Some(protocol) = protocol {
-            session.headers.insert("mcp-protocol-version", protocol);
-        }
-        if listen && message["method"] == "notifications/initialized" {
+        if listen && accepted && message["method"] == "notifications/initialized" {
             let mut listener = session.clone();
             thread::spawn(move || {
                 let result = listener
                     .request(Method::GET, None, Duration::from_secs(3600))
                     .and_then(|response| match response {
-                        Some(response) => receive_response(response, |event| {
-                            writeln!(io::stdout().lock(), "{event}")?;
-                            Ok(false)
-                        }),
-                        None => Ok(()),
+                        response if response.status() == 200 => {
+                            receive_response(response, |event| {
+                                writeln!(io::stdout().lock(), "{event}")?;
+                                Ok(false)
+                            })
+                        }
+                        _ => Ok(()),
                     });
                 if let Err(error) = result {
                     eprintln!("[{NAME} mcp] {error}");

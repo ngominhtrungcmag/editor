@@ -73,15 +73,21 @@ async function proxy(program, options) {
     { id: 3, method: "tools/call", params: { name: "job", arguments: { id: "byok:fixture" } } },
     { id: 4, method: "tools/call", params: { name: "logs", arguments: { byok: true } } },
   ];
-  for (const item of messages) child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...item }) + "\n");
+  const send = (item) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...item }) + "\n");
   const finished = once(child, "close");
   await new Promise((resolve) => {
     let received = "";
+    let initialized = false;
     child.stdout.on("data", (chunk) => {
       received += chunk;
+      if (!initialized && received.includes("\n")) {
+        initialized = true;
+        messages.slice(1).forEach(send);
+      }
       if (received.split("\n").length > 5) resolve();
     });
     child.once("close", resolve);
+    send(messages[0]);
   });
   child.stdin.end();
   const [code, signal] = await finished;
@@ -98,25 +104,67 @@ test("Rust commands match Bun across packaged identities using synthetic MCP", {
   const auth = `Bearer ${"a".repeat(32)}`;
   let calls = [];
   const errors = [];
+  let wire;
+  let streamClosed;
+  let rawStream;
+  let directStream;
+  const sessionId = "fixture-session";
+  function observe(req, body) {
+    wire?.push({
+      method: req.method, path: req.url, body,
+      authorization: req.headers.authorization,
+      accept: req.headers.accept,
+      protocol: req.headers["mcp-protocol-version"],
+      session: req.headers["mcp-session-id"],
+    });
+  }
+  function beginWire() {
+    wire = [];
+    rawStream = Promise.withResolvers();
+    directStream = Promise.withResolvers();
+    streamClosed = null;
+  }
+  function byRequest(a, b) {
+    const key = ({ method, body, protocol }) =>
+      JSON.stringify([method, body?.method, body?.id, body?.params?.clientInfo?.name, protocol]);
+    return key(a).localeCompare(key(b));
+  }
   const server = createServer(async (req, res) => {
     try {
       assert.equal(req.url, "/mcp");
       assert.equal(req.headers.authorization, auth);
-      if (req.method !== "POST") return res.writeHead(405).end();
+      if (req.method === "GET") {
+        observe(req);
+        if (wire && req.headers["mcp-protocol-version"]) {
+          streamClosed = once(res, "close");
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(": fixture keepalive\n\n");
+          directStream.resolve();
+          return;
+        }
+        rawStream?.resolve();
+        return res.writeHead(405).end();
+      }
+      assert.equal(req.method, "POST");
       const bytes = [];
       for await (const chunk of req) bytes.push(chunk);
-      const { id, method, params } = JSON.parse(Buffer.concat(bytes));
+      const body = JSON.parse(Buffer.concat(bytes));
+      observe(req, body);
+      const { id, method, params } = body;
       if (id === undefined) return res.writeHead(202).end();
       let result;
       if (method === "initialize") {
         result = { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } };
       } else if (method === "ping") {
+        if (wire) await directStream.promise;
         result = {};
       } else if (method === "tools/list") {
+        if (wire) await rawStream.promise;
         result = { tools: [] };
       } else {
         assert.equal(method, "tools/call");
         const { name, arguments: args } = params;
+        if (wire && name === "context") await directStream.promise;
         assert.ok(!(name === "generate" && "provider" in args) && !String(args.id).startsWith("byok:") && !args.byok);
         calls.push(params);
         if (args.path === "mock-rpc-error.mp4") {
@@ -128,7 +176,9 @@ test("Rust commands match Bun across packaged identities using synthetic MCP", {
           ? { isError: true, content: [{ type: "text", text: "fixture failed" }, { type: "text", text: "second line" }] }
           : { content: [], structuredContent: { name, response: "fixture", issues: args.id === "bad" ? [{ severity: "error" }] : [], status: args.id ?? "ok" } };
       }
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      res.writeHead(200, { "content-type": "application/json",
+        ...(method === "initialize" && wire ? { "mcp-session-id": sessionId } : {}),
+      }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
     } catch (error) {
       errors.push(error);
       res.writeHead(500).end("unexpected fixture request");
@@ -174,10 +224,30 @@ test("Rust commands match Bun across packaged identities using synthetic MCP", {
           mismatches.push({ mode, name, args, expected, actual, expectedCalls, actualCalls: calls });
         }
       }
-      try {
-        assert.deepEqual(await proxy(candidate, options), await proxy(oracle, options));
-      } catch (error) {
-        mismatches.push({ mode, name, proxy: error.message });
+      for (const action of [
+        (program) => invoke(program, ["ctx"], options),
+        (program) => proxy(program, options),
+      ]) {
+        const runWire = async (program) => {
+          beginWire();
+          try {
+            const result = await action(program);
+            if (result.code === 0) {
+              assert.ok(streamClosed, "direct GET must have opened");
+              await Promise.race([
+                streamClosed,
+                new Promise((_, reject) => setTimeout(() => reject(new Error("direct SSE was not canceled")), 3000).unref()),
+              ]);
+            }
+            return { result, requests: wire.sort(byRequest) };
+          } finally {
+            wire = undefined;
+          }
+        };
+        const expected = await runWire(oracle);
+        const actual = await runWire(candidate);
+        assert.equal(expected.result.code, 0);
+        assert.deepEqual(actual, expected, `${mode}/${name} MCP wire`);
       }
       chmodSync(discovery, 0o644);
       assert.deepEqual(await invoke(candidate, ["ctx"], options), await invoke(oracle, ["ctx"], options));

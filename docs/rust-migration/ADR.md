@@ -107,3 +107,7 @@ Clap parses the command line and the Rust binary maps it to the existing MCP too
 TCP discovery opens a bounded private regular file without following its final symlink, admits loopback MCP URLs and sends the bearer header with redirects disabled. BYOK calls validate the private Unix socket before each request. BYOK stdio selects that socket explicitly, and the TCP stdio route rejects BYOK tool calls. Tool definitions, the renderer and provider implementations remain on their existing runtime paths.
 
 The TypeScript bundle script remains available to reproduce the previous packaging path and rerun the comparison. Roll back a CLI cutover locally by restoring the launcher and its test expectations to the pre-B1 version. [Acceptance](STATUS.md#b1-local-cli-acceptance) · [Measurements](BENCHMARKS.md#b1-packaged-cli-startup)
+
+### B1 private MCP wire follow-up
+
+The raw stdio proxy forwards initialize messages without adopting the negotiated protocol version as an HTTP header. It retains the upstream session ID. Direct clients set the negotiated version and start the optional SSE GET when the initialized notification is accepted. The GET carries the same session headers and route as direct POSTs, validates the private socket again, and is canceled when the direct RPC ends. An endpoint that declines the optional stream can still answer POSTs.

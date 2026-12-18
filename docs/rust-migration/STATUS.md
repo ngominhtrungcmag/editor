@@ -209,3 +209,9 @@ The baseline is `a05ea745c1f3c09fe17962914ed8774f640439f8`. The candidate includ
 | Local packaging | Standard make, cutover make and the packaged smoke build passed ad hoc bundle verification with app plist version 0.1.0 and macOS 14.0 deployment targets. |
 
 The installed FFmpeg was built with GPL enabled. The separate GUI media smoke runner was left unexercised. The smoke bundle and mocked CLI tests are covered above. Local evidence and measurements are recorded in [BENCHMARKS.md](BENCHMARKS.md#b1-packaged-cli-startup).
+
+### B1 private MCP follow-up
+
+The first independent private comparison at `9f914fb6` found that Rust added a negotiated version header to raw stdio and omitted the direct client's optional SSE GET. The final synthetic Unix comparison passed all 24 case pairs across standard, cutover and smoke. It matched relevant HTTP headers, GETs, JSON-RPC messages, stdout, stderr and exit status. The cases exercised direct BYOK generate, job and report, permissions, early Cloud-only rejection, and stdio initialize and tool calls. No bearer headers appeared on Unix requests, and the sandbox denied IP traffic and app launch.
+
+The permanent Node comparison also checks direct and raw stdio headers against Bun over synthetic TCP, including closure of a mock direct SSE stream when the command exits. The scoped Rust, Node, Bun and npm acceptance gates and all three ad hoc bundle checks passed. [Refreshed startup samples](BENCHMARKS.md#b1-startup-after-the-mcp-wire-fix)
