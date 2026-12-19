@@ -1,4 +1,6 @@
-use super::*;
+use super::{Project, Result, Session};
+use serde_json::Value;
+use std::path::Path;
 
 impl Session {
     pub(super) fn open_recent(&self, dir: &Path) -> Result<Project> {
