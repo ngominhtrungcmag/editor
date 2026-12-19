@@ -1,6 +1,6 @@
 use crate::startup::Document;
 use std::{
-    sync::{mpsc::SyncSender, Mutex},
+    sync::{Mutex, mpsc::SyncSender},
     time::Duration,
 };
 use uuid::Uuid;
