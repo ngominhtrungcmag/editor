@@ -127,8 +127,14 @@ struct PickSave {
     dir: PathBuf,
     name: String,
     #[serde(rename = "startIn")]
-    _start_in: Option<PathBuf>,
+    start_in: Option<PathBuf>,
     action: SaveAction,
+}
+
+impl PickSave {
+    fn starting_directory(&self) -> Option<&Path> {
+        self.start_in.as_deref().filter(|path| path.is_absolute())
+    }
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -2609,36 +2615,40 @@ Selected folder
                 self.get_project(&dir)
             }
             "projects:pick-save" => {
+                let request: PickSave = parse(data)?;
                 let PickSave {
                     dir, name, action, ..
-                } = parse(data)?;
+                } = &request;
                 self.save = None;
                 self.switch_ready()?;
-                let project = self.active(&dir)?;
-                if action == SaveAction::Move && project.draft {
+                let project = self.active(dir)?;
+                if *action == SaveAction::Move && project.draft {
                     return Err("Save the draft before moving it.".into());
                 }
                 if name.len() > 240
-                    || crate::scoped_fs::checked_relative(Path::new(&name)).is_err()
+                    || crate::scoped_fs::checked_relative(Path::new(name)).is_err()
                     || name.contains('/')
                     || name.chars().any(char::is_control)
                 {
                     return Err("Choose a valid project folder name.".into());
                 }
-                let Some(file) = window
+                let mut picker = window
                     .dialog()
                     .file()
                     .set_parent(window)
-                    .set_title(if action == SaveAction::Move {
+                    .set_title(if *action == SaveAction::Move {
                         "Move Orbital project"
                     } else {
                         "Save a new Orbital project folder"
                     })
-                    .set_file_name(name)
-                    .blocking_save_file()
-                else {
+                    .set_file_name(name);
+                if let Some(start) = request.starting_directory() {
+                    picker = picker.set_directory(start);
+                }
+                let Some(file) = picker.blocking_save_file() else {
                     return Ok(Value::Null);
                 };
+                let PickSave { dir, action, .. } = request;
                 let target = file.into_path()?;
                 let leaf = target
                     .file_name()
@@ -4074,6 +4084,22 @@ mod tests {
         for tool in ["probe", "report"] {
             assert_eq!(dapi_timeout(tool), Duration::from_secs(30));
         }
+    }
+
+    #[test]
+    fn save_picker_uses_only_absolute_starting_directory_hints() -> Result<()> {
+        let remembered = std::env::temp_dir().join("previous orbital saves");
+        for (hint, expected) in [
+            (json!(&remembered), Some(remembered.as_path())),
+            (json!("relative/saves"), None),
+            (Value::Null, None),
+        ] {
+            let request: PickSave = parse(json!({
+                "dir": "/projects/current", "name": "Untitled", "action": "save", "startIn": hint
+            }))?;
+            assert_eq!(request.starting_directory(), expected);
+        }
+        Ok(())
     }
 
     #[test]
