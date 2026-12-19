@@ -77,7 +77,7 @@ function DashboardPermissionsSection() {
     try {
       await window.queryLocalFonts();
     } catch {
-      toast.error("Local network access denied");
+      toast.error("Local fonts access denied");
     }
   };
 
@@ -105,7 +105,7 @@ function DashboardPermissionsSection() {
       return;
     }
     const result = await Notification.requestPermission();
-    if (result !== "granted") toast.error("Notifications denied");
+    if (result !== "granted") return;
   };
 
   return (

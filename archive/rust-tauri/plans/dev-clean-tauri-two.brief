@@ -1,0 +1,9 @@
+Codex gpt-6.2-sol strong default profile. High risk plan cleanup retry. New rebuild verified and shutdown. 
+## Files you own
+Only listed dev-clean-tauri-two paths. Session screenshots ./- 216274 JPEG (no longer open per lsof), .squad/plans/tauri2-shot.jpg. Safely clean only verified generated local app outputs target/smoke, sidecars, generated release intermediates except production bundle, web and gen, host-local Bun scratch, as last time. Check tracked files and active processes. Prior dev could not get automatic approval for combined cleanup with external temp; keep scope in repo, avoid broad deletion, no external paths. 
+## Acceptance criteria
+Keep production signed .app intact, preserve all source/user data including original root Bun scratch. No commits.
+## Verification
+```
+codesign --verify --deep --strict "apps/desktop-tauri2/target/release/bundle/macos/Orbital Studio Tauri 2.app"
+```

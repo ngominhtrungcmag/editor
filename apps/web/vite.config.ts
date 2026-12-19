@@ -50,6 +50,10 @@ export default defineConfig(({ mode }) => {
         "@": resolve(__dirname, "./src"),
         "@desktop-host": resolve(__dirname, "../../packages/desktop-host/src"),
       }
-    }
+    },
+    // Desktop's editor bundle intentionally contains the renderer runtime and ML worker.
+    build: {
+      chunkSizeWarningLimit: 4096,
+    },
   }
 })

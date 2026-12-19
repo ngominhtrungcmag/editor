@@ -46,13 +46,15 @@ export function projectMediaSource(dir: string, source: string): string {
 	const root = (windows ? dir.replace(/\\/g, '/') : dir).replace(/\/+$/, '');
 	const path = windows ? source.replace(/\\/g, '/') : source;
 	const absolute = isAbsoluteSource(source) || path.startsWith('/');
-	const relative = absolute && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+	const suffix = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+	const inside = absolute && !suffix.split('/').some((part) => part === '.' || part === '..');
+	const relative = inside ? suffix : path;
 
-	if ((absolute && relative === path) || relative.split('/').some(
+	if (!absolute && relative.split('/').some(
 		// eslint-disable-next-line no-control-regex -- Control characters are invalid in media paths.
 		(part) => !part || part === '.' || part === '..' || /[\\:\x00-\x1f\x7f]/.test(part),
 	)) throw new Error('Media path is outside the active project.');
-	return relative;
+	return inside ? relative : path;
 }
 
 function portableManifest(dir: string, value: unknown): Manifest {
@@ -79,7 +81,7 @@ export function createProjectFS(dir: string): ProjectFS {
 	const scoped = (source: string) => tauri ? projectMediaSource(dir, source) : source;
 	const root = tauri && dir.endsWith(separator) ? dir.slice(0, -1) : dir;
 	const absolute = (source: string): string =>
-		!tauri && isAbsoluteSource(source) ? source : `${root}${separator}${scoped(source).split('/').join(separator)}`;
+		isAbsoluteSource(source) ? source : `${root}${separator}${scoped(source).split('/').join(separator)}`;
 	const importedFiles = new Map<string, File>();
 
 	const fs: ProjectFS = {

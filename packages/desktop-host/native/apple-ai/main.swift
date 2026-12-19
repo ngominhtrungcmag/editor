@@ -51,7 +51,7 @@ func speechAvailable() async -> Bool {
 
 // MARK: speak
 
-final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
   let synthesizer = AVSpeechSynthesizer()
   var file: AVAudioFile?
   var failure: String?

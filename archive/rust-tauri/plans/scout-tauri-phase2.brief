@@ -1,0 +1,3 @@
+Codex gpt-6.2-sol fast default profile. Low risk simple read-only inventory. Read docs/rust-migration/{PLAN,AUTONOMOUS-RUNBOOK,STATUS,ADR,BENCHMARKS,m5-fframes-skia-proposal}.md and evidence/m500/. Report phase1, exact dependencies M5.00 through .04, archived harness suitability, production Tauri2 export and headless paths with lines, commands, constraints. No edits or benchmark. 
+## Verification
+$ git status -sb

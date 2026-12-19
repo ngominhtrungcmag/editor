@@ -9,6 +9,7 @@ import { toast } from 'somoto';
 import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 import { mainBridge } from '@/lib/ipc';
 import { drainTauriProject, withTauriProjectSwitch } from './pending';
+import { cancelDashboardChat } from '@/agent-chat/store';
 import { tauriCutoverBuild, tauriProjectRequest, type TauriRecentProject } from '@/lib/tauri-desktop';
 import {
 	findProjectRecords,
@@ -113,7 +114,7 @@ async function switchTauriProject(
 		} catch (error) {
 			const failedHandoff = chatHandoff;
 			if (failedHandoff) {
-				await import('@/agent-chat/store').then(({ cancelDashboardChat }) => cancelDashboardChat(failedHandoff)).catch(() => {});
+				try { cancelDashboardChat(failedHandoff); } catch {}
 			}
 			await tauriProjectRequest('projects:switch-cancel', undefined).catch(() => {});
 			throw error;

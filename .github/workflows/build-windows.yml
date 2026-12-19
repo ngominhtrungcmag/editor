@@ -1,6 +1,8 @@
 name: Build Windows
 
-# A Tauri 2 Windows bundle on demand for testing the desktop build.
+# An unsigned Windows installer on demand, for testing the Windows build
+# before it is part of the release (see apps/desktop/WINDOWS.md). Signing
+# and publishing join the Release workflow in a later stage.
 
 on:
   workflow_dispatch:
@@ -17,20 +19,19 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: cargo install tauri-cli --version 2.13.0 --locked
 
       - name: Provide client env for web build
         shell: bash
         run: cp apps/web/.env.example apps/web/.env
 
-      - name: Build the Tauri 2 bundle
+      - name: Build and make the installer
         shell: bash
         env:
           SKIP_SIGN: "1"
-        run: npm run make:tauri2
+        run: npm run make --workspace=@diffusionstudio/desktop
 
       - uses: actions/upload-artifact@v4
         with:
-          name: orbital-studio-tauri2-windows-${{ runner.arch }}
-          path: apps/desktop-tauri2/target/release/bundle/**
+          name: diffusion-studio-windows-${{ runner.arch }}
+          path: apps/desktop/out/make/squirrel.windows/**
           if-no-files-found: error

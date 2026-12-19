@@ -1,0 +1,5 @@
+Codex gpt-6.2-sol strong high default profile, high risk moderate complexity due to authorization and pending edits. Read .squad/plans/tauri-project-open-json.md in full. Final check of the sole remaining prior finding in combined change, rollback feedback at bridge.rs:665. Check native dialog after unsuccessful handoff reports original error with A retained. Actual GUI New/cancel/open/JSON success verified by manager including 32 Rust tests. Acceptance: final verdict on this fix. Read only, no rebuild. Preserve all unrelated work. No commits. Report compactly.
+
+## Verification
+
+$ rustfmt --edition 2024 --check apps/desktop-tauri/src/bridge.rs

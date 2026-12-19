@@ -19,7 +19,6 @@ interface LocalFont {
  */
 export async function getLocalFonts(): Promise<FontSources[]> {
 	const families = new Map<string, LocalFont[]>();
-
 	for (const font of (await window.queryLocalFonts()) as LocalFont[]) {
 		const variants = families.get(font.family);
 		if (variants) variants.push(font);

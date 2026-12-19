@@ -1,0 +1,5 @@
+Codex gpt-6.2-sol strong default profile. High risk final fix review. Files you own: none. Read .squad/plans/tauri-cef.md. Combined change previously reviewed. Inspect only latest git diff HEAD~1 in .squad/worktrees/editor-2151306211/dev-tauri-host and dev-tauri-gates against last two findings review-tauri-result-20261214-160900.md. Acceptance: confirm duplicate fill attributes rejected before unroll and canceled trash keeps metadata. Give explicit verdict.
+## Verification
+$ git -C .squad/worktrees/editor-2151306211/dev-tauri-host diff --check d049cd1
+$ git -C .squad/worktrees/editor-2151306211/dev-tauri-web diff --check d049cd1
+$ git -C .squad/worktrees/editor-2151306211/dev-tauri-gates diff --check 240bc55

@@ -1,0 +1,6 @@
+Codex gpt-6.2-sol strong default profile. High complexity moderate risk. Read .squad/plans/phase2-tauri.md FULL incl Acceptance and local runbook. Execute dev-tauri-baseline only, in place, no merge. 
+Files you own: as specified in Tasks for this ID. 
+Acceptance: ADR first, actual capability probes including real encode/decode and HTML fallback via production as far as possible, then benchmark per full plan if supported, document evidence & disposition even if blocked. Reuse archived harness where appropriate. Two controlled attempts max. Report any hard stop immediately. Use existing local tools only. No unrelated changes, no commits. Preserve prior untracked files. Stop own processes and remove own temporary artifacts.
+## Verification
+$ git diff --check
+$ test -d docs/rust-migration/evidence/m500-tauri

@@ -17,6 +17,7 @@ import { assert } from "@/utils/common";
 import { toolBridge } from "./bridge";
 import { handlers } from "./handlers";
 import { editorSession, requireEditorSession, setEditorSession } from "./session";
+import { activateDashboardChat } from "@/agent-chat/store";
 
 import type { JSX, Accessor } from "solid-js";
 import type { ContextFactory } from "./bridge";
@@ -75,9 +76,7 @@ export function EditorApiProvider(props: { children: JSX.Element }) {
     onCleanup(() => setEditorSession(null));
     if (!isTauriDesktop()) return;
 
-    void import("@/agent-chat/store").then(({ activateDashboardChat }) => {
-      if (editorSession() === session) activateDashboardChat();
-    }).catch(() => console.error("Could not load the dashboard chat handoff."));
+    if (editorSession() === session) activateDashboardChat();
 
     const dir = project.dir();
     if (remembered !== dir) {

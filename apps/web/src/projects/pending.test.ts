@@ -184,7 +184,7 @@ it('holds Save As and close through media probing and manifest persistence, then
 	expect(probe).toHaveBeenCalledOnce();
 });
 
-it('migrates a legacy absolute media path from the active directory and rejects escaped paths', async () => {
+it('migrates absolute media paths and rejects malformed relative paths', async () => {
 	const { createProjectFS, projectMediaSource } = await import('./fs');
 	const manifest = {
 		version: 1, folders: [],
@@ -195,11 +195,16 @@ it('migrates a legacy absolute media path from the active directory and rejects 
 	expect(await fs.readManifest()).toMatchObject({ assets: [{ source }] });
 	expect(manifest.assets[0]?.source).toBe(`${dir}/${source}`);
 	expect(projectMediaSource('C:\\Project', 'C:\\Project\\assets\\clip.png')).toBe('assets/clip.png');
-	for (const escaped of [`${dir}-other/${source}`, `${dir}/../${source}`, '../clip.png', 'media//clip.png', 'C:clip.png']) {
+	for (const external of [`${dir}-other/${source}`, `${dir}/../${source}`]) {
+		expect(projectMediaSource(dir, external)).toBe(external);
+		await fs.file(external);
+	}
+	for (const escaped of ['../clip.png', 'media//clip.png', 'C:clip.png']) {
 		expect(() => projectMediaSource(dir, escaped)).toThrow('outside the active project');
 		await expect(fs.file(escaped)).rejects.toThrow('outside the active project');
 	}
-	expect(mocks.nativeFile).not.toHaveBeenCalled();
+	expect(mocks.nativeFile).toHaveBeenCalledWith(`${dir}-other/${source}`);
+	expect(mocks.nativeFile).toHaveBeenCalledWith(`${dir}/../${source}`);
 });
 
 it('blocks the Save As picker when a manifest write fails and keeps the library changes', async () => {

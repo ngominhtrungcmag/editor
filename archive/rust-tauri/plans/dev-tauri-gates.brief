@@ -1,0 +1,3 @@
+Codex gpt-6.2-sol strong default profile. High risk precise fix. Files you own: your renderer files plus packages/assets/src library and tests. packages/assets/src/library.ts:470 asset map deletion precedes native confirmation; cancellation mistakenly removes asset metadata. Require Tauri success before deletion, preserve partial success in batch and existing browser/Electron behavior. Test. No other changes. Acceptance: cancel leaves metadata and successes removed. Report test result and fix only.
+## Verification
+$ git diff --check 240bc55

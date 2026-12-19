@@ -1,0 +1,18 @@
+{"host":"tauri","event":"ready","ms":315,"version":"0.1.0","pollMs":100,"ffmpeg":true,"ffprobe":true}
+{"host":"tauri","event":"trust_prompt","variant":"full","action":"Choose Trust and Run promptly in the app window"}
+{"host":"tauri","event":"open_reply","variant":"full","ms":17504,"includesTrust":true}
+{"host":"tauri","event":"warmup","sample":"warmup","seconds":1,"ms":656,"width":1280,"height":720,"nonblank":true,"openToCaptureMs":18328,"openReplyToCaptureMs":824,"includesTrust":true}
+{"host":"tauri","event":"capture","sample":"S01","seconds":7.25,"ms":293,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"ident","seconds":15.775,"ms":237,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S02","seconds":34.025,"ms":265,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S03","seconds":73.46666666666667,"ms":230,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S04","seconds":116.51666666666667,"ms":167,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S05","seconds":160.51666666666665,"ms":170,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S06","seconds":205.60000000000002,"ms":190,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S07","seconds":257.1,"ms":156,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S08","seconds":300.26666666666665,"ms":155,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture","sample":"S09","seconds":320.26666666666665,"ms":159,"width":1280,"height":720,"nonblank":true}
+{"host":"tauri","event":"capture_summary","succeeded":10,"requested":10,"medianMs":180}
+{"host":"tauri","event":"trust_prompt","variant":"short","action":"Choose Trust and Run promptly in the app window"}
+{"host":"tauri","event":"open_reply","variant":"short","ms":6971,"includesTrust":true}
+{"host":"tauri","event":"export","ms":627,"width":1280,"height":720,"seconds":2,"bytes":344757,"ffprobe":true}
