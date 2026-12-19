@@ -159,7 +159,55 @@ struct Destination {
     recovery_name: Option<String>,
 }
 
+#[cfg(target_os = "macos")]
+fn macos_save_picker_path(target: PathBuf) -> Result<PathBuf> {
+    use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+
+    let Some(suffix) = target.as_os_str().as_bytes().strip_prefix(b"/tmp/") else {
+        return Ok(target);
+    };
+    let suffix = Path::new(std::ffi::OsStr::from_bytes(suffix));
+    crate::scoped_fs::checked_relative(suffix)?;
+    // AppKit can return the root-owned macOS alias. Leave every other component to Folder::open.
+    let alias = std::fs::symlink_metadata("/tmp")?;
+    if alias.uid() != 0
+        || !alias.is_symlink()
+        || std::fs::read_link("/tmp")?.as_os_str().as_bytes() != b"private/tmp"
+    {
+        return Err("The macOS temporary directory alias is invalid.".into());
+    }
+    Ok(Path::new("/private/tmp").join(suffix))
+}
+
 impl Destination {
+    fn open_parent(dir: &Path, target: &Path) -> Result<Folder> {
+        let leaf = target
+            .file_name()
+            .ok_or("Choose a name for the new project.")?;
+        let parent = Folder::open(
+            target
+                .parent()
+                .ok_or("Choose a parent folder for the new project.")?,
+        )?;
+        if target.starts_with(dir) || parent.metadata(Path::new(leaf))?.is_some() {
+            return Err("Choose a new folder outside the current project.".into());
+        }
+        Ok(parent)
+    }
+
+    fn take(grant: &mut Option<Self>, request: &Save, moving: bool) -> Result<Self> {
+        let destination = grant
+            .take()
+            .ok_or("Choose the destination with the native save picker first.")?;
+        if destination.dir != request.dir
+            || destination.target != request.target
+            || (destination.action == SaveAction::Move) != moving
+        {
+            return Err("Project operation does not match the native picker.".into());
+        }
+        Ok(destination)
+    }
+
     fn move_project(&self, project: &mut Project, paid_work_pending: bool) -> Result<Project> {
         if paid_work_pending {
             return Err(
@@ -2650,17 +2698,13 @@ Selected folder
                 };
                 let PickSave { dir, action, .. } = request;
                 let target = file.into_path()?;
-                let leaf = target
-                    .file_name()
-                    .ok_or("Choose a name for the new project.")?;
-                let parent = Folder::open(
+                #[cfg(target_os = "macos")]
+                let target = if action == SaveAction::Save {
+                    macos_save_picker_path(target)?
+                } else {
                     target
-                        .parent()
-                        .ok_or("Choose a parent folder for the new project.")?,
-                )?;
-                if target.starts_with(&dir) || parent.metadata(Path::new(leaf))?.is_some() {
-                    return Err("Choose a new folder outside the current project.".into());
-                }
+                };
+                let parent = Destination::open_parent(&dir, &target)?;
                 let project = self.active(&dir)?;
                 let recovery_name = if action == SaveAction::Move
                     && !project.root.same_volume(&parent)?
@@ -2692,19 +2736,11 @@ Selected folder
                 Ok(json!(target))
             }
             "projects:save" | "projects:move" => {
-                let Save { dir, target } = parse(data)?;
+                let request: Save = parse(data)?;
                 self.switch_ready()?;
-                let destination = self
-                    .save
-                    .take()
-                    .ok_or("Choose the destination with the native save picker first.")?;
                 let moving = channel == "projects:move";
-                if destination.dir != dir
-                    || destination.target != target
-                    || (destination.action == SaveAction::Move) != moving
-                {
-                    return Err("Project operation does not match the native picker.".into());
-                }
+                let destination = Destination::take(&mut self.save, &request, moving)?;
+                let Save { dir, target } = request;
                 #[cfg(target_os = "macos")]
                 let (_move_work, paid_work_pending) = if moving {
                     let work = self
@@ -4041,6 +4077,85 @@ fn confirm_write(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn save_picker_accepts_only_the_system_tmp_alias() -> Result<()> {
+        let scratch = tempfile::tempdir_in("/private/tmp")?;
+        let root = scratch.path();
+        let original = root.join("Original");
+        std::fs::create_dir(&original)?;
+        let source = b"export default () => null;";
+        std::fs::write(original.join("index.ts"), source)?;
+        let project = Project::open(original.clone())?;
+        let alias_root = Path::new("/tmp").join(root.file_name().unwrap());
+        let target = macos_save_picker_path(alias_root.join("Copy"))?;
+        assert_eq!(target, root.join("Copy"));
+        assert!(Folder::open(&alias_root).is_err());
+        let parent = Destination::open_parent(&original, &target)?;
+        project.save_as(&target, &parent)?;
+        let reopened = Project::open(target)?;
+        assert_eq!(reopened.info()?["id"], project.info()?["id"]);
+        assert_eq!(std::fs::read(reopened.path.join("index.ts"))?, source);
+        assert_eq!(std::fs::read(original.join("index.ts"))?, source);
+
+        let lookalike = PathBuf::from("/tmp-lookalike/Copy");
+        assert_eq!(macos_save_picker_path(lookalike.clone())?, lookalike);
+        for suffix in ["../Copy", "./Copy", "nested//Copy"] {
+            assert!(macos_save_picker_path(alias_root.join(suffix)).is_err());
+        }
+        assert!(macos_save_picker_path(PathBuf::from("/tmp//Copy")).is_err());
+
+        std::fs::create_dir(root.join("nested"))?;
+        std::os::unix::fs::symlink(root, root.join("nested/link"))?;
+        std::os::unix::fs::symlink(root.join("missing"), root.join("dangling"))?;
+        for suffix in ["nested/link/Copy", "dangling", "Original/Copy"] {
+            let target = macos_save_picker_path(alias_root.join(suffix))?;
+            assert!(Destination::open_parent(&original, &target).is_err());
+        }
+
+        let target = macos_save_picker_path(alias_root.join("nested/Copy"))?;
+        let parent = Destination::open_parent(&original, &target)?;
+        std::fs::rename(root.join("nested"), root.join("old-parent"))?;
+        std::fs::create_dir(root.join("nested"))?;
+        assert!(project.save_as(&target, &parent).is_err());
+        assert!(!target.exists());
+        assert!(!root.join("old-parent/Copy").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn save_grant_matches_project_target_and_action_once() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let original = root.join("Original");
+        let target = root.join("Copy");
+        for (dir, requested_target, moving) in [
+            (root.join("Wrong project"), target.clone(), false),
+            (original.clone(), target.with_extension("project"), false),
+            (original.clone(), target.clone(), true),
+            (original.clone(), target.clone(), false),
+        ] {
+            let mut grant = Some(Destination {
+                dir: original.clone(),
+                target: target.clone(),
+                parent: Destination::open_parent(&original, &target)?,
+                action: SaveAction::Save,
+                recovery_name: None,
+            });
+            let matches = dir == original && requested_target == target && !moving;
+            let request = Save {
+                dir,
+                target: requested_target,
+            };
+            assert_eq!(
+                Destination::take(&mut grant, &request, moving).is_ok(),
+                matches
+            );
+            assert!(Destination::take(&mut grant, &request, moving).is_err());
+        }
+        Ok(())
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
