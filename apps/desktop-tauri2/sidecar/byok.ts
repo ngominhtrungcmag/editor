@@ -7,7 +7,7 @@ import { createProviderRegistry, ProviderError } from "@diffusionstudio/ai-provi
 import { ByokGateway } from "../../../packages/desktop-host/src/ai-providers/gateway";
 import { BoundProviderRecovery, readPaidRelocations, type Binding, type PaidProvider, type PaidRelocation } from "./byok-recovery";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ByokImportRequest, ByokImportedFile, ByokJobView } from "@diffusionstudio/dapi";
 
 type CallHost = (method: string, data: unknown) => Promise<unknown>;
@@ -125,7 +125,7 @@ export function createByok(registry = createProviderRegistry()) {
     // Keep the signed checkpoint and any completed bytes for legacy named destinations.
     if (request.path !== null) throw new ManualRecovery(provider);
     const { files, ...metadata } = request;
-    const transfer = crypto.randomUUID();
+    const transfer = randomUUID();
     let size = 0;
     const entries = files.map(({ bytes, ...file }) => {
       size += bytes.length;
