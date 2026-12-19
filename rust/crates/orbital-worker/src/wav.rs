@@ -122,3 +122,63 @@ impl<'a> Wav<'a> {
 fn scale(max: u16) -> u8 {
     (255.0 * (f64::from(max) / 32768.0).sqrt()).floor() as u8
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Wav;
+
+    fn wav(chunks: &[(&[u8; 4], &[u8])], channels: u16, rate: u32) -> Vec<u8> {
+        let mut body = Vec::new();
+        let block_align = channels * 2;
+        let byte_rate = rate * u32::from(block_align);
+        let mut fmt = Vec::new();
+        fmt.extend_from_slice(&1u16.to_le_bytes());
+        fmt.extend_from_slice(&channels.to_le_bytes());
+        fmt.extend_from_slice(&rate.to_le_bytes());
+        fmt.extend_from_slice(&byte_rate.to_le_bytes());
+        fmt.extend_from_slice(&block_align.to_le_bytes());
+        fmt.extend_from_slice(&16u16.to_le_bytes());
+        body.extend_from_slice(b"fmt ");
+        body.extend_from_slice(&(fmt.len() as u32).to_le_bytes());
+        body.extend_from_slice(&fmt);
+        for (kind, data) in chunks {
+            body.extend_from_slice(*kind);
+            body.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            body.extend_from_slice(data);
+            if data.len() % 2 != 0 {
+                body.push(0);
+            }
+        }
+        let mut out = b"RIFF\0\0\0\0WAVE".to_vec();
+        out.extend_from_slice(&body);
+        let size = (out.len() - 8) as u32;
+        out[4..8].copy_from_slice(&size.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn accepts_padded_metadata_before_pcm() {
+        let junk = b"x";
+        let pcm = [0u8, 0, 0, 0, 0xff, 0x7f, 0, 0];
+        let bytes = wav(&[(b"JUNK", junk), (b"data", &pcm)], 1, 8_000);
+        let parsed = Wav::parse(&bytes).expect("valid padded wav");
+        assert_eq!((parsed.rate, parsed.channels, parsed.frames), (8_000, 1, 4));
+        assert_eq!(parsed.slice(1, 3).unwrap(), &pcm[2..6]);
+    }
+
+    #[test]
+    fn rejects_duplicate_format_or_data_chunks() {
+        let pcm = [0u8, 0];
+        assert!(Wav::parse(&wav(&[(b"data", &pcm), (b"data", &pcm)], 1, 8_000)).is_none());
+    }
+
+    #[test]
+    fn analysis_reports_scaled_peaks() {
+        let pcm = [0u8, 0, 0, 0, 0xff, 0x7f, 0, 0];
+        let bytes = wav(&[(b"data", &pcm)], 1, 8_000);
+        let parsed = Wav::parse(&bytes).unwrap();
+        let result = parsed.analysis(0, 4, 1).unwrap();
+        assert_eq!(u32::from_le_bytes(result[..4].try_into().unwrap()), 1);
+        assert_eq!(result[4], 254);
+    }
+}
