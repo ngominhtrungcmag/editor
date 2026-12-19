@@ -37,6 +37,10 @@ mod export_save;
 #[cfg(target_os = "macos")]
 #[path = "finder_drop.rs"]
 mod finder_drop;
+#[path = "navigation.rs"]
+mod navigation;
+
+use navigation::{DocumentAdmission, Navigation};
 
 const FALLBACK: &str = "This desktop operation requires npm run dev:desktop:electron.";
 const CHUNK_SIZE: usize = 1024 * 1024;
@@ -885,91 +889,6 @@ impl Drop for UpdateJob<'_> {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || crate::updater::host::refresh(&handle));
         }
-    }
-}
-
-#[derive(Default)]
-struct Navigation {
-    admission: Mutex<DocumentAdmission>,
-    load: Mutex<Option<(tauri::Url, SyncSender<u64>)>>,
-    acknowledgement: Mutex<Option<(uuid::Uuid, SyncSender<()>)>>,
-}
-
-#[derive(Default)]
-struct DocumentAdmission {
-    generation: u64,
-    clear_generation: u64,
-    token: Option<uuid::Uuid>,
-    stopped: bool,
-}
-
-impl DocumentAdmission {
-    fn invalidate(&mut self) -> u64 {
-        self.generation += 1;
-        self.token = None;
-        self.generation
-    }
-
-    fn cancel_chat_history(&mut self) {
-        self.clear_generation += 1;
-    }
-
-    fn publish(&mut self, generation: u64, token: uuid::Uuid) {
-        if !self.stopped && self.generation == generation {
-            self.token = Some(token);
-        }
-    }
-
-    #[cfg(unix)]
-    fn check_chat_history(&self, token: uuid::Uuid, generation: u64) -> Result<()> {
-        if self.clear_generation != generation || !self.admits(Some(token)) {
-            return Err("The desktop document is no longer active.".into());
-        }
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    fn send_chat_history(
-        &self,
-        token: uuid::Uuid,
-        generation: u64,
-        send: &mut dyn FnMut() -> std::io::Result<usize>,
-    ) -> Option<std::io::Result<usize>> {
-        self.check_chat_history(token, generation)
-            .is_ok()
-            .then(send)
-    }
-
-    fn admits(&self, token: Option<uuid::Uuid>) -> bool {
-        token.is_some() && self.token == token
-    }
-}
-
-impl Navigation {
-    fn acknowledge(&self, token: Option<uuid::Uuid>) -> bool {
-        let mut pending = self.acknowledgement.lock().unwrap();
-        if !pending
-            .as_ref()
-            .is_some_and(|(expected, _)| Some(*expected) == token)
-        {
-            return false;
-        }
-        pending
-            .take()
-            .is_some_and(|(_, ready)| ready.try_send(()).is_ok())
-    }
-
-    fn handoff(&self, document: &Document, window: &Window, url: &tauri::Url) -> Result<()> {
-        let (send, ready) = mpsc::sync_channel(1);
-        *self.acknowledgement.lock().unwrap() = Some((document.token(), send));
-        let delivered = document.deliver(window, url, true);
-        let acknowledged = delivered.is_ok() && ready.recv_timeout(Duration::from_secs(3)).is_ok();
-        *self.acknowledgement.lock().unwrap() = None;
-        delivered?;
-        if !acknowledged {
-            return Err("The new project document did not acknowledge the handoff.".into());
-        }
-        Ok(())
     }
 }
 
