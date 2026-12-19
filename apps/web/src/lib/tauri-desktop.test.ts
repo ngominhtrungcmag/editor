@@ -50,6 +50,24 @@ it("forwards IPC replies with nested compilation results and null request data",
   });
 });
 
+it("serializes the optional camelCase chat handoff for a Tauri project switch", async () => {
+  const { desktop, invoke } = await setup();
+  const chatHandoff = crypto.randomUUID();
+  invoke.mockImplementation(async (_command, { request }) => ({ id: request.id, ok: true, data: null }));
+
+  await expect(desktop.tauriProjectRequest("projects:switch", {
+    dir: "/projects/next",
+    chatHandoff,
+  })).resolves.toBeNull();
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("main_request", {
+    request: {
+      id: expect.any(String),
+      channel: "projects:switch",
+      data: { dir: "/projects/next", chatHandoff },
+    },
+  });
+});
+
 it("keeps using the native credential granted to this document", async () => {
   const { desktop, mainBridge, invoke } = await setup();
   const ready = desktop.awaitTauriDocument();
