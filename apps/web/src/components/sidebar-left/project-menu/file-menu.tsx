@@ -20,7 +20,7 @@ import {
   createProject,
   deleteProject,
   duplicateProject,
-  isTauriDesktop,
+  isLegacyDesktop,
   isWindowsDesktop,
   listProjects,
   openProjectWithPicker,
@@ -60,7 +60,7 @@ export function useFileCommands() {
   const newProject = async () => {
     try {
       const created = await createProject();
-      if (!isTauriDesktop()) navigate(projectRoute(created.id), { state: location.state });
+      if (!isLegacyDesktop()) navigate(projectRoute(created.id), { state: location.state });
     } catch (e) {
       toast.error("Failed to create project", {
         description: (e as Error).message,
@@ -71,7 +71,7 @@ export function useFileCommands() {
   const openProject = async () => {
     try {
       const opened = await openProjectWithPicker();
-      if (!opened || isTauriDesktop()) return;
+      if (!opened || isLegacyDesktop()) return;
       navigate(projectRoute(projectKey(opened)), { state: location.state });
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
@@ -81,7 +81,7 @@ export function useFileCommands() {
   const duplicate = async () => {
     try {
       const copy = await duplicateProject(project.dir(), true);
-      if (copy && !isTauriDesktop()) navigate(projectRoute(copy.id), { state: location.state });
+      if (copy && !isLegacyDesktop()) navigate(projectRoute(copy.id), { state: location.state });
     } catch (e) {
       toast.error("Failed to duplicate project", { description: (e as Error).message });
     }
@@ -133,11 +133,11 @@ export function FileMenu() {
   const handleDeleteProject = async () => {
     try {
       await deleteProject(project.dir());
-      if (isTauriDesktop()) return;
+      if (isLegacyDesktop()) return;
       forgetProjectBundle(project.id());
       navigate("/?dashboard=projects");
     } catch (e) {
-      toast.error(isTauriDesktop() ? "Failed to remove project from the list" : "Failed to delete project", { description: (e as Error).message });
+      toast.error(isLegacyDesktop() ? "Failed to remove project from the list" : "Failed to delete project", { description: (e as Error).message });
     }
   };
 
@@ -243,7 +243,7 @@ export function FileMenu() {
 
       <DropdownMenuGroup>
         <DropdownMenuItem onSelect={handleDeleteProject}>
-          {isTauriDesktop() ? "Remove from List" : "Delete project"}
+          {isLegacyDesktop() ? "Remove from List" : "Delete project"}
         </DropdownMenuItem>
       </DropdownMenuGroup>
     </>
@@ -266,7 +266,7 @@ export function FileRecentMenu() {
   const handleOpen = async (record: ProjectRecord) => {
     try {
       const found = await openProjectFromList(record);
-      if (!found || isTauriDesktop()) return;
+      if (!found || isLegacyDesktop()) return;
       navigate(projectRoute(projectKey(found)), { state: location.state });
     } catch (error) {
       toast.error("Failed to open project", { description: (error as Error).message });

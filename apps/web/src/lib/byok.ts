@@ -16,7 +16,7 @@ import { BYOK_PROVIDER_IDS, byokCatalog } from "@orbital/dapi";
 import { appleCan, encodeAppleMedia, refreshAppleAi } from "./apple-ai";
 import { byokOnly } from "./byok-mode";
 import { mainBridge } from "./ipc";
-import { isTauriDesktop } from "./tauri-desktop";
+import { isLegacyDesktop } from "./desktop";
 
 import type { ByokErrorReason, ByokImage, ByokJobView, ByokProvider } from "@orbital/dapi";
 
@@ -34,9 +34,9 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export async function enabledByokProviders(): Promise<ByokProvider[]> {
   if (!window.desktop) return [];
   const status = await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_STATUS, undefined);
-  const tauri = isTauriDesktop();
-  if (tauri && status.providers.some((entry) => entry.provider === "apple" && entry.enabled)) await refreshAppleAi();
-  return BYOK_PROVIDER_IDS.filter((id) => (!tauri || id !== "apple" || appleCan("speech")) &&
+  const legacy = isLegacyDesktop();
+  if (legacy && status.providers.some((entry) => entry.provider === "apple" && entry.enabled)) await refreshAppleAi();
+  return BYOK_PROVIDER_IDS.filter((id) => (!legacy || id !== "apple" || appleCan("speech")) &&
     status.providers.some((p) => p.provider === id && p.enabled));
 }
 
@@ -49,8 +49,8 @@ export function watchByokEnabled(): void {
   createEffect(on(byokOnly, (on) => void (on && refreshByokEnabled())));
 }
 
-// Tauri only watches from the editor. Dashboard provider settings refresh on explicit access.
-if (!isTauriDesktop()) createRoot(watchByokEnabled);
+// Legacy only watches from the editor. Dashboard provider settings refresh on explicit access.
+if (!isLegacyDesktop()) createRoot(watchByokEnabled);
 
 export const byokModel = (provider: ByokProvider) => byokCatalog[provider].models[0];
 
@@ -68,7 +68,7 @@ export async function runByok(
   alive: () => boolean,
 ): Promise<ByokJobView> {
   signal.throwIfAborted();
-  if (isTauriDesktop() && Array.isArray(input.images)) {
+  if (isLegacyDesktop() && Array.isArray(input.images)) {
     const images = input.images as ByokImage[];
     if (images.reduce((total, image) => total + image.bytes.length, 0) > 50 * 1024 * 1024) {
       throw new Error("The reference images exceed the desktop transfer limit.");
@@ -191,7 +191,7 @@ const defaultDeps: RecoverDeps = {
   sleep,
   alive: () => true,
   warnAmbiguous: (count) => {
-    if (isTauriDesktop()) {
+    if (isLegacyDesktop()) {
       toast("Paid job status unknown", {
         description: `${count} paid job(s) may have been accepted. Check the provider dashboard before submitting again.`,
       });
@@ -206,13 +206,13 @@ function warnManualRecovery(): void {
 }
 
 async function listJobsForRecovery(deps: RecoverDeps): Promise<ByokJobView[]> {
-  const tauri = isTauriDesktop();
-  for (let attempt = 1; !tauri || deps.alive(); attempt++) {
+  const legacy = isLegacyDesktop();
+  for (let attempt = 1; !legacy || deps.alive(); attempt++) {
     try {
       const jobs = (await deps.call(MAIN_CHANNELS.BYOK_JOBS, undefined)) as ByokJobView[];
-      return tauri && !deps.alive() ? [] : jobs;
+      return legacy && !deps.alive() ? [] : jobs;
     } catch (error) {
-      if (!tauri || byokErrorCode(error) !== "byok-host-busy") throw error;
+      if (!legacy || byokErrorCode(error) !== "byok-host-busy") throw error;
       if (!deps.alive()) break;
       if (attempt === LIST_MAX_ATTEMPTS) {
         toast.error("Could not check for paid results", {
@@ -228,7 +228,7 @@ async function listJobsForRecovery(deps: RecoverDeps): Promise<ByokJobView[]> {
 
 /**
  * Brings jobs for the open project into it: files waiting for
- * the project are imported, retrying if the Tauri host is busy. Queued/running jobs are polled
+ * the project are imported, retrying if the Legacy host is busy. Queued/running jobs are polled
  * to their end. Jobs of other projects are never touched. Results go to the
  * library; a failing poll gives that job up (it stays in main), never the rest.
  */
@@ -257,7 +257,7 @@ export async function recoverByokJobs(
             if (deps.alive()) warnManualRecovery();
             return undefined;
           }
-          if (!poll && (code !== "byok-host-busy" || !isTauriDesktop())) return undefined;
+          if (!poll && (code !== "byok-host-busy" || !isLegacyDesktop())) return undefined;
           if (++failures >= MAX_FAILURES) return undefined;
         }
       } while (deps.alive() && (failures > 0 || (poll && (current.status === "queued" || current.status === "running"))));

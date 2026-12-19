@@ -20,7 +20,7 @@ import {
   type McpAgentStatus,
 } from "@/lib/mcp";
 import { byokOnly } from "@/lib/byok-mode";
-import { copyTauriMcpConfiguration, invokeTauriMain, isTauriDesktop, tauriCutoverBuild } from "@/lib/tauri-desktop";
+import { copyLegacyMcpConfiguration, invokeLegacyMain, isLegacyDesktop, legacyCutoverBuild } from "@/lib/desktop";
 import type { McpApplyResult, McpStatus } from "@desktop-host/main-channels";
 import { isDesktop } from "@/projects";
 
@@ -36,10 +36,10 @@ import {
 const MCP_DOCS_URL = "https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers";
 
 async function fetchDashboardMcpStatus(): Promise<McpStatus | null> {
-  if (!isTauriDesktop()) return fetchMcpStatus();
-  const core = window.__TAURI__?.core;
+  if (!isLegacyDesktop()) return fetchMcpStatus();
+  const core = window.__LEGACY__?.core;
   if (!core) return null;
-  const reply = await invokeTauriMain(core, crypto.randomUUID(), "mcp:status", { interactive: true });
+  const reply = await invokeLegacyMain(core, crypto.randomUUID(), "mcp:status", { interactive: true });
   if (!reply.ok) throw new Error(reply.error);
   return reply.data as McpStatus;
 }
@@ -61,12 +61,12 @@ function AgentRow(props: AgentRowProps) {
       layout="inline"
       leadingSize="sm"
       title={props.agent.label}
-      description={isTauriDesktop() ? props.agent.unavailable ?? undefined : undefined}
+      description={isLegacyDesktop() ? props.agent.unavailable ?? undefined : undefined}
       leading={<Icon name={AGENT_ICONS[props.agent.id]} class="text-foreground" />}
       action={
         <Toggle
           checked={checked()}
-          disabled={props.pending !== undefined || (isTauriDesktop() && !checked() && !!props.agent.unavailable)}
+          disabled={props.pending !== undefined || (isLegacyDesktop() && !checked() && !!props.agent.unavailable)}
           onChange={props.onChange}
           class="flex shrink-0 items-center"
         >
@@ -85,19 +85,19 @@ function DashboardAgentsSection() {
   const [pending, setPending] = createSignal<Partial<Record<AgentId, boolean>>>({});
 
   const [migration] = createResource(async () => {
-    const core = window.__TAURI__?.core;
-    if (!tauriCutoverBuild || !isTauriDesktop() || !core) return false;
-    const reply = await invokeTauriMain(core, crypto.randomUUID(), "migration:mcp-agents", null);
+    const core = window.__LEGACY__?.core;
+    if (!legacyCutoverBuild || !isLegacyDesktop() || !core) return false;
+    const reply = await invokeLegacyMain(core, crypto.randomUUID(), "migration:mcp-agents", null);
     return reply.ok && Array.isArray(reply.data) && reply.data.length > 0;
   });
   const [migrating, setMigrating] = createSignal(false);
 
   const migrate = async () => {
-    const core = window.__TAURI__?.core;
+    const core = window.__LEGACY__?.core;
     if (!core || migrating()) return;
     setMigrating(true);
     try {
-      const reply = await invokeTauriMain(core, crypto.randomUUID(), "migration:mcp-apply", null);
+      const reply = await invokeLegacyMain(core, crypto.randomUUID(), "migration:mcp-apply", null);
       if (!reply.ok) throw new Error();
       const result = reply.data as McpApplyResult | null;
       if (result?.failures.length) {
@@ -116,7 +116,7 @@ function DashboardAgentsSection() {
   const labelOf = (id: AgentId) => status()?.agents.find((agent) => agent.id === id)?.label ?? id;
 
   /** Every agent not yet connected. */
-  const connectable = () => (status()?.agents ?? []).filter((agent) => !agent.connected && (!isTauriDesktop() || !agent.unavailable));
+  const connectable = () => (status()?.agents ?? []).filter((agent) => !agent.connected && (!isLegacyDesktop() || !agent.unavailable));
 
   /**
    * Writes the change straight into the agents' configs — a switch is not a
@@ -198,7 +198,7 @@ function DashboardAgentsSection() {
 const COPIED_LABEL_MS = 2000;
 
 function DashboardMcpServerSection() {
-  const [status] = createResource(() => !isTauriDesktop(), fetchMcpStatus);
+  const [status] = createResource(() => !isLegacyDesktop(), fetchMcpStatus);
   const [copied, setCopied] = createSignal(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copiedTimer));
@@ -206,7 +206,7 @@ function DashboardMcpServerSection() {
   const copy = async () => {
     const url = status()?.url;
     try {
-      if (isTauriDesktop()) await copyTauriMcpConfiguration();
+      if (isLegacyDesktop()) await copyLegacyMcpConfiguration();
       else if (url) await navigator.clipboard.writeText(url);
       else return;
       // The button itself says so for a moment, then goes back to its label.
@@ -226,17 +226,17 @@ function DashboardMcpServerSection() {
           leadingSize="sm"
           title="Orbital Studio MCP"
           leading={<Icon name="ai-mcp-cli" class="text-foreground" />}
-          description={isTauriDesktop() ? "Connect an agent that supports local MCP commands." : "Connect any other agent that supports MCP over Streamable HTTP."}
+          description={isLegacyDesktop() ? "Connect an agent that supports local MCP commands." : "Connect any other agent that supports MCP over Streamable HTTP."}
           action={
             <div class="flex shrink-0 items-center gap-2">
-              <Show when={!isTauriDesktop()}>
+              <Show when={!isLegacyDesktop()}>
                 <div class="flex h-7 w-41 items-center rounded-md bg-input px-2">
                   <span class="min-w-0 flex-1 truncate text-xs text-foreground">{status()?.url ?? "..."}</span>
                 </div>
               </Show>
-              <Show when={isTauriDesktop() && byokOnly()}>
+              <Show when={isLegacyDesktop() && byokOnly()}>
                 <Button variant="secondary" onClick={() => {
-                  void copyTauriMcpConfiguration(true).then(
+                  void copyLegacyMcpConfiguration(true).then(
                     () => toast.success("Private BYOK configuration copied"),
                     (error: Error) => toast.error("Failed to copy", { description: error.message }),
                   );
@@ -244,8 +244,8 @@ function DashboardMcpServerSection() {
                   Copy BYOK config
                 </Button>
               </Show>
-              <Button variant="secondary" disabled={!isTauriDesktop() && !status()} onClick={copy}>
-                {copied() ? "Copied!" : isTauriDesktop() ? "Copy config" : "Copy URL"}
+              <Button variant="secondary" disabled={!isLegacyDesktop() && !status()} onClick={copy}>
+                {copied() ? "Copied!" : isLegacyDesktop() ? "Copy config" : "Copy URL"}
               </Button>
             </div>
           }
@@ -273,7 +273,7 @@ function DashboardCliSection() {
       const result = await installCli();
       if (result.status === "installed") {
         toast("CLI installed", {
-          description: isTauriDesktop() ? "Run ~/.local/bin/diffusion --help in a terminal." : "Run diffusion --help in a terminal to get started.",
+          description: isLegacyDesktop() ? "Run ~/.local/bin/diffusion --help in a terminal." : "Run diffusion --help in a terminal to get started.",
         });
       }
       if (result.status === "error") {
@@ -336,7 +336,7 @@ function DashboardCliSection() {
               </Tooltip>
             </Match>
             <Match when={true}>
-              <Button variant="secondary" disabled={busy() || (isTauriDesktop() && !status()?.available)} onClick={handleInstall}>
+              <Button variant="secondary" disabled={busy() || (isLegacyDesktop() && !status()?.available)} onClick={handleInstall}>
                 Install
               </Button>
             </Match>

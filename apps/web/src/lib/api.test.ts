@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installTauriDesktop } from "./tauri-desktop";
+import { installLegacyDesktop } from "./desktop";
 
 const byok = vi.hoisted(() => ({ on: true }));
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
@@ -41,10 +41,10 @@ describe("tRPC BYOK guard", () => {
   });
 });
 
-it("requires a real session before sending Tauri API requests", async () => {
-  vi.stubGlobal("window", { __TAURI__: { core: {}, event: { listen: async () => () => {} } } });
+it("requires a real session before sending Legacy API requests", async () => {
+  vi.stubGlobal("window", { __LEGACY__: { core: {}, event: { listen: async () => () => {} } } });
   vi.stubGlobal("navigator", { platform: "MacIntel" });
-  await installTauriDesktop();
+  await installLegacyDesktop();
   const fetch = vi.fn(async () => new Response(JSON.stringify([{ result: { data: {} } }])));
   vi.stubGlobal("fetch", fetch);
 

@@ -3,14 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { APPLE_OFF, appleCan, appleTranscribe } from "@/lib/apple-ai";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
 import { DapiError } from "@orbital/dapi";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { sha256, uploadFile } from "@/lib/uploads";
 import { requireAssetType, resolveAsset } from "../lib/assets";
 import { audioFile } from "../lib/audio";
-import { checkTauriAudio, readTauriAudioResult } from "../lib/transfer-limit";
+import { checkLegacyAudio, readLegacyAudioResult } from "../lib/transfer-limit";
 import { apiError, requireSignIn } from "../lib/remote";
 
 import type { Transcript } from "@diffusionstudio/api-contract";
@@ -26,14 +26,14 @@ const MAX_APPLE_TRANSCRIPTS = 16;
 /** Transcribes the asset's audio; the main process writes the transcript to its file. */
 export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
   const apple = byokOnly();
-  if (apple && isTauriDesktop()) throw new DapiError("unsupported", "Apple transcription is available from the editor. Tauri private agents do not have Apple access.");
+  if (apple && isLegacyDesktop()) throw new DapiError("unsupported", "Apple transcription is available from the editor. Legacy private agents do not have Apple access.");
   if (apple && !appleCan("transcribe")) throw new DapiError("unsupported", `${CLOUD_OFF} ${APPLE_OFF}`);
   const asset = await resolveAsset(ctx, path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
   if (!apple) await requireSignIn();
 
   const audio = await audioFile(asset);
-  checkTauriAudio(audio);
+  checkLegacyAudio(audio);
   ctx.signal.throwIfAborted();
   const audioHash = await sha256(audio);
   if (apple) {
@@ -78,7 +78,7 @@ async function transcribeOnApi(audio: Blob, signal: AbortSignal): Promise<Transc
     if (!file) throw new Error("The transcription returned nothing.");
     const response = await fetch(file.url, { signal });
     if (!response.ok) throw new Error(`Could not download the transcript (${response.status})`);
-    return (isTauriDesktop() ? JSON.parse(await readTauriAudioResult(response)) : await response.json()) as Transcript;
+    return (isLegacyDesktop() ? JSON.parse(await readLegacyAudioResult(response)) : await response.json()) as Transcript;
   } catch (error) {
     throw apiError(error);
   }

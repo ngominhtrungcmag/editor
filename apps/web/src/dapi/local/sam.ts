@@ -9,8 +9,8 @@ import { encodePng } from "@orbital/encoder";
 import { FrameRate, formatTimecode, getLibrary, getVideoTrack } from "@orbital/runtime";
 import { downloadSize, sam2Model } from "@orbital/sam2/models";
 
-import { TAURI_MEDIA_BYTES } from "../lib/transfer-limit";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { LEGACY_MEDIA_BYTES } from "../lib/transfer-limit";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { objectMaskModelLoad } from "@/engine/object-mask/store";
 import { encodeObjectMask, nextTrackingName, objectMaskFolder } from "@/engine/object-mask/commit";
 import { segmentFootage } from "@/engine/object-mask/tracking";
@@ -45,12 +45,12 @@ const SECONDS_PER_FRAME: Record<Sam2ModelId, number> = { tiny: 0.25, small: 2, "
 const PREVIEW_SECONDS = 2;
 /** The rate a first use's model download is reckoned at, in bytes a second. */
 const DOWNLOAD_RATE = 10_000_000;
-const MAX_TAURI_TRACK_FRAMES = 120;
+const MAX_LEGACY_TRACK_FRAMES = 120;
 
 function requireLoadedModel(id: Sam2ModelId): void {
   const loaded = objectMaskModelLoad();
   if (loaded?.id !== id || loaded.phase !== "ready") {
-    throw new DapiError("unsupported", "Load this SAM model in the editor before running a Tauri DAPI job.");
+    throw new DapiError("unsupported", "Load this SAM model in the editor before running a Legacy DAPI job.");
   }
 }
 
@@ -98,10 +98,10 @@ export const sam: LocalModel<"sam-2.1"> = {
       count,
       preview: request.preview ?? false,
     };
-    const tauri = isTauriDesktop();
-    if (tauri) {
-      if (count > MAX_TAURI_TRACK_FRAMES) {
-        throw new DapiError("invalid-input", `Tauri DAPI tracks up to ${MAX_TAURI_TRACK_FRAMES} frames per job.`);
+    const legacy = isLegacyDesktop();
+    if (legacy) {
+      if (count > MAX_LEGACY_TRACK_FRAMES) {
+        throw new DapiError("invalid-input", `Legacy DAPI tracks up to ${MAX_LEGACY_TRACK_FRAMES} frames per job.`);
       }
       if (!request.estimate) requireLoadedModel(segment.model);
     }
@@ -135,7 +135,7 @@ async function run(request: SegmentRequest, prompt: Prompt, estimate: Estimate, 
     onStart: () => {
       // The shared queue can wait behind an editor job. Check readiness
       // again at dequeue, before the engine asks its shared loader.
-      if (isTauriDesktop()) requireLoadedModel(request.model);
+      if (isLegacyDesktop()) requireLoadedModel(request.model);
       since = performance.now();
       job.start();
     },
@@ -158,9 +158,9 @@ async function run(request: SegmentRequest, prompt: Prompt, estimate: Estimate, 
   }
 
   const sheet = async () => contactSheet(await decodableTrack(asset), segments, asset, first, fps);
-  // A contact sheet is optional when the Tauri tracking mask is already available.
-  const image = isTauriDesktop()
-    ? await sheet().then((png) => png.byteLength <= TAURI_MEDIA_BYTES ? png : undefined, () => undefined)
+  // A contact sheet is optional when the Legacy tracking mask is already available.
+  const image = isLegacyDesktop()
+    ? await sheet().then((png) => png.byteLength <= LEGACY_MEDIA_BYTES ? png : undefined, () => undefined)
     : await sheet();
   job.signal.throwIfAborted();
   // Filed as the object mask tool files its masks: `masks/<video>/Tracking <n>.mask`.

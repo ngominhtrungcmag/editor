@@ -18,7 +18,7 @@ vi.mock('@/lib/db', () => ({ loadProjectBundle }));
 vi.mock('@/projects', () => ({
 	compileProject,
 	isDesktop: () => !!window.desktop,
-	isTauriDesktop: () => '__TAURI__' in window,
+	isLegacyDesktop: () => '__LEGACY__' in window,
 }));
 
 const world = { get: () => ({ id: 'project' }) } as unknown as World;
@@ -29,8 +29,8 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it('refuses Tauri capture without an authorized project folder', async () => {
-	vi.stubGlobal('window', { __TAURI__: {} });
+it('refuses Legacy capture without an authorized project folder', async () => {
+	vi.stubGlobal('window', { __LEGACY__: {} });
 	loadProjectBundle.mockResolvedValue('cached bundle');
 	await expect(createCapture(world, node)).rejects.toThrow('project folder is required');
 	expect(compileProject).not.toHaveBeenCalled();
@@ -38,8 +38,8 @@ it('refuses Tauri capture without an authorized project folder', async () => {
 	expect(mount).not.toHaveBeenCalled();
 });
 
-it('propagates Tauri compile denial even when a cached bundle exists', async () => {
-	vi.stubGlobal('window', { __TAURI__: {} });
+it('propagates Legacy compile denial even when a cached bundle exists', async () => {
+	vi.stubGlobal('window', { __LEGACY__: {} });
 	loadProjectBundle.mockResolvedValue('cached bundle');
 	compileProject.mockResolvedValue({ ok: false, error: 'Trust declined' });
 	await expect(createCapture(world, node, { dir: '/project' })).rejects.toThrow('Trust declined');
@@ -48,7 +48,7 @@ it('propagates Tauri compile denial even when a cached bundle exists', async () 
 	expect(mount).not.toHaveBeenCalled();
 });
 
-it.each([{}, { desktop: {} }])('retains cached capture without a folder outside Tauri', async (window) => {
+it.each([{}, { desktop: {} }])('retains cached capture without a folder outside Legacy', async (window) => {
 	vi.stubGlobal('window', window);
 	loadProjectBundle.mockResolvedValue('cached bundle');
 	await expect(createCapture(world, node)).rejects.toThrow('element is not in the project source');

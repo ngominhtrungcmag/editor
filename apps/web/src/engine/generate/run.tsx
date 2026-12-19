@@ -24,10 +24,10 @@ import { assetName } from '@orbital/assets';
 import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
-import { importGeneratedTauriFile } from '@/dapi/lib/outputs';
+import { importGeneratedLegacyFile } from '@/dapi/lib/outputs';
 import { appleRemoveBackground, appleSpeak, appleUpscale, cancelableAppleTool } from '@/lib/apple-ai';
-import { isTauriDesktop } from '@/lib/tauri-desktop';
-import { trackTauriOperation } from '@/projects/pending';
+import { isLegacyDesktop } from '@/lib/desktop';
+import { trackLegacyOperation } from '@/projects/pending';
 import { byokErrorCode, runByok } from '@/lib/byok';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
@@ -155,7 +155,7 @@ export async function generate(
 	let localJob: ByokJobView | undefined;
 	try {
 		let results: (Asset | undefined)[];
-		if (byok?.provider === 'apple' && isTauriDesktop()) {
+		if (byok?.provider === 'apple' && isLegacyDesktop()) {
 			const upscale = byok.input.model === 'apple-upscale';
 			const model = upscale ? 'apple-upscale' : 'apple-speech';
 			const image = upscale && Array.isArray(byok.input.images) ? byok.input.images[0] as ByokImage | undefined : undefined;
@@ -170,14 +170,14 @@ export async function generate(
 			};
 			progress.update({ ...view, etaSeconds: BYOK_ETA_SECONDS });
 			byok.onUpdate(view);
-			const asset = await trackTauriOperation(async () => {
+			const asset = await trackLegacyOperation(async () => {
 				if (upscale && !image) throw new Error('Select a source image.');
 				const bytes = image
 					? await appleUpscale(new Blob([image.bytes as BlobPart], { type: image.mediaType }), scale, byok.signal)
 					: await appleSpeak(prompt, voice, byok.signal);
 				byok.signal.throwIfAborted();
 				if (!world.isInitialized) throw new Error('The destination project closed.');
-				const asset = await importGeneratedTauriFile(library, upscale ? 'Apple upscale.png' : 'Apple speech.wav',
+				const asset = await importGeneratedLegacyFile(library, upscale ? 'Apple upscale.png' : 'Apple speech.wav',
 					new Blob([bytes], { type: upscale ? 'image/png' : 'audio/wav' }));
 				return library.update(asset, { job: view.id, byok: view.input });
 			});
@@ -250,8 +250,8 @@ export async function transform(
 				signal?.throwIfAborted();
 				return local(library, input, file, signal);
 			};
-			result = isTauriDesktop()
-				? await trackTauriOperation(() => cancelableAppleTool('Processing with Apple AI', run))
+			result = isLegacyDesktop()
+				? await trackLegacyOperation(() => cancelableAppleTool('Processing with Apple AI', run))
 				: await run();
 		} else {
 			const job = await runJob(request(await uploadAsset(library, input)), progress.update);
@@ -275,29 +275,29 @@ export async function transform(
 /** A tool run on this Mac in BYOK mode: the media's bytes in, the result stored in the library. */
 export type LocalTool = (library: AssetLibrary, input: Asset, file: Blob, signal?: AbortSignal) => Promise<Asset>;
 
-function tauriImageMimeType(input: Asset, file: Blob): string {
-	// Tauri's file transfer can recreate the File without a MIME type.
+function legacyImageMimeType(input: Asset, file: Blob): string {
+	// Legacy's file transfer can recreate the File without a MIME type.
 	if ((!file.type || file.type === 'application/octet-stream') && input.mimeType.startsWith('image/')) return input.mimeType;
 	return file.type;
 }
 
 export const removeBackgroundLocally: LocalTool = async (library, input, file, signal) => {
-	const tauri = isTauriDesktop();
-	const mimeType = tauri ? tauriImageMimeType(input, file) : file.type;
+	const legacy = isLegacyDesktop();
+	const mimeType = legacy ? legacyImageMimeType(input, file) : file.type;
 	const png = await appleRemoveBackground(new Uint8Array(await file.arrayBuffer()), mimeType, signal);
 	signal?.throwIfAborted();
 	const blob = new Blob([png as BlobPart], { type: 'image/png' });
 	const name = `${stem(input)} (no background).png`;
-	return tauri ? importGeneratedTauriFile(library, name, blob) : library.store(blob, { name });
+	return legacy ? importGeneratedLegacyFile(library, name, blob) : library.store(blob, { name });
 };
 
 /** Apple's upscale, run as a BYOK job so its input is kept on the result (for rerun). */
 export const upscaleLocally = (projectDir: string, scale: number): LocalTool => async (library, input, file, signal) => {
-	if (isTauriDesktop()) {
-		const mimeType = tauriImageMimeType(input, file);
+	if (isLegacyDesktop()) {
+		const mimeType = legacyImageMimeType(input, file);
 		const png = await appleUpscale(mimeType === file.type ? file : file.slice(0, file.size, mimeType), scale, signal);
 		signal?.throwIfAborted();
-		const asset = await importGeneratedTauriFile(library, `${stem(input)} (upscaled).png`, new Blob([png], { type: 'image/png' }));
+		const asset = await importGeneratedLegacyFile(library, `${stem(input)} (upscaled).png`, new Blob([png], { type: 'image/png' }));
 		return library.update(asset, { byok: { model: 'apple-upscale', images: [input.path], scale } });
 	}
 	const images = [{ bytes: new Uint8Array(await file.arrayBuffer()), mediaType: input.mimeType, src: input.path }];

@@ -77,8 +77,16 @@ export class WindowHost {
     const window = this.deps.create();
     this.window = window;
     this.painted = new Promise((resolve) => {
-      window.once("ready-to-show", () => resolve());
-      setTimeout(resolve, FIRST_PAINT_TIMEOUT);
+      let settled = false;
+      let timeout: NodeJS.Timeout | undefined;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        if (timeout) clearTimeout(timeout);
+        resolve();
+      };
+      window.once("ready-to-show", settle);
+      timeout = setTimeout(settle, FIRST_PAINT_TIMEOUT);
     });
 
     // Closing puts the window away; only quitting ends it (and idling out,

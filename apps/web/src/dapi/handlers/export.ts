@@ -13,7 +13,7 @@ import { ElectronWritableFileHandle } from "@/lib/electron-file-writable";
 import { ProjectConfig as ProjectConfigTrait } from "@/engine/traits";
 import { sceneConfigKey } from "@/engine/project-config";
 import { getDefaultExportTemplate, VIDEO_FORMAT_OPTIONS } from "@/components/sidebar-right/inspector/export-templates";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { requireScene } from "../lib/scene";
@@ -94,9 +94,9 @@ async function reconcileCodecs(settings: ExportConfig, format: ContainerFormat):
 }
 
 export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
-  const tauri = isTauriDesktop();
-  if (tauri && path !== undefined) {
-    throw new DapiError("unsupported", "Tauri DAPI exports use a private temporary directory.");
+  const legacy = isLegacyDesktop();
+  if (legacy && path !== undefined) {
+    throw new DapiError("unsupported", "Legacy DAPI exports use a private temporary directory.");
   }
   const { world, project, engine } = ctx.requireSession();
   const scene = requireScene(world, id, "export");
@@ -146,7 +146,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
 
   const config = { ...settings, format } satisfies ExportSettings;
   const metadata = { width: videoEnabled ? width : 0, height: videoEnabled ? height : 0, duration, config };
-  if (tauri) {
+  if (legacy) {
     // The positioned encoder stream never grows beyond the desktop transfer cap.
     const buffer = new Uint8Array(4 * 1024 * 1024);
     let size = 0;

@@ -7,22 +7,12 @@ import { waveformAsset } from "@orbital/runtime";
 
 import type { ToolContext } from "../handler";
 
-const { get, loadWaveformKernels, importBridge } = vi.hoisted(() => ({
-  get: vi.fn(),
-  loadWaveformKernels: vi.fn(),
-  importBridge: vi.fn(),
-}));
 const asset = { type: "AUDIO" };
 const silences = [{ start: 1, end: 2 }];
 const result = { png: Uint8Array.of(1), silences };
-const expectedOptions = { start: 1, end: 3, scale: 2 };
-const args = { path: "a.mp3", ...expectedOptions };
+const options = { start: 1, end: 3, scale: 2 };
+const args = { path: "a.mp3", ...options };
 
-vi.mock("@/init", () => ({ store: { get } }));
-vi.mock("@orbital/rust-bridge/editor", () => {
-  importBridge();
-  return { loadWaveformKernels };
-});
 vi.mock("@orbital/runtime", () => ({ waveformAsset: vi.fn() }));
 vi.mock("../lib/assets", () => ({ resolveAsset: async () => asset }));
 
@@ -36,39 +26,11 @@ beforeEach(async () => {
   ({ waveform } = await import("./waveform"));
 });
 
-it.each([Uint8Array, Float64Array])("forwards %s reducers only for an explicit true flag and coalesces concurrent calls", async (PeakArray) => {
-  get.mockReturnValue("true");
+it("forwards the requested window and scale to the runtime", async () => {
   await expect(run()).resolves.toEqual(result);
-  expect(importBridge).not.toHaveBeenCalled();
-  expect(waveformAsset).toHaveBeenLastCalledWith(asset, expectedOptions);
-
-  const scan = () => new Uint32Array();
-  const reduce = () => new PeakArray();
-  get.mockReturnValue(true);
-  loadWaveformKernels.mockResolvedValue({ scanSilence: scan, reducePeaks: reduce });
-  await expect(Promise.all([run(), run()])).resolves.toEqual([result, result]);
-  expect(get).toHaveBeenLastCalledWith("experimental.rust.waveform");
-  expect(loadWaveformKernels).toHaveBeenCalledTimes(1);
-  expect(waveformAsset).toHaveBeenLastCalledWith(asset, { ...expectedOptions, scanSilence: scan, reducePeaks: reduce });
-
-  get.mockReturnValue(false);
-  await expect(run()).resolves.toEqual(result);
-  expect(waveformAsset).toHaveBeenLastCalledWith(asset, expectedOptions);
+  expect(waveformAsset).toHaveBeenCalledWith(asset, options);
 });
 
-it("keeps the silence scanner when older bindings lack peak reduction", async () => {
-  get.mockReturnValue(true);
-  const scanSilence = () => new Uint32Array();
-  loadWaveformKernels.mockResolvedValue({ scanSilence, reducePeaks: undefined });
+it("returns the encoded PNG bytes and silence ranges", async () => {
   await expect(run()).resolves.toEqual(result);
-  expect(waveformAsset).toHaveBeenLastCalledWith(asset, { ...expectedOptions, scanSilence, reducePeaks: undefined });
-});
-
-it("falls back after loader failure and does not retry", async () => {
-  get.mockReturnValue(true);
-  loadWaveformKernels.mockRejectedValue(new Error("broken loader"));
-  await expect(run()).resolves.toEqual(result);
-  await expect(run()).resolves.toEqual(result);
-  expect(loadWaveformKernels).toHaveBeenCalledTimes(1);
-  expect(waveformAsset).toHaveBeenLastCalledWith(asset, expectedOptions);
 });

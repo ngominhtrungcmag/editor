@@ -187,6 +187,13 @@ async function updateClip(request: PeakRequest, record: AssetPeaks): Promise<voi
 	const peaks = clipPeaks.get(request.clip)
 		?? { assetId: request.asset.id, samples: null, cut: null, updating: false, pending: null };
 	clipPeaks.set(request.clip, peaks);
+	if (peaks.assetId !== request.asset.id) {
+		// Clear samples synchronously when a clip is rebound. Otherwise the old
+		// waveform remains drawable while the new asset is being read.
+		peaks.assetId = request.asset.id;
+		peaks.samples = null;
+		peaks.cut = null;
+	}
 
 	if (peaks.updating) {
 		peaks.pending = request;
@@ -201,7 +208,7 @@ async function updateClip(request: PeakRequest, record: AssetPeaks): Promise<voi
 		peaks.cut = wanted;
 
 		const data = await readPeaks(request.asset.id, record, wanted.from, wanted.to);
-		if (!data) {
+		if (!data || peaks.assetId !== request.asset.id) {
 			peaks.cut = null;
 			return;
 		}

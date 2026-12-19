@@ -6,7 +6,7 @@ import { toast } from "somoto";
 
 import { api } from "./api";
 import { mainBridge } from "./ipc";
-import { beginTauriCallback, isTauriDesktop } from "./tauri-desktop";
+import { beginLegacyCallback, isLegacyDesktop } from "./desktop";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 import type { BillingPeriod, PaidPlan, Plan, TopupCredits } from "@diffusionstudio/api-contract";
@@ -90,7 +90,7 @@ async function successAndCancelUrls(
   const purchaseParams = Object.entries(purchase).map(([key, value]) => [key, String(value)]);
 
   if (window.desktop) {
-    const redirect = isTauriDesktop() ? await beginTauriCallback("checkout") : ELECTRON_CHECKOUT_REDIRECT;
+    const redirect = isLegacyDesktop() ? await beginLegacyCallback("checkout") : ELECTRON_CHECKOUT_REDIRECT;
     const success = new URL(redirect);
     success.searchParams.set("status", "success");
     for (const [key, value] of purchaseParams) success.searchParams.set(key, value);

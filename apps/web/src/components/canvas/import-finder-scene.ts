@@ -6,7 +6,7 @@ import { getActiveEntity, Library, Root } from "@orbital/runtime";
 import { importFiles } from "@/engine/asset-actions";
 import { AUDIO_SIZE, insertAsset } from "@/engine/insert-asset";
 import { createScene, DEFAULT_SCENE_FORMAT, hasSize, sizeOf } from "@/engine/new-scene";
-import { bindFinderStage } from "@/lib/tauri-desktop";
+import { bindFinderStage } from "@/lib/desktop";
 
 import type { AssetLibrary } from "@orbital/assets";
 import type { World } from "koota";

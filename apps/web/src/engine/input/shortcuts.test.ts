@@ -31,11 +31,11 @@ function keydown(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent 
 }
 
 it('uses each keydown modifier snapshot for history and canvas zoom', async () => {
-	const { handleTauriCanvasKeyDown } = await import('./shortcuts');
+	const { handleLegacyCanvasKeyDown } = await import('./shortcuts');
 	const world = { get: () => undefined } as unknown as World;
 
 	for (const event of [keydown('z'), keydown('Z', { shiftKey: true }), keydown('='), keydown('+'), keydown('-'), keydown('0')]) {
-		expect(handleTauriCanvasKeyDown(world, event)).toBe(true);
+		expect(handleLegacyCanvasKeyDown(world, event)).toBe(true);
 		expect(event.defaultPrevented).toBe(true);
 	}
 	expect(undo).toHaveBeenCalledOnce();
@@ -45,27 +45,27 @@ it('uses each keydown modifier snapshot for history and canvas zoom', async () =
 });
 
 it('takes back mask strokes before canvas edits and leaves other key routes alone', async () => {
-	const { handleTauriCanvasKeyDown } = await import('./shortcuts');
+	const { handleLegacyCanvasKeyDown } = await import('./shortcuts');
 	const { ToolType } = await import('@orbital/runtime');
 	const world = { get: () => ({ value: ToolType.OBJECT_MASK }) } as unknown as World;
 	getObjectTrack.mockReturnValueOnce({ status: 'seeded', strokes: [{}] });
 
-	handleTauriCanvasKeyDown(world, keydown('z'));
+	handleLegacyCanvasKeyDown(world, keydown('z'));
 	expect(undoMaskStroke).toHaveBeenCalledExactlyOnceWith(world);
 	for (const event of [keydown('z', { repeat: true }), keydown('z', { isComposing: true })]) {
-		expect(handleTauriCanvasKeyDown(world, event)).toBe(true);
+		expect(handleLegacyCanvasKeyDown(world, event)).toBe(true);
 		expect(event.defaultPrevented).toBe(true);
 	}
 	const claimed = keydown('z');
 	claimed.preventDefault();
-	handleTauriCanvasKeyDown(world, claimed);
+	handleLegacyCanvasKeyDown(world, claimed);
 	const bareZ = keydown('z', { metaKey: false });
-	expect(handleTauriCanvasKeyDown(world, bareZ)).toBe(true);
+	expect(handleLegacyCanvasKeyDown(world, bareZ)).toBe(true);
 	expect(bareZ.defaultPrevented).toBe(false);
 	const nativeZoom = keydown('≠', { altKey: true, code: 'Equal' });
-	expect(handleTauriCanvasKeyDown(world, nativeZoom)).toBe(true);
+	expect(handleLegacyCanvasKeyDown(world, nativeZoom)).toBe(true);
 	expect(nativeZoom.defaultPrevented).toBe(false);
-	expect(handleTauriCanvasKeyDown(world, keydown('v'))).toBe(false);
+	expect(handleLegacyCanvasKeyDown(world, keydown('v'))).toBe(false);
 	expect(undo).not.toHaveBeenCalled();
 	expect(undoMaskStroke).toHaveBeenCalledOnce();
 	expect(zoomBy).not.toHaveBeenCalled();

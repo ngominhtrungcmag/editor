@@ -6,7 +6,7 @@
 import { getAssetFile, getLibrary } from "@orbital/runtime";
 import { DapiError, generatedPath, isByokJobId, isLocalJobId, isLocalModel } from "@orbital/dapi";
 
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { api } from "@/lib/api";
 import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
 import { uploadFile } from "@/lib/uploads";
@@ -31,9 +31,9 @@ import type { Destination } from "../lib/outputs";
 export const generate: ToolHandler<"generate"> = async (args, ctx) => {
   // BYOK is the desktop main process's; this handler is Cloud and local only.
   if (args.provider !== undefined) throw new DapiError("unsupported", "BYOK runs only in the desktop app.");
-  if (isTauriDesktop()) {
+  if (isLegacyDesktop()) {
     if (!isLocalModel(args.model) || args.output !== undefined) {
-      throw new DapiError("unsupported", "Tauri DAPI supports local model jobs with the default project destination.");
+      throw new DapiError("unsupported", "Legacy DAPI supports local model jobs with the default project destination.");
     }
     ctx.requireSession();
   }
@@ -77,7 +77,7 @@ export const job: ToolHandler<"job"> = async ({ id, cancel }, ctx) => {
     return localJob(id, cancel ?? false, ctx);
   }
 
-  if (isTauriDesktop()) throw new DapiError("unsupported", "Tauri DAPI only polls local jobs.");
+  if (isLegacyDesktop()) throw new DapiError("unsupported", "Legacy DAPI only polls local jobs.");
   if (byokOnly()) throw new DapiError("unsupported", CLOUD_OFF);
   await requireSignIn();
 

@@ -17,9 +17,9 @@ vi.mock("solid-js", async (importOriginal) => ({
   createEffect: (effect: () => void) => effect(),
 }));
 
-function setup(tauri = true, hash = "", search = "", desktop = true) {
+function setup(legacy = true, hash = "", search = "", desktop = true) {
   const location = { hash, search };
-  vi.stubGlobal("window", { location, desktop: desktop ? {} : undefined, __TAURI__: tauri ? {} : undefined });
+  vi.stubGlobal("window", { location, desktop: desktop ? {} : undefined, __LEGACY__: legacy ? {} : undefined });
   return location;
 }
 
@@ -37,7 +37,7 @@ it.each(["home", "projects", "drafts", "settings"])("restores the safe %s dashbo
   const location = setup();
   store.get.mockReturnValue(view);
   restoreLastRoute();
-  expect(store.get).toHaveBeenCalledWith("last-tauri-dashboard.v1");
+  expect(store.get).toHaveBeenCalledWith("last-legacy-dashboard.v1");
   expect(location.hash).toBe(`/?dashboard=${view}`);
 });
 
@@ -80,15 +80,15 @@ it("remembers only the safe guest dashboard view", () => {
   persist("/", "?dashboard=drafts&dashboard=projects");
   persist("/auth/callback", "?code=fixture");
   expect(store.set.mock.calls).toEqual([
-    ["last-tauri-dashboard.v1", "settings"],
-    ["last-tauri-dashboard.v1", "drafts"],
+    ["last-legacy-dashboard.v1", "settings"],
+    ["last-legacy-dashboard.v1", "drafts"],
   ]);
 });
 
 it.each(["approved", "missing", "untrusted"])("uses the project list after visiting a %s project", (id) => {
   const location = setup(true, `#/projects/${id}`, "?session=handoff");
   persist(`/projects/${id}`, "?project=%2Ftmp%2Ffixture&token=fixture");
-  expect(store.set.mock.calls).toEqual([["last-tauri-dashboard.v1", "projects"]]);
+  expect(store.set.mock.calls).toEqual([["last-legacy-dashboard.v1", "projects"]]);
   expect(location.hash).toBe(`#/projects/${id}`);
 });
 

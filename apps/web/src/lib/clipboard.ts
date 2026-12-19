@@ -12,40 +12,40 @@
 import { createSignal } from "solid-js";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
-import { invokeTauriMain, isTauriDesktop } from "@/lib/tauri-desktop";
+import { invokeLegacyMain, isLegacyDesktop } from "@/lib/desktop";
 
 /**
  * Media to paste: files that are on this computer, by path, and pictures
  * that are only bytes. Copied files come alone: a copied file reads as a
  * picture of itself too, and the file is what was copied.
  */
-export type ClipboardMedia = { paths: string[]; images: Blob[]; tauriFiles?: true };
+export type ClipboardMedia = { paths: string[]; images: Blob[]; legacyFiles?: true };
 
 const NONE: ClipboardMedia = { paths: [], images: [] };
 
-const TAURI_FILES: ClipboardMedia = { paths: [], images: [], tauriFiles: true };
+const LEGACY_FILES: ClipboardMedia = { paths: [], images: [], legacyFiles: true };
 
 export const hasMedia = (media: ClipboardMedia) =>
-  !!media.tauriFiles || media.paths.length > 0 || media.images.length > 0;
+  !!media.legacyFiles || media.paths.length > 0 || media.images.length > 0;
 
-async function requestTauriClipboard(channel: "clipboard:has-files" | "clipboard:import"): Promise<unknown> {
-  const core = window.__TAURI__?.core;
-  if (!isTauriDesktop() || !core) throw new Error("Native clipboard is unavailable");
-  const reply = await invokeTauriMain(core, crypto.randomUUID(), channel, null);
+async function requestLegacyClipboard(channel: "clipboard:has-files" | "clipboard:import"): Promise<unknown> {
+  const core = window.__LEGACY__?.core;
+  if (!isLegacyDesktop() || !core) throw new Error("Native clipboard is unavailable");
+  const reply = await invokeLegacyMain(core, crypto.randomUUID(), channel, null);
   if (!reply.ok) throw new Error(reply.error);
   return reply.data;
 }
 
-async function tauriClipboardHasFiles(): Promise<boolean> {
+async function legacyClipboardHasFiles(): Promise<boolean> {
   try {
-    return (await requestTauriClipboard("clipboard:has-files")) === true;
+    return (await requestLegacyClipboard("clipboard:has-files")) === true;
   } catch {
     return false;
   }
 }
 
-export async function importTauriClipboard(): Promise<unknown[]> {
-  const result = await requestTauriClipboard("clipboard:import");
+export async function importLegacyClipboard(): Promise<unknown[]> {
+  const result = await requestLegacyClipboard("clipboard:import");
   if (!Array.isArray(result)) throw new Error("Invalid native clipboard import reply");
   return result;
 }
@@ -56,25 +56,25 @@ export async function importTauriClipboard(): Promise<unknown[]> {
  */
 export function pastedMedia(event: ClipboardEvent): ClipboardMedia | Promise<ClipboardMedia> {
   const data = event.clipboardData;
-  const tauri = isTauriDesktop();
-  if (data?.types.includes("text/rtf") || (tauri && data?.types.includes("text/plain"))) {
-    return tauri ? tauriClipboardHasFiles().then((files) => files ? TAURI_FILES : NONE) : NONE;
+  const legacy = isLegacyDesktop();
+  if (data?.types.includes("text/rtf") || (legacy && data?.types.includes("text/plain"))) {
+    return legacy ? legacyClipboardHasFiles().then((files) => files ? LEGACY_FILES : NONE) : NONE;
   }
 
   const paths: string[] = [];
   const images: Blob[] = [];
   for (const file of Array.from(data?.files ?? [])) {
-    const path = tauri ? null : window.desktop?.getPathForFile(file);
+    const path = legacy ? null : window.desktop?.getPathForFile(file);
     if (path) paths.push(path);
     else if (file.type.startsWith("image/")) images.push(file);
   }
   const media = paths.length ? { paths, images: [] } : { paths, images };
-  return tauri ? tauriClipboardHasFiles().then((files) => files ? TAURI_FILES : media) : media;
+  return legacy ? legacyClipboardHasFiles().then((files) => files ? LEGACY_FILES : media) : media;
 }
 
 /** What the clipboard holds to paste, read without a paste event; nothing when it cannot be read. */
 export async function readClipboardMedia(): Promise<ClipboardMedia> {
-  if (isTauriDesktop() && await tauriClipboardHasFiles()) return TAURI_FILES;
+  if (isLegacyDesktop() && await legacyClipboardHasFiles()) return LEGACY_FILES;
 
   const paths = await readClipboardPaths();
   if (paths.length) {
@@ -145,7 +145,7 @@ let watching = false;
  */
 export function clipboardHasMedia(): boolean {
   // WKWebView can prompt for clipboard reads. Inspect it only on an explicit paste.
-  if (isTauriDesktop()) return true;
+  if (isLegacyDesktop()) return true;
   if (!watching) {
     watching = true;
     window.addEventListener("focus", look);

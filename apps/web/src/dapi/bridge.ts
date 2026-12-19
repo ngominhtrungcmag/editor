@@ -3,9 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { DAPI_WIRE, DapiError, isDapiError } from "@orbital/dapi";
-import { isTauriDesktop, tauriProjectRequest } from "@/lib/tauri-desktop";
-import { TAURI_MEDIA_BYTES } from "./lib/transfer-limit";
-import { trackTauriOperation, withTauriProjectSwitch } from "@/projects/pending";
+import { isLegacyDesktop, legacyProjectRequest } from "@/lib/desktop";
+import { LEGACY_MEDIA_BYTES } from "./lib/transfer-limit";
+import { trackLegacyOperation, withLegacyProjectSwitch } from "@/projects/pending";
 
 import type { ByokImportRequest, DapiCall, DapiCancel, DapiReply } from "@orbital/dapi";
 import type { Handlers, InternalHandlers, ServedToolName, ToolContext } from "./handler";
@@ -40,7 +40,7 @@ class ToolBridge {
     window.desktop?.on(DAPI_WIRE.CALL, (payload) => void this.dispatch(payload as DapiCall));
     window.desktop?.on(DAPI_WIRE.CANCEL, (payload) => {
       const { id } = payload as DapiCancel;
-      if (isTauriDesktop()) {
+      if (isLegacyDesktop()) {
         this.held = this.held.filter((call) => call.id !== id);
         if (this.media?.id === id) this.media = undefined;
       }
@@ -51,7 +51,7 @@ class ToolBridge {
   register(handlers: Handlers & InternalHandlers, context: ContextFactory): () => void {
     this.handlers = handlers;
     this.context = context;
-    if (isTauriDesktop()) window.desktop?.send("dapi:ready", null);
+    if (isLegacyDesktop()) window.desktop?.send("dapi:ready", null);
     const held = this.held;
     this.held = [];
     for (const call of held) void this.dispatch(call);
@@ -75,17 +75,17 @@ class ToolBridge {
 
     let reply: DapiReply;
     try {
-      const tauri = isTauriDesktop();
-      if (tauri && call.tool === "open") {
-        await withTauriProjectSwitch(async () => {
+      const legacy = isLegacyDesktop();
+      if (legacy && call.tool === "open") {
+        await withLegacyProjectSwitch(async () => {
           controller.signal.throwIfAborted();
-          await tauriProjectRequest("dapi:open", [call.id, (call.args as { dir: string }).dir]);
+          await legacyProjectRequest("dapi:open", [call.id, (call.args as { dir: string }).dir]);
         });
         return;
       }
-      if (tauri && (call.tool as string) === "media:read") {
+      if (legacy && (call.tool as string) === "media:read") {
         reply = { id: call.id, ok: true, data: this.readMedia(call.args) };
-      } else if (tauri && (call.tool as string).startsWith("byok:import-")) {
+      } else if (legacy && (call.tool as string).startsWith("byok:import-")) {
         const data = await this.readByokImport(call.tool, call.args, controller.signal);
         reply = { id: call.id, ok: true, data };
       } else {
@@ -95,15 +95,15 @@ class ToolBridge {
         // express that pairing, so the call site widens.
         const run = handler as (args: unknown, ctx: ToolContext) => Promise<unknown>;
         const context = this.context(controller.signal);
-        const data = tauri && call.tool === "export"
-          ? await trackTauriOperation(() => run(call.args, context))
+        const data = legacy && call.tool === "export"
+          ? await trackLegacyOperation(() => run(call.args, context))
           : await run(call.args, context);
         controller.signal.throwIfAborted();
-        reply = { id: call.id, ok: true, data: tauri && MEDIA_TOOLS.has(call.tool) ? this.stageMedia(call.id, call.tool, data) : data };
+        reply = { id: call.id, ok: true, data: legacy && MEDIA_TOOLS.has(call.tool) ? this.stageMedia(call.id, call.tool, data) : data };
       }
     } catch (error) {
       const raw = error instanceof Error ? error.message : "The tool failed.";
-      const message = isTauriDesktop() && new TextEncoder().encode(raw).length > 1024
+      const message = isLegacyDesktop() && new TextEncoder().encode(raw).length > 1024
         ? "The tool failed."
         : raw;
       reply = { id: call.id, ok: false, error: isDapiError(error) ? { code: error.code, message } : { message } };
@@ -171,7 +171,7 @@ class ToolBridge {
     const json = JSON.stringify(data, (_key, value) => {
       if (!(value instanceof Uint8Array)) return value;
       bytes += value.byteLength;
-      if (bytes > TAURI_MEDIA_BYTES) throw new DapiError("unsupported", "The media exceeds the 4 MiB transfer limit.");
+      if (bytes > LEGACY_MEDIA_BYTES) throw new DapiError("unsupported", "The media exceeds the 4 MiB transfer limit.");
       const chunks: string[] = [];
       // Keep intermediate chunks aligned to full base64 triples.
       for (let offset = 0; offset < value.length; offset += 8190) {
@@ -180,10 +180,10 @@ class ToolBridge {
       return chunks.join("");
     });
     if ((tool === "transcribe" || tool === "listen") &&
-        new TextEncoder().encode(json).byteLength > TAURI_MEDIA_BYTES) {
+        new TextEncoder().encode(json).byteLength > LEGACY_MEDIA_BYTES) {
       throw new DapiError("unsupported", "The audio result exceeds the 4 MiB transfer limit.");
     }
-    if (json.length > Math.ceil(TAURI_MEDIA_BYTES / 3) * 4 + 8192) {
+    if (json.length > Math.ceil(LEGACY_MEDIA_BYTES / 3) * 4 + 8192) {
       throw new DapiError("unsupported", "The media exceeds the transfer limit.");
     }
     this.media = { id, json, offset: 0, expires: Date.now() + 35_000 };
@@ -200,7 +200,7 @@ class ToolBridge {
       throw new DapiError("not-found", "The media transfer expired.");
     }
     let end = Math.min(offset + MEDIA_CHUNK, media.json.length);
-    // A lone surrogate is invalid on the Rust JSON bridge.
+    // Keep surrogate pairs intact when returning chunked JSON.
     const last = media.json.charCodeAt(end - 1);
     if (last >= 0xd800 && last <= 0xdbff) end--;
     const chunk = media.json.slice(offset, end);

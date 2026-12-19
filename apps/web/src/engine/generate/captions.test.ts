@@ -7,7 +7,7 @@ import { AssetId, Audio, Caption, Workarea } from '@orbital/runtime';
 import { createEncoder } from '@orbital/encoder';
 import { toast } from 'somoto';
 import { byokOnly } from '@/lib/byok-mode';
-import { invokeTauriMain } from '@/lib/tauri-desktop';
+import { invokeLegacyMain } from '@/lib/desktop';
 import { uploadFile } from '@/lib/uploads';
 import { createCapture } from '../capture';
 import { getDocumentEditor } from '../editor';
@@ -26,7 +26,7 @@ vi.mock('@orbital/reconciler', () => ({ Captions: vi.fn() }));
 vi.mock('@orbital/encoder', () => ({ createEncoder: vi.fn() }));
 vi.mock('somoto', () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/lib/byok-mode', () => ({ byokOnly: vi.fn() }));
-vi.mock('@/lib/tauri-desktop', () => ({ isTauriDesktop: () => true, invokeTauriMain: vi.fn() }));
+vi.mock('@/lib/desktop', () => ({ isLegacyDesktop: () => true, invokeLegacyMain: vi.fn() }));
 vi.mock('@/lib/ipc', () => ({ mainBridge: { call: vi.fn() } }));
 vi.mock('@/lib/jobs', () => ({ runJob: vi.fn(), jobFailure: vi.fn() }));
 vi.mock('@/lib/uploads', () => ({ uploadFile: vi.fn() }));
@@ -39,7 +39,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it.each([false, true])('runs Tauri Auto Captions with a mode change during encoding: %s', async (modeChanged) => {
+it.each([false, true])('runs Legacy Auto Captions with a mode change during encoding: %s', async (modeChanged) => {
 	vi.mocked(byokOnly).mockReturnValue(true);
 	const audio = { has: (trait: unknown) => trait === Audio || trait === AssetId };
 	const captions = { has: (trait: unknown) => trait === Caption };
@@ -59,8 +59,8 @@ it.each([false, true])('runs Tauri Auto Captions with a mode change during encod
 			return { type: 'success', data: Uint8Array.of(1, 2) };
 		},
 	} as unknown as Awaited<ReturnType<typeof createEncoder>>);
-	vi.stubGlobal('window', { __TAURI__: { core: {} } });
-	vi.mocked(invokeTauriMain).mockResolvedValue({
+	vi.stubGlobal('window', { __LEGACY__: { core: {} } });
+	vi.mocked(invokeLegacyMain).mockResolvedValue({
 		id: 'reply', ok: true, data: { segments: [{ start: 0, end: 1, text: 'hi' }] },
 	});
 
@@ -68,7 +68,7 @@ it.each([false, true])('runs Tauri Auto Captions with a mode change during encod
 
 	expect(uploadFile).not.toHaveBeenCalled();
 	if (modeChanged) {
-		expect(invokeTauriMain).not.toHaveBeenCalled();
+		expect(invokeLegacyMain).not.toHaveBeenCalled();
 		expect(editProperty).not.toHaveBeenCalled();
 		expect(toast.error).toHaveBeenCalled();
 		return;
@@ -77,7 +77,7 @@ it.each([false, true])('runs Tauri Auto Captions with a mode change during encod
 	expect(createEncoder).toHaveBeenCalledWith(world, {
 		format: 'mp4', video: { enabled: false }, audio: { enabled: true, codec: 'aac', sampleRate: 24000 },
 	});
-	expect(invokeTauriMain).toHaveBeenCalledWith({}, expect.any(String), 'apple-ai:run', {
+	expect(invokeLegacyMain).toHaveBeenCalledWith({}, expect.any(String), 'apple-ai:run', {
 		id: expect.any(String), tool: { tool: 'transcribe', mediaType: 'audio/mp4', bytes: 'AQI=' },
 	});
 	expect(editProperty).toHaveBeenCalledWith(captions, 'src', asset.path);

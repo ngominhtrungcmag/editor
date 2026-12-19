@@ -8,7 +8,7 @@ import { findSceneAt, screenToWorld, worldToLocal, Active, Library, Root, Scene,
 import { CameraController, EngineCanvas, nodesAt, panBy } from "@/engine";
 import { useLayout } from "@/context/layout";
 import { insertAsset } from "@/engine/insert-asset";
-import { bindFinderStage, isTauriDesktop } from "@/lib/tauri-desktop";
+import { bindFinderStage, isLegacyDesktop } from "@/lib/desktop";
 import { droppedFiles, importFiles } from "@/engine/asset-actions";
 import { Toolbar } from "./toolbar";
 import { CanvasCommands, NodeContextMenu } from "@/components/commands";
@@ -25,7 +25,7 @@ export function Canvas() {
   let container!: HTMLDivElement;
 
   let sceneRevision = 0;
-  if (isTauriDesktop() && window.desktop?.platform === "darwin") {
+  if (isLegacyDesktop() && window.desktop?.platform === "darwin") {
     const changed = () => sceneRevision++;
     const subscriptions = [
       world.onQueryAdd([Active], changed), world.onQueryRemove([Active], changed),

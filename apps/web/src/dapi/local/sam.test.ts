@@ -17,7 +17,7 @@ const { ready, load } = vi.hoisted(() => ({
   }),
 }));
 vi.mock("@orbital/runtime", () => ({ FrameRate: {}, getLibrary: vi.fn(), getVideoTrack: vi.fn(), formatTimecode: vi.fn() }));
-vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: () => true }));
+vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => true }));
 vi.mock("@/engine/object-mask/store", () => ({ objectMaskModelLoad: ready }));
 vi.mock("@/engine/object-mask/tracking", () => ({ segmentFootage: load }));
 vi.mock("@/engine/object-mask/commit", () => ({}));

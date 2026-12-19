@@ -5,9 +5,9 @@ vi.mock("./byok-mode", () => ({ byokOnly: () => mode.byok }));
 const call = vi.hoisted(() => vi.fn());
 vi.mock("./ipc", () => ({ mainBridge: { call } }));
 const native = vi.hoisted(() => ({ active: false, invoke: vi.fn() }));
-vi.mock("./tauri-desktop", () => ({
-  isTauriDesktop: () => native.active,
-  invokeTauriMain: native.invoke,
+vi.mock("./desktop", () => ({
+  isLegacyDesktop: () => native.active,
+  invokeLegacyMain: native.invoke,
 }));
 
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
@@ -78,11 +78,11 @@ describe("appleTranscribe", () => {
 });
 
 
-describe("Tauri Apple media", () => {
+describe("Legacy Apple media", () => {
   it("converts a native cutout result and sends bounded binary input as base64", async () => {
     const { appleRemoveBackground } = await load(on);
     native.active = true;
-    Object.assign(window, { __TAURI__: { core: {} } });
+    Object.assign(window, { __LEGACY__: { core: {} } });
     native.invoke.mockResolvedValue({ ok: true, data: { bytes: "AwQ=" } });
     expect(await appleRemoveBackground(new Uint8Array([1, 2]), "image/png")).toEqual(new Uint8Array([3, 4]));
     expect(native.invoke).toHaveBeenCalledWith({}, expect.any(String), "apple-ai:run", {
@@ -93,7 +93,7 @@ describe("Tauri Apple media", () => {
   it("cancels the same native request and ignores a late result", async () => {
     const { appleSpeak, appleVoiceAvailable } = await load({ ...on, voiceLanguages: ["en-US"] });
     native.active = true;
-    Object.assign(window, { __TAURI__: { core: {} } });
+    Object.assign(window, { __LEGACY__: { core: {} } });
     expect(appleVoiceAvailable("en-GB")).toBe(true);
     expect(appleVoiceAvailable("fr-FR")).toBe(false);
     const running = Promise.withResolvers<unknown>();

@@ -26,7 +26,7 @@ Scenes only: a scene is the unit an export renders, and the error names the scen
 
 ## Output path
 
-Tauri 2 DAPI exports return a file in a private temporary directory. Omit the output argument. The transfer is limited to 4 MiB. Use the app’s Export Video dialog to choose a destination or save larger renders. The path rules below apply to the Electron host.
+Electron DAPI exports return a file in a private temporary directory. Omit the output argument. The transfer is limited to 4 MiB. Use the app’s Export Video dialog to choose a destination or save larger renders. The path rules below apply to the Electron host.
 
 The `path` extension picks the container — `.mp4`, `.webm`, `.ogg` (audio only), `.mov` — overriding the configured format, so the file is always what its name says. A path without one of those extensions is an error. Omitted, the file lands at `exports/<id>.<format>` in the project folder (parent directories are created); an existing file is overwritten. The path must be absolute over MCP; from a shell, a relative path resolves against the working directory.
 

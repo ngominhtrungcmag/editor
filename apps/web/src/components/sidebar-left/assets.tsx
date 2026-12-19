@@ -41,8 +41,8 @@ import { clearRevealRequest, revealRequest } from "./reveal";
 import { FolderItem, handleFolderDrop, isAssetOrFolderDrag, ASSET_DRAG_TYPE, FOLDER_DRAG_TYPE } from "./folder-item";
 import { useLibrary } from "@/engine/library";
 import { useAssetSelection } from "@/engine/hooks";
-import { isTauriDesktop } from "@/projects/host";
-import { tauriProjectBusy, trackTauriOperation } from "@/projects/pending";
+import { isLegacyDesktop } from "@/projects/host";
+import { legacyProjectBusy, trackLegacyOperation } from "@/projects/pending";
 import { droppedFiles, importClipboard, importFiles, insertAssetsAtPlayhead, insertAssetsAtStart, pickAndImport } from "@/engine/asset-actions";
 import { clipboardHasMedia, hasMedia, pastedMedia, readClipboardMedia } from "@/lib/clipboard";
 import { pasteInto } from "@/engine/input/shortcuts";
@@ -295,7 +295,7 @@ export function Assets() {
       }
     };
     try {
-      await (isTauriDesktop() ? trackTauriOperation(remove) : remove());
+      await (isLegacyDesktop() ? trackLegacyOperation(remove) : remove());
     } catch (e) {
       toast.error("Failed to delete", { description: (e as Error).message });
     }
@@ -380,7 +380,7 @@ export function Assets() {
   /** Media copied in another app, into the folder in view: from the menu. */
   const handlePaste = () => withLibrary(async (lib) => {
     const media = await readClipboardMedia();
-    if (tauriProjectBusy() || library() !== lib) return;
+    if (legacyProjectBusy() || library() !== lib) return;
     const assets = await importClipboard(lib, media, currentFolder());
     if (library() === lib) selectImported(assets);
   });
@@ -390,7 +390,7 @@ export function Assets() {
    * paste goes on to the stage, as it would with the panel out of focus.
    */
   const handlePasteEvent = (event: ClipboardEvent) => {
-    if (event.defaultPrevented || tauriProjectBusy() || isInputTarget(event)) return;
+    if (event.defaultPrevented || legacyProjectBusy() || isInputTarget(event)) return;
     const lib = library();
     if (!lib) return;
     const media = pastedMedia(event);
@@ -400,7 +400,7 @@ export function Assets() {
     const folder = currentFolder();
     void (async () => {
       const resolved = media instanceof Promise ? await media : media;
-      if (tauriProjectBusy() || library() !== lib) return;
+      if (legacyProjectBusy() || library() !== lib) return;
       if (!hasMedia(resolved)) return pasteInto(world, resolved);
       const assets = await importClipboard(lib, resolved, folder);
       if (library() === lib) selectImported(assets);
@@ -601,7 +601,7 @@ export function Assets() {
     if (!created || !lib) return;
     try {
       const remove = () => lib.deleteFolder(folder);
-      await (isTauriDesktop() ? trackTauriOperation(remove) : remove());
+      await (isLegacyDesktop() ? trackLegacyOperation(remove) : remove());
     } catch (e) {
       toast.error("Failed to delete", { description: (e as Error).message });
     }

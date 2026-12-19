@@ -12,10 +12,10 @@ const { request, guard } = vi.hoisted(() => ({
   guard: vi.fn(async (run: () => Promise<unknown>) => run()),
 }));
 
-vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: () => true, tauriProjectRequest: request }));
+vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => true, legacyProjectRequest: request }));
 vi.mock("@/projects/pending", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/projects/pending")>(),
-  withTauriProjectSwitch: guard,
+  withLegacyProjectSwitch: guard,
 }));
 
 async function setup(handlers: Partial<Handlers & InternalHandlers>, session?: ToolContext["session"]) {
@@ -49,10 +49,10 @@ it("keeps MCP export pending through the renderer task", async () => {
   const result = Promise.withResolvers<Awaited<ReturnType<Handlers["export"]>> & { bytes: Uint8Array }>();
   const exportScene = vi.fn(() => result.promise);
   const { emit, send } = await setup({ export: exportScene });
-  const { settleTauriOperations } = await import("@/projects/pending");
+  const { settleLegacyOperations } = await import("@/projects/pending");
   emit(DAPI_WIRE.CALL, { id: "export", tool: "export", args: {} });
   const drained = vi.fn();
-  const drain = settleTauriOperations().then(drained);
+  const drain = settleLegacyOperations().then(drained);
   await vi.waitFor(() => expect(exportScene).toHaveBeenCalledOnce());
   expect(drained).not.toHaveBeenCalled();
   result.resolve({ path: "", width: 1, height: 1, duration: 1, size: 1, config: {}, bytes: Uint8Array.of(1) });

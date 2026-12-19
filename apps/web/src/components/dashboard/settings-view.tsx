@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem, RadioGroupItemControl, RadioGroupItemIndica
 import { Switch as SettingSwitch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { byokOnly, canChooseSource, setByokOnly } from "@/lib/byok-mode";
 import { mainBridge } from "@/lib/ipc";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
 import { DashboardAiProvidersSection } from "./ai-providers-section";
@@ -267,11 +267,11 @@ export function DashboardSettingsView(props: { providersRequested: boolean }) {
       <Show when={canChooseSource()}>
         <DashboardAiSourceSection onChoose={() => setSourceChosen(true)} />
       </Show>
-      <Show when={isTauriDesktop()}>
+      <Show when={isLegacyDesktop()}>
         <DashboardAnalyticsSection />
       </Show>
       <DashboardPermissionsSection />
-      <Show when={byokOnly() && (!isTauriDesktop() || props.providersRequested || sourceChosen())}>
+      <Show when={byokOnly() && (!isLegacyDesktop() || props.providersRequested || sourceChosen())}>
         <DashboardAiProvidersSection />
       </Show>
     </DashboardScrollView>

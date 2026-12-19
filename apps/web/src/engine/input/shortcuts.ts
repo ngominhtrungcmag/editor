@@ -38,7 +38,7 @@ import { Or } from 'koota';
 
 import { claimClipboard, hasMedia, readClipboardMedia } from '@/lib/clipboard';
 import { pasteClipboardMedia } from '../asset-actions';
-import { tauriProjectBusy } from '@/projects/pending';
+import { legacyProjectBusy } from '@/projects/pending';
 import { zoomBy, zoomTo, zoomToFit, zoomToSelection } from '../camera';
 import { applyMasks, applySelectionAsMask, cancelMask } from '../mask';
 import { getDocumentEditor } from '../editor';
@@ -126,7 +126,7 @@ export async function pasteInto(world: World, media: ClipboardMedia | Promise<Cl
 	if (media instanceof Promise) {
 		const library = world.get(Library);
 		media = await media;
-		if (tauriProjectBusy() || world.get(Library) !== library) return;
+		if (legacyProjectBusy() || world.get(Library) !== library) return;
 	}
 
 	const [selected] = world.query(Selected);
@@ -527,7 +527,7 @@ const zoomIn = zoom(ZOOM_STEP);
 const zoomOut = zoom(1 / ZOOM_STEP);
 
 /** Consume these chords before WebKit can replay an unhandled key to the native menu. */
-export function handleTauriCanvasKeyDown(world: World, event: KeyboardEvent): boolean {
+export function handleLegacyCanvasKeyDown(world: World, event: KeyboardEvent): boolean {
 	const key = event.key.toLowerCase();
 	if (event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey
 		&& ['Equal', 'Minus', 'Digit0'].includes(event.code)) return true;
@@ -541,7 +541,7 @@ export function handleTauriCanvasKeyDown(world: World, event: KeyboardEvent): bo
 
 	if (event.metaKey && !event.ctrlKey && !event.altKey && !event.defaultPrevented) {
 		event.preventDefault();
-		if (!event.repeat && !event.isComposing && !tauriProjectBusy()) action(world);
+		if (!event.repeat && !event.isComposing && !legacyProjectBusy()) action(world);
 	}
 	return true;
 }

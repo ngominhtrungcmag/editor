@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("solid-js", () => vi.importActual<typeof import("solid-js")>("solid-js/dist/solid.js"));
 vi.mock("./ipc", () => ({ mainBridge: { call: vi.fn(), handle: vi.fn() } }));
-vi.mock("./tauri-desktop", () => ({ isTauriDesktop: vi.fn(() => false) }));
+vi.mock("./desktop", () => ({ isLegacyDesktop: vi.fn(() => false) }));
 vi.mock("somoto", () => ({ toast: { error: vi.fn() } }));
 
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
@@ -15,7 +15,7 @@ import { toast } from "somoto";
 import { byokErrorCode, describeByokError, recoverByokJobs, recoverySummary, runByok } from "./byok";
 
 import { mainBridge } from "./ipc";
-import { isTauriDesktop } from "./tauri-desktop";
+import { isLegacyDesktop } from "./desktop";
 
 import type { ByokJobView } from "@orbital/dapi";
 
@@ -25,14 +25,14 @@ describe("provider status lifecycle", () => {
 
   afterEach(() => {
     call.mockReset();
-    vi.mocked(isTauriDesktop).mockReset();
+    vi.mocked(isLegacyDesktop).mockReset();
     vi.unstubAllGlobals();
   });
 
-  async function restoreByok(tauri: boolean) {
+  async function restoreByok(legacy: boolean) {
     vi.resetModules();
     vi.stubGlobal("window", { desktop: {} });
-    vi.mocked(isTauriDesktop).mockReturnValue(tauri);
+    vi.mocked(isLegacyDesktop).mockReturnValue(legacy);
     let enabled = true;
     call.mockImplementation(async (channel, data) => {
       if (channel === MAIN_CHANNELS.AI_SOURCE_GET) return "byok";
@@ -48,7 +48,7 @@ describe("provider status lifecycle", () => {
     return { ...byok, ...mode, revoke: () => { enabled = false; } };
   }
 
-  it("defers persisted Tauri status until the editor, follows mode changes, and stops watching on exit", async () => {
+  it("defers persisted Legacy status until the editor, follows mode changes, and stops watching on exit", async () => {
     const byok = await restoreByok(true);
     expect(statusReads()).toHaveLength(0);
 
@@ -215,12 +215,12 @@ describe("recoverByokJobs", () => {
 
 describe("BYOK recovery contention", () => {
   afterEach(() => {
-    vi.mocked(isTauriDesktop).mockReset();
+    vi.mocked(isLegacyDesktop).mockReset();
     vi.mocked(toast.error).mockClear();
   });
 
   it("imports a pending result after the host becomes free", async () => {
-    vi.mocked(isTauriDesktop).mockReturnValue(true);
+    vi.mocked(isLegacyDesktop).mockReturnValue(true);
     const pending = view("byok:pending", { pendingProject: A });
     const imported = view(pending.id, {});
     const call = vi.fn().mockResolvedValueOnce([pending]).mockRejectedValueOnce(busy).mockResolvedValueOnce(imported);
@@ -239,7 +239,7 @@ describe("BYOK recovery contention", () => {
     { error: busy, close: true, attempts: 1, waits: 1 },
     { error: new Error("import failed"), close: false, attempts: 1, waits: 0 },
   ])("limits pending import attempts to $attempts with $waits waits", async ({ error, close, attempts, waits }) => {
-    vi.mocked(isTauriDesktop).mockReturnValue(true);
+    vi.mocked(isLegacyDesktop).mockReturnValue(true);
     const pending = view("byok:pending", { pendingProject: A });
     const call = vi.fn().mockResolvedValueOnce([pending]).mockRejectedValue(error);
     let alive = true;
@@ -249,8 +249,8 @@ describe("BYOK recovery contention", () => {
     expect(sleep).toHaveBeenCalledTimes(waits);
   });
 
-  it("warns once when the Tauri list remains busy after bounded retries", async () => {
-    vi.mocked(isTauriDesktop).mockReturnValue(true);
+  it("warns once when the Legacy list remains busy after bounded retries", async () => {
+    vi.mocked(isLegacyDesktop).mockReturnValue(true);
     vi.mocked(toast.error).mockClear();
     const call = vi.fn().mockRejectedValue(busy);
     const sleep = vi.fn(async () => {});
@@ -263,7 +263,7 @@ describe("BYOK recovery contention", () => {
   });
 
   it("stops retrying when the original editor closes during the wait", async () => {
-    vi.mocked(isTauriDesktop).mockReturnValue(true);
+    vi.mocked(isLegacyDesktop).mockReturnValue(true);
     let alive = true;
     const call = vi.fn().mockRejectedValue(busy);
     const sleep = async () => { alive = false; };
@@ -273,11 +273,11 @@ describe("BYOK recovery contention", () => {
   });
 
   it.each([
-    { tauri: true, error: new Error(busy.message) },
-    { tauri: true, error: new Error("Select BYOK in the active desktop document.") },
-    { tauri: false, error: busy },
-  ])("passes through non-retryable errors (Tauri: $tauri, $error.message)", async ({ tauri, error }) => {
-    vi.mocked(isTauriDesktop).mockReturnValue(tauri);
+    { legacy: true, error: new Error(busy.message) },
+    { legacy: true, error: new Error("Select BYOK in the active desktop document.") },
+    { legacy: false, error: busy },
+  ])("passes through non-retryable errors (Legacy: $legacy, $error.message)", async ({ legacy, error }) => {
+    vi.mocked(isLegacyDesktop).mockReturnValue(legacy);
     const call = vi.fn().mockRejectedValue(error);
     const sleep = vi.fn(async () => {});
     await expect(recoverByokJobs(A, { call, sleep })).rejects.toBe(error);
@@ -289,7 +289,7 @@ describe("BYOK recovery contention", () => {
 
 it("recovers the busy list after an active poll and still sends and retries same-job cancellation", async () => {
   vi.useFakeTimers();
-  vi.mocked(isTauriDesktop).mockReturnValue(true);
+  vi.mocked(isLegacyDesktop).mockReturnValue(true);
   vi.mocked(toast.error).mockClear();
   const call = vi.mocked(mainBridge.call);
   const running = view("byok:poll", { status: "running" });
@@ -336,7 +336,7 @@ it("recovers the busy list after an active poll and still sends and retries same
     expect(call.mock.calls.filter(([, payload]) => (payload as { cancel?: boolean })?.cancel)).toHaveLength(2);
   } finally {
     vi.useRealTimers();
-    vi.mocked(isTauriDesktop).mockReset();
+    vi.mocked(isLegacyDesktop).mockReset();
     call.mockReset();
   }
 });

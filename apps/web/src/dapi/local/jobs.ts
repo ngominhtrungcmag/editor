@@ -6,9 +6,9 @@ import { z } from "zod";
 import { getLibrary } from "@orbital/runtime";
 import { DapiError, LOCAL_JOB_PREFIX, LOCAL_MODELS, generatedPath, isDapiError } from "@orbital/dapi";
 
-import { isTauriDesktop } from "@/lib/tauri-desktop";
-import { trackTauriOperation } from "@/projects/pending";
-import { importGeneratedTauriFile, storeAt } from "../lib/outputs";
+import { isLegacyDesktop } from "@/lib/desktop";
+import { trackLegacyOperation } from "@/projects/pending";
+import { importGeneratedLegacyFile, storeAt } from "../lib/outputs";
 import { localModels } from "./models";
 
 import type { World } from "koota";
@@ -56,7 +56,7 @@ type Entry = {
 
 /** Every local job started since the app loaded, by id. They live as long as the page: a reload forgets them. */
 const jobs = new Map<string, Entry>();
-const TAURI_JOB_LIMIT = 8;
+const LEGACY_JOB_LIMIT = 8;
 
 /**
  * Checks the request against the model's schema, settles the job with the
@@ -83,14 +83,14 @@ export async function startLocalJob(args: GenerateRequest, target: Destination, 
   const plan = await localModels[model].prepare(parsed.data, ctx);
   ctx.signal.throwIfAborted();
   const session = ctx.session();
-  if (isTauriDesktop()) {
+  if (isLegacyDesktop()) {
     if (!session || target.kind !== "library" || target.path !== null) {
-      throw new DapiError("unsupported", "Tauri local jobs require the active project library.");
+      throw new DapiError("unsupported", "Legacy local jobs require the active project library.");
     }
     if ([...jobs.values()].some(({ job }) => !hasEnded(job))) {
       throw new DapiError("unsupported", "Wait for the current local job to finish.");
     }
-    if (jobs.size >= TAURI_JOB_LIMIT) jobs.delete(jobs.keys().next().value!);
+    if (jobs.size >= LEGACY_JOB_LIMIT) jobs.delete(jobs.keys().next().value!);
   }
   const entry: Entry = {
     job: {
@@ -134,10 +134,10 @@ export function localJob(id: string, cancel: boolean, ctx: ToolContext): Generat
   if (!entry) {
     throw new DapiError("not-found", `No local job ${id}: a local model's jobs live in the app, and are gone once it restarts or reloads.`);
   }
-  if (isTauriDesktop() && ctx.session()?.world !== entry.world) {
+  if (isLegacyDesktop() && ctx.session()?.world !== entry.world) {
     throw new DapiError("not-found", "No local job with that id in the active project.");
   }
-  if (cancel && !hasEnded(entry.job) && !(isTauriDesktop() && entry.job.phase === "finalizing")) {
+  if (cancel && !hasEnded(entry.job) && !(isLegacyDesktop() && entry.job.phase === "finalizing")) {
     entry.controller.abort("Canceled.");
     end(entry.job, "canceled", { code: "CANCELED", message: "Canceled." });
   }
@@ -186,9 +186,9 @@ async function execute(entry: Entry, plan: LocalPlan, current: Accessor<EditorSe
     }
     start();
     Object.assign(job, { phase: "finalizing", progress: null, etaRemainingSeconds: null });
-    const tauri = isTauriDesktop();
-    const assets = tauri && output.files.length > 0
-      ? await trackTauriOperation(() => save(entry, output.files, current, true))
+    const legacy = isLegacyDesktop();
+    const assets = legacy && output.files.length > 0
+      ? await trackLegacyOperation(() => save(entry, output.files, current, true))
       : await save(entry, output.files, current, false);
     if (hasEnded(job)) return;
     job.assets = assets;
@@ -212,7 +212,7 @@ async function execute(entry: Entry, plan: LocalPlan, current: Accessor<EditorSe
  * the model's name in its folder, next to anything already there — or held as
  * bytes for the server to write to disk.
  */
-async function save(entry: Entry, files: LocalFile[], current: Accessor<EditorSession | null>, tauri: boolean): Promise<JobFile[]> {
+async function save(entry: Entry, files: LocalFile[], current: Accessor<EditorSession | null>, legacy: boolean): Promise<JobFile[]> {
   const { target } = entry;
   const described = (file: LocalFile) => ({ filename: file.filename, mimeType: file.blob.type, size: file.blob.size });
   if (target.kind === "disk") {
@@ -227,14 +227,14 @@ async function save(entry: Entry, files: LocalFile[], current: Accessor<EditorSe
   const saved: JobFile[] = [];
   for (const [i, file] of files.entries()) {
     const asset =
-      tauri
-        ? await importGeneratedTauriFile(library, `${file.folder ? `${file.folder}/` : ""}${file.filename}`, file.blob)
+      legacy
+        ? await importGeneratedLegacyFile(library, `${file.folder ? `${file.folder}/` : ""}${file.filename}`, file.blob)
         : target.path === null
         ? await library.store(file.blob, { folder: file.folder ?? "", name: file.filename })
         : await storeAt(library, generatedPath(target.path, file.filename, i, files.length), file.blob);
     saved.push({ ...described(file), path: `${session.project.dir()}/${asset.source}`, src: asset.path });
   }
-  if (tauri) await library.flush(true);
+  if (legacy) await library.flush(true);
   return saved;
 }
 

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { mainBridge } from "@/lib/ipc";
-import { isTauriDesktop, readTauriProjectFile } from "@/lib/tauri-desktop";
+import { isLegacyDesktop, readLegacyProjectFile } from "@/lib/desktop";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 const INPUT_ID = "__electron-file-import-input__";
@@ -46,7 +46,7 @@ async function materializeFile(absolutePath: string): Promise<File> {
   if (!window.desktop) {
     throw new Error("ElectronFileHandle requires the desktop bridge");
   }
-  if (isTauriDesktop()) return readTauriProjectFile(absolutePath);
+  if (isLegacyDesktop()) return readLegacyProjectFile(absolutePath);
   const input = getHiddenInput();
   await mainBridge.call(MAIN_CHANNELS.FILE_TRANSFER, {
     selector: INPUT_SELECTOR,
@@ -82,7 +82,7 @@ export class ElectronFileHandle {
 
   public async getFile(): Promise<File> {
     if (!this.filePromise) {
-      // Electron shares one hidden input and Tauri allows one native transfer at a time.
+      // Electron shares one hidden input and Legacy allows one native transfer at a time.
       const next = inFlight.then(() => materializeFile(this.path));
       inFlight = next.catch(() => {});
       this.filePromise = next;

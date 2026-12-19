@@ -12,11 +12,11 @@ vi.mock('somoto', () => ({ toast: { error: vi.fn() } }));
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('routes mounted macOS Tauri history once and preserves text and project-switch guards', async () => {
+it('routes mounted macOS Legacy history once and preserves text and project-switch guards', async () => {
 	let emit!: (event: { payload: unknown }) => void;
 	vi.stubGlobal('window', Object.assign(new EventTarget(), {
 		__orbitalWindowUi: true,
-		__TAURI__: {
+		__LEGACY__: {
 			core: { invoke: async (_: string, { request }: { request: { id: string } }) => ({ id: request.id, ok: true, data: null }) },
 			event: { listen: async (_: string, handler: typeof emit) => { emit = handler; } },
 		},
@@ -33,12 +33,12 @@ it('routes mounted macOS Tauri history once and preserves text and project-switc
 	vi.stubGlobal('HTMLElement', class {});
 	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 
-	const { installTauriDesktop } = await import('@/lib/tauri-desktop');
-	await installTauriDesktop();
+	const { installLegacyDesktop } = await import('@/lib/desktop');
+	await installLegacyDesktop();
 	const { createEngine } = await import('./create-engine');
 	const { shortcutSystem } = await import('./input/shortcuts');
 	const { Keys } = await import('./traits');
-	const { withTauriProjectTransition } = await import('@/projects/pending');
+	const { withLegacyProjectTransition } = await import('@/projects/pending');
 	const engine = createEngine('history-test', { audioContext: {} as AudioContext });
 	const canvas = Object.assign(new EventTarget(), { getContext: () => null }) as unknown as HTMLCanvasElement;
 	engine.mount(canvas);
@@ -71,7 +71,7 @@ it('routes mounted macOS Tauri history once and preserves text and project-switc
 		expect(document.execCommand).toHaveBeenCalledExactlyOnceWith('undo');
 		document.activeElement = null;
 
-		await withTauriProjectTransition(async () => {
+		await withLegacyProjectTransition(async () => {
 			expect(press('z')).toBe(false);
 			menu('redo');
 		});

@@ -31,7 +31,7 @@ import { store as settings } from "@/init";
 import { editorSession } from "@/dapi/session";
 import { track } from "@/lib/analytics";
 import { createStoredSignal } from "@/lib/store";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { projectRoute } from "@/hooks/use-project-route";
 import type { ProjectInfo } from "@/projects";
 
@@ -321,7 +321,7 @@ export type SendOptions = {
 
 /** Sends a turn; resolves with the chat id as soon as the host accepted it. */
 export async function send(options: SendOptions): Promise<string> {
-  const scoped = isTauriDesktop() && (options.model.harness === "antigravity" || options.model.harness === "opencode2");
+  const scoped = isLegacyDesktop() && (options.model.harness === "antigravity" || options.model.harness === "opencode2");
   const documentGeneration = scoped ? (window as Window & { __orbitalDocument?: string }).__orbitalDocument : undefined;
   if (scoped && !documentGeneration) throw new Error("The project document is unavailable.");
   const key = draftKey(options.projectId, options.chatId);
@@ -505,7 +505,7 @@ export const leftSidebarWidth = (): number => (sidebarTab() === "chat" ? CHAT_SI
 /** For the empty state: why nothing can be sent right now, or null. */
 export function blockedReason(model: ModelRef | null): string | null {
   if (state.connection === "unavailable") {
-    return isTauriDesktop() ? "The local agent host is unavailable." : "Chat runs in the desktop app.";
+    return isLegacyDesktop() ? "The local agent host is unavailable." : "Chat runs in the desktop app.";
   }
   if (state.connection !== "open") return "Connecting to the agent host…";
   if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code, Codex, Antigravity, OpenCode 2, Pi and local models…";

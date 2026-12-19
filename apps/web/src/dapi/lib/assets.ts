@@ -5,7 +5,7 @@
 import { getLibrary } from "@orbital/runtime";
 import { AssetLibrary, isAbsoluteSource, isProjectSource, isUrlSource } from "@orbital/assets";
 import { DapiError } from "@orbital/dapi";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { createProjectFS } from "@/projects/fs";
 
 import type { Asset } from "@orbital/assets";
@@ -20,13 +20,13 @@ import type { ToolContext } from "../handler";
  */
 export async function resolveAsset(ctx: ToolContext, path: string): Promise<Asset> {
   const world = ctx.session()?.world;
-  if (isTauriDesktop()) {
+  if (isLegacyDesktop()) {
     const { world } = ctx.requireSession();
     const library = getLibrary(world);
     const source = library.get(path)?.source ?? path;
     if (!isProjectSource(source) || source !== source.trim() ||
         /[:\\\0]/.test(source) || source.split("/").some((part) => !part || part === "." || part === "..")) {
-      throw new DapiError("invalid-input", "Tauri DAPI requires project-relative media.");
+      throw new DapiError("invalid-input", "Legacy DAPI requires project-relative media.");
     }
     return library.resolve(path);
   }

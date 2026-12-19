@@ -50,7 +50,7 @@ import { track } from "@/lib/analytics";
 import {
   createProject,
   isDesktop,
-  isTauriDesktop,
+  isLegacyDesktop,
   projectKey,
   type ProjectInfo,
 } from "@/projects";
@@ -182,7 +182,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
     // A project off the list is its record; the folder is looked at now.
     if (current.kind === "project") return openProjectFromList(current.project, beforeSwitch);
 
-    return createProject(undefined, beforeSwitch);
+    return createProject(undefined);
   };
 
   const handleSubmit = async () => {
@@ -201,8 +201,8 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
 
     try {
       const start = (project: ProjectInfo) => startChat({ project, text, attachments: paths, model: ref });
-      const tauri = isTauriDesktop();
-      const project = await resolveTarget(tauri ? async (project, setChatHandoff) => {
+      const legacy = isLegacyDesktop();
+      const project = await resolveTarget(legacy ? async (project, setChatHandoff) => {
         if (ref.harness === "antigravity" || ref.harness === "opencode2") {
           if (!setChatHandoff) throw new Error("The project chat handoff is unavailable.");
           setChatHandoff(stageDashboardChat({ project, text, attachments: paths, model: ref }));
@@ -210,7 +210,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
           await start(project);
         }
       } : undefined);
-      if (!project || tauri) return;
+      if (!project || legacy) return;
 
       // The chat starts before the page switches: the host has the turn as
       // soon as it answers, and the editor lands with the reply streaming.
@@ -275,7 +275,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
       const found = await openProjectFromList(project);
       if (!found) return;
       track("project_opened");
-      if (!isTauriDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
+      if (!isLegacyDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
     } catch (error) {
       toast.error("Could not open the project", { description: (error as Error).message });
     }
@@ -290,7 +290,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
       if (!project) return;
       selection.clear();
       refetchProjects();
-      if (!isTauriDesktop()) openProject(project);
+      if (!isLegacyDesktop()) openProject(project);
     } catch (e) {
       toast.error("Failed to create project", {
         description: (e as Error).message,

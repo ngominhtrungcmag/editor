@@ -17,7 +17,6 @@ import { DashboardAgentsView } from "@/components/dashboard/agents-view";
 import { DashboardMcpView } from "@/components/dashboard/mcp-view";
 import { DashboardProjectsView } from "@/components/dashboard/projects-view";
 import { DashboardSettingsView } from "@/components/dashboard/settings-view";
-import { DashboardSignInRequired } from "@/components/dashboard/tauri-guest";
 import {
   DashboardShell,
   DashboardSidebarConnectCard,
@@ -27,7 +26,6 @@ import {
   DashboardSidebarUser,
 } from "@/components/dashboard/sidebar";
 import { connectedAgents, fetchMcpStatus } from "@/lib/mcp";
-import { tauriGuestDashboardView } from "@/lib/tauri-desktop";
 import {
   isDesktop,
   listCollections,
@@ -79,7 +77,7 @@ export function DashboardPage(props: { localOnly?: boolean }) {
   // A cold link can open General, but access to the vault or MCP settings
   // requires deliberate navigation in this dashboard session.
   const [requestedView, setRequestedView] = createSignal<DashboardView>();
-  const view = () => props.localOnly ? tauriGuestDashboardView(params.dashboard, requestedView() === "mcp") : parseView(params.dashboard);
+  const view = () => parseView(params.dashboard);
   const setView = (next: DashboardView) => {
     setRequestedView(next);
     setParams({ dashboard: next, collection: undefined }, { replace: true });
@@ -189,12 +187,6 @@ export function DashboardPage(props: { localOnly?: boolean }) {
       </>
     }>
         <Switch>
-          <Match when={view() === null}>
-            <DashboardSignInRequired onOpenProjects={() => {
-              setSettingsNavOpen(false);
-              setView("projects");
-            }} />
-          </Match>
           <Match when={view() === "home"}>
             <DashboardHomeView localOnly={props.localOnly} />
           </Match>

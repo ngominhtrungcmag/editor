@@ -10,7 +10,7 @@ import { useWorld } from "@orbital/koota-solid";
 import { Generating, PaintType } from "@orbital/runtime";
 import { toast } from "somoto";
 import { appleCan, appleUpscaleFactor } from "@/lib/apple-ai";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { byokOnly } from "@/lib/byok-mode";
 import { removeBackgroundLocally, transform, upscaleLocally } from "@/engine/generate";
 import { useProject } from "@/context/project";
@@ -72,7 +72,7 @@ export function useTransforms() {
     if (local === null) return void toast(tool.title, { description: "The project is being moved or this Mac reports no upscale factor." });
     const selected = targets(type);
     const apply = (entry: SelectedMedia) => transform(world, entry, tool.title, (input) => tool.request(entry.type, input), local);
-    if (local && isTauriDesktop()) {
+    if (local && isLegacyDesktop()) {
       void (async () => {
         for (const entry of selected) {
           if (!world.isInitialized || project.dir() !== dir) break;

@@ -192,6 +192,7 @@ export function requestFrames(request: FrameRequest): void {
 export function pickFrame(clip: number, assetId: string, timestamp: number, interval: number): Frame | null {
 	const cached = clipFrames.get(clip);
 	const covered = cached !== undefined
+		&& cached.assetId === assetId
 		&& timestamp >= cached.start - interval
 		&& timestamp <= cached.end + interval;
 
@@ -317,6 +318,15 @@ async function updateClip(request: FrameRequest): Promise<void> {
 
 	try {
 		cached.decoding = true;
+		if (cached.assetId !== request.asset.id) {
+			// A clip can be rebound while its previous asset is still decoding.
+			// Drop those canvases before any draw pass can show the wrong source.
+			cached.assetId = request.asset.id;
+			cached.frames = [];
+			cached.start = -1;
+			cached.end = -1;
+			cached.request = null;
+		}
 
 		if (rangeHash(cached.request) === rangeHash(request)) return;
 
@@ -358,11 +368,12 @@ async function updateClip(request: FrameRequest): Promise<void> {
 		}
 
 		const track = await getVideoTrack(request.asset);
-		if (!track) return;
+		if (!track || cached.assetId !== request.asset.id) return;
 
 		const sink = createSink(track, request);
 
 		for (let i = 0; i < count; i++) {
+			if (cached.assetId !== request.asset.id) return;
 			try {
 				const wrapped = await sink.getCanvas(((from + i) * request.interval) / request.fps);
 				if (!wrapped) continue;
@@ -380,6 +391,7 @@ async function updateClip(request: FrameRequest): Promise<void> {
 			}
 		}
 
+		if (cached.assetId !== request.asset.id) return;
 		cached.frames = keep(cached.frames);
 		cached.start = wanted.start;
 		cached.end = wanted.end;

@@ -12,7 +12,7 @@ const { request, unsubscribe, open } = vi.hoisted(() => {
 });
 
 vi.mock("@/init", () => ({ store: { define: (_key: string, initial: unknown) => ({ value: initial }) } }));
-vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: () => true }));
+vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => true }));
 vi.mock("@/lib/store", () => ({
   createStoredSignal: (value: unknown) => [() => value, (next: unknown) => { value = next; }],
 }));

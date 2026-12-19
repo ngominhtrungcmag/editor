@@ -149,7 +149,6 @@ try {
       assert.equal(inputs[file].blob, inputs[file].head, 'production source changed before freeze: ' + file)
     }
   }
-  assert(!working.some((file) => file.includes('rust-bridge') || file === 'apps/web/src/index.tsx'), 'opt-in graph in benchmark')
   const config = { schema, mode, smoke: Boolean(values.smoke), provenance: {
     head, inputs, bundles, overrides, esbuild: shared, launcherNode: process.version,
     referenceSha256: values.reference && hash(readFileSync(values.reference)),

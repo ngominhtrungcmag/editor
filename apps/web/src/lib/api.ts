@@ -7,7 +7,7 @@ import { observable } from "@trpc/server/observable";
 import { supabase } from "./supabase";
 import { showUpgradeDialog } from "@/components/upgrade-dialog";
 import { CLOUD_OFF, byokOnly } from "./byok-mode";
-import { isTauriDesktop } from "./tauri-desktop";
+import { isLegacyDesktop } from "./desktop";
 
 import type { AppRouter } from "@diffusionstudio/api-contract";
 
@@ -50,7 +50,7 @@ export const api = createTRPCClient<AppRouter>({
       async headers() {
         const session = await supabase?.auth.getSession();
         const token = session?.data.session?.access_token;
-        if (!token && isTauriDesktop()) throw new Error("Sign in to use online services.");
+        if (!token && isLegacyDesktop()) throw new Error("Sign in to use online services.");
         return token ? { Authorization: `Bearer ${token}` } : {};
       },
     }),

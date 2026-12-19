@@ -15,9 +15,9 @@ import type { Manifest, ProjectFS } from "@orbital/assets";
 import type { ToolContext } from "../handler";
 import type { EditorSession } from "../session";
 
-const { tauri, importFile } = vi.hoisted(() => ({ tauri: vi.fn(() => false), importFile: vi.fn() }));
-vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: tauri }));
-vi.mock("@/projects/fs", () => ({ tauriImportFor: () => importFile }));
+const { legacy, importFile } = vi.hoisted(() => ({ legacy: vi.fn(() => false), importFile: vi.fn() }));
+vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: legacy }));
+vi.mock("@/projects/fs", () => ({ legacyImportFor: () => importFile }));
 
 vi.mock("@orbital/runtime", () => ({ getLibrary: vi.fn(), getAssetFile: vi.fn() }));
 vi.mock("../lib/remote", () => ({
@@ -92,7 +92,7 @@ let library: ReturnType<typeof fakeLibrary>;
 beforeEach(() => {
   vi.clearAllMocks();
   importFile.mockReset();
-  tauri.mockReturnValue(false);
+  legacy.mockReturnValue(false);
   library = fakeLibrary();
   vi.mocked(getLibrary).mockReturnValue(library as never);
 });
@@ -122,7 +122,7 @@ function paidProject() {
     remove: vi.fn(async () => { throw new Error("Unexpected renderer removal."); }),
   };
   vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close() {} }));
-  tauri.mockReturnValue(true);
+  legacy.mockReturnValue(true);
   importFile.mockImplementation(async (file: File, register: (source: string) => Promise<unknown>) => {
     const source = `assets/${file.name}`;
     const existing = files.get(source);
@@ -171,8 +171,8 @@ function paid(count = 1): ByokImportRequest {
 }
 
 describe("byokTarget", () => {
-  it.each([".preview.png", "renders/hero.png", "/tmp/file.png", ""])("refuses explicit Tauri output %j", async (output) => {
-    tauri.mockReturnValue(true);
+  it.each([".preview.png", "renders/hero.png", "/tmp/file.png", ""])("refuses explicit Legacy output %j", async (output) => {
+    legacy.mockReturnValue(true);
     await expect(byokTarget({ output }, ctxWith(sessionAt(A)))).rejects.toMatchObject({ code: "invalid-input" });
     await expect(byokTarget({}, ctxWith(sessionAt(A)))).resolves.toMatchObject({ path: null });
   });
@@ -240,8 +240,8 @@ describe("byokImport", () => {
     expect(library.store.mock.calls[0]![1]).toEqual({ folder: "", name: "speech.wav" });
   });
 
-  it("uses the native import and flushes the existing project manifest on Tauri", async () => {
-    tauri.mockReturnValue(true);
+  it("uses the native import and flushes the existing project manifest on Legacy", async () => {
+    legacy.mockReturnValue(true);
     const name = `image-${PAID_ID}.png`;
     importFile.mockImplementationOnce((file: File, register: (source: string) => Promise<unknown>, destination) => {
       expect(file.name).toBe(name);
@@ -310,7 +310,7 @@ describe("byokImport", () => {
   });
 
   it("rejects legacy named targets, wrong extensions and occupied logical paths", async () => {
-    tauri.mockReturnValue(true);
+    legacy.mockReturnValue(true);
     const ctx = ctxWith(sessionAt(A));
     for (const path of [".preview.png", "renders/hero.png"]) {
       await expect(byokImport({ ...paid(), path }, ctx)).rejects.toMatchObject({ code: "unsupported" });

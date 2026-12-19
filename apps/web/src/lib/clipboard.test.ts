@@ -3,15 +3,15 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clipboardHasMedia, hasMedia, importTauriClipboard, pastedMedia, readClipboardMedia } from "./clipboard";
+import { clipboardHasMedia, hasMedia, importLegacyClipboard, pastedMedia, readClipboardMedia } from "./clipboard";
 
-const { isTauriDesktop, invokeTauriMain, readPaths } = vi.hoisted(() => ({
-  isTauriDesktop: vi.fn(),
-  invokeTauriMain: vi.fn(),
+const { isLegacyDesktop, invokeLegacyMain, readPaths } = vi.hoisted(() => ({
+  isLegacyDesktop: vi.fn(),
+  invokeLegacyMain: vi.fn(),
   readPaths: vi.fn(),
 }));
 
-vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop, invokeTauriMain }));
+vi.mock("@/lib/desktop", () => ({ isLegacyDesktop, invokeLegacyMain }));
 vi.mock("@/lib/ipc", () => ({ mainBridge: { call: readPaths } }));
 
 const core = {};
@@ -23,26 +23,26 @@ function paste(types: string[], files: Blob[] = []): ClipboardEvent {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isTauriDesktop.mockReturnValue(true);
-  vi.stubGlobal("window", { __TAURI__: { core } });
+  isLegacyDesktop.mockReturnValue(true);
+  vi.stubGlobal("window", { __LEGACY__: { core } });
   vi.stubGlobal("navigator", { clipboard: { read } });
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Tauri clipboard", () => {
+describe("Legacy clipboard", () => {
   it("prefers Finder files over an image preview and sends no paths to the host", async () => {
-    invokeTauriMain.mockResolvedValue({ ok: true, data: true });
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: true });
     const image = new Blob([], { type: "image/png" });
     const media = await pastedMedia(paste(["Files"], [image]));
-    expect(media).toEqual({ paths: [], images: [], tauriFiles: true });
+    expect(media).toEqual({ paths: [], images: [], legacyFiles: true });
     expect(hasMedia(media)).toBe(true);
-    expect(invokeTauriMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:has-files", null);
+    expect(invokeLegacyMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:has-files", null);
   });
 
   it("captures image data before the native check completes", async () => {
     const { promise, resolve } = Promise.withResolvers<unknown>();
-    invokeTauriMain.mockReturnValue(promise);
+    invokeLegacyMain.mockReturnValue(promise);
     const image = new Blob([], { type: "image/png" });
     const files = [image];
     const media = pastedMedia(paste(["Files"], files));
@@ -52,36 +52,36 @@ describe("Tauri clipboard", () => {
   });
 
   it.each(["text/plain", "text/rtf"])("prefers Finder files when %s is also present", async (type) => {
-    invokeTauriMain.mockResolvedValue({ ok: true, data: true });
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: true });
     const image = new Blob([], { type: "image/png" });
-    expect(await pastedMedia(paste([type, "Files"], [image]))).toEqual({ paths: [], images: [], tauriFiles: true });
-    expect(invokeTauriMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:has-files", null);
+    expect(await pastedMedia(paste([type, "Files"], [image]))).toEqual({ paths: [], images: [], legacyFiles: true });
+    expect(invokeLegacyMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:has-files", null);
   });
 
   it.each(["text/plain", "text/rtf"])("preserves the no-media fallback for %s without Finder files", async (type) => {
-    invokeTauriMain.mockResolvedValue({ ok: true, data: false });
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: false });
     const image = new Blob([], { type: "image/png" });
     expect(await pastedMedia(paste([type, "Files"], [image]))).toEqual({ paths: [], images: [] });
-    expect(invokeTauriMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:has-files", null);
+    expect(invokeLegacyMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:has-files", null);
   });
 
   it("leaves editor paste available on an empty or failed native check", async () => {
-    invokeTauriMain.mockResolvedValueOnce({ ok: true, data: false }).mockRejectedValueOnce(new Error("Unavailable"));
+    invokeLegacyMain.mockResolvedValueOnce({ ok: true, data: false }).mockRejectedValueOnce(new Error("Unavailable"));
     expect(hasMedia(await pastedMedia(paste([])))).toBe(false);
     expect(hasMedia(await pastedMedia(paste([])))).toBe(false);
   });
 
   it("offers the menu without reading until selected and avoids the web clipboard for Finder files", async () => {
     expect(clipboardHasMedia()).toBe(true);
-    expect(invokeTauriMain).not.toHaveBeenCalled();
+    expect(invokeLegacyMain).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
-    invokeTauriMain.mockResolvedValue({ ok: true, data: true });
-    expect(await readClipboardMedia()).toMatchObject({ tauriFiles: true });
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: true });
+    expect(await readClipboardMedia()).toMatchObject({ legacyFiles: true });
     expect(read).not.toHaveBeenCalled();
   });
 
   it("reads pictures on explicit menu paste and skips items with text", async () => {
-    invokeTauriMain.mockResolvedValue({ ok: true, data: false });
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: false });
     const image = new Blob([], { type: "image/png" });
     const getType = vi.fn().mockResolvedValue(image);
     read.mockResolvedValue([
@@ -93,21 +93,21 @@ describe("Tauri clipboard", () => {
   });
 
   it("forwards an empty native import as cancellation", async () => {
-    invokeTauriMain.mockResolvedValue({ ok: true, data: [] });
-    await expect(importTauriClipboard()).resolves.toEqual([]);
-    expect(invokeTauriMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:import", null);
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: [] });
+    await expect(importLegacyClipboard()).resolves.toEqual([]);
+    expect(invokeLegacyMain).toHaveBeenCalledExactlyOnceWith(core, expect.any(String), "clipboard:import", null);
   });
 
   it("rejects a malformed native import reply", async () => {
-    invokeTauriMain.mockResolvedValue({ ok: true, data: null });
-    await expect(importTauriClipboard()).rejects.toThrow("Invalid native clipboard import reply");
+    invokeLegacyMain.mockResolvedValue({ ok: true, data: null });
+    await expect(importLegacyClipboard()).rejects.toThrow("Invalid native clipboard import reply");
   });
 });
 
-it("continues to prefer Electron's file paths and skips Tauri IPC", () => {
-  isTauriDesktop.mockReturnValue(false);
+it("continues to prefer Electron's file paths and skips Legacy IPC", () => {
+  isLegacyDesktop.mockReturnValue(false);
   vi.stubGlobal("window", { desktop: { getPathForFile: () => "/media/Finder.png" } });
   const image = new Blob([], { type: "image/png" });
   expect(pastedMedia(paste(["Files"], [image]))).toEqual({ paths: ["/media/Finder.png"], images: [] });
-  expect(invokeTauriMain).not.toHaveBeenCalled();
+  expect(invokeLegacyMain).not.toHaveBeenCalled();
 });

@@ -5,10 +5,10 @@
 import { createEffect } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import { store } from "@/init";
-import { tauriGuestDashboardView } from "@/lib/tauri-desktop";
+import { legacyGuestDashboardView } from "@/lib/desktop";
 
 const ROUTE_KEY = "last-route.v2";
-const TAURI_DASHBOARD_KEY = "last-tauri-dashboard.v1";
+const LEGACY_DASHBOARD_KEY = "last-legacy-dashboard.v1";
 
 // Query params that trigger one-shot UI (dialogs) and must not replay on relaunch.
 const TRANSIENT_PARAMS = ["checkout"];
@@ -28,17 +28,17 @@ function sanitizeRoute(route: string): string | null {
 }
 
 /**
- * Restore a desktop launch route before the router mounts. Tauri restores
+ * Restore a desktop launch route before the router mounts. Legacy restores
  * only a guest-safe dashboard view. Electron also remembers project routes.
  */
 export function restoreLastRoute() {
   if (window.location.hash) return;
-  if (window.__TAURI__) {
+  if (window.__LEGACY__) {
     // Native project handoff owns the entire session URL.
     if (new URLSearchParams(window.location.search).has("session")) return;
     try {
-      const saved = store.get<unknown>(TAURI_DASHBOARD_KEY);
-      if (typeof saved === "string" && tauriGuestDashboardView(saved) === saved) {
+      const saved = store.get<unknown>(LEGACY_DASHBOARD_KEY);
+      if (typeof saved === "string" && legacyGuestDashboardView(saved) === saved) {
         window.location.hash = `/?dashboard=${saved}`;
       }
     } catch {
@@ -60,15 +60,15 @@ export function PersistRoute() {
 
   createEffect(() => {
     if (!window.desktop) return;
-    if (window.__TAURI__) {
+    if (window.__LEGACY__) {
       const path = location.pathname;
       const views = path === "/" ? new URLSearchParams(location.search).getAll("dashboard") : [];
       const view = path.startsWith("/projects/") ? "projects"
-        : path === "/" ? tauriGuestDashboardView(views.length > 1 ? views : views[0])
+        : path === "/" ? legacyGuestDashboardView(views.length > 1 ? views : views[0])
         : null;
       if (view) {
         try {
-          store.set(TAURI_DASHBOARD_KEY, view);
+          store.set(LEGACY_DASHBOARD_KEY, view);
         } catch {
           // The dashboard can still be used without route storage.
         }

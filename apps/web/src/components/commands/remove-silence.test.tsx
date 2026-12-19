@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { expect, it, vi } from "vitest";
-import { registerTauriDrain, withTauriProjectSwitch } from "@/projects/pending";
+import { registerLegacyDrain, withLegacyProjectSwitch } from "@/projects/pending";
 import { detectClipSilences, removeSilences } from "@/engine/silence/remove";
 import { useCommand } from "@/context/commands";
 import { RemoveSilenceCommand } from "./remove-silence";
@@ -19,7 +19,7 @@ vi.mock("@/engine/silence/remove", () => ({
   removeSilences: vi.fn(),
   silenceTargets: () => [1],
 }));
-vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: () => true }));
+vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => true }));
 
 it.each(["open", "cancel"])("saves silence edits before the picker can %s", async (outcome) => {
   vi.clearAllMocks();
@@ -27,7 +27,7 @@ it.each(["open", "cancel"])("saves silence edits before the picker can %s", asyn
   const detection = Promise.withResolvers<Awaited<ReturnType<typeof detectClipSilences>>>();
   vi.mocked(detectClipSilences).mockReturnValue(detection.promise);
   const savedEdits: unknown[] = [];
-  const unregister = registerTauriDrain(async () => {
+  const unregister = registerLegacyDrain(async () => {
     savedEdits.push(...vi.mocked(removeSilences).mock.calls.map(([, edits]) => edits));
   });
   const chosenProject = outcome === "open" ? "project B" : null;
@@ -43,7 +43,7 @@ it.each(["open", "cancel"])("saves silence edits before the picker can %s", asyn
     run!();
     await vi.waitFor(() => expect(detectClipSilences).toHaveBeenCalledOnce());
 
-    const switching = withTauriProjectSwitch(picker);
+    const switching = withLegacyProjectSwitch(picker);
     await Promise.resolve();
     expect(picker).not.toHaveBeenCalled();
 

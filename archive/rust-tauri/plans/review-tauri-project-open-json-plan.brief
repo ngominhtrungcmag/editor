@@ -1,5 +1,0 @@
-Codex gpt-6.2-sol strong high default profile, high risk moderate complexity due to authorization and pending edits. Read .squad/plans/tauri-project-open-json.md in full. PRE-IMPLEMENTATION PLAN ONLY. Read ## Follow-up: Rollback feedback. Decide whether that proposed design of adding a native error dialog would fix the issue you described. No code has been written yet because plan approval is prerequisite for writing it. Acceptance is plan sufficiency only. No implementation review. Preserve all unrelated work. No commits. Report compactly.
-
-## Verification
-
-$ git diff --check -- apps/desktop-tauri

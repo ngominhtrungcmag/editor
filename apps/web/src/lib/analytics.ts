@@ -15,7 +15,7 @@ const FLUSH_INTERVAL_MS = 5_000;
 let queue: TrackedEvent[] = [];
 
 export function isRendererTelemetryDisabled(): boolean {
-  return import.meta.env.MODE === "tauri" || window.__TAURI__ !== undefined;
+  return import.meta.env.MODE === "legacy" || window.__LEGACY__ !== undefined;
 }
 
 /** Starts sending. Dev builds are not tracked. */

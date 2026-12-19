@@ -1,5 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High complexity context moderate risk. Strong reviewer review-phase2-final diagnosed false MP4 positives because FFprobe reports mov,mp4,m4a,3gp,3g2,mj2 for QuickTime too. First correction for this oracle defect. 
-Files you own: scripts/benchmarks/m500-tauri-capability.py and docs/rust-migration/evidence/m500-tauri/worker-verification.txt only.
-Acceptance: require actual MP4 brand incl production Mediabunny, reject MOV with negative control in self-test, record evidence. No GUI or other work, no commits.
-## Verification
-$ /opt/homebrew/bin/python3.12 scripts/benchmarks/m500-tauri-capability.py --self-test

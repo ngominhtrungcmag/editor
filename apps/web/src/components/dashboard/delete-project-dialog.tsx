@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { For, Show, createSignal } from "solid-js";
 import { toast } from "somoto";
 import { removeDashboardProject } from "./shared";
-import { isTauriDesktop } from "@/projects";
+import { isLegacyDesktop } from "@/projects";
 
 import type { ProjectInfo } from "@/projects";
 
@@ -36,7 +36,7 @@ type DeleteProjectDialogProps = {
 export function DeleteProjectDialog(props: DeleteProjectDialogProps) {
   const [deleting, setDeleting] = createSignal(false);
   const multiple = () => props.projects.length > 1;
-  const forgetOnly = isTauriDesktop();
+  const forgetOnly = isLegacyDesktop();
 
   const confirm = async () => {
     const projects = props.projects;

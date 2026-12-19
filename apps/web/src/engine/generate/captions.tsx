@@ -15,8 +15,8 @@ import { assetName } from '@orbital/assets';
 import { toast } from 'somoto';
 
 import { appleTranscribe, cancelableAppleTool } from '@/lib/apple-ai';
-import { isTauriDesktop } from '@/lib/tauri-desktop';
-import { trackTauriOperation } from '@/projects/pending';
+import { isLegacyDesktop } from '@/lib/desktop';
+import { trackLegacyOperation } from '@/projects/pending';
 import { byokOnly } from '@/lib/byok-mode';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
@@ -47,9 +47,9 @@ function captionsName(library: AssetLibrary): string {
  * already being captioned is left to the run in flight.
  */
 export async function generateCaptions(world: World, scene: Entity, dir?: string): Promise<void> {
-	if (byokOnly() && isTauriDesktop()) {
+	if (byokOnly() && isLegacyDesktop()) {
 		try {
-			await trackTauriOperation(() => cancelableAppleTool('Transcribing with Apple AI', (signal) => captionScene(world, scene, dir, signal)));
+			await trackLegacyOperation(() => cancelableAppleTool('Transcribing with Apple AI', (signal) => captionScene(world, scene, dir, signal)));
 		} catch (error) {
 			toast.error(TITLE, { description: error instanceof Error ? error.message : String(error) });
 		}
@@ -71,7 +71,7 @@ async function captionScene(world: World, scene: Entity, dir?: string, signal?: 
 
 	try {
 		const local = byokOnly();
-		const sound = await encodeSceneAudio(world, scene, dir, local && isTauriDesktop() ? 'mp4' : 'ogg');
+		const sound = await encodeSceneAudio(world, scene, dir, local && isLegacyDesktop() ? 'mp4' : 'ogg');
 		if (local !== byokOnly()) throw new Error('The generation mode changed. Run Auto Captions again.');
 		let job: Job | undefined;
 		let transcript: { words: unknown[] }[];

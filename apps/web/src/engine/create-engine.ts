@@ -9,10 +9,9 @@ import { AssetSelection, DrawTool, GradientTool, Hud, Keys, MODIFIER_KEYS, Objec
 import { inputSystem } from './input/input-system';
 import { clearClipFrames, clearClipPeaks, clearMedia, clearPeaks, timelineSystem, TimelineSurface } from './timeline';
 import { clearObjectTrackOf, clearObjectTracks } from './object-mask';
-import { handleTauriCanvasKeyDown, pasteInto, redoEdit, shortcutSystem, undoCanvasShortcut } from './input/shortcuts';
+import { pasteInto, shortcutSystem } from './input/shortcuts';
 import { pastedMedia } from '@/lib/clipboard';
-import { isTauriDesktop } from '@/lib/tauri-desktop';
-import { isNativeWindowShortcut, tauriProjectBusy } from '@/projects/pending';
+import { isNativeWindowShortcut } from '@/projects/pending';
 
 import type { RuntimeWorld } from '@orbital/runtime';
 import type { CanvasPointerEvent, PointerEventType } from '@orbital/runtime';
@@ -124,7 +123,6 @@ class Engine {
 	private readonly onKeyDown = (event: KeyboardEvent) => {
 		if (isNativeWindowShortcut(event)) return;
 		if (isEditable(event.target)) return;
-		if (window.__orbitalWindowUi && isTauriDesktop() && handleTauriCanvasKeyDown(this.world, event)) return;
 
 		const keys = this.world.get(Keys)!;
 		const key = event.key.toLowerCase();
@@ -143,14 +141,6 @@ class Engine {
 		event.preventDefault();
 	}
 
-	private readonly onHistoryMenu = (event: WindowEventMap['tauri-edit-history']) => {
-		if (event.defaultPrevented || isEditable(document.activeElement)) return;
-		if (event.detail !== 'undo' && event.detail !== 'redo') return;
-		event.preventDefault();
-		if (tauriProjectBusy()) return;
-		(event.detail === 'redo' ? redoEdit : undoCanvasShortcut)(this.world);
-	}
-
 	/**
 	 * The paste ⌘V makes, with what it carries read while the event lasts.
 	 * Pastes into text fields belong to the field, and so do those a
@@ -159,7 +149,6 @@ class Engine {
 	private readonly onPaste = (event: ClipboardEvent) => {
 		if (
 			event.defaultPrevented
-			|| tauriProjectBusy()
 			|| event.target instanceof HTMLInputElement
 			|| event.target instanceof HTMLTextAreaElement
 			|| (event.target instanceof HTMLElement && event.target.isContentEditable)
@@ -186,6 +175,11 @@ class Engine {
 			// macOS never delivers the key-up of a key released while ⌘ is held
 			if (!MODIFIER_KEYS.has(stale)) keys.held.delete(stale);
 		}
+	};
+
+	private readonly onVisibilityChange = () => {
+		if (document.visibilityState === 'hidden') this.stop();
+		else this.start();
 	};
 
 	private readonly loop = (timestamp: number): void => {
@@ -245,7 +239,7 @@ class Engine {
 
 	private runSystems(): void {
 		inputSystem(this.world);
-		if (!tauriProjectBusy()) shortcutSystem(this.world);
+		shortcutSystem(this.world);
 		assetSystem(this.world);
 		playbackSystem(this.world);
 		motionSystem(this.world);
@@ -257,6 +251,7 @@ class Engine {
 
 	public start(): void {
 		if (this.running()) return;
+		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 		this.setRunning(true);
 		this.lastTimestamp = null;
 		this.rafId = requestAnimationFrame(this.loop);
@@ -285,12 +280,12 @@ class Engine {
 		window.addEventListener('pointerup', this.onPointerUp);
 		window.addEventListener('pointercancel', this.onPointerUp);
 		window.addEventListener('keydown', this.onKeyDown);
-		if (window.__orbitalWindowUi && isTauriDesktop()) {
-			window.addEventListener('tauri-edit-history', this.onHistoryMenu);
-		}
 		window.addEventListener('keyup', this.onKeyUp);
 		window.addEventListener('paste', this.onPaste);
 		window.addEventListener('blur', this.onBlur);
+		if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+			document.addEventListener('visibilitychange', this.onVisibilityChange);
+		}
 
 		this.resizeObserver.observe(canvas.parentElement!);
 	}
@@ -341,10 +336,12 @@ class Engine {
 		window.removeEventListener('pointerup', this.onPointerUp);
 		window.removeEventListener('pointercancel', this.onPointerUp);
 		window.removeEventListener('keydown', this.onKeyDown);
-		window.removeEventListener('tauri-edit-history', this.onHistoryMenu);
 		window.removeEventListener('keyup', this.onKeyUp);
 		window.removeEventListener('paste', this.onPaste);
 		window.removeEventListener('blur', this.onBlur);
+		if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+			document.removeEventListener('visibilitychange', this.onVisibilityChange);
+		}
 		this.resizeObserver.disconnect();
 	}
 }

@@ -3,17 +3,17 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { DapiError } from "@orbital/dapi";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 
-export const TAURI_MEDIA_BYTES = 4 * 1024 * 1024;
+export const LEGACY_MEDIA_BYTES = 4 * 1024 * 1024;
 
-export function checkTauriAudio(audio: Blob): void {
-  if (isTauriDesktop() && audio.size > TAURI_MEDIA_BYTES) {
+export function checkLegacyAudio(audio: Blob): void {
+  if (isLegacyDesktop() && audio.size > LEGACY_MEDIA_BYTES) {
     throw new DapiError("unsupported", "The extracted audio exceeds the 4 MiB transfer limit.");
   }
 }
 
-export async function readTauriAudioResult(response: Response): Promise<string> {
+export async function readLegacyAudioResult(response: Response): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return "";
   let bytes = 0;
@@ -24,7 +24,7 @@ export async function readTauriAudioResult(response: Response): Promise<string> 
       const { done, value } = await reader.read();
       if (done) return text + decoder.decode();
       bytes += value.byteLength;
-      if (bytes > TAURI_MEDIA_BYTES) {
+      if (bytes > LEGACY_MEDIA_BYTES) {
         await reader.cancel().catch(() => {});
         throw new DapiError("unsupported", "The audio result exceeds the 4 MiB transfer limit.");
       }

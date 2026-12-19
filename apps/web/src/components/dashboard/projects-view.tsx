@@ -32,7 +32,7 @@ import { DashboardSearchPanel } from "./search-bar";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { Icon } from "../ui/icon";
 import { track } from "@/lib/analytics";
-import { isDesktop, isTauriDesktop, openProjectWithPicker, projectKey, type ProjectInfo } from "@/projects";
+import { isDesktop, isLegacyDesktop, openProjectWithPicker, projectKey, type ProjectInfo } from "@/projects";
 
 import type { ProjectScope, ProjectSortOption } from "./types";
 
@@ -111,7 +111,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
       const found = await openProjectFromList(project);
       if (!found) return;
       track("project_opened");
-      if (!isTauriDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
+      if (!isLegacyDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
     } catch (error) {
       toast.error("Failed to open project", { description: (error as Error).message });
     }
@@ -133,7 +133,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
       const project = await createNewProject(scopeCollectionId(props.scope));
       if (!project) return;
       refetchProjects();
-      if (!isTauriDesktop()) openProject(project);
+      if (!isLegacyDesktop()) openProject(project);
     } catch (e) {
       toast.error("Failed to create project", { description: (e as Error).message });
     } finally {

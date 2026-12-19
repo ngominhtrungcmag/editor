@@ -40,6 +40,4 @@ out/
 skills-lock.json
 .agents
 .claude
-/rust/target/
-/packages/rust-bridge/generated/
 /scripts/benchmarks/.run-*/

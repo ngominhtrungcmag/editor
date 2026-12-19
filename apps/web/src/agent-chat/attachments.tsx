@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { RemoveButton } from "@/components/ui/remove-button";
 import { useProject } from "@/context/project";
 import { cx } from "@/lib/cva";
-import { finderChatFiles, isTauriDesktop } from "@/lib/tauri-desktop";
+import { finderChatFiles, isLegacyDesktop } from "@/lib/desktop";
 
 import { client, hasHost } from "./connection";
 import { activeChatId, draftKey } from "./store";
@@ -149,7 +149,7 @@ export function createDropZone(onDrop: (dropped: Attachment[]) => void) {
   let counter = 0;
   const [dragging, setDragging] = createSignal(false);
   let chatRevision = 0;
-  if (isTauriDesktop() && window.desktop?.platform === "darwin") {
+  if (isLegacyDesktop() && window.desktop?.platform === "darwin") {
     let project;
     try {
       project = useProject();

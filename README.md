@@ -105,6 +105,8 @@ Editing works both ways: change something on the canvas and the code updates; ch
 
 The desktop app includes command-line tools that let agents watch and listen to footage, edit it on a timeline, and render the result.
 
+The desktop distribution uses Electron as its only native host.
+
 ## Compositions as code
 
 A project is a folder of that JSX: `open` a folder once (`diffusion open <dir>` from a shell), then edit the files. Saving recompiles the entry file and mounts it directly into the editor's ECS.

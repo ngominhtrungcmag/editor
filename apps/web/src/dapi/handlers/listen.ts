@@ -4,13 +4,13 @@
 
 import { DapiError } from "@orbital/dapi";
 
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { uploadFile } from "@/lib/uploads";
 import { requireAssetType, resolveAsset } from "../lib/assets";
 import { audioFile } from "../lib/audio";
-import { checkTauriAudio, readTauriAudioResult } from "../lib/transfer-limit";
+import { checkLegacyAudio, readLegacyAudioResult } from "../lib/transfer-limit";
 import { apiError, requireSignIn } from "../lib/remote";
 
 import type { ToolHandler } from "../handler";
@@ -31,7 +31,7 @@ export const listen: ToolHandler<"listen"> = async ({ path, prompt, start, end }
 
   try {
     const audio = windowed ? await audioFile(asset, from, to) : await audioFile(asset);
-    checkTauriAudio(audio);
+    checkLegacyAudio(audio);
     ctx.signal.throwIfAborted();
     const media = await uploadFile(audio);
     const job = await runJob({ model: "qwen3.8-omni-flash", media, prompt }, () => {}, ctx.signal);
@@ -41,7 +41,7 @@ export const listen: ToolHandler<"listen"> = async ({ path, prompt, start, end }
     if (!file) throw new Error("The analysis returned nothing.");
     const response = await fetch(file.url, { signal: ctx.signal });
     if (!response.ok) throw new Error(`Could not download the analysis (${response.status})`);
-    const result = (await (isTauriDesktop() ? readTauriAudioResult(response) : response.text())).trim();
+    const result = (await (isLegacyDesktop() ? readLegacyAudioResult(response) : response.text())).trim();
     return windowed ? { result, start: from, end: to } : { result };
   } catch (error) {
     throw apiError(error);

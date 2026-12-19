@@ -29,7 +29,7 @@ import {
 } from '@orbital/runtime';
 
 import { loadProjectBundle } from '@/lib/db';
-import { compileProject, isDesktop, isTauriDesktop } from '@/projects';
+import { compileProject, isDesktop, isLegacyDesktop } from '@/projects';
 
 import type { RuntimeMode } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
@@ -51,9 +51,9 @@ export interface CaptureOptions {
  * remembered bundle answers off the desktop, where there is no compiler.
  */
 async function bundleFor(source: World, dir?: string): Promise<string> {
-	const tauri = isTauriDesktop();
-	if (tauri && !dir) throw new Error('The project folder is required to render on Tauri.');
-	if (dir && (tauri || isDesktop())) {
+	const legacy = isLegacyDesktop();
+	if (legacy && !dir) throw new Error('The project folder is required to render on Legacy.');
+	if (dir && (legacy || isDesktop())) {
 		const result = await compileProject(dir);
 		if (!result.ok) throw new Error(result.error);
 		return result.code;

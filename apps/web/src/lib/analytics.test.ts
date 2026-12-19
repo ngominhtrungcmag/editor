@@ -33,7 +33,7 @@ function production() {
   vi.stubGlobal("APP_VERSION", "test");
 }
 
-test.each(["native marker", "Tauri build mode"])("suppresses production renderer telemetry with %s", async (runtime) => {
+test.each(["native marker", "Legacy build mode"])("suppresses production renderer telemetry with %s", async (runtime) => {
   production();
   const invoke = vi.fn();
   vi.stubGlobal("document", {
@@ -43,9 +43,9 @@ test.each(["native marker", "Tauri build mode"])("suppresses production renderer
   });
   vi.stubGlobal("FileSystemHandle", class {});
   vi.stubGlobal("window", runtime === "native marker"
-    ? { __TAURI__: { core: { invoke } }, desktop: { platform: "darwin" } }
+    ? { __LEGACY__: { core: { invoke } }, desktop: { platform: "darwin" } }
     : { desktop: { platform: "darwin" } });
-  if (runtime === "Tauri build mode") vi.stubEnv("MODE", "tauri");
+  if (runtime === "Legacy build mode") vi.stubEnv("MODE", "legacy");
   vi.useFakeTimers();
 
   await import("../index");

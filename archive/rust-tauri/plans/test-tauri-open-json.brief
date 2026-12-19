@@ -1,5 +1,0 @@
-Codex gpt-6.2-sol strong high default profile, high risk moderate complexity due to authorization and pending edits. Read .squad/plans/tauri-project-open-json.md in full. Clean regenerated outputs from rollback verification. Files you own only apps/desktop-tauri/target/fix-open-json and apps/desktop-tauri/web. Use same verified scoped cargo clean --manifest-path apps/desktop-tauri/Cargo.toml --target-dir apps/desktop-tauri/target/fix-open-json and targeted Vite cleanup as previous successful run. Both absent prior to this build, ignored and untracked. Acceptance: verify absent. Preserve all other files. No rebuilds. Preserve all unrelated work. No commits. Report compactly.
-
-## Verification
-
-$ test ! -e apps/desktop-tauri/target/fix-open-json

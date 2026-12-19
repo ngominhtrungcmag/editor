@@ -32,8 +32,8 @@ import {
   deleteProject,
   forgetProject,
   isDesktop,
-  isTauriDesktop,
-  openTauriRecentProject,
+  isLegacyDesktop,
+  openLegacyRecentProject,
   listProjects,
   locateProject,
   projectsRevision,
@@ -603,7 +603,7 @@ export async function createNewProject(collectionId?: string): Promise<ProjectIn
  */
 export async function openProjectFromList(project: ProjectInfo, beforeSwitch?: (project: ProjectInfo) => Promise<void>): Promise<ProjectInfo | null> {
   if (!isDesktop()) return project;
-  if (isTauriDesktop()) return openTauriRecentProject(project, beforeSwitch);
+  if (isLegacyDesktop()) return openLegacyRecentProject(project, beforeSwitch);
 
   const current = await checkProject(project);
   if (current) return current;
@@ -636,7 +636,7 @@ export async function openProjectFromList(project: ProjectInfo, beforeSwitch?: (
  */
 export async function removeDashboardProject(project: ProjectInfo): Promise<void> {
   await deleteProject(project.dir);
-  if (isTauriDesktop()) return;
+  if (isLegacyDesktop()) return;
   forgetProjectBundle(project.id);
   track("project_deleted");
 }

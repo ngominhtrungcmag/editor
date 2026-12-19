@@ -1,9 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High complexity high risk retry. Last full smoke failed twice after synthetic manifest persisted: load fixture failed (module initialization rejected). Rust src/diagnostics.rs lacks two new failure codes for verifyImageRetry and verifyOfflineAudio in allowlist, runner too? Fix logging and underlying bugs. Do NOT finish until my interactive check passes: use squad-ask when smoke bundle ready, wait for my reply. Keep build intermediates until then. 
-## Files you own
-apps/desktop-tauri2, scripts/tauri2 only. Preserve all previous fixes, no commit.
-## Acceptance criteria
-Smoke fully working again incl new retry and stereo tests. Rebuild both if changed. Clean generated outputs after manager passes except production app.
-## Verification
-```
-node --test scripts/tauri2/launch.test.mjs scripts/tauri2/offline-audio.test.mjs
-```

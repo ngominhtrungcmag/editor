@@ -13,13 +13,11 @@ import { insertAssetsInNewScene } from "./new-scene";
 import { forgetAssetMedia } from "./timeline/media";
 import { forgetAssetPeaks } from "./timeline/peaks";
 import { mimeTypeToExtension } from "@/utils/media";
-import { projectMediaSource, tauriImportFor } from "@/projects/fs";
-import { trackTauriOperation } from "@/projects/pending";
 
 import type { Entity, World } from "koota";
 
 import type { Asset, AssetLibrary, ImportResult } from "@orbital/assets";
-import { importTauriClipboard, type ClipboardMedia } from "@/lib/clipboard";
+import type { ClipboardMedia } from "@/lib/clipboard";
 
 export { droppedFiles, pickFiles } from "@orbital/assets";
 
@@ -34,37 +32,8 @@ export async function saveAssetAs(asset: Pick<Asset, "handle" | "mimeType" | "pa
 
 /** Links files into the library at `folder` and reports whatever was skipped or refused. */
 export async function importFiles(
-  library: AssetLibrary, files: ReadonlyArray<File>, folder: string, placeFinderAsset?: (asset: Asset) => void,
+  library: AssetLibrary, files: ReadonlyArray<File>, folder: string, _placeFinderAsset?: (asset: Asset) => void,
 ): Promise<Asset[]> {
-  const importFile = tauriImportFor(library.fs);
-  if (importFile) {
-    if (!files.length) return [];
-    try {
-      return await trackTauriOperation(async () => {
-        const assets: Asset[] = [];
-        // The native import and its confirmation belong to one file at a time.
-        for (const file of files) {
-          try {
-            assets.push(...await importFile(file, async (source, beforeRegister) =>
-              reported(await library.import([source], {
-                folder,
-                name: file.name,
-                beforeRegister: beforeRegister && ((asset) => {
-                  beforeRegister();
-                  placeFinderAsset?.(asset);
-                }),
-              }))));;
-          } catch (error) {
-            toast.error(`Could not import ${file.name}`, { description: String(error) });
-          }
-        }
-        return assets;
-      });
-    } catch (error) {
-      toast.error("Could not import files", { description: String(error) });
-      return [];
-    }
-  }
   const report = await importFilesInto(library, files, folder);
 
   if (report.unnamed.length) {
@@ -87,41 +56,6 @@ function reported(result: ImportResult): Asset[] {
  * its own, so it is written into the project.
  */
 export async function importClipboard(library: AssetLibrary, media: ClipboardMedia, folder: string): Promise<Asset[]> {
-  if (tauriImportFor(library.fs)) {
-    if (media.tauriFiles) {
-      try {
-        return await trackTauriOperation(async () => {
-          const assets: Asset[] = [];
-          for (const result of await importTauriClipboard()) {
-            if (!result || typeof result !== "object" || !("name" in result) || typeof result.name !== "string") {
-              toast.error("Invalid native clipboard file");
-              continue;
-            }
-            try {
-              if ("error" in result && typeof result.error === "string") throw new Error(result.error);
-              if (!("path" in result) || typeof result.path !== "string" || result.path.startsWith("/")) {
-                throw new Error("Invalid native clipboard file");
-              }
-              const source = projectMediaSource("", result.path);
-              // Use the committed file name if the original cannot be represented as a library name.
-              // eslint-disable-next-line no-control-regex -- Control characters are invalid in library names.
-              const name = /^[^/\\:\x00-\x1f\x7f]+$/.test(result.name) && ![".", ".."].includes(result.name)
-                ? result.name : undefined;
-              assets.push(...reported(await library.import([source], { folder, name })));
-            } catch (error) {
-              toast.error(`Could not import ${result.name}`, { description: String(error) });
-            }
-          }
-          return assets;
-        });
-      } catch (error) {
-        toast.error("Could not paste clipboard files", { description: String(error) });
-        return [];
-      }
-    }
-    return importFiles(library, media.images.map((image) =>
-      new File([image], `Pasted image${mimeTypeToExtension(image.type)}`, { type: image.type })), folder);
-  }
   const assets = media.paths.length ? reported(await library.import(media.paths, { folder })) : [];
   for (const image of media.images) {
     try {
@@ -164,11 +98,8 @@ export async function replaceAssetSource(library: AssetLibrary, asset: Asset): P
   const [file] = await pickFiles({ multiple: false });
   if (!file) return null;
   try {
-    const importFile = tauriImportFor(library.fs);
-    const path = importFile ? null : library.fs.pathOf?.(file);
-    const relinked = importFile
-      ? await trackTauriOperation(() => importFile(file, (source) => library.relink(asset, source)))
-      : path ? await library.relink(asset, path) : null;
+    const path = library.fs.pathOf?.(file);
+    const relinked = path ? await library.relink(asset, path) : null;
     if (!relinked) return null;
     // The picture and the waveform the timeline is showing are of the file
     // it used to be.

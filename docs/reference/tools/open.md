@@ -34,7 +34,6 @@ Keep the folder out of cloud-synced locations: iCloud Drive (including a synced 
 
 Over MCP the app is already running, since that is what the connection is to; the tool only opens the folder, and `dir` must be absolute.
 
-On Tauri 2, opening a folder may prompt you to approve project access.
 
 ## Output
 

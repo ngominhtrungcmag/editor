@@ -4,7 +4,7 @@ import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 import { byokOnly } from "./byok-mode";
 import { mainBridge } from "./ipc";
-import { invokeTauriMain, isTauriDesktop } from "./tauri-desktop";
+import { invokeLegacyMain, isLegacyDesktop } from "./desktop";
 
 import type { Transcript } from "@orbital/assets";
 
@@ -85,13 +85,13 @@ type AppleTool =
 
 async function localApple<T>(tool: AppleTool, signal?: AbortSignal): Promise<T> {
   signal?.throwIfAborted();
-  const core = window.__TAURI__?.core;
+  const core = window.__LEGACY__?.core;
   if (!core) throw new Error(APPLE_OFF);
   const id = crypto.randomUUID();
-  const cancel = () => void invokeTauriMain(core, crypto.randomUUID(), "apple-ai:cancel", { id }).catch(() => {});
+  const cancel = () => void invokeLegacyMain(core, crypto.randomUUID(), "apple-ai:cancel", { id }).catch(() => {});
   signal?.addEventListener("abort", cancel, { once: true });
   try {
-    const reply = await invokeTauriMain(core, crypto.randomUUID(), "apple-ai:run", { id, tool });
+    const reply = await invokeLegacyMain(core, crypto.randomUUID(), "apple-ai:run", { id, tool });
     signal?.throwIfAborted();
     if (!reply.ok) throw new Error(reply.error);
     return reply.data as T;
@@ -119,7 +119,7 @@ export async function appleUpscale(file: Blob, scale: number, signal?: AbortSign
 
 /** The PNG with the background taken out, from an image's bytes. */
 export async function appleRemoveBackground(bytes: Uint8Array, mediaType: string, signal?: AbortSignal): Promise<Uint8Array> {
-  if (isTauriDesktop()) {
+  if (isLegacyDesktop()) {
     if (bytes.length > 50 * 1024 * 1024) throw new Error("The image exceeds the Apple AI input limit.");
     return decodeMedia((await localApple<{ bytes: string }>({
       tool: "removeBackground", bytes: encodeAppleMedia(bytes), mediaType,
@@ -147,7 +147,7 @@ export function toTranscript(segments: { start: number; end: number; text: strin
 
 /** The transcript of audio, on this Mac; main refuses unless Apple is on. */
 export async function appleTranscribe(file: Blob, locale?: string, signal?: AbortSignal): Promise<Transcript> {
-  if (isTauriDesktop()) {
+  if (isLegacyDesktop()) {
     if (file.size > 128 * 1024 * 1024) throw new Error("The audio exceeds the Apple AI input limit.");
     const bytes = encodeAppleMedia(new Uint8Array(await file.arrayBuffer()));
     const { segments } = await localApple<{ segments: Parameters<typeof toTranscript>[0] }>({

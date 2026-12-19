@@ -10,8 +10,8 @@ import { useCommand, useCommands } from "@/context/commands";
 import { useSelection } from "@/engine/hooks";
 import { detectClipSilences, removeSilences, silenceTargets } from "@/engine/silence/remove";
 import { ActionBar, ActionBarCancel, ActionBarConfirm, ActionBarTarget } from "@/components/canvas/action-bar";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
-import { trackTauriOperation } from "@/projects/pending";
+import { isLegacyDesktop } from "@/lib/desktop";
+import { trackLegacyOperation } from "@/projects/pending";
 
 import type { Entity } from "koota";
 import type { ClipSilences } from "@/engine/silence/remove";
@@ -78,8 +78,8 @@ function useRemoveSilence() {
       removeSilences(world, found);
     };
 
-    if (!isTauriDesktop()) return remove();
-    await trackTauriOperation(remove).catch((error: unknown) => {
+    if (!isLegacyDesktop()) return remove();
+    await trackLegacyOperation(remove).catch((error: unknown) => {
       reportFailure("Silence removal failed:", error);
     });
   };

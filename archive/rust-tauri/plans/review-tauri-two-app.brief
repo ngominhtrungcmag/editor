@@ -1,8 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High risk high complexity. Read .squad/plans/tauri2-parallel.md. Review actual independent host changes against original using diff -ru excluding generated outputs. 
-## Files you own
-None, read-only.
-## Acceptance criteria
-Inspect origin, IPC and private data isolation, auth, renderer adapter, production vs smoke safety, critical regressions. Manager runs GUI separately. Report only actionable findings and verdict with file/line.
-## Verification
-Read changes only, no builds or edits.
-Retry focus: verify the 4 prior findings from .squad/workers/review-tauri-two-app-20261215-144935.md resolved plus spot-check v2-only browser gate/audio adapter and production isolation. Manager passed full packaged workflow (including decoded audio/MP4 pixels and screenshot) and all 72 tests. Keep review concise and bounded. No editing.

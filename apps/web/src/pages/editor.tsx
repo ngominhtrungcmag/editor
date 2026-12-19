@@ -22,14 +22,12 @@ import { attachLibrary, isLibraryFile } from '@/engine/library';
 import { attachProjectConfig, isProjectConfigFile } from '@/engine/project-config';
 import { loadProjectBundle, rememberProjectBundle } from '@/lib/db';
 import { isCacheFile } from '@orbital/assets';
-import { useBeforeLeave } from '@solidjs/router';
-import { blockTauriProjectShortcut, drainTauriProject, registerTauriDrain, settleTauriOperations, tauriProjectBusy, withTauriProjectTransition } from '@/projects/pending';
-import { createEditWriter, loadTauriProject } from '@/projects/edits';
-import { compileProject, isTauriDesktop, isWindowsDesktop, refreshProject, watchProject } from '@/projects/host';
+import { createEditWriter, loadProject as loadProjectFromDisk } from '@/projects/edits';
+import { isWindowsDesktop, refreshProject, watchProject } from '@/projects/host';
 import { captureProjectCover } from '@/projects/cover';
 import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
-import { recoverByokJobs, recoverySummary, watchByokEnabled } from "@/lib/byok";
+import { recoverByokJobs, recoverySummary } from "@/lib/byok";
 
 import type { Mount } from '@orbital/reconciler';
 import type { EditWriter } from '@/projects/edits';
@@ -44,27 +42,6 @@ export function EditorPage() {
   const project = useProject();
   const world = useWorld();
   const engine = useEngineContext();
-  const tauri = isTauriDesktop();
-
-  if (tauri) {
-    watchByokEnabled();
-    window.addEventListener('keydown', blockTauriProjectShortcut, true);
-    window.addEventListener('paste', blockTauriProjectShortcut, true);
-    onCleanup(() => {
-      window.removeEventListener('keydown', blockTauriProjectShortcut, true);
-      window.removeEventListener('paste', blockTauriProjectShortcut, true);
-    });
-  }
-
-  useBeforeLeave((event) => {
-    if (!tauri || !project.dir()) return;
-    event.preventDefault();
-    void withTauriProjectTransition(async () => {
-      await drainTauriProject();
-      event.retry(true);
-    }).catch((error) => toast.error('Could not leave project', { description: String(error) }));
-  });
-
   // Once per mount: recover BYOK jobs bound to the open project's library.
   let recovered = false;
   let editorAlive = true;
@@ -93,15 +70,12 @@ export function EditorPage() {
     let unlisten: (() => void) | undefined;
     let disposed = false;
     let generation = 0;
-    let editRevision = 0;
     const recoveryToast = `project-write-recovery:${dir}`;
 
     // The library first: a mounted project's `src` values name its assets.
     const library = attachLibrary(world, dir);
-    const unregisterLibrary = tauri ? registerTauriDrain(() => library.flush(true)) : undefined;
     // The project's own settings (package.json `diffusion`), next to the scene.
-    let config = tauri ? undefined : attachProjectConfig(world, dir);
-    let configChanged = false;
+    let config = attachProjectConfig(world, dir);
 
     const unmount = (discardEdits = false): void => {
       // Before the entities go: what the editor changed is still owed to the
@@ -131,7 +105,6 @@ export function EditorPage() {
       writer = createEditWriter(dir, world);
       const editor = getDocumentEditor(world);
       unlisten = editor.onEdit((edit) => {
-        if (tauri) editRevision++;
         writer?.push(edit);
       });
       // A mount comes from the file: edits recorded against the document it
@@ -139,28 +112,19 @@ export function EditorPage() {
       getEditHistory(world).reset();
     };
 
-    const loadProject = async (current: number, discardRevision?: number): Promise<void> => {
-      const revision = editRevision;
-      const discardEdits = discardRevision === revision;
-      const isCurrent = () => !disposed && current === generation && (!tauri || project.dir() === dir);
-      const compiling = tauri
-        ? loadTauriProject(dir, writer, discardEdits, isCurrent, async () => {
-          const refresh = configChanged;
-          configChanged = false;
-          const settings = refresh || !config
-            ? (config ??= attachProjectConfig(world, dir, false)).load()
-            : undefined;
-          await Promise.all([library.load(), settings, refresh ? project.refresh() : undefined]);
-        })
-        : compileProject(dir);
-      const loading = tauri ? undefined : library.load();
+    const loadEditorProject = async (current: number, discardEdits = false): Promise<void> => {
+      const isCurrent = () => !disposed && current === generation;
+      const compiling = loadProjectFromDisk(dir, writer, discardEdits, isCurrent, async () => {
+        await Promise.all([library.load(), config.load()]);
+      });
+      const loading = library.load();
 
       // First open only: the bundle the last session mounted, straight from
       // the app's database, goes on the stage while the compile chews
       // through the sources — unless the compile wins the race outright. A
       // bundle the sources have outgrown can fail against today's assets;
       // the compile that is already running replaces it either way.
-      if (!tauri && current === 1) {
+      if (current === 1) {
         // Neither arm may reject: the loser would be an unhandled rejection,
         // and the compile's real failure is dealt with below.
         const cached = await Promise.race([
@@ -186,7 +150,7 @@ export function EditorPage() {
           duration: Infinity,
           description: 'Some changes could not be saved. You can keep them or discard unsaved source edits and retry the other writes.',
           cancel: { label: 'Keep edits', onClick: () => {} },
-          action: { label: 'Discard source edits', onClick: () => load(editRevision) },
+          action: { label: 'Discard source edits', onClick: () => load(true) },
         });
         return;
       }
@@ -197,30 +161,23 @@ export function EditorPage() {
         toast.error('Project failed to compile', { description: result.error });
         return;
       }
-      if (tauri && revision !== editRevision) {
-        load();
-        return;
-      }
-
       try {
         applyBundle(result.code, discardEdits);
         // What an export renders a second time, and the next open's head
         // start (see `rememberProjectBundle`) — recorded only once it has
         // actually mounted, so the record never runs ahead of the canvas.
-        if (!tauri) {
-          rememberProjectBundle(untrack(project.id), result.code).catch((error) =>
-            console.error('[projects] could not save the bundle', error));
-        }
+        rememberProjectBundle(untrack(project.id), result.code).catch((error) =>
+          console.error('[projects] could not save the bundle', error));
       } catch (error) {
         console.error('[projects] render failed:', error);
         toast.error('Project failed to render', { description: (error as Error).message });
       }
     };
 
-    const load = (discardRevision?: number): void => {
+    const load = (discardEdits = false): void => {
       const current = ++generation;
-      const run = () => disposed || current !== generation ? Promise.resolve() : loadProject(current, discardRevision);
-      (tauri ? withTauriProjectTransition(run) : run()).catch((error) => {
+      const run = () => disposed || current !== generation ? Promise.resolve() : loadEditorProject(current, discardEdits);
+      run().catch((error) => {
         console.error('[projects] load failed:', error);
         toast.error('Project failed to load', { description: (error as Error).message });
       });
@@ -234,39 +191,27 @@ export function EditorPage() {
     const unwatch = watchProject(dir, (paths) => {
       const changed = paths.filter((path) => !isCacheFile(path));
       const source = changed.filter((path) => !isLibraryFile(path));
-      const reload = source.length > 0 || (tauri && changed.some(isLibraryFile));
-      if (!tauri && changed.some(isLibraryFile)) library.load();
+      const reload = source.length > 0;
+      if (changed.some(isLibraryFile)) library.load();
       if (!reload) return;
       // package.json is the config and the record (`main`, `displayName`)
       // in one, so a hand edit to it reloads both; the app's own config
       // writes never reach here (main keeps them from the watcher).
       if (source.some(isProjectConfigFile)) {
-        if (tauri) configChanged = true;
-        else {
-          config?.load();
-          project.refresh();
-        }
+        config?.load();
+        project.refresh();
       }
       load();
     });
 
     onCleanup(() => {
       disposed = true;
-      if (tauri) toast.dismiss(recoveryToast);
       captureProjectCover(dir, engine.snapshot());
-      if (!tauri || project.dir() === dir) refreshProject(dir);
+      refreshProject(dir);
       unwatch();
       unmount();
       config?.dispose();
-      if (unregisterLibrary) {
-        void settleTauriOperations().then(async () => {
-          await library.dispose();
-          await library.flush(true);
-          unregisterLibrary();
-        }).catch(() => {});
-      } else {
-        library.dispose();
-      }
+      library.dispose();
     });
   });
 
@@ -322,7 +267,7 @@ export function EditorPage() {
 
   return (
     <div
-      inert={tauri && (!project.dir() || tauriProjectBusy())}
+      inert={false}
       class="bg-sidebar h-screen w-full overflow-hidden grid pt-(--titlebar-height)"
       classList={{
         'grid-cols-[1fr]': !uiVisible(),

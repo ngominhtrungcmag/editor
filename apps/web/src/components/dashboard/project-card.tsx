@@ -5,7 +5,6 @@
 import { For, Show, batch, createResource, createSignal } from "solid-js";
 import { toast } from "somoto";
 
-import { forgetClearedChats } from "@/agent-chat/store";
 
 import {
   ContextMenu,
@@ -23,9 +22,7 @@ import { TextField, TextFieldInput } from "@/components/ui/text-field";
 import { track } from "@/lib/analytics";
 import { listEditors, openInEditor, revealPath, type EditorInfo } from "@/lib/shell";
 import {
-  clearProjectChatHistory,
   duplicateProject,
-  isTauriDesktop,
   isWindowsDesktop,
   listCollections,
   moveProjectsToCollection,
@@ -116,27 +113,6 @@ export function DashboardProjectCard(props: DashboardProjectCardProps) {
     }
   };
 
-  const [clearingHistory, setClearingHistory] = createSignal(false);
-
-  const handleClearChatHistory = async () => {
-    if (multiple() || clearingHistory()) return;
-    const project = props.project;
-    setClearingHistory(true);
-    try {
-      const result = await clearProjectChatHistory(project);
-      if (!result) return;
-      forgetClearedChats(project.id, result.removed);
-      if (result.failed) {
-        toast.error("Could not clear all chat history", { description: `Chats remaining after a deletion error: ${result.failed}` });
-      } else {
-        toast.success("Chat history cleared");
-      }
-    } catch (error) {
-      toast.error("Could not clear chat history", { description: (error as Error).message });
-    } finally {
-      setClearingHistory(false);
-    }
-  };
 
   const handleRenameInput = (event: InputEvent & { currentTarget: HTMLInputElement }) => {
     setRenameDraft(event.currentTarget.value);
@@ -243,7 +219,7 @@ export function DashboardProjectCard(props: DashboardProjectCardProps) {
                 <MoveToMenu projects={props.targets} />
                 <ContextMenuSeparator class="my-2" />
                 <ContextMenuItem onSelect={props.onDelete}>
-                  {isTauriDesktop() ? "Remove from List" : `Delete ${props.targets.length} projects`}
+                  {`Delete ${props.targets.length} projects`}
                 </ContextMenuItem>
               </>
             }
@@ -263,10 +239,7 @@ export function DashboardProjectCard(props: DashboardProjectCardProps) {
             <ContextMenuItem onSelect={handleDuplicate}>Duplicate</ContextMenuItem>
             <MoveToMenu projects={props.targets} />
             <ContextMenuSeparator class="my-2" />
-            <Show when={isTauriDesktop()}>
-              <ContextMenuItem disabled={clearingHistory()} onSelect={handleClearChatHistory}>Clear Chat History</ContextMenuItem>
-            </Show>
-            <ContextMenuItem onSelect={props.onDelete}>{isTauriDesktop() ? "Remove from List" : "Delete"}</ContextMenuItem>
+            <ContextMenuItem onSelect={props.onDelete}>Delete</ContextMenuItem>
           </Show>
         </ContextMenuContent>
       </ContextMenuPortal>

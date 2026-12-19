@@ -1,4 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High risk media followup. Files you own: previous web worker files only. dev-tauri-host now returns {id,name,mtime} in file:transfer payload with mtime milliseconds. Preserve this via File.lastModified in receiveFile for stable import identity, validate numeric, test. Update README with any limitations like macOS focus, prerequisites CMake, Ninja and unsupported platforms. No other changes. 
-Acceptance: targeted tests and typecheck.
-## Verification
-$ git diff --check d049cd1

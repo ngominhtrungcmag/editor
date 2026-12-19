@@ -1,4 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High risk read-only early integration review. Files you own: none. Read plan. Compare 3 worktrees under .squad/worktrees/editor-2151306211/: dev-tauri-host/apps/desktop-tauri (still debugging CEF startup; skip main.rs), dev-tauri-web diff d049cd1 and dev-tauri-gates diff 240bc55. Check IPC shape, security, fallback, queue and actual project flow for material blockers. Keep concise and focused, no edits. 
-Acceptance: actionable file:line findings only with verdict.
-## Verification
-$ test -f .squad/worktrees/editor-2151306211/dev-tauri-host/apps/desktop-tauri/src/bridge.rs

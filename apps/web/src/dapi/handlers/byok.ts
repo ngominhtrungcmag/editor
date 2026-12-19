@@ -9,9 +9,9 @@
 import { getLibrary } from "@orbital/runtime";
 import { BYOK_JOB_PREFIX, DapiError, generatedPath } from "@orbital/dapi";
 
-import { isTauriDesktop } from "@/lib/tauri-desktop";
-import { trackTauriOperation } from "@/projects/pending";
-import { destination, importPaidTauriFile, storeAt } from "../lib/outputs";
+import { isLegacyDesktop } from "@/lib/desktop";
+import { trackLegacyOperation } from "@/projects/pending";
+import { destination, importPaidLegacyFile, storeAt } from "../lib/outputs";
 
 import type { ByokImportRequest, ByokImportedFile, ByokTarget } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
@@ -22,8 +22,8 @@ const paidExtensions = new Map([
 
 /** The target for a BYOK job, settled before the paid request: bad paths fail here, not after the provider has billed. */
 export async function byokTarget({ output }: { output?: string }, ctx: ToolContext): Promise<ByokTarget> {
-  if (isTauriDesktop() && output !== undefined) {
-    throw new DapiError("invalid-input", "Paid jobs on Tauri require the default project library destination.");
+  if (isLegacyDesktop() && output !== undefined) {
+    throw new DapiError("invalid-input", "Paid jobs on Legacy require the default project library destination.");
   }
   const target = destination(output, ctx.session());
   if (target.kind === "disk") return target;
@@ -36,12 +36,12 @@ export async function byokTarget({ output }: { output?: string }, ctx: ToolConte
 
 /** Stores a job's files in the library of `projectDir`, and only of that project: any other open project is a `no-project` error. */
 export async function byokImport(request: ByokImportRequest, ctx: ToolContext): Promise<ByokImportedFile[]> {
-  return isTauriDesktop()
-    ? trackTauriOperation(() => importFiles(request, ctx, true))
+  return isLegacyDesktop()
+    ? trackLegacyOperation(() => importFiles(request, ctx, true))
     : importFiles(request, ctx, false);
 }
 
-async function importFiles(request: ByokImportRequest, ctx: ToolContext, tauri: boolean): Promise<ByokImportedFile[]> {
+async function importFiles(request: ByokImportRequest, ctx: ToolContext, legacy: boolean): Promise<ByokImportedFile[]> {
   const { jobId, projectDir, path, files } = request;
   const open = () => {
     const session = ctx.session();
@@ -53,7 +53,7 @@ async function importFiles(request: ByokImportRequest, ctx: ToolContext, tauri: 
   const session = open();
   const library = getLibrary(session.world);
   const dir = session.project.dir();
-  if (tauri) {
+  if (legacy) {
     const { projectId, provider, input } = request;
     const id = jobId.slice(BYOK_JOB_PREFIX.length);
     if (provider === "apple" || !projectId || path !== null || !jobId.startsWith(BYOK_JOB_PREFIX) ||
@@ -77,7 +77,7 @@ async function importFiles(request: ByokImportRequest, ctx: ToolContext, tauri: 
     const imported: ByokImportedFile[] = [];
     for (const [index, file] of entries.entries()) {
       checkProject();
-      const asset = await importPaidTauriFile(
+      const asset = await importPaidLegacyFile(
         library,
         new File([file.bytes as BlobPart], file.name, { type: file.mediaType }),
         { projectDir, projectId, jobId: id, index, count: entries.length },

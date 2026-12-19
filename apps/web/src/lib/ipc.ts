@@ -12,7 +12,7 @@ import type {
   MainRequestChannel,
   MainRequestMap,
 } from "@desktop-host/main-channels";
-import { isTauriDesktop } from "./tauri-desktop";
+import { isLegacyDesktop } from "./desktop";
 
 /** The reason (BYOK) or DapiError code main attached to a failed call, if any. */
 export function errorCode(error: unknown): string | undefined {
@@ -50,8 +50,8 @@ class MainBridge {
 
     window.desktop.on(MAIN_WIRE.EVENT, (payload) => {
       const channel = (payload as { channel?: string }).channel;
-      if (isTauriDesktop() && (channel === "auth:tauri-ready" || channel === MAIN_CHANNELS.CHECKOUT_CALLBACK)) {
-        const auth = channel === "auth:tauri-ready";
+      if (isLegacyDesktop() && (channel === "auth:legacy-ready" || channel === MAIN_CHANNELS.CHECKOUT_CALLBACK)) {
+        const auth = channel === "auth:legacy-ready";
         const handler = this.eventHandlers.get(auth ? MAIN_CHANNELS.AUTH_CALLBACK : MAIN_CHANNELS.CHECKOUT_CALLBACK);
         if (handler) {
           const take = auth ? MAIN_CHANNELS.AUTH_GET_PENDING_CALLBACK : MAIN_CHANNELS.CHECKOUT_GET_PENDING_CALLBACK;

@@ -1,7 +1,7 @@
 {
   "name": "@orbital/web",
   "private": true,
-  "version": "0.216.1-beta.1",
+  "version": "0.216.1-beta.2",
   "license": "MPL-2.0",
   "type": "module",
   "scripts": {
@@ -14,8 +14,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@orbital/agent-chat": "*",
     "@diffusionstudio/api-contract": "^0.5.0",
+    "@kobalte/core": "^0.13.11",
+    "@orbital/agent-chat": "*",
     "@orbital/assets": "*",
     "@orbital/dapi": "*",
     "@orbital/encoder": "*",
@@ -23,9 +24,7 @@
     "@orbital/koota-solid": "*",
     "@orbital/reconciler": "*",
     "@orbital/runtime": "*",
-    "@orbital/rust-bridge": "*",
     "@orbital/sam2": "*",
-    "@kobalte/core": "^0.13.11",
     "@sentry/solid": "^10.51.0",
     "@solid-primitives/keyboard": "^1.3.3",
     "@solid-primitives/pointer": "^0.3.3",

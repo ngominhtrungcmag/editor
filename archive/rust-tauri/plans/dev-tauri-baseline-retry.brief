@@ -1,5 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High complexity moderate risk. Resume after user authorized desktop loopback. Read full .squad/plans/phase2-tauri.md including Follow-up, original .squad/plans/dev-tauri-baseline.brief and Runbook. Both manager desktop socket controls passed now. Do NOT repeat sandbox socket checks. Prepare reproducible actual production capability harness now. If sandbox blocks desktop, give me exact safe commands to execute manually via squad question or report, with cleanup, keep harness. Use isolated project copies and profile, no secrets or access to real user projects, no outbound traffic. 
-Files you own: original task files only. 
-Acceptance: preserve historical evidence, add explicit two-round limit to ADR, then probe per plan and proceed through baseline only if capable. No commits.
-## Verification
-$ git diff --check

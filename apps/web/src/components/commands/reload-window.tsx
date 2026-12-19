@@ -5,18 +5,18 @@
 import { onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
 import { useCommand } from "@/context/commands";
-import { isTauriDesktop } from "@/projects/host";
-import { drainTauriProject, withTauriProjectTransition } from "@/projects/pending";
+import { isLegacyDesktop } from "@/projects/host";
+import { drainLegacyProject, withLegacyProjectTransition } from "@/projects/pending";
 
 /** Loads the window again, for when it is stuck; the project reopens from disk. */
 export function ReloadWindowCommand() {
   const run = () => {
-    if (!isTauriDesktop()) {
+    if (!isLegacyDesktop()) {
       window.location.reload();
       return;
     }
-    void withTauriProjectTransition(async () => {
-      await drainTauriProject();
+    void withLegacyProjectTransition(async () => {
+      await drainLegacyProject();
       window.location.reload();
     }).catch((error) => toast.error("Could not reload app", { description: String(error) }));
   };
@@ -32,7 +32,7 @@ export function ReloadWindowCommand() {
     run,
   });
 
-  onMount(() => window.addEventListener("tauri-reload-requested", run));
-  onCleanup(() => window.removeEventListener("tauri-reload-requested", run));
+  onMount(() => window.addEventListener("legacy-reload-requested", run));
+  onCleanup(() => window.removeEventListener("legacy-reload-requested", run));
   return null;
 }

@@ -6,8 +6,7 @@
 import { getDocumentEditor } from '@/engine/editor';
 import { toast } from 'somoto';
 
-import { compileProject, isTauriDesktop, registerProjectEditSaver, writeProject } from './host';
-import { drainTauriProject, registerTauriDrain, tauriProjectSwitching } from './pending';
+import { compileProject, registerProjectEditSaver, writeProject } from './host';
 
 import type { EntityEdit, InsertEdit, MoveEdit, RemoveEdit, UnrollEdit, VariableEdit } from '@/engine/editor';
 import type { CompileResult, ProjectInfo, SourceEdit, WriteResult } from './host';
@@ -23,8 +22,7 @@ const DEBOUNCE = 120;
 class EditWriter {
 	private dir: string;
 	private readonly world: World;
-	private readonly unregisterSave?: () => void;
-	private readonly unregisterDrain?: () => void;
+	private readonly unregisterSave: () => void;
 
 	// Unrolls first: everything else addressed to what a loop rendered is
 	// addressed to the copies the unroll makes. Then inserts, in the order
@@ -61,15 +59,12 @@ class EditWriter {
 	public constructor(dir: string, world: World) {
 		this.dir = dir;
 		this.world = world;
-		if (isTauriDesktop()) {
-			this.unregisterSave = registerProjectEditSaver(dir, (save) => this.saveWithEdits(save));
-			this.unregisterDrain = registerTauriDrain(this.drain);
-		}
+		this.unregisterSave = registerProjectEditSaver(dir, (save) => this.saveWithEdits(save));
 	}
 
 	/** Records an edit; the write follows once edits stop arriving. */
 	public push(edit: EntityEdit): void {
-		if (this.disposed || (this.unregisterSave && tauriProjectSwitching())) return;
+		if (this.disposed) return;
 
 		if (edit.kind === 'unroll') {
 			this.unrolls.set(edit.source, edit);
@@ -113,24 +108,25 @@ class EditWriter {
 	/** Writes what is pending and stops. */
 	public dispose(discardEdits = false): void {
 		if (this.disposed) return;
-		if (this.unregisterSave) {
-			this.unregisterSave();
-			this.disposed = true;
-			const release = () => this.unregisterDrain?.();
-			// Until the write settles, a close request still owes these edits to disk.
-			void this.drain().then(release, () => {
-				if (discardEdits) release();
-			});
-			return;
-		}
+		this.unregisterSave();
 		clearTimeout(this.timer);
+		if (discardEdits) {
+			this.unrolls.clear();
+			this.inserts.clear();
+			this.moves.clear();
+			this.pending.clear();
+			this.texts.clear();
+			this.removes.clear();
+			this.variables.clear();
+			this.writeError = undefined;
+		}
 		// The last edits still belong in the file, even though the entities
 		// they came from are on their way out.
 		this.flush();
 		this.disposed = true;
 	}
 
-	/** Finishes queued Tauri writes, including any batch already in flight. */
+	/** Finishes queued Legacy writes, including any batch already in flight. */
 	public drain = async (): Promise<void> => {
 		for (;;) {
 			if (this.writeError) throw this.writeError;
@@ -298,27 +294,18 @@ class EditWriter {
 		this.texts = heldTexts;
 		this.removes = heldRemoves;
 
-		if (this.unregisterSave) {
-			this.writing = writeProject(this.dir, edits)
-				.then((result) => {
-					if (result.error) throw new Error(result.error);
-					if (result.skipped.length) throw new Error(`The project host skipped ${result.skipped.length} source edit(s).`);
-					this.report(result);
-				})
-				.catch((error: unknown) => {
-					// A failed batch may have partly reached disk. Replaying it could overwrite a conflict.
-					this.writeError = new Error(message(error));
-					toast.error('Could not write to the project', { description: this.writeError.message });
-				})
-				.finally(() => { this.writing = undefined; });
-			return;
-		}
-
-		writeProject(this.dir, edits)
-			.then((result) => this.report(result))
+		this.writing = writeProject(this.dir, edits)
+			.then((result) => {
+				if (result.error) throw new Error(result.error);
+				if (result.skipped.length) throw new Error(`The project host skipped ${result.skipped.length} source edit(s).`);
+				this.report(result);
+			})
 			.catch((error: unknown) => {
-				toast.error('Could not write to the project', { description: message(error) });
-			});
+				// A failed batch may have partly reached disk. Replaying it could overwrite a conflict.
+				this.writeError = new Error(message(error));
+				toast.error('Could not write to the project', { description: this.writeError.message });
+			})
+			.finally(() => { this.writing = undefined; });
 	}
 
 	/**
@@ -361,7 +348,7 @@ class EditWriter {
 			toast.error('Could not write to the project', { description: result.error });
 		}
 
-		if (this.disposed && !this.unregisterSave) return;
+		if (this.disposed) return;
 		const ids = result.ids ?? {};
 		const editor = this.disposed ? undefined : getDocumentEditor(this.world);
 		editor?.restamp(ids);
@@ -430,7 +417,7 @@ class EditWriter {
 		this.inflight = new Set();
 
 		// What was held back has its names now.
-		if (!this.disposed && (this.inserts.size || this.moves.size || this.pending.size || this.texts.size || this.removes.size || (this.unregisterSave && (this.unrolls.size || this.variables.size)))) this.schedule();
+		if (!this.disposed && (this.inserts.size || this.moves.size || this.pending.size || this.texts.size || this.removes.size || this.unrolls.size || this.variables.size)) this.schedule();
 	}
 }
 
@@ -457,7 +444,7 @@ export function createEditWriter(dir: string, world: World): EditWriter {
 }
 
 /** Compiles the approved snapshot before the editor reads its project files. */
-export async function loadTauriProject(
+export async function loadProject(
 	dir: string,
 	writer: EditWriter | undefined,
 	discardEdits: boolean,
@@ -465,7 +452,7 @@ export async function loadTauriProject(
 	loadApprovedFiles: () => Promise<void>,
 ): Promise<CompileResult | 'unsaved-edits' | undefined> {
 	try {
-		await drainTauriProject(discardEdits ? writer?.drain : undefined);
+		if (!discardEdits) await writer?.drain();
 	} catch {
 		return isCurrent() ? 'unsaved-edits' : undefined;
 	}
@@ -475,5 +462,7 @@ export async function loadTauriProject(
 	if (result.ok) await loadApprovedFiles();
 	return result;
 }
+
+export const loadLegacyProject = loadProject;
 
 export type { EditWriter };

@@ -9,7 +9,7 @@ import { Project } from "@orbital/runtime";
 import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
 import { rememberProject } from "@/lib/db";
-import { isTauriDesktop, tauriProjectRequest } from "@/lib/tauri-desktop";
+import { isLegacyDesktop, legacyProjectRequest } from "@/lib/desktop";
 import { openProjectFolder } from "@/projects";
 import { projectRoute } from "@/hooks/use-project-route";
 import { useFullscreenState } from "@/hooks/use-fullscreen-state";
@@ -74,7 +74,7 @@ export function EditorApiProvider(props: { children: JSX.Element }) {
     const session = { world, project, engine };
     setEditorSession(session);
     onCleanup(() => setEditorSession(null));
-    if (!isTauriDesktop()) return;
+    if (!isLegacyDesktop()) return;
 
     if (editorSession() === session) activateDashboardChat();
 
@@ -84,7 +84,7 @@ export function EditorApiProvider(props: { children: JSX.Element }) {
       const id = project.id();
       // DAPI opens from the native host. The old renderer is gone by the
       // time the switch completes, so update Recent from the active editor.
-      void tauriProjectRequest("projects:current", undefined).then(async (info) => {
+      void legacyProjectRequest("projects:current", undefined).then(async (info) => {
         if (info?.id === id && info.dir === dir) await rememberProject(info);
       }).catch(() => console.error("Could not update recent projects."));
     }

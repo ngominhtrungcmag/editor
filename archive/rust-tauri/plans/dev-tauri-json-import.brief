@@ -1,5 +1,0 @@
-Codex gpt-6.2-sol strong high default profile, high risk moderate complexity due to authorization and pending edits. Read .squad/plans/tauri-project-open-json.md in full. Fix only lone escaped surrogate JSON compatibility finding from .squad/workers/review-tauri-project-open-json-result-20261214-234410.md. Keep strict JSON syntax errors and JSON.parse with original text. Prefer serde_json syntax-only validation (e.g. deserialize_ignored_any via serde if needed, respect nesting), no lossy conversion. Own native-compile/src/modules.rs, native-compile/tests/contracts.rs, native-compile/Cargo.toml and apps/desktop-tauri/Cargo.lock if required. Acceptance: valid escaped lone surrogate evaluates identically to JS, invalid JSON rejected, compiler tests pass. Use --offline. No other changes. Preserve all unrelated work. No commits. Report compactly.
-
-## Verification
-
-$ cargo test --manifest-path apps/desktop-tauri/native-compile/Cargo.toml --target-dir apps/desktop-tauri/target/fix-open-json

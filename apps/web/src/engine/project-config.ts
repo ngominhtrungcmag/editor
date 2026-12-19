@@ -27,8 +27,7 @@ import { Source } from '@orbital/runtime';
 import { parseSource } from '@orbital/jsx';
 import { useTrait, useWorld } from '@orbital/koota-solid';
 
-import { isTauriDesktop, readProjectConfig, writeProjectConfig } from '@/projects/host';
-import { registerTauriDrain } from '@/projects/pending';
+import { readProjectConfig, writeProjectConfig } from '@/projects/host';
 import { ProjectConfig as ProjectConfigTrait } from './traits';
 
 import type { VideoCodec, AudioCodec } from 'mediabunny';
@@ -151,7 +150,6 @@ export class ProjectConfig {
 	private readonly dir: string;
 	private raw: Record<string, unknown> = {};
 	private disposed = false;
-	private readonly unregisterDrain?: () => void;
 	private pending?: Record<string, unknown>;
 	private writing?: Promise<void>;
 	private readonly exports = createSignal<Record<string, ExportConfig>>({});
@@ -161,7 +159,6 @@ export class ProjectConfig {
 	public constructor(world: World, dir: string) {
 		this.world = world;
 		this.dir = dir;
-		if (isTauriDesktop()) this.unregisterDrain = registerTauriDrain(this.flush);
 	}
 
 	/** Reads the config from the project. */
@@ -234,12 +231,8 @@ export class ProjectConfig {
 	private async save(next: Record<string, unknown>): Promise<void> {
 		this.raw = next;
 		try {
-			if (this.unregisterDrain) {
-				this.pending = next;
-				await this.flush();
-			} else {
-				await writeProjectConfig(this.dir, Object.keys(next).length ? next : null);
-			}
+			this.pending = next;
+			await this.flush();
 		} catch (error) {
 			console.warn('Failed to write the project config', error);
 		}
@@ -262,7 +255,7 @@ export class ProjectConfig {
 	/** Detaches the config from the world. */
 	public dispose(): void {
 		this.disposed = true;
-		if (this.unregisterDrain) void this.flush().then(this.unregisterDrain, () => {});
+		void this.flush();
 		if (this.world.get(ProjectConfigTrait) === this) {
 			this.world.set(ProjectConfigTrait, null);
 		}

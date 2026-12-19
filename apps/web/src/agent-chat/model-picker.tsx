@@ -26,7 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cva";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 
 import type { HarnessId, HarnessInfo, ModelRef } from "@orbital/agent-chat";
 
@@ -58,7 +58,7 @@ type ModelPickerProps = {
 };
 
 export function ModelPicker(props: ModelPickerProps) {
-  if (!isTauriDesktop()) ensureConnected();
+  if (!isLegacyDesktop()) ensureConnected();
   const harnesses = () => chatState.harnesses;
 
   return (
@@ -88,8 +88,8 @@ export function ModelPicker(props: ModelPickerProps) {
               <DropdownMenuItem disabled>
                 <span class="min-w-0 flex-1 truncate text-muted-foreground">
                   {chatState.connection === "unavailable"
-                    ? (isTauriDesktop() ? "The local agent host is unavailable" : "Chat runs in the desktop app")
-                    : isTauriDesktop() && chatState.connection === "open" ? "Agents unavailable" : "Connecting…"}
+                    ? (isLegacyDesktop() ? "The local agent host is unavailable" : "Chat runs in the desktop app")
+                    : isLegacyDesktop() && chatState.connection === "open" ? "Agents unavailable" : "Connecting…"}
                 </span>
               </DropdownMenuItem>
             </Show>
@@ -147,7 +147,7 @@ type EffortPickerProps = { value: ModelRef | null; onSelect(effort: string | und
 
 /** The selected model's reasoning levels; hidden when it has none. */
 export function EffortPicker(props: EffortPickerProps) {
-  if (!isTauriDesktop()) ensureConnected();
+  if (!isLegacyDesktop()) ensureConnected();
   const options = () =>
     effortOptions(chatState.harnesses.find((h) => h.id === props.value?.harness)?.models.find((m) => m.id === props.value?.model));
   const selected = () => options().find((option) => option.value === (props.value?.effort ?? "")) ?? options()[0];

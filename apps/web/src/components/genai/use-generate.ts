@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { appleCan, cancelableAppleTool } from "@/lib/apple-ai";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { isLegacyDesktop } from "@/lib/desktop";
 import { useWorld } from "@orbital/koota-solid";
 import { Library } from "@orbital/runtime";
 import { byokFindModel } from "@orbital/dapi";
@@ -62,7 +62,7 @@ export function useGenerate() {
     const model = provider && byokFindModel(provider, input.model);
     const dir = project.dir();
     if (!library || !provider || !model || !dir || !byokOnly()) return;
-    const local = provider === "apple" && isTauriDesktop();
+    const local = provider === "apple" && isLegacyDesktop();
     if (local ? !appleCan(model.capability === "image-upscale" ? "upscale" : "speech") : !byokEnabled().includes(provider)) {
       toast("Provider is off", { description: "Enable it in Settings > AI Providers to rerun this." });
       return;

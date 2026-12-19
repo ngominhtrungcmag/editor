@@ -5,8 +5,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Library, Root } from '@orbital/runtime';
 import { appleRemoveBackground, appleSpeak, appleUpscale } from '@/lib/apple-ai';
-import { isTauriDesktop } from '@/lib/tauri-desktop';
-import { tauriImportFor } from '@/projects/fs';
+import { isLegacyDesktop } from '@/lib/desktop';
+import { legacyImportFor } from '@/projects/fs';
 import { generate, removeBackgroundLocally, upscaleLocally } from './run';
 
 import type { Asset, AssetLibrary } from '@orbital/assets';
@@ -20,8 +20,8 @@ vi.mock('@/lib/apple-ai', () => ({ appleRemoveBackground: vi.fn(), appleSpeak: v
 vi.mock('@/lib/byok', () => ({ byokErrorCode: vi.fn(), runByok: vi.fn() }));
 vi.mock('@/lib/jobs', () => ({}));
 vi.mock('@/lib/uploads', () => ({}));
-vi.mock('@/lib/tauri-desktop', () => ({ isTauriDesktop: vi.fn() }));
-vi.mock('@/projects/fs', () => ({ tauriImportFor: vi.fn() }));
+vi.mock('@/lib/desktop', () => ({ isLegacyDesktop: vi.fn() }));
+vi.mock('@/projects/fs', () => ({ legacyImportFor: vi.fn() }));
 vi.mock('../editor', () => ({
 	getDocumentEditor: () => ({ reportEdit: vi.fn(), insertElement: () => [], remove: vi.fn() }),
 }));
@@ -36,7 +36,7 @@ const nativeSource = 'assets/generated.png';
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	vi.mocked(isTauriDesktop).mockReturnValue(true);
+	vi.mocked(isLegacyDesktop).mockReturnValue(true);
 	vi.mocked(appleSpeak).mockResolvedValue(bytes);
 	vi.mocked(appleUpscale).mockResolvedValue(bytes);
 	vi.mocked(appleRemoveBackground).mockResolvedValue(bytes);
@@ -49,7 +49,7 @@ function setup(path: string) {
 	const store = vi.fn().mockResolvedValue(asset);
 	const update = vi.fn().mockReturnValue(asset);
 	const library = { fs: {}, import: importAssets, store, update } as unknown as AssetLibrary;
-	vi.mocked(tauriImportFor).mockReturnValue(async (file, register) => {
+	vi.mocked(legacyImportFor).mockReturnValue(async (file, register) => {
 		await nativeImport(file);
 		return register(nativeSource);
 	});
@@ -143,7 +143,7 @@ it('reports native import failure without storing or attaching job metadata', as
 });
 
 it('keeps the Electron background-removal save on the library writer', async () => {
-	vi.mocked(isTauriDesktop).mockReturnValue(false);
+	vi.mocked(isLegacyDesktop).mockReturnValue(false);
 	const { asset, library, nativeImport, store } = setup('cat (no background).png');
 	await expect(removeBackgroundLocally(library, input, new Blob([bytes]))).resolves.toBe(asset);
 

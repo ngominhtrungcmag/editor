@@ -362,7 +362,6 @@ window.m2 = {
   async prepare(spec, code) {
     project = { spec, code }
     audio = spec.count ? undefined : await prepareAudio(spec)
-    check(settings.get('experimental.rust.math') === null, 'expected isolated default math setting')
   },
   open() {
     if (__M2_COUNTS__) for (const name of Object.keys(counters)) delete counters[name]

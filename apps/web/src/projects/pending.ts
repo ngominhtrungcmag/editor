@@ -8,11 +8,11 @@ type Drain = () => Promise<void>;
 
 const drains = new Set<Drain>();
 const operations = new Set<Promise<unknown>>();
-const [tauriProjectBusy, setBusy] = createSignal(false);
+const [legacyProjectBusy, setBusy] = createSignal(false);
 let transition: Promise<unknown> | undefined;
 let switching = false;
 
-export { tauriProjectBusy };
+export { legacyProjectBusy };
 
 export function isNativeWindowShortcut(event: Event): boolean {
 	const key = event as KeyboardEvent;
@@ -22,24 +22,24 @@ export function isNativeWindowShortcut(event: Event): boolean {
 }
 
 /** The inert editor still has shortcut listeners on the window. */
-export function blockTauriProjectShortcut(event: Event): void {
-	if (!tauriProjectBusy() || isNativeWindowShortcut(event)) return;
+export function blockLegacyProjectShortcut(event: Event): void {
+	if (!legacyProjectBusy() || isNativeWindowShortcut(event)) return;
 	event.preventDefault();
 	event.stopImmediatePropagation();
 }
 
 /** Keep a departing writer registered until its pending changes reach disk. */
-export function registerTauriDrain(drain: Drain): () => void {
-	if (!drains.size) window.addEventListener('tauri-close-requested', onCloseRequested);
+export function registerLegacyDrain(drain: Drain): () => void {
+	if (!drains.size) window.addEventListener('legacy-close-requested', onCloseRequested);
 	drains.add(drain);
 	return () => {
 		drains.delete(drain);
-		if (!drains.size) window.removeEventListener('tauri-close-requested', onCloseRequested);
+		if (!drains.size) window.removeEventListener('legacy-close-requested', onCloseRequested);
 	};
 }
 
 /** An operation can add manifest entries or source edits after a native call has returned. */
-export async function trackTauriOperation<T>(run: () => Promise<T>): Promise<T> {
+export async function trackLegacyOperation<T>(run: () => Promise<T>): Promise<T> {
 	if (transition) throw new Error('Wait for the current project operation to finish.');
 	const operation = Promise.resolve().then(run);
 	operations.add(operation);
@@ -50,20 +50,20 @@ export async function trackTauriOperation<T>(run: () => Promise<T>): Promise<T> 
 	}
 }
 
-export async function settleTauriOperations(): Promise<void> {
+export async function settleLegacyOperations(): Promise<void> {
 	while (operations.size) await Promise.allSettled([...operations]);
 }
 
-export async function drainTauriProject(skip?: Drain): Promise<void> {
+export async function drainLegacyProject(skip?: Drain): Promise<void> {
 	// Probing and registration have to finish before taking the manifest snapshot.
-	if (operations.size) await settleTauriOperations();
+	if (operations.size) await settleLegacyOperations();
 	const results = await Promise.allSettled([...drains].filter((drain) => drain !== skip).map((drain) => drain()));
 	for (const result of results) {
 		if (result.status === 'rejected') throw result.reason;
 	}
 }
 
-export async function withTauriProjectTransition<T>(run: () => Promise<T>): Promise<T> {
+export async function withLegacyProjectTransition<T>(run: () => Promise<T>): Promise<T> {
 	while (transition) await transition.catch(() => {});
 	const { promise, resolve, reject } = Promise.withResolvers<T>();
 	transition = promise;
@@ -81,14 +81,14 @@ export async function withTauriProjectTransition<T>(run: () => Promise<T>): Prom
 	}
 }
 
-export const tauriProjectSwitching = (): boolean => switching;
+export const legacyProjectSwitching = (): boolean => switching;
 
-export function withTauriProjectSwitch<T>(run: () => Promise<T>): Promise<T> {
-	return withTauriProjectTransition(async () => {
-		await settleTauriOperations();
+export function withLegacyProjectSwitch<T>(run: () => Promise<T>): Promise<T> {
+	return withLegacyProjectTransition(async () => {
+		await settleLegacyOperations();
 		switching = true;
 		try {
-			await drainTauriProject();
+			await drainLegacyProject();
 			return await run();
 		} finally {
 			switching = false;
@@ -99,6 +99,6 @@ export function withTauriProjectSwitch<T>(run: () => Promise<T>): Promise<T> {
 function onCloseRequested(event: Event): void {
 	const detail = (event as CustomEvent<{ waitUntil(promise: Promise<void>): void }>).detail;
 	if (typeof detail?.waitUntil === 'function') {
-		detail.waitUntil(withTauriProjectTransition(drainTauriProject));
+		detail.waitUntil(withLegacyProjectTransition(drainLegacyProject));
 	}
 }

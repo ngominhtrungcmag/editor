@@ -94,11 +94,9 @@ function readKeyframe(expected) {
 
 window.m2Retain = {
   start() {
-    const mathSetting = settings.get('experimental.rust.math')
-    check(mathSetting === null, 'expected isolated default math setting')
     controller.mount()
     controller.attachCanvas()
-    return { mathSetting, emptyCount }
+    return { emptyCount }
   },
   open(code, keep) {
     const result = prepareMount(code)

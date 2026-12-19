@@ -22,7 +22,7 @@ import { api } from '@/lib/api';
 import { FREE_CREDITS } from '@/lib/checkout';
 import { setAnalyticsSession, track } from '@/lib/analytics';
 import { mainBridge } from '@/lib/ipc';
-import { beginTauriCallback, isTauriDesktop } from '@/lib/tauri-desktop';
+import { beginLegacyCallback, isLegacyDesktop } from '@/lib/desktop';
 import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 import { assert } from '@/utils';
 
@@ -131,7 +131,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
-        toast.error(isTauriDesktop() ? 'Could not complete sign-in.' : error.message);
+        toast.error(isLegacyDesktop() ? 'Could not complete sign-in.' : error.message);
       }
     };
 
@@ -182,9 +182,9 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
     if (window.desktop) {
       let redirectTo = ELECTRON_AUTH_REDIRECT;
-      if (isTauriDesktop()) {
+      if (isLegacyDesktop()) {
         try {
-          redirectTo = await beginTauriCallback('auth');
+          redirectTo = await beginLegacyCallback('auth');
         } catch {
           toast.error('Desktop sign-in is unavailable.');
           return;
@@ -199,7 +199,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
       });
 
       if (error) {
-        toast.error(isTauriDesktop() ? 'Could not start sign-in.' : error.message);
+        toast.error(isLegacyDesktop() ? 'Could not start sign-in.' : error.message);
         return;
       }
 

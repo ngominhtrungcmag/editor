@@ -1,3 +1,0 @@
-Codex gpt-6.2-sol strong default profile. High risk precise fix. Files you own: apps/desktop-tauri. At compiler.ts:265 reject duplicate JSX attributes on unroll before writing, e.g. fill="red" fill={color}. Add small test, run targeted compiler verification only (no full CEF rebuild needed). No other changes. Acceptance: rejects duplicates without mutating source, report only test result and fix, no integration commentary.
-## Verification
-$ git diff --check d049cd1

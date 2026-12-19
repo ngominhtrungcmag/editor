@@ -19,7 +19,7 @@ import { Switch as Toggle, SwitchControl, SwitchInput, SwitchThumb } from "@/com
 import { TextField, TextFieldInput, TextFieldLabel } from "@/components/ui/text-field";
 import { appleStatus, appleStatusFailed, refreshAppleAi } from "@/lib/apple-ai";
 import { mainBridge } from "@/lib/ipc";
-import { isTauriDesktop, saveTauriCredential } from "@/lib/tauri-desktop";
+import { isLegacyDesktop, saveLegacyCredential } from "@/lib/desktop";
 
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
@@ -73,9 +73,9 @@ function ProviderRow(props: {
   };
 
   const save = () => {
-    if (isTauriDesktop()) {
+    if (isLegacyDesktop()) {
       void act(async () => {
-        const result = await saveTauriCredential(props.provider);
+        const result = await saveLegacyCredential(props.provider);
         if (result) setMessage({ text: `${displayName} key saved.` });
       });
       return;
@@ -144,7 +144,7 @@ function ProviderRow(props: {
         }
       />
       <Show
-        when={!isTauriDesktop()}
+        when={!isLegacyDesktop()}
         fallback={
           <Button type="button" variant="secondary" disabled={!props.status.storageAvailable || busy()} onClick={save}>
             {summary() ? "Replace API key…" : "Enter API key…"}
@@ -316,7 +316,7 @@ function AppleRow(props: { provider: ByokProvider; status: CredentialStatus; age
           </Toggle>
         }
       />
-      <Show when={supported() && !isTauriDesktop()}>
+      <Show when={supported() && !isLegacyDesktop()}>
         <DashboardInfoActionRow
           layout="inline"
           title="Allow CLI and MCP agents"

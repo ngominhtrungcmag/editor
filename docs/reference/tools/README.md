@@ -5,7 +5,7 @@ Orbital Studio exposes one set of tools through MCP and the CLI.
 - **MCP.** Copy the MCP configuration from Orbital Studio Settings. The bundled `orbital mcp` command serves tools over stdio. A connected agent gets the tool descriptions and schemas in `tools/list`, plus instructions that give the path of these docs in the installed app.
 - **CLI.** The bundled `orbital` client wraps the tools as commands for shells, scripts and CI. `orbital <command> --help` prints the description and field help.
 
-The legacy Electron app uses `diffusion` (alias `dapi`) and serves MCP at `http://127.0.0.1:3274/mcp` over Streamable HTTP.
+The Electron app uses `diffusion` (alias `dapi`) and serves MCP at `http://127.0.0.1:3274/mcp` over Streamable HTTP.
 
 MCP and the CLI validate against the same schemas and return the same structured results. The tool catalog lives in `packages/dapi`.
 

@@ -63,6 +63,7 @@ import {
   writeProject,
 } from "./projects";
 import type { DeepLinkChannel } from "./main-channels";
+import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
 
 const DEV_URL = "http://localhost:5173";
@@ -93,10 +94,6 @@ mkdirSync(userData, { recursive: true });
 app.setPath("userData", userData);
 app.commandLine.appendSwitch("enable-blink-features", "CanvasDrawElement");
 app.commandLine.appendSwitch("enable-features", "SharedArrayBuffer");
-app.commandLine.appendSwitch("disable-background-timer-throttling");
-app.commandLine.appendSwitch("disable-renderer-backgrounding");
-app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
-app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 
 let setNativeCornerRadius: ((handle: Buffer, radius: number) => void) | null = null;
 let setNativeBackdrop:
@@ -222,7 +219,9 @@ const dapi = new DapiServer({
 });
 
 function pushLog(level: LogEntry["level"], message: string, source: string) {
-  logBuffer.push({ ts: Date.now(), level, message, source });
+  const over = message.length - LOG_MESSAGE_MAX;
+  const bounded = over > 0 ? `${message.slice(0, LOG_MESSAGE_MAX)}… (${over} more chars)` : message;
+  logBuffer.push({ ts: Date.now(), level, message: bounded, source });
   if (logBuffer.length > LOG_BUFFER_MAX) logBuffer.shift();
 }
 
@@ -309,7 +308,9 @@ function createWindow(): BrowserWindow {
     height: 800,
     webPreferences: {
       preload: join(app.getAppPath(), "dist", "preload.js"),
-      backgroundThrottling: false,
+      // Hidden windows are kept briefly for agent calls, but should not keep
+      // Chromium's renderer at foreground scheduling priority.
+      backgroundThrottling: true,
     },
   }
 

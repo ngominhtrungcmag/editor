@@ -18,8 +18,6 @@ import {
   MIME_TYPES,
   getDefaultExportTemplate,
 } from "@/components/sidebar-right/inspector/export-templates";
-import { isTauriDesktop } from "@/lib/tauri-desktop";
-import { tauriExportBusy, withTauriExport } from "@/lib/tauri-export-save";
 
 import type { ExportResult, ImageExportResult, WritableFileTarget } from "@orbital/encoder";
 import type { Entity } from "koota";
@@ -49,9 +47,7 @@ async function saveExport(
   };
 
   try {
-    const result = isTauriDesktop()
-      ? await withTauriExport(name, run)
-      : await run(await window.showSaveFilePicker({
+    const result = await run(await window.showSaveFilePicker({
         suggestedName: name,
         types: [{
           description: format,
@@ -75,7 +71,7 @@ export function ExportProvider(props: { children: JSX.Element }) {
   const world = useWorld();
   const project = useProject();
 
-  const exporting = () => !!renderOverlay() || tauriExportBusy();
+  const exporting = () => !!renderOverlay();
 
   const exportScene: ExportContextValue["exportScene"] = async (scene, config) => {
     if (!scene?.isAlive()) return;
