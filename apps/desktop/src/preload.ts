@@ -4,7 +4,7 @@
 
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { MAIN_WIRE } from "./main-channels";
-import { DAPI_WIRE } from "@diffusionstudio/dapi";
+import { DAPI_WIRE } from "@orbital/dapi";
 
 import type { IpcRendererEvent } from "electron";
 

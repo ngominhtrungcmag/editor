@@ -4,8 +4,8 @@
 
 import { execFile } from "node:child_process";
 import { arch, homedir, platform, release } from "node:os";
-import { DapiError } from "@diffusionstudio/dapi";
-import type { ToolArgs } from "@diffusionstudio/dapi";
+import { DapiError } from "@orbital/dapi";
+import type { ToolArgs } from "@orbital/dapi";
 
 const repo = "ngominhtrungcmag/editor";
 

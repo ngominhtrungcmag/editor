@@ -4,7 +4,7 @@
 
 import { request } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { DapiError, MCP_HOST, MCP_PATH, MCP_PORT, isByokProvider, isByokJobId } from "@diffusionstudio/dapi";
+import { DapiError, MCP_HOST, MCP_PATH, MCP_PORT, isByokProvider, isByokJobId } from "@orbital/dapi";
 import { ByokSocketServer } from "../../../packages/desktop-host/src/dapi/byok-socket";
 import { DapiHttpServer } from "../../../packages/desktop-host/src/dapi/http";
 import { serveCatalog } from "../../../packages/desktop-host/src/dapi/tools-session";

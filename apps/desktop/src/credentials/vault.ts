@@ -4,8 +4,8 @@
 
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { PROVIDER_IDS, isProviderId, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
-import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
+import { PROVIDER_IDS, isProviderId, providerCatalog } from "@orbital/ai-providers/catalog";
+import type { ProviderId } from "@orbital/ai-providers/catalog";
 import { tempPathFor } from "../atomic";
 
 export type CredentialProvider = ProviderId;

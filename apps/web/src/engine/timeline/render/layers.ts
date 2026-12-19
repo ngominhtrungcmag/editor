@@ -9,7 +9,7 @@ import {
 	buildTimelineLayers,
 	store,
 	childrenOf, isNodeEntity,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getNodeHeight, getRowTransform, getSubtreeHeight } from '../layout';
 import { getResolution, getViewport, pixelsToFrames } from '../view';
@@ -18,7 +18,7 @@ import { getClipAlpha, renderClip } from './clip';
 import { renderKeyframeTrack } from './keyframes';
 
 import type { Entity, World } from 'koota';
-import type { TimelineNode } from '@diffusionstudio/runtime';
+import type { TimelineNode } from '@orbital/runtime';
 import type { RowCursor } from '../layout';
 import type { TimelineSurfaceState } from '../surface';
 

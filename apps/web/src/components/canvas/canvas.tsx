@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createComputed, createEffect, on, onCleanup } from "solid-js";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { findSceneAt, screenToWorld, worldToLocal, Active, Library, Root, Scene, Source } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { findSceneAt, screenToWorld, worldToLocal, Active, Library, Root, Scene, Source } from "@orbital/runtime";
 import { CameraController, EngineCanvas, nodesAt, panBy } from "@/engine";
 import { useLayout } from "@/context/layout";
 import { insertAsset } from "@/engine/insert-asset";
@@ -17,7 +17,7 @@ import { toast } from "somoto"
 import { SceneInitOverlay } from "./scene-init-overlay";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 
 export function Canvas() {
   const world = useWorld();

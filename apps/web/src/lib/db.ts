@@ -5,11 +5,11 @@
 import { openDB } from 'idb';
 import type * as idb from 'idb';
 
-import type { ProjectInfo } from '@desktop/main-channels';
+import type { ProjectInfo } from '@desktop-host/main-channels';
 
 /**
  * A project the app knows: one it created, or one it was asked to open — from
- * the folder picker, or `diffusion open <path>`. The dashboard lists these and nothing else.
+ * the folder picker, or `orbital open <path>`. The dashboard lists these and nothing else.
  * Keyed by folder, which is how main addresses a project.
  */
 export interface ProjectRecord extends ProjectInfo {

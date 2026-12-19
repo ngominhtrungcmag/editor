@@ -9,7 +9,7 @@ import { useCommand } from "@/context/commands";
 import { RemoveSilenceCommand } from "./remove-silence";
 
 vi.mock("somoto", () => ({ toast: { error: vi.fn() } }));
-vi.mock("@diffusionstudio/koota-solid", () => ({ useWorld: () => ({}) }));
+vi.mock("@orbital/koota-solid", () => ({ useWorld: () => ({}) }));
 vi.mock("@/components/ui/separator", () => ({}));
 vi.mock("@/components/canvas/action-bar", () => ({}));
 vi.mock("@/context/commands", () => ({ useCommand: vi.fn() }));

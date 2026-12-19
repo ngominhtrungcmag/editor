@@ -8,8 +8,8 @@
 
 import { Match, Show, Switch, onCleanup, onMount } from "solid-js";
 import { byokOnly } from "@/lib/byok-mode";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { Name } from "@diffusionstudio/runtime";
+import { useTrait, useWorld } from "@orbital/koota-solid";
+import { Name } from "@orbital/runtime";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

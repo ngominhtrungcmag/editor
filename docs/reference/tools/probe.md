@@ -5,7 +5,7 @@ Read the container and per-track technical metadata of a media file (local read,
 | | |
 | --- | --- |
 | MCP tool | `probe` |
-| CLI | `diffusion probe <path>` |
+| CLI | `orbital probe <path>` |
 
 ## Input
 

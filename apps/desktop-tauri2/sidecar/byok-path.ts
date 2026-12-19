@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { byokSocketPaths } from "@diffusionstudio/dapi/byok-socket";
+import { byokSocketPaths } from "@orbital/dapi/byok-socket";
 import { cutover, smoke } from "./identity";
 
 export const BYOK_PROFILE_DIRECTORY = smoke ? "orb-editor-test" : cutover ? "orb-editor-cut" : "orb-editor";

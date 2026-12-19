@@ -6,7 +6,7 @@
 import { Show, createComputed, createMemo, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
-import { pickFiles } from "@diffusionstudio/assets";
+import { pickFiles } from "@orbital/assets";
 
 import { Icon } from "@/components/ui/icon";
 import { RemoveButton } from "@/components/ui/remove-button";

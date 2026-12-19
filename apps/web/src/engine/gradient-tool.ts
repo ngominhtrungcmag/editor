@@ -21,15 +21,15 @@ import {
 	multiply2D,
 	store,
 	transformPoint,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getDocumentEditor } from './editor';
 import { syncKeyframe } from './keyframes';
 import { GradientTool } from './traits';
 
 import type { Entity, World } from 'koota';
-import type { AnimatableProperty } from '@diffusionstudio/jsx';
-import type { DispatchedPointerEvent, Mat2D, Point } from '@diffusionstudio/runtime';
+import type { AnimatableProperty } from '@orbital/jsx';
+import type { DispatchedPointerEvent, Mat2D, Point } from '@orbital/runtime';
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 

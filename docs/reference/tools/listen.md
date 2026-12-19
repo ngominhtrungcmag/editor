@@ -5,7 +5,7 @@ Prompt a multimodal model for a semantic analysis of an audio track and return i
 | | |
 | --- | --- |
 | MCP tool | `listen` |
-| CLI | `diffusion listen <path> [options]` |
+| CLI | `orbital listen <path> [options]` |
 
 ## Input
 

@@ -10,7 +10,7 @@ vi.mock("./tauri-desktop", () => ({
   invokeTauriMain: native.invoke,
 }));
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 async function load(status: object | Error) {
   vi.resetModules();

@@ -17,12 +17,12 @@ import {
 	entityLocalMat, entityQuad, entityWorldMat, getParentEntity, getSelection,
 	getSelectionMask, isStage, quadCenter, store,
 	childrenOf,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { Hud, Pointer } from '../traits';
 
 import type { Entity, World } from 'koota';
-import type { Mat2D, Point, Quad, SelectionMask } from '@diffusionstudio/runtime';
+import type { Mat2D, Point, Quad, SelectionMask } from '@orbital/runtime';
 
 export type NodeSnapshot = {
 	localTransform: Mat2D;

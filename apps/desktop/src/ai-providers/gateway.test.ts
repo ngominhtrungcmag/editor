@@ -3,13 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DapiError, byokCatalog } from "@diffusionstudio/dapi";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
+import { DapiError, byokCatalog } from "@orbital/dapi";
+import { createProviderRegistry } from "@orbital/ai-providers";
 import { ByokGateway } from "./gateway";
 import { KEY, falMedia, falUrls, googleOk, png, wav } from "./fixtures";
 
-import type { FetchLike } from "@diffusionstudio/ai-providers";
-import type { ByokImportRequest, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
+import type { FetchLike } from "@orbital/ai-providers";
+import type { ByokImportRequest, ByokProvider, ByokTarget } from "@orbital/dapi";
 
 const google = { model: byokCatalog.google.models[0].id, prompt: "Hello" };
 const fal = { model: byokCatalog.fal.models[0].id, prompt: "A tree" };

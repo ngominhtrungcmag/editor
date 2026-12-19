@@ -5,7 +5,7 @@
 import { For, Match, Show, Switch, createSignal, onMount } from "solid-js";
 import { toast } from "somoto";
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem, RadioGroupItemControl, RadioGroupItemIndicator, RadioGroupItemInput, RadioGroupItemLabel, RadioGroupLabel } from "@/components/ui/radio-group";
 import { Switch as SettingSwitch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";

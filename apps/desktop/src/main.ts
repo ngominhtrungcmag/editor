@@ -63,7 +63,7 @@ import {
   writeProject,
 } from "./projects";
 import type { DeepLinkChannel } from "./main-channels";
-import type { ByokImportedFile, LogEntry } from "@diffusionstudio/dapi";
+import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
 
 const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");

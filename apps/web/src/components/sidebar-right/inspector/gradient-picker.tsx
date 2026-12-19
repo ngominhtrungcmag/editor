@@ -35,9 +35,9 @@ import {
 import { ColorOpacityPicker } from "@/components/ui/color-opacity-picker";
 import { useDrag } from "@/hooks/use-drag";
 import { clamp, mergeColorWithOpacity } from "@/utils";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { ColorStop as ColorStopElement } from "@diffusionstudio/reconciler";
-import { Computed, LINEAR_GRADIENT_DEFAULTS, Paint, PaintType, colorToHex, parseColor } from "@diffusionstudio/runtime";
+import { useTrait, useWorld } from "@orbital/koota-solid";
+import { ColorStop as ColorStopElement } from "@orbital/reconciler";
+import { Computed, LINEAR_GRADIENT_DEFAULTS, Paint, PaintType, colorToHex, parseColor } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { syncKeyframe } from "@/engine/keyframes";
 import { beginGradientTool, endGradientTool } from "@/engine/gradient-tool";

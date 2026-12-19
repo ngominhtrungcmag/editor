@@ -11,7 +11,7 @@ import {
 	Selected,
 	findClosestParentGeometry,
 	store,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getDocumentEditor } from '../../editor';
 import { beginKeyframeDrag } from '../drag';

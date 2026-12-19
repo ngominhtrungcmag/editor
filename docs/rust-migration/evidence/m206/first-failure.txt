@@ -1,4 +1,0 @@
-Error: M2.06 renderer failed in cycle 0 (bounded): Failed to execute 'transferToImageBitmap' on 'OffscreenCanvas': Cannot transfer an ImageBitmap from an OffscreenCanvas with no context
-InvalidStateError: Failed to execute 'transferToImageBitmap' on 'OffscreenCanvas': Cannot transfer an ImageBitmap from an OffscreenCanvas with no context
-    at checkLru (renderer.js:39168:43)
-    at globalThis.m206 (renderer.js:39193:29)

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Compiles the on-device Apple AI helper (native/apple-ai/main.swift) into a
+// Compiles the on-device Apple AI helper (packages/desktop-host/native/apple-ai/main.swift) into a
 // universal dist/apple-ai. macOS-only; elsewhere the app reports Apple AI as
 // unsupported. Deployment target 14: newer APIs are gated with #available.
 
@@ -21,7 +21,7 @@ const slices = ['arm64', 'x86_64'].map((arch) => {
   const out = join(dist, `apple-ai-${arch}`);
   execFileSync(
     'swiftc',
-    [join(root, 'native', 'apple-ai', 'main.swift'), '-o', out, '-O', '-swift-version', '5', '-target', `${arch}-apple-macos14.0`],
+    [join(root, '../../packages/desktop-host/native/apple-ai/main.swift'), '-o', out, '-O', '-swift-version', '5', '-target', `${arch}-apple-macos14.0`],
     { stdio: 'inherit' },
   );
   return out;

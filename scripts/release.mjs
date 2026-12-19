@@ -16,7 +16,6 @@ import { npm } from "./lib/npm.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PKGS = [
   "package.json",
-  "apps/desktop/package.json",
   "apps/cli/package.json",
   "apps/web/package.json",
 ];

@@ -7,7 +7,7 @@
 // the keys.
 
 import { For } from "solid-js";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { useWorld } from "@orbital/koota-solid";
 import {
   FrameRate,
   getActiveEntity,
@@ -16,7 +16,7 @@ import {
   shuttlePlayback,
   stopPlayback,
   togglePlayback,
-} from "@diffusionstudio/runtime";
+} from "@orbital/runtime";
 import { useCommand } from "@/context/commands";
 import { clipboardHasMedia } from "@/lib/clipboard";
 import {

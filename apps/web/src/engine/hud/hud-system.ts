@@ -12,7 +12,7 @@ import {
 	multiply2D, rectToQuad, rotate2D, scale2D, store, transformPoint,
 	translate2D,
 	childrenOf,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { Hud, Keys, SnapLines } from '../traits';
 import {
@@ -27,7 +27,7 @@ import { drawDrawTool } from '../draw-tool';
 import { drawPathEditor, drawPenTool, isPathEditing } from '../path-tool';
 
 import type { Entity, World } from 'koota';
-import type { Mat2D } from '@diffusionstudio/runtime';
+import type { Mat2D } from '@orbital/runtime';
 
 const ACCENT = '#008CFF';
 const SNAP_COLOR = '#F43535';

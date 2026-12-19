@@ -9,9 +9,9 @@
  * shimmer around it instead of a pulse; only a failure is told in a toast.
  */
 
-import { Captions } from '@diffusionstudio/reconciler';
-import { Caption, getEntityTree, Library, Shimmering } from '@diffusionstudio/runtime';
-import { assetName } from '@diffusionstudio/assets';
+import { Captions } from '@orbital/reconciler';
+import { Caption, getEntityTree, Library, Shimmering } from '@orbital/runtime';
+import { assetName } from '@orbital/assets';
 import { toast } from 'somoto';
 
 import { appleTranscribe, cancelableAppleTool } from '@/lib/apple-ai';
@@ -25,7 +25,7 @@ import { getDocumentEditor } from '../editor';
 import { encodeSceneAudio, hasAudio } from '../scene-audio';
 import { shimmer } from './shimmer';
 
-import type { AssetLibrary } from '@diffusionstudio/assets';
+import type { AssetLibrary } from '@orbital/assets';
 import type { Job } from '@diffusionstudio/api-contract';
 import type { Entity, World } from 'koota';
 

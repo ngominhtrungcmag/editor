@@ -26,7 +26,7 @@ import { Show, createMemo, createSignal } from "solid-js";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedIconTabs } from "@/components/ui/segmented-icon-tabs";
 import { Keyframe } from "@/components/ui/keyframe";
-import { useHas, useTrait, useWorld } from "@diffusionstudio/koota-solid";
+import { useHas, useTrait, useWorld } from "@orbital/koota-solid";
 import {
   BlendMode,
   BlendModeType,
@@ -38,7 +38,7 @@ import {
   isAudio,
   isPolygon,
   isRect,
-} from "@diffusionstudio/runtime";
+} from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { removeKeyframeTrack, syncKeyframe } from "@/engine/keyframes";
 import { SourceRows } from "./source";

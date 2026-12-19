@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { JSON_SCHEMA_DIALECT, tools } from "@diffusionstudio/dapi";
+import { JSON_SCHEMA_DIALECT, tools } from "@orbital/dapi";
 import { serveCatalog } from "./tools-session";
 
 const CONTEXT = { rootDir: null, projectDir: null, currentTime: null, fontFamilies: [] };

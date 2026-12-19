@@ -23,7 +23,7 @@ import { FREE_CREDITS } from '@/lib/checkout';
 import { setAnalyticsSession, track } from '@/lib/analytics';
 import { mainBridge } from '@/lib/ipc';
 import { beginTauriCallback, isTauriDesktop } from '@/lib/tauri-desktop';
-import { MAIN_CHANNELS } from '@desktop/main-channels';
+import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 import { assert } from '@/utils';
 
 type OAuthProvider = 'google' | 'apple' | 'github';

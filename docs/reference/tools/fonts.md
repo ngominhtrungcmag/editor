@@ -5,7 +5,7 @@ List the fonts a <text> can be set in: every Google Fonts family (downloaded on 
 | | |
 | --- | --- |
 | MCP tool | `fonts` |
-| CLI | `diffusion fonts [options]` |
+| CLI | `orbital fonts [options]` |
 
 ## Input
 

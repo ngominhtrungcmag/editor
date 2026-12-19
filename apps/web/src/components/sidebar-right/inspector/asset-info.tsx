@@ -14,15 +14,15 @@ import {
   formatAssetDate
 } from "@/utils/formatters";
 import { AssetInfoPreview } from "./asset-info-preview";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { assetName } from "@diffusionstudio/assets";
+import { useWorld } from "@orbital/koota-solid";
+import { assetName } from "@orbital/assets";
 import { useLibrary } from "@/engine/library";
 import { useAssetSelection } from "@/engine/hooks";
 import { insertAssetAtPlayhead, replaceAssetSource } from "@/engine/asset-actions";
 import { modelOption } from "@/components/genai/config";
 import { api } from "@/lib/api";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 
 
 export function AssetInfoPanel() {

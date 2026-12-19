@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { getAssetFile, getLibrary } from "@diffusionstudio/runtime";
-import { DapiError, generatedPath, isByokJobId, isLocalJobId, isLocalModel } from "@diffusionstudio/dapi";
+import { getAssetFile, getLibrary } from "@orbital/runtime";
+import { DapiError, generatedPath, isByokJobId, isLocalJobId, isLocalModel } from "@orbital/dapi";
 
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { api } from "@/lib/api";
@@ -18,9 +18,9 @@ import { apiError, requireSignIn } from "../lib/remote";
 import { requireScene } from "../lib/scene";
 import { localJob, startLocalJob } from "../local/jobs";
 
-import type { Asset, AssetLibrary } from "@diffusionstudio/assets";
+import type { Asset, AssetLibrary } from "@orbital/assets";
 import type { AssetRef, GenerateRequestInput, Job } from "@diffusionstudio/api-contract";
-import type { GenerationResult } from "@diffusionstudio/dapi";
+import type { GenerationResult } from "@orbital/dapi";
 import type { ToolContext, ToolHandler } from "../handler";
 import type { Destination } from "../lib/outputs";
 

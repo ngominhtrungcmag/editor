@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { Path, Stroke } from '@diffusionstudio/reconciler';
+import { Path, Stroke } from '@orbital/reconciler';
 import {
 	Cache, Computed, HitRegions, Keyframe, LocalTransform, Pivot, Position, RenderSurface, Root, Selected, Source, Tool,
 	ToolType, VectorPath, ViewBox,
@@ -11,7 +11,7 @@ import {
 	getViewMatrix, identity2D, invert2D, isPath, multiply2D, nearestOnPath, pathBounds, pointInPath,
 	pointOnPath, rectToQuad, removeVertex, screenToWorld, segmentCount, splitSegment, store, transformPath,
 	transformPoint, unionPathBounds, vertexCount, worldToLocal,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getDocumentEditor } from './editor';
 import { findKeyframeTrack, syncKeyframe } from './keyframes';
@@ -19,7 +19,7 @@ import { editTransform } from './input/interactions';
 import { DrawTool, Keys, PathEditor, Pointer } from './traits';
 
 import type { Entity, World } from 'koota';
-import type { DispatchedPointerEvent, Mat2D, PathGeometry, Point, Subpath } from '@diffusionstudio/runtime';
+import type { DispatchedPointerEvent, Mat2D, PathGeometry, Point, Subpath } from '@orbital/runtime';
 import type { DocumentEditor } from './editor';
 import type { TransformWrite } from './input/interactions';
 

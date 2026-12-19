@@ -5,12 +5,12 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { ByokError, byokFindModel } from "@diffusionstudio/dapi";
-import { imageOutput, MAX_MEDIA_BYTES, mp4Output, validateFalJob } from "@diffusionstudio/ai-providers";
+import { ByokError, byokFindModel } from "@orbital/dapi";
+import { imageOutput, MAX_MEDIA_BYTES, mp4Output, validateFalJob } from "@orbital/ai-providers";
 import { isTempPath, writeFileAtomic } from "../atomic";
 
-import type { ProviderJobRef } from "@diffusionstudio/ai-providers";
-import type { ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
+import type { ProviderJobRef } from "@orbital/ai-providers";
+import type { ByokJobView, ByokProvider, ByokTarget } from "@orbital/dapi";
 import type { ByokFile, ByokSource } from "./gateway";
 
 export type FalRef = Extract<ProviderJobRef, { provider: "fal" }>;

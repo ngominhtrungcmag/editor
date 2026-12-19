@@ -28,7 +28,7 @@ import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cva";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 
-import type { HarnessId, HarnessInfo, ModelRef } from "@diffusionstudio/agent-chat";
+import type { HarnessId, HarnessInfo, ModelRef } from "@orbital/agent-chat";
 
 import { effortOptions } from "./effort";
 import { chatState, ensureConnected, modelLabel, refreshHarnesses } from "./store";

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-import { RuntimeDocument } from '@diffusionstudio/reconciler'
+import { RuntimeDocument } from '@orbital/reconciler'
 import {
   AssetId, Background, Camera, Computed, FrameRate, ImageDecoderHandle, LocalTransform, Mode,
   RenderSurface, Root, Skew, createRuntimeWorld, getGradientEllipseMatrix, getLinearGradientLine,
   motionSystem, playbackSystem, renderSystem, setPlayhead, store, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 import { paintCapabilities } from './paint-scene.mjs'
 
 const fps = 30

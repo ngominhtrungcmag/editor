@@ -14,7 +14,7 @@ use swc_core::{
     ecma::ast::*,
 };
 
-const RUNTIME: &str = "@diffusionstudio/jsx";
+const RUNTIME: &str = "@orbital/jsx";
 const EXTENSIONS: [&str; 4] = [".tsx", ".ts", ".jsx", ".js"];
 const MAX_FILE: usize = 512 * 1024;
 const MAX_SNAPSHOT: usize = 8 * 1024 * 1024;

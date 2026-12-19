@@ -10,7 +10,7 @@
 // process, and off the desktop a menu can only paste pictures.
 
 import { createSignal } from "solid-js";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
 import { invokeTauriMain, isTauriDesktop } from "@/lib/tauri-desktop";
 

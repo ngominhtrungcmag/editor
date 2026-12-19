@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, expect, it, vi } from "vitest";
-import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop/main-channels";
-import type { MainRequest } from "@desktop/main-channels";
+import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop-host/main-channels";
+import type { MainRequest } from "@desktop-host/main-channels";
 import { installTauriDesktop, isTauriDesktop, tauriGuestDashboardView } from "./tauri-desktop";
 
 async function setup(windowUi = false) {
@@ -468,7 +468,7 @@ it.each([
 ] as const)("routes Finder drops to %s (%s)", async (zone, action) => {
   const { desktop, invoke, emit } = await setup();
   const { withTauriProjectTransition } = await import("@/projects/pending");
-  const { AssetLibrary } = await import("@diffusionstudio/assets");
+  const { AssetLibrary } = await import("@orbital/assets");
   Object.assign(window, { __orbitalDocument: "finder" });
   await desktop.awaitTauriDocument();
 
@@ -549,7 +549,7 @@ it.each([
     return new File([source], source, { type: "image/png" });
   });
   const overlayMocks = [
-    "@/projects/host", "@/lib/electron-file-handle", "@diffusionstudio/runtime", "@/engine/new-scene",
+    "@/projects/host", "@/lib/electron-file-handle", "@orbital/runtime", "@/engine/new-scene",
     "@/engine/insert-asset", "@/engine/timeline/media", "@/engine/timeline/peaks", "somoto",
   ];
   const toastError = vi.fn();
@@ -561,7 +561,7 @@ it.each([
         getFile() { return read(this.path); }
       },
     }));
-    vi.doMock("@diffusionstudio/runtime", () => ({ Root, Library, getActiveEntity: () => activeScene }));
+    vi.doMock("@orbital/runtime", () => ({ Root, Library, getActiveEntity: () => activeScene }));
     vi.doMock("@/engine/new-scene", () => ({
       createScene, hasSize: () => true, sizeOf: () => ({ width: 1, height: 1 }),
     }));
@@ -582,7 +582,7 @@ it.each([
   };
   const library = new AssetLibrary(fs);
   const canvasMocks = [
-    "@diffusionstudio/koota-solid", "@/engine", "@/context/layout", "@/components/canvas/toolbar",
+    "@orbital/koota-solid", "@/engine", "@/context/layout", "@/components/canvas/toolbar",
     "@/components/canvas/desktop-app-banner", "@/components/canvas/scene-init-overlay",
     "@/components/commands", "@/components/sidebar-left/folder-item",
   ];
@@ -602,13 +602,13 @@ it.each([
     const rootTrait = trait(() => stageRoot);
     const libraryTrait = trait(() => library);
     world.add(rootTrait, libraryTrait);
-    vi.doMock("@diffusionstudio/runtime", () => ({
+    vi.doMock("@orbital/runtime", () => ({
       Active, Scene, Source, Root: rootTrait, Library: libraryTrait,
       findSceneAt: () => scene,
       screenToWorld: (_world: unknown, x: number, y: number) => ({ x, y }),
       worldToLocal: (_world: unknown, _scene: unknown, x: number, y: number) => ({ x, y }),
     }));
-    vi.doMock("@diffusionstudio/koota-solid", () => ({ useWorld: () => world }));
+    vi.doMock("@orbital/koota-solid", () => ({ useWorld: () => world }));
     vi.doMock("@/engine/insert-asset", () => ({
       insertAsset: (_world: unknown, asset: { source: string }, { parent }: { parent: unknown }) => {
         expect(parent).toBe(scene);

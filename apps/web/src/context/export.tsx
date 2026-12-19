@@ -5,9 +5,9 @@
 import { createContext, useContext, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
 import { canEncodeVideo } from "mediabunny";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { computeOutputSize, createImageEncoder } from "@diffusionstudio/encoder";
-import { Computed, Workarea, getActiveEntity, store } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { computeOutputSize, createImageEncoder } from "@orbital/encoder";
+import { Computed, Workarea, getActiveEntity, store } from "@orbital/runtime";
 import { assert, isInputTarget } from "@/utils";
 import { useEngineContext } from "@/engine";
 import { createCapture } from "@/engine/capture";
@@ -21,7 +21,7 @@ import {
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { tauriExportBusy, withTauriExport } from "@/lib/tauri-export-save";
 
-import type { ExportResult, ImageExportResult, WritableFileTarget } from "@diffusionstudio/encoder";
+import type { ExportResult, ImageExportResult, WritableFileTarget } from "@orbital/encoder";
 import type { Entity } from "koota";
 import type { JSX, Accessor } from "solid-js";
 

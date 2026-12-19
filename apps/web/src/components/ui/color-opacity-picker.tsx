@@ -30,8 +30,8 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import { useQuery } from "@diffusionstudio/koota-solid";
-import { Color, DEFAULT_BACKGROUND } from "@diffusionstudio/runtime";
+import { useQuery } from "@orbital/koota-solid";
+import { Color, DEFAULT_BACKGROUND } from "@orbital/runtime";
 import { toast } from "somoto";
 
 import type { Entity } from "koota";

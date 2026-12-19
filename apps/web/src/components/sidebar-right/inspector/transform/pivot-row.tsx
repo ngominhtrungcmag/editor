@@ -11,8 +11,8 @@ import {
   ContextMenuContent,
   ContextMenuItem,
 } from "@/components/ui/context-menu";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { Computed, Pivot, isGroup, store } from "@diffusionstudio/runtime";
+import { useTrait, useWorld } from "@orbital/koota-solid";
+import { Computed, Pivot, isGroup, store } from "@orbital/runtime";
 import { useEditor } from "@/engine/hooks";
 
 import type { Entity } from "koota";

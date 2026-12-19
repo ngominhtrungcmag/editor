@@ -12,7 +12,7 @@ import { app } from "electron";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { MCP_URL } from "@diffusionstudio/dapi";
+import { MCP_URL } from "@orbital/dapi";
 import { shimPath } from "./cli-windows";
 import {
   AGENT_TARGETS,

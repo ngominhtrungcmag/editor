@@ -6,11 +6,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { imageOutput, MAX_MEDIA_BYTES, mp3Output, mp4Output, validateFalJob, wavOutput } from "@diffusionstudio/ai-providers";
-import { ByokError, byokFindModel } from "@diffusionstudio/dapi";
+import { imageOutput, MAX_MEDIA_BYTES, mp3Output, mp4Output, validateFalJob, wavOutput } from "@orbital/ai-providers";
+import { ByokError, byokFindModel } from "@orbital/dapi";
 import { FalRecovery, type RecoveryRecord } from "../../../packages/desktop-host/src/ai-providers/fal-recovery";
-import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
-import type { ProviderJobRef } from "@diffusionstudio/ai-providers";
+import type { ByokJobView, ByokProvider } from "@orbital/dapi";
+import type { ProviderJobRef } from "@orbital/ai-providers";
 import { tempPathFor } from "../../../packages/desktop-host/src/atomic";
 
 export type PaidProvider = Exclude<ByokProvider, "apple">;

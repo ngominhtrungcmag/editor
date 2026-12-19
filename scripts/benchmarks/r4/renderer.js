@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-import { AssetLibrary } from '@diffusionstudio/assets'
-import { mount } from '@diffusionstudio/reconciler'
+import { AssetLibrary } from '@orbital/assets'
+import { mount } from '@orbital/reconciler'
 import {
   AudioEngine, Computed, FramePromises, FrameRate, HitRegions, Library, RenderSurface, Scene, Size, SourceError, Time,
   assetSystem, clearAudioTrackCache, clearKeyframeIndexCache, clearVideoTrackCache, createRuntimeWorld, focusEntities, getActiveEntity, motionSystem, playbackSystem, renderSystem, setActive,
   setPlayhead, stopPlayback, store, togglePlayback, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 import { filmstrip } from 'r4:filmstrip'
 import { waveform } from 'r4:waveform'
 import { collect, probeGaps, resourceCounts, resourceDelta, waitForMediaTasks } from './probes.js'

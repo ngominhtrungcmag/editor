@@ -4,7 +4,7 @@
 
 import { createMemo, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
-import { assetFolder, isUrlSource } from "@diffusionstudio/assets";
+import { assetFolder, isUrlSource } from "@orbital/assets";
 import { setSidebarTab } from "@/agent-chat";
 import { useMediaSelection } from "@/components/genai/selection";
 import { revealInAssets } from "@/components/sidebar-left/reveal";
@@ -14,7 +14,7 @@ import { useLibrary } from "@/engine/library";
 import { revealPath } from "@/lib/shell";
 import { isWindowsDesktop } from "@/projects";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 
 /** The layer option for the library's root; no folder path starts with a slash. */
 const ROOT = "/";

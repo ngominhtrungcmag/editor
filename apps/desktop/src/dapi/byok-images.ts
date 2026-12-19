@@ -12,10 +12,10 @@
 
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, join, sep } from "node:path";
-import { ByokError } from "@diffusionstudio/dapi";
-import { sniffImage } from "@diffusionstudio/ai-providers";
+import { ByokError } from "@orbital/dapi";
+import { sniffImage } from "@orbital/ai-providers";
 
-import type { ByokImage, ByokTarget } from "@diffusionstudio/dapi";
+import type { ByokImage, ByokTarget } from "@orbital/dapi";
 import type { ImageSpec } from "../ai-providers/gateway";
 
 const refuse = (message: string) => new ByokError("invalid-input", "invalid-input", message);

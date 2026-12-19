@@ -6,8 +6,8 @@
 // media the selected nodes show on top. The result is laid over that paint,
 // which is hidden rather than removed (see `transform`).
 
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { Generating, PaintType } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { Generating, PaintType } from "@orbital/runtime";
 import { toast } from "somoto";
 import { appleCan, appleUpscaleFactor } from "@/lib/apple-ai";
 import { isTauriDesktop } from "@/lib/tauri-desktop";

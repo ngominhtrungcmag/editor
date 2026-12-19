@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-import { getRuntimeDocument, mount } from '@diffusionstudio/reconciler'
+import { getRuntimeDocument, mount } from '@orbital/reconciler'
 import {
   ClipDragOrigin, Computed, Culled, Expanded, FrameRate, HitRegions, ItemIndex, LocalTransform, Name,
   Position, Root, Scene, Selected, Size, Source, Time, Tickers, WorldBounds, WorldTransform,
   RenderSurface, buildTimelineLayers, childrenOf, createRuntimeWorld, isNodeEntity, motionSystem,
   playbackSystem, renderSystem, resetCamera, setCamera, setActive, setPlayhead, shuttlePlayback, isPointerInEntity,
   stopPlayback, store, syncInteractiveState, togglePlayback, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 import { getDocumentEditor, isPendingSource } from '../../apps/web/src/engine/editor'
 import { getEditHistory } from '../../apps/web/src/engine/history'
 import { setInspectEntries } from '../../apps/web/src/engine/inspect'

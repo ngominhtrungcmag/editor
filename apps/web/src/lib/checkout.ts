@@ -7,7 +7,7 @@ import { toast } from "somoto";
 import { api } from "./api";
 import { mainBridge } from "./ipc";
 import { beginTauriCallback, isTauriDesktop } from "./tauri-desktop";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 import type { BillingPeriod, PaidPlan, Plan, TopupCredits } from "@diffusionstudio/api-contract";
 

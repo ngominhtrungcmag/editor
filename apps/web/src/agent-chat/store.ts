@@ -24,8 +24,8 @@ import {
   type ModelRef,
   type RequestResponse,
   type ConnectionState,
-} from "@diffusionstudio/agent-chat";
-import type { Transcript } from "@diffusionstudio/agent-chat";
+} from "@orbital/agent-chat";
+import type { Transcript } from "@orbital/agent-chat";
 
 import { store as settings } from "@/init";
 import { editorSession } from "@/dapi/session";

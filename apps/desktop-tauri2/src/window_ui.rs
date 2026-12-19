@@ -130,17 +130,19 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         }
     });
 
-    let idle_icon =
-        Image::from_bytes(include_bytes!("../../desktop/assets/tray/idleTemplate.png"))?;
-    let busy_icon =
-        Image::from_bytes(include_bytes!("../../desktop/assets/tray/busyTemplate.png"))?;
+    let idle_icon = Image::from_bytes(include_bytes!(
+        "../../../packages/desktop-host/assets/tray/idleTemplate.png"
+    ))?;
+    let busy_icon = Image::from_bytes(include_bytes!(
+        "../../../packages/desktop-host/assets/tray/busyTemplate.png"
+    ))?;
     let ready_symbol = menu_image(
         "checkmark.circle",
-        include_bytes!("../../desktop/assets/tray/menu/ready.png"),
+        include_bytes!("../../../packages/desktop-host/assets/tray/menu/ready.png"),
     )?;
     let busy_symbol = menu_image(
         "sparkles",
-        include_bytes!("../../desktop/assets/tray/menu/busy.png"),
+        include_bytes!("../../../packages/desktop-host/assets/tray/menu/busy.png"),
     )?;
     let status = tray_item(app, "tray-status", READY, false, &ready_symbol)?;
     let project = tray_item(
@@ -150,7 +152,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
         false,
         &menu_image(
             "folder",
-            include_bytes!("../../desktop/assets/tray/menu/project.png"),
+            include_bytes!("../../../packages/desktop-host/assets/tray/menu/project.png"),
         )?,
     )?;
     let tray_menu = Menu::with_items(
@@ -163,7 +165,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 true,
                 &menu_image(
                     "macwindow",
-                    include_bytes!("../../desktop/assets/tray/menu/open.png"),
+                    include_bytes!("../../../packages/desktop-host/assets/tray/menu/open.png"),
                 )?,
             )?,
             &tray_item(
@@ -173,7 +175,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 true,
                 &menu_image(
                     "eye.slash",
-                    include_bytes!("../../desktop/assets/tray/menu/hide.png"),
+                    include_bytes!("../../../packages/desktop-host/assets/tray/menu/hide.png"),
                 )?,
             )?,
             &PredefinedMenuItem::separator(app)?,
@@ -186,7 +188,7 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
                 true,
                 &menu_image(
                     "power",
-                    include_bytes!("../../desktop/assets/tray/menu/quit.png"),
+                    include_bytes!("../../../packages/desktop-host/assets/tray/menu/quit.png"),
                 )?,
             )?,
         ],

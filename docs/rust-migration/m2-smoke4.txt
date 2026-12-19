@@ -1,9 +1,0 @@
-M2 baseline smoke-mixed
-M2 baseline smoke-pcm
-M2 smoke-pcm/cold/0/baseline Error: ERR_FAILED (-2) loading 'file://<repo>/scripts/benchmarks/.m2-n5olpu/baseline.html'
-    at rejectAndCleanup (node:electron/js2c/browser_init:2:90161)
-    at finishListener (node:electron/js2c/browser_init:2:90323)
-    at WebContents.stopLoadingListener (node:electron/js2c/browser_init:2:90710)
-    at WebContents.emit (node:events:521:24)
-[99104:1213/084533.747048:ERROR:base/apple/mach_port_rendezvous_mac.cc:256] bootstrap_look_up com.github.Electron.MachPortRendezvousServer.98945: Unknown service name (1102)
-[99104:1213/084533.747252:ERROR:base/memory/shared_memory_switch.cc:261] No rendezvous client, terminating process (parent died?)

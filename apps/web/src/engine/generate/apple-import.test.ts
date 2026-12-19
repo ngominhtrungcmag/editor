@@ -3,19 +3,19 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { beforeEach, expect, it, vi } from 'vitest';
-import { Library, Root } from '@diffusionstudio/runtime';
+import { Library, Root } from '@orbital/runtime';
 import { appleRemoveBackground, appleSpeak, appleUpscale } from '@/lib/apple-ai';
 import { isTauriDesktop } from '@/lib/tauri-desktop';
 import { tauriImportFor } from '@/projects/fs';
 import { generate, removeBackgroundLocally, upscaleLocally } from './run';
 
-import type { Asset, AssetLibrary } from '@diffusionstudio/assets';
+import type { Asset, AssetLibrary } from '@orbital/assets';
 import type { World } from 'koota';
 
-vi.mock('@diffusionstudio/runtime', () => ({
+vi.mock('@orbital/runtime', () => ({
 	Library: Symbol(), Root: Symbol(), Source: Symbol(), getCameraMatrix: vi.fn(), revealRect: vi.fn(),
 }));
-vi.mock('@diffusionstudio/reconciler', () => ({}));
+vi.mock('@orbital/reconciler', () => ({}));
 vi.mock('@/lib/apple-ai', () => ({ appleRemoveBackground: vi.fn(), appleSpeak: vi.fn(), appleUpscale: vi.fn() }));
 vi.mock('@/lib/byok', () => ({ byokErrorCode: vi.fn(), runByok: vi.fn() }));
 vi.mock('@/lib/jobs', () => ({}));

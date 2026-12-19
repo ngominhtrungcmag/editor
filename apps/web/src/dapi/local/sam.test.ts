@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { LOCAL_MODELS } from "@diffusionstudio/dapi";
+import { LOCAL_MODELS } from "@orbital/dapi";
 import { sam } from "./sam";
 
 import type { ToolContext } from "../handler";
@@ -16,7 +16,7 @@ const { ready, load } = vi.hoisted(() => ({
     throw new Error("Model fixture should never run");
   }),
 }));
-vi.mock("@diffusionstudio/runtime", () => ({ FrameRate: {}, getLibrary: vi.fn(), getVideoTrack: vi.fn(), formatTimecode: vi.fn() }));
+vi.mock("@orbital/runtime", () => ({ FrameRate: {}, getLibrary: vi.fn(), getVideoTrack: vi.fn(), formatTimecode: vi.fn() }));
 vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: () => true }));
 vi.mock("@/engine/object-mask/store", () => ({ objectMaskModelLoad: ready }));
 vi.mock("@/engine/object-mask/tracking", () => ({ segmentFootage: load }));
@@ -25,7 +25,7 @@ vi.mock("../lib/assets", () => ({
   resolveAsset: async () => ({ duration: 10, frameRate: 30 }),
   requireAssetType: () => {},
 }));
-vi.mock("@diffusionstudio/sam2", () => ({ cachedSam2Models: async () => new Set(["tiny"]) }));
+vi.mock("@orbital/sam2", () => ({ cachedSam2Models: async () => new Set(["tiny"]) }));
 
 const ctx = { session: () => null } as ToolContext;
 const parsed = (extra: Record<string, unknown> = {}) => LOCAL_MODELS["sam-2.1"].parse({

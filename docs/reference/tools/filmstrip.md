@@ -5,8 +5,8 @@ Render a grid of thumbnails sampled across the timeline to a PNG (local render, 
 | | |
 | --- | --- |
 | MCP tool | `filmstrip` |
-| CLI | `diffusion filmstrip <path> [options]` |
-| CLI aliases | `diffusion film` |
+| CLI | `orbital filmstrip <path> [options]` |
+| CLI aliases | `orbital film` |
 
 ## Input
 

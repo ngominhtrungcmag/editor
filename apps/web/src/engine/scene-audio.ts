@@ -10,8 +10,8 @@
  * the scene, and a transcript of it lines up with `<captions>` untrimmed.
  */
 
-import { AssetId, Audio, getEntityTree, Hidden, Muted, Paint, PaintType, Workarea } from '@diffusionstudio/runtime';
-import { createEncoder } from '@diffusionstudio/encoder';
+import { AssetId, Audio, getEntityTree, Hidden, Muted, Paint, PaintType, Workarea } from '@orbital/runtime';
+import { createEncoder } from '@orbital/encoder';
 
 import { createCapture } from './capture';
 

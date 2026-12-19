@@ -8,12 +8,12 @@ import { isAbsolute, resolve } from "node:path";
 import { Argument, Command } from "commander";
 import { z } from "zod";
 import { version } from "../../../package.json";
-import { MCP_URL, byokDefaultModel, toolByName } from "@diffusionstudio/dapi";
+import { MCP_URL, byokDefaultModel, toolByName } from "@orbital/dapi";
 import { APP_NAME, call, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
 import { runProxy } from "./mcp-proxy";
 import { isByokCall, rejectCloudOnly } from "./byok-client";
 
-import type { GenericTool, ToolInput, ToolName } from "@diffusionstudio/dapi";
+import type { GenericTool, ToolInput, ToolName } from "@orbital/dapi";
 
 function fail(message: string): never {
   console.error(message);

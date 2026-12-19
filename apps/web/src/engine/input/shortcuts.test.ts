@@ -46,7 +46,7 @@ it('uses each keydown modifier snapshot for history and canvas zoom', async () =
 
 it('takes back mask strokes before canvas edits and leaves other key routes alone', async () => {
 	const { handleTauriCanvasKeyDown } = await import('./shortcuts');
-	const { ToolType } = await import('@diffusionstudio/runtime');
+	const { ToolType } = await import('@orbital/runtime');
 	const world = { get: () => ({ value: ToolType.OBJECT_MASK }) } as unknown as World;
 	getObjectTrack.mockReturnValueOnce({ status: 'seeded', strokes: [{}] });
 

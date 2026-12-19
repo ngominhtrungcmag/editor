@@ -23,7 +23,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Project, SyntaxKind } from "ts-morph";
 
-import { ID_ATTR } from "@diffusionstudio/jsx";
+import { ID_ATTR } from "@orbital/jsx";
 
 import { writeFileAtomic } from "./atomic";
 import { sourceFiles } from "./edit";
@@ -32,7 +32,7 @@ import type { CallExpression, JsxOpeningElement, JsxSelfClosingElement, Node, So
 import type { SourceContext } from "./edit-types";
 
 /** The module the declarations were imported from. */
-const JSX_MODULE = "@diffusionstudio/jsx";
+const JSX_MODULES = ["@orbital/jsx", "@diffusionstudio/jsx"];
 
 /** Defaults the generation applied, and so baked into its key, when the call left them out. */
 const DEFAULTS: Record<string, Record<string, unknown>> = {
@@ -118,7 +118,7 @@ const normalizePath = (path: string): string =>
   path.replace(/\\/g, "/").split("/").filter((part) => part && part !== ".").join("/");
 
 /** Whether the project might hold anything to migrate; saves parsing the rest. */
-const mayNeedMigration = (text: string): boolean => text.includes(JSX_MODULE) || /<captions\b/i.test(text);
+const mayNeedMigration = (text: string): boolean => JSX_MODULES.some((module) => text.includes(module)) || /<captions\b/i.test(text);
 
 /**
  * Rewrites every source file of the project that still declares generations
@@ -194,7 +194,7 @@ function outermost(edits: TextEdit[]): TextEdit[] {
 function namespaces(sourceFile: SourceFile): Map<string, Namespace> {
   const names = new Map<string, Namespace>();
   for (const declaration of sourceFile.getImportDeclarations()) {
-    if (declaration.getModuleSpecifierValue() !== JSX_MODULE) continue;
+    if (!JSX_MODULES.includes(declaration.getModuleSpecifierValue())) continue;
     for (const specifier of declaration.getNamedImports()) {
       const imported = specifier.getName();
       if (imported !== "generate" && imported !== "transform") continue;
@@ -485,7 +485,7 @@ function dropUnusedImports(project: Project, path: string, text: string): string
   const sourceFile = project.createSourceFile(`/${path}`, text, { overwrite: true });
   try {
     for (const declaration of sourceFile.getImportDeclarations()) {
-      if (declaration.getModuleSpecifierValue() !== JSX_MODULE) continue;
+      if (!JSX_MODULES.includes(declaration.getModuleSpecifierValue())) continue;
       let removed = false;
       for (const specifier of declaration.getNamedImports()) {
         const name = specifier.getName();

@@ -5,7 +5,7 @@
 import { appendFileSync } from "node:fs";
 import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
+import { createProviderRegistry } from "@orbital/ai-providers";
 import { start } from "../../apps/desktop-tauri2/sidecar/bootstrap.mjs";
 import { createByok } from "../../apps/desktop-tauri2/sidecar/byok";
 import { BoundProviderRecovery } from "../../apps/desktop-tauri2/sidecar/byok-recovery";

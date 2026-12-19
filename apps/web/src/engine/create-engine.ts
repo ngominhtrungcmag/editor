@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { assetSystem, renderSystem, transformSystem, playbackSystem, motionSystem, AudioEngine, createRuntimeWorld, Geometry, Mode, RenderSurface, Time, ChildOf, syncInteractiveState } from '@diffusionstudio/runtime';
+import { assetSystem, renderSystem, transformSystem, playbackSystem, motionSystem, AudioEngine, createRuntimeWorld, Geometry, Mode, RenderSurface, Time, ChildOf, syncInteractiveState } from '@orbital/runtime';
 import { hudSystem } from './hud';
 import { createSignal, type Accessor, type Setter } from 'solid-js';
 import { AssetSelection, DrawTool, GradientTool, Hud, Keys, MODIFIER_KEYS, ObjectMaskTool, PathEditor, Pointer, PointerEvents, ProjectConfig, SnapLines } from './traits';
@@ -14,8 +14,8 @@ import { pastedMedia } from '@/lib/clipboard';
 import { isTauriDesktop } from '@/lib/tauri-desktop';
 import { isNativeWindowShortcut, tauriProjectBusy } from '@/projects/pending';
 
-import type { RuntimeWorld } from '@diffusionstudio/runtime';
-import type { CanvasPointerEvent, PointerEventType } from '@diffusionstudio/runtime';
+import type { RuntimeWorld } from '@orbital/runtime';
+import type { CanvasPointerEvent, PointerEventType } from '@orbital/runtime';
 
 function isEditable(target: EventTarget | null): boolean {
 	return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement

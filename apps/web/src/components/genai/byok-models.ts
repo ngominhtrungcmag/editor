@@ -6,11 +6,11 @@
 // ./byok-voice): the Cloud entries of the models an enabled provider offers,
 // and what a config asks of them. Pure: the catalog decides, nothing is hardcoded per provider.
 
-import { BYOK_PROVIDER_IDS, byokCatalog, byokFindModel, isByokJobId } from "@diffusionstudio/dapi";
+import { BYOK_PROVIDER_IDS, byokCatalog, byokFindModel, isByokJobId } from "@orbital/dapi";
 
 import { MODEL_OPTIONS } from "./config";
 
-import type { ByokInput, ByokProvider } from "@diffusionstudio/dapi";
+import type { ByokInput, ByokProvider } from "@orbital/dapi";
 import type { AspectRatio, ModelOption, PromptMode } from "./config";
 import type { GenerationConfig } from "./types";
 

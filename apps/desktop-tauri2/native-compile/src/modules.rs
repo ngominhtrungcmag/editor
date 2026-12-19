@@ -45,7 +45,7 @@ pub(crate) fn bundle(entry: &str, sources: &BTreeMap<String, String>) -> Result<
     let mut output = Output(b"module.exports = ((external, modules) => {
 const cache = [];
 function load(id) {
-  if (id === '@diffusionstudio/jsx' || id === 'solid-js' || id === 'solid-js/store') return external(id);
+  if (id === '@orbital/jsx' || id === 'solid-js' || id === 'solid-js/store') return external(id);
   if (typeof id !== 'string' || !/^#[0-9]+$/.test(id)) throw new Error('Unsupported project import: ' + id);
   const index = Number(id.slice(1));
   if (index >= modules.length) throw new Error('Missing project module: ' + id);
@@ -181,6 +181,9 @@ struct Bundle<'a> {
 
 impl<'a> Bundle<'a> {
     fn resolve(&mut self, file: &str, path: &str) -> Option<String> {
+        if path == "@diffusionstudio/jsx" {
+            return Some(RUNTIME.to_owned());
+        }
         if matches!(path, RUNTIME | "solid-js" | "solid-js/store") {
             return Some(path.to_owned());
         }

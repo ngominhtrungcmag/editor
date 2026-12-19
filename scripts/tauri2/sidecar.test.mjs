@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const entry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/bootstrap.mjs", import.meta.url));
 const hello = { jsonrpc: "2.0", id: 0, method: "runtime.hello", params: { version: 1, token: "a".repeat(64) } };
+const runtimes = [{ name: "node", command: process.execPath }];
+const discoveredBun = spawnSync("which", ["bun"], { encoding: "utf8" });
+const bun = process.env.ORBITAL_BUN ?? (discoveredBun.status === 0 ? discoveredBun.stdout.trim() : "");
+if (bun && existsSync(bun) && spawnSync(bun, ["--version"], { stdio: "ignore" }).status === 0) {
+  runtimes.push({ name: "bun", command: bun });
+}
 
-function start(t) {
-  const child = spawn(process.execPath, [entry], { env: {}, stdio: ["pipe", "pipe", "pipe"] });
+function start(t, runtime) {
+  const child = spawn(runtime.command, [entry], { env: {}, stdio: ["pipe", "pipe", "pipe"] });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const exited = once(child, "close");
   t.after(async () => {
@@ -24,8 +31,8 @@ function start(t) {
   };
 }
 
-test("authenticates before handling successive requests and reverse RPC", { timeout: 5000 }, async (t) => {
-  const { write, read, exited } = start(t);
+for (const runtime of runtimes) test(`${runtime.name}: authenticates before handling successive requests and reverse RPC`, { timeout: 5000 }, async (t) => {
+  const { write, read, exited } = start(t, runtime);
   write(hello);
   assert.deepEqual(await read(), { jsonrpc: "2.0", id: 0, result: hello.params });
   write({ id: 1, method: "unknown", params: null });
@@ -43,8 +50,8 @@ test("authenticates before handling successive requests and reverse RPC", { time
   assert.deepEqual(await exited, [0, null]);
 });
 
-test("closes on a missing handshake without a reply", { timeout: 5000 }, async (t) => {
-  const { child, write, exited } = start(t);
+for (const runtime of runtimes) test(`${runtime.name}: closes on a missing handshake without a reply`, { timeout: 5000 }, async (t) => {
+  const { child, write, exited } = start(t, runtime);
   let output = "";
   child.stdout.on("data", (chunk) => { output += chunk; });
   write({ id: 1, method: "runtime.ping", params: null });
@@ -52,14 +59,14 @@ test("closes on a missing handshake without a reply", { timeout: 5000 }, async (
   assert.equal(output, "");
 });
 
-test("closes on an oversized unterminated frame", { timeout: 5000 }, async (t) => {
-  const { child, exited } = start(t);
+for (const runtime of runtimes) test(`${runtime.name}: closes on an oversized unterminated frame`, { timeout: 5000 }, async (t) => {
+  const { child, exited } = start(t, runtime);
   child.stdin.write(Buffer.alloc(65537, 65));
   assert.deepEqual(await exited, [1, null]);
 });
 
-test("exits cleanly when the host closes stdin", { timeout: 5000 }, async (t) => {
-  const { child, write, read, exited } = start(t);
+for (const runtime of runtimes) test(`${runtime.name}: exits cleanly when the host closes stdin`, { timeout: 5000 }, async (t) => {
+  const { child, write, read, exited } = start(t, runtime);
   write(hello);
   await read();
   child.stdin.end();

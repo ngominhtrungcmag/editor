@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DapiError } from "@diffusionstudio/dapi";
+import { DapiError } from "@orbital/dapi";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 
 export const TAURI_MEDIA_BYTES = 4 * 1024 * 1024;

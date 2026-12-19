@@ -4,7 +4,7 @@
 
 import { createMemo } from "solid-js";
 import { toast } from "somoto";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { useWorld } from "@orbital/koota-solid";
 import { Separator } from "@/components/ui/separator";
 import { useCommand, useCommands } from "@/context/commands";
 import { useSelection } from "@/engine/hooks";

@@ -520,6 +520,18 @@ Overlay AAC and WhyGrain proxy failed their cold samples. Neither case has an ag
 
 The full offline replay matched the measured workspace diff and all nine manifest input hashes in each round. Both harness self-tests passed. The archived timing and RSS summaries remain the results of the original two Electron rounds. [Replay instructions](evidence/m500/README.md#archive-replay).
 
+### M5.00 Phase 2 — Tauri 2 WKWebView preflight
+
+**HOLD.** Two checks reproduced `EPERM` on the loopback bind required by the production export driver. The preflight produced zero capability exports and zero timed trials. Wall time, p95, CPU seconds, process-tree RSS and duration scaling are unavailable. [Environment, replay and raw preflight](evidence/m500-tauri/README.md).
+
+The manager's later controls restored loopback in the desktop environment. The worker's FFmpeg oracle self-test passed on the synthetic treatment and control. The packaged UI export has yet to run against either project. There are zero production capability exports and zero baseline trials in this follow-up. [Worker verification](evidence/m500-tauri/worker-verification.txt).
+
+**2026-12-17 HOLD.** The manager's checkout was dirty at `beb7a2d`. The account's Darwin user temp directory already contained `orbital`, and the hosts share a Keychain service. The production GUI remained untested. No baseline was collected and no native export spike was started. [Capability evidence](evidence/m500-tauri/README.md#2026-12-17-hold).
+
+### M5.01–04 Phase 2 — Synthetic preflight fixture
+
+The two-frame AVC/AAC MP4 job uses synthetic revision and media hashes. Six encoder tests passed independently, including preflight coverage of snapshot immutability, whole-scene fallback selection and rejection of stale or malformed jobs. This checkpoint collected zero capability exports and zero performance trials. **HOLD** after the manager's workspace check and tests exited 0 and lint exited 1. [Fixture and verification results](evidence/m500-tauri/prep.md).
+
 ### M6.01 deterministic edit loop
 
 Ten recorded Node edits per flat fixture gave median write, changed compile and second disk compile times of 47.0, 85.8 and 85.6 ms at 512 nodes, and 89.8, 189.3 and 178.0 ms at 1000 nodes. These measurements exclude Electron reload, frame rendering and peak process-tree RSS. [Raw spans, CPU profile and Electron gate](evidence/m601/README.md).
@@ -542,3 +554,7 @@ Both rounds passed exact TSX and decoded frame parity, including fresh capture a
 ### P2 December Tauri 2 and Electron release fixtures
 
 On macOS arm64, ten alternating measured pairs followed a matched release preflight pair and three warmup pairs. Tauri 2 and Electron median window times were 219 and 560 ms, and median draft open/edit/save/reload times were 315 and 631 ms. Median idle process-tree RSS was 310 and 603 MiB, and median peak sampled RSS was 369 and 752 MiB. The bundles weighed 215,106,813 and 381,756,427 bytes. The synthetic Electron arm ran under the outer Seatbelt profile with its Chromium sandbox disabled and a private fixture singleton marker. [Full statistics, bundle hashes, fixture changes and raw traces](evidence/p2dec-verification.md)
+
+### Track C0–C3 closeout — 2026-12-18
+
+No new M8.02 benchmark is accepted from the dirty integration checkout. The offline npm cache now contains `nanoid-6.0.1.tgz`, so the earlier `ENOTCACHED` failure is environment-state dependent and needs a clean isolated install for a reproducible diagnosis. C1 remains HOLD after the existing two-round bootstrap evidence. Workflow audit still finds Electron in `rust-pilot.yml` and Electron package targets in release workflows. [Evidence](evidence/c0-c3-20261218/README.md).

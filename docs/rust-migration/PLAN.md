@@ -1,8 +1,8 @@
-# Orbital Studio — Progressive Rust Migration Plan
+# Orbital Studio — Full Rust + Tauri 2 Migration Plan
 
 > **Preserve the experience. Replace the bottlenecks.**
 >
-> Chiến lược chuyển đổi từng phần sang Rust, lấy cảm hứng từ cách Microsoft tích hợp Rust và WebAssembly vào Visual Studio Code.
+> Mục tiêu là hoàn tất chuyển đổi toàn bộ desktop runtime sang Rust + Tauri 2 trong một đợt cutover có kiểm soát.
 
 | Thông tin | Giá trị |
 | --- | --- |
@@ -10,14 +10,72 @@
 | Sản phẩm | Orbital Studio — fork độc lập của Diffusion Studio |
 | Upstream | [diffusionstudio/editor](https://github.com/diffusionstudio/editor) |
 | Baseline đã đọc | [`f510beb2a7e5583a877174baa67dc6522501d54f`](https://github.com/ngominhtrungcmag/editor/commit/f510beb2a7e5583a877174baa67dc6522501d54f), branch `main` |
+| HEAD dùng để rà soát plan | `906a71f9011b495fe1c1122442c7cc6c5c06e494` (`feat/rust-foundation`, 2026-12-18); worker phải dùng HEAD thực tế của checkout và ghi SHA mới trong evidence |
 | Phiên bản baseline | `0.216.1-beta.1` |
 | Ngày lập kế hoạch | 2026-12-12 |
-| Ngày cập nhật chiến lược | 2026-12-16 |
-| Trạng thái | Đã có bằng chứng cục bộ cho M0–M6 (nhiều mục HOLD). **Tauri 2 (`apps/desktop-tauri2`)** dùng Wry/WKWebView + Bun sidecar + Rust OS Keychain / native compile-edit / Apple AI đã có bản chạy thực tế (giữ Electron làm fallback `*:electron`). Trọng tâm hiện tại: (1) M2.05 fix leak RAM + cache budget + M3 audio file dài, (2) M5 Native Export kiểu `fframes`, (3) **M8:** hoàn thiện migration từ Electron TS gốc sang Rust + Tauri 2 (`apps/desktop-tauri2`) với **Lazy JS Sidecar (Bun/Node) qua RPC** cho Agent SDK / BYOK / MCP và mở OAuth (không thêm tính năng mới làm chậm cutover), và (4) **M9 (Post-Migration):** chỉ triển khai **sau khi migration từ Electron TS gốc sang Rust + Tauri 2 thành công và đạt Gate M8** — bao gồm Enhance Prompt (`M9.01`), TSX Registry (`M9.02`), Spring + `<camera>` (`M9.03`), và Beat Detection Rust + Layout Lint/Safe-Area (`M9.04`). |
+| Ngày cập nhật chiến lược | 2026-12-18 |
+| Trạng thái | Mục tiêu là chuyển đổi toàn bộ desktop runtime sang **Rust + Tauri 2** trong một đợt cutover. Tauri 2 (`apps/desktop-tauri2`) dùng Wry/WKWebView, Rust core và Bun sidecar qua RPC cho Agent SDK / BYOK / MCP. Electron chỉ tồn tại như bản khôi phục trước cutover và sẽ được gỡ khỏi đường phát hành sau khi nghiệm thu tổng thể. |
 | License baseline | MPL-2.0; kiểm tra riêng license thư viện, codec và thương hiệu |
 | Tên chương trình nội bộ đề xuất | Orbital Oxide (không đổi tên sản phẩm) |
 
 [STATUS.md](STATUS.md) ghi kết quả và gate đã chạy. Các checklist dưới đây mô tả phạm vi từng milestone. Thiết kế M5 và các mục tiêu hiệu năng vẫn là giả thuyết cần xác minh.
+
+## Báo cáo hiện trạng và mục tiêu full cutover (2026-12-18)
+
+Phần này là snapshot hiện trạng. Các tỷ lệ chỉ dùng để đo phần việc còn thiếu trước một lần cutover duy nhất, không phải các mốc phát hành từng phần.
+
+**Quyết định triển khai:** không promote từng module độc lập và không phát hành trạng thái lai. Tất cả hạng mục desktop, media, renderer, export, auth, MCP, updater và packaging phải đạt checklist tổng thể trước khi đổi mặc định sang Tauri 2.
+
+| Hạng mục | Mức độ | Trạng thái | Việc còn lại |
+| --- | ---: | --- | --- |
+| Desktop host, window, tray, fullscreen | 90% | PASS local | Kiểm tra Intel và macOS 14 |
+| IPC, DAPI, sidecar, project filesystem | 85% | PASS local | Hoàn tất production parity và rollback |
+| Vault, BYOK, MCP, CLI, agent | 75–80% | Tích hợp | OAuth production, workflow audit, CLI cutover |
+| Native compiler, editor, math | 75–100% | PASS parity | Mở rộng consumer sau gate M8 |
+| Updater và packaging | 65–70% | Fixture/local PASS | Developer ID, notarization, stapling, Gatekeeper |
+| Media, audio, video export | 40% | HOLD | Codec, timing, RSS, native exporter parity |
+| Renderer/GPU | 35% | Pilot only | Mở rộng capability, fallback và device-loss coverage |
+| Production rollout | 50% | HOLD | Clean-machine rehearsal và rollback rehearsal |
+
+```text
+Tauri host             ████████████████████ 90%
+IPC / project          ██████████████████░░ 85%
+Vault / MCP / agent    ███████████████░░░░░ 75%
+Compiler / math        █████████████████░░░ 85%
+Packaging / updater    █████████████░░░░░░░ 68%
+Media / export         ████████░░░░░░░░░░░░ 40%
+Renderer / GPU         ███████░░░░░░░░░░░░░ 35%
+Production rollout     ██████████░░░░░░░░░░ 50%
+```
+
+### Phạm vi đã hoàn thành
+
+- Rust/Tauri 2 host dùng WKWebView, có lifecycle, tray, fullscreen, callback scheme và instance isolation.
+- Rust bridge xử lý IPC, DAPI routing, cancellation, streaming, giới hạn payload và close lifecycle.
+- Filesystem, project snapshot, Recent, import/export staging và atomic write đã có implementation Rust.
+- Vault macOS Keychain, private BYOK socket, recovery và credential re-entry đã được tích hợp.
+- Native JSX compiler/editor và orbital-math có contract test. Math differential đạt 1.011/1.011 mẫu native và WASM.
+- Updater fixture, packaged smoke, create/edit/reopen/audio import/export/clean shutdown đã PASS trên macOS arm64 local.
+
+### Phạm vi vẫn giữ TypeScript hoặc đang HOLD
+
+- SolidJS UI, timeline, motion, transform systems, media runtime và Canvas renderer vẫn là production path.
+- Rust media worker, codec probe, PCM streaming, SceneIR/WebGPU và native export mới ở pilot hoặc fixture.
+- Real WKWebView export, codec/timing/RSS parity, Intel, macOS 14, Developer ID, notarization, Gatekeeper và OAuth production chưa được nghiệm thu.
+- Electron vẫn còn trong một số workflow/release target. Chưa thực hiện retirement hoặc cutover production.
+
+### Backlog cho một lần full cutover
+
+| Ưu tiên | Công việc | Điều kiện hoàn tất |
+| ---: | --- | --- |
+| P0 | Hoàn tất Rust media, renderer và export | Codec, timing, RSS, golden parity, device loss và rollback PASS trên toàn bộ workload |
+| P0 | Hoàn tất desktop integration | Auth, OAuth/PKCE, BYOK, MCP, CLI, agent, updater và project lifecycle PASS cùng một bundle |
+| P0 | Hoàn tất distribution gate | Intel/macOS 14, Developer ID, notarization, stapling, clean Gatekeeper PASS |
+| P0 | Chạy full cutover rehearsal | Backup, manifest, profile migration, Recent, project, agent registration và rollback PASS |
+| P1 | Gỡ Electron khỏi đường phát hành | CI, release workflow, installer và default launch không còn Electron target |
+| P1 | Nghiệm thu tổng thể | Full test matrix, packaged smoke, production GUI, performance, security và recovery PASS |
+
+Snapshot chi tiết và evidence vẫn được ghi tại [STATUS.md](STATUS.md), [MODULE-MAP.md](MODULE-MAP.md) và [orbital-transition.md](../orbital-transition.md).
 
 ### Thứ tự kiểm chứng cục bộ
 
@@ -40,12 +98,142 @@ Thay thước đo tiến độ theo tỷ lệ `%` dòng code Rust bằng **3 KPI
 2. **Độ mượt vòng lặp edit–reload–kéo timeline:** Phản hồi nhanh khi sửa TSX, kéo-thả canvas và thao tác timeline.
 3. **Tốc độ & peak RAM khi export 1080p/4K:** Tách khỏi giới hạn của Chromium và trả RAM về hệ điều hành ngay sau khi xuất xong.
 
-**Lộ trình 3 giai đoạn thực thi:**
-- **Giai đoạn 1 (Ngắn hạn — Diệt leak RAM & chốt thắng lợi tức thì):** Dừng đầu tư mới vào WASM cho M1/M2 và tạm đóng băng M4 WebGPU 2D; dứt điểm M2.05 memory retention (Koota `SparseSet`/retainers) để mở khóa merge tối ưu timeline TS (`712 → 230 ms`); bổ sung trần bộ nhớ (LRU budget) cho frame/texture cache; đưa M3 audio streaming vào dùng cho file dài (file ngắn giữ TS).
-- **Giai đoạn 2 (Trung hạn — Đòn bẩy Rust lớn nhất):** Chạy baseline M5.00 và triển khai M5.04a Native Headless Export trong `orbital-worker` theo mô hình `fframes` (`SceneIR` → cache static subtree → rasterize song song `tiny-skia`/Skia → stream FFmpeg LGPL / VideoToolbox, RAM phẳng; fallback Mediabunny cho Three.js/HTML-in-canvas), đồng thời mở **chế độ Headless CLI không cần mở UI** (chỉ dùng compiler + `orbital-worker` Rust native) để nhiều project chạy song song/theo lô với RAM thấp.
-- **Giai đoạn 3 (Dài hạn — Hoàn thiện vỏ Tauri 2 + WKWebView & tối ưu vòng lặp):** Tối ưu `source.compile` / `source.write` (M6); hoàn thiện **Tauri 2 + WKWebView + Rust Core (`orbital-compile`/`orbital-edit`) + Lazy JS Sidecar (Bun/Node)** (M8, học mô hình tách Bun sidecar qua RPC của `rscode` nhưng giữ nguyên 100% UI/UX `apps/web` trên WKWebView) để phục vụ Agent SDK / BYOK / MCP, đo RAM/khởi động đối chứng Electron và thay thế dần Electron fallback.
+**Phương án thực thi:** các milestone bên dưới chỉ là workstream nội bộ để chia trách nhiệm và kiểm tra. Không phát hành từng phần. Tất cả workstream phải hoàn thành rồi mới thực hiện một lần full cutover sang Rust + Tauri 2, bao gồm runtime, media, renderer, export, auth, MCP, updater và packaging. Electron chỉ được giữ trong bản rollback cho đến khi nghiệm thu tổng thể.
 
 > **Vận hành tự chủ cho worker:** Tuân thủ quy trình vòng lặp, luật 2 vòng thử, checklist kiểm chứng và điều kiện dừng cứng tại [AUTONOMOUS-RUNBOOK.md](AUTONOMOUS-RUNBOOK.md).
+
+## 0. Hướng dẫn thực thi cho worker
+
+Phần này biến roadmap thành các gói việc có thể nhận độc lập. Worker không tự suy ra phạm vi từ phần trăm tiến độ hoặc từ tên milestone. **`STATUS.md` và evidence là nguồn sự thật về trạng thái; PLAN.md là nguồn yêu cầu; code tại HEAD là nguồn sự thật về đường dẫn và API.** Nếu ba nguồn lệch nhau, dừng ở bước intake, ghi rõ lệch nhau ở `STATUS.md` và không tự chọn kết quả có lợi hơn.
+
+### 0.1 Quy tắc nhận việc bắt buộc
+
+Trước khi sửa file, worker phải chạy và lưu kết quả của các lệnh sau trong log bàn giao:
+
+```bash
+git status --short
+git rev-parse HEAD
+git branch --show-current
+git diff --name-only
+find .. -name AGENTS.md -print
+```
+
+- Không `reset`, `clean`, `stash`, checkout đè file hoặc xóa artifact nếu chưa xác định đó là output do chính worker tạo.
+- Đọc `AGENTS.md`, `README.md`, manifest của package bị chạm, mục tương ứng trong `STATUS.md`, `COMPATIBILITY.md`, `ROLLBACK.md` và evidence được liên kết trước khi lập patch.
+- Kiểm tra target của mỗi link evidence bằng `test -e <path>`. Evidence đã bị prune hoặc chỉ còn trong Git history là bằng chứng lịch sử, không phải artifact có thể chạy lại. Khi file không còn ở HEAD, dùng SHA/archive được ghi trong `STATUS.md` để dựng lại disposable input và ghi `historical-only` trong evidence mới.
+- Một worker chỉ sở hữu các file đã nêu trong task packet. Muốn chạm file ngoài phạm vi phải ghi lý do, cập nhật packet và kiểm tra caller/test/config/export liên quan.
+- Không tạo crate, setting, endpoint, schema, dependency hoặc migration chỉ để “chuẩn bị cho sau này”. Crate đã có ở HEAD phải được kiểm tra trước khi tạo mới.
+- Không gọi provider trả phí, không dùng credential thật và không đưa source, asset path, prompt, token hoặc API key vào raw benchmark/log.
+- Mỗi thay đổi phải chạy theo thứ tự `test trước → patch nhỏ nhất → test lại → parity → benchmark → rollback`. Nếu không thể chạy một bước, ghi `NOT_RUN` cùng lý do, không ghi `PASS`.
+- Chỉ một thay đổi production trong mỗi vòng đo. Fixture, seed, build mode, flags và thứ tự chạy phải giữ nguyên giữa baseline và candidate.
+
+### 0.2 Quy trình bàn giao một gói việc
+
+Mỗi task phải có một file evidence riêng hoặc một mục có định danh trong file evidence hiện có. Tên đề xuất là `docs/rust-migration/evidence/<task-id>/README.md`. README của task ghi tối thiểu:
+
+```markdown
+# <TASK-ID>
+baseline_sha: <sha>
+candidate_sha: <sha hoặc NONE>
+branch: <branch>
+platform: <os/arch/cpu/gpu/ram>
+scope: <files và contract>
+commands: <lệnh có thể chạy lại>
+tests: PASS | FAIL | NOT_RUN
+parity: PASS | FAIL | NOT_RUN
+benchmark: <raw result hoặc NONE>
+rollback: PASS | FAIL | NOT_RUN
+decision: PROMOTE | HOLD | NO-GO
+blockers: <một dòng hoặc NONE>
+next_action: <một hành động cụ thể>
+```
+
+Bàn giao cuối task phải trả lời đủ sáu câu hỏi sau:
+
+1. Đã sửa file nào và vì sao file đó thuộc contract của task?
+2. Đã kiểm tra những caller, test, fixture, config, export và package nào?
+3. Kết quả baseline và candidate khác nhau ở đâu, với số đo raw nào?
+4. Những trường hợp chưa hỗ trợ hoặc chưa chạy là gì?
+5. Có thể quay về đường TypeScript/browser/Electron hiện tại bằng lệnh hoặc flag nào?
+6. Task tiếp theo được mở khóa bởi bằng chứng nào, hoặc vì sao phải giữ `HOLD`?
+
+Định dạng trả lời ngắn của worker:
+
+```text
+Status: PASS | FAIL | HOLD | NO-GO
+Files changed: <paths>
+Tests: <commands and result>
+Build: <commands and result>
+Issues: <blockers, NOT_RUN, unsupported platforms>
+Important decisions: <fallback, gate, next action>
+```
+
+### 0.3 Đồ thị phụ thuộc và trạng thái hiện tại
+
+```text
+M0 baseline/corpus
+  └─> M1 math/WASM contract (đã PASS infrastructure, không tự promote)
+       └─> M1.5 TypeScript edit loop (đã PASS trên fixture local)
+            └─> M2 retention/cache (HOLD, cần thí nghiệm mới)
+M0 ──> M3 worker protocol ──> M3 media/audio (HOLD)
+M5.00 Tauri/WKWebView baseline ──> M5.04a native export ──> M5.07a headless CLI
+M3 stable + M5 stable + distribution ──> M8 full cutover
+M8 full cutover ──> M9 post-migration
+M4 renderer ──> FROZEN/HOLD, không nhận work mới nếu không có ADR mở lại
+```
+
+Trạng thái có nghĩa như sau:
+
+| Trạng thái | Worker được làm gì | Điều kiện chuyển trạng thái |
+| --- | --- | --- |
+| `NOT_STARTED` | Chỉ làm intake và chuẩn bị fixture | Có scope và owner cụ thể |
+| `IN_PROGRESS` | Sửa trong scope, chạy test và ghi log | Có candidate SHA và evidence |
+| `PASS` | Chỉ dùng làm prerequisite, không tự mở rộng scope | Implementation + evidence tái lập được |
+| `HOLD` | Chỉ làm unblock task được nêu trong `next_action` | Blocker được chứng minh đã hết |
+| `FAIL` | Giữ oracle và tái hiện lỗi | Có quyết định sửa, rollback hoặc NO-GO |
+| `NO-GO` | Không tiếp tục port cùng contract | ADR mới hoặc thay đổi yêu cầu |
+
+`PASS` của một pilot không đồng nghĩa với được bật mặc định. `HOLD` không được “chữa” bằng cách nới ngưỡng, bỏ fixture, đổi oracle hoặc coi `NOT_RUN` là pass.
+
+### 0.4 Bảng gói việc để giao cho worker
+
+Các đường dẫn dưới đây là phạm vi mặc định. Worker vẫn phải xác nhận chúng tồn tại ở HEAD trước khi sửa. Các gói cùng hàng không được chỉnh chung một file production trong cùng vòng nếu chưa có owner chung.
+
+| Gói | Trạng thái theo snapshot 2026-12-18 | Phạm vi file chính | Phụ thuộc | Lệnh kiểm tra tối thiểu | Đầu ra và điều kiện dừng |
+| --- | --- | --- | --- | --- | --- |
+| `W0-baseline` | Có thể chạy khi HEAD thay đổi | `scripts/benchmarks/`, `tests/performance/`, `docs/rust-migration/{STATUS,BENCHMARKS}.md` | Không | `npm run check`, `npm run lint`, `npm test`, `npm run build:web_v1`, `npm run build` | Corpus manifest, raw baseline, top-3 hotspot. Dừng nếu fixture không tái lập hoặc có lỗi baseline chưa tách được. |
+| `W1-math-contract` | PASS infrastructure, giữ experimental | `packages/runtime/src/math/`, `rust/crates/orbital-math/`, `rust/crates/orbital-wasm/`, `packages/rust-bridge/`, `scripts/rust/`, `tests/parity/` | `W0` hoặc baseline đã có | `(cd rust && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features --locked -- -D warnings && cargo test --workspace --locked)`, `npm run rust:test:parity` | Differential fixtures, ABI/build hash, fallback evidence. Dừng, không integrate call site, nếu full adapter chậm hoặc parity lệch. |
+| `W2-edit-loop` | PASS local, chỉ sửa regression | `packages/reconciler/`, `scripts/benchmarks/mount-*`, `tests/performance/mount-parity.tsx` | `W0` | `node_modules/.bin/vitest run --no-cache packages/reconciler/src/document.test.ts`, `npm run check`, `npm test` | Exact scene/source/PNG parity và release-gate raw. Dừng nếu lỗi liên quan scene disposal, source write-back hoặc p95. |
+| `W3-retention` | HOLD | Koota patch/dependency, `scripts/benchmarks/m2-retain-*`, evidence M2.05 nếu còn ở HEAD | Snapshot M2.05 và disposable dependency install | Lệnh reproduction từ evidence hoặc archive SHA, `npm test` | Xác định owner của retainers bằng heap/profile. Nếu evidence đã prune thì dựng lại trước khi sửa. Không sửa dependency hoặc nới trần nếu chưa có before/after và rollback. |
+| `W4-cache-budget` | HOLD | renderer cache modules và `scripts/benchmarks/m2-*` | `W3` không bắt buộc, renderer baseline phải chạy được | Lệnh evidence M2.06 hoặc harness mới có provenance, Electron baseline/candidate | Exact RGBA parity, áp lực bộ nhớ, RSS process-tree và rollback. Dừng nếu candidate tăng RSS hoặc baseline không ổn định. |
+| `W5-worker-protocol` | Pilot/HOLD | `rust/crates/orbital-worker/`, `scripts/rust/m3/`, native worker tests | `W0`, contract M3.01 | `cargo test --workspace --locked`, fake-worker/protocol tests | Handshake, framing, deadline, cancellation, stale revision, crash recovery. Dừng nếu stdout lẫn log hoặc worker không bị reap. |
+| `W6-media-audio` | HOLD | `packages/runtime/src/media/`, `apps/web/src/engine/silence/`, `scripts/rust/m3/`, DAPI handlers | `W5` | M3 test/bench commands trong evidence, `npm test` | Codec/PCM/waveform parity, bounded RSS, path policy và license matrix. Dừng nếu short-path hoặc long-form regression. |
+| `W7-tauri-baseline` | BLOCKED/HOLD | `apps/desktop-tauri2/`, `scripts/tauri2/`, `scripts/benchmarks/oxide-local.mjs`, M5 evidence | Clean isolated GUI account, stock bundle | `npm run check`, `npm test`, `npm run make:tauri2`, packaged smoke | Real WKWebView export baseline, decoded oracle, process-tree RSS. Synthetic self-test không mở khóa M5.04a. |
+| `W8-native-export` | Chưa được mở | `rust/crates/orbital-render/`, worker/export adapter, `packages/encoder/`, M5 evidence | `W7` PASS, SceneIR v1 và one-overlay contract | M5.00 baseline + native pilot commands, exact decode checks | Chỉ hỗ trợ capability đã khai báo, atomic output, A/V drift ≤ 1 frame và bounded RSS. Dừng sau hai vòng thất bại. |
+| `W9-headless-cli` | Chưa được mở | `apps/cli/`, `packages/dapi/`, DAPI handlers, worker adapter | `W8` PASS | CLI/DAPI schema, exit-code, concurrency and cancellation tests | Multi-project isolation, JSON/NDJSON progress, no UI, no shared temp/port. Scene ngoài IR phải báo unsupported/fallback. |
+| `W10-agent-loop` | HOLD | `apps/desktop/src/source.ts`, `projects.ts`, agent host, benchmark M6 | M0 replay và Electron smoke | deterministic replay trước live-agent smoke, workspace checks | Chỉ giữ thay đổi nếu end-to-end đạt gate. Không dùng thời gian LLM để chứng minh Rust gain. |
+| `W11-full-cutover` | BLOCKED | `apps/desktop-tauri2/`, workflows, release/package manifests, auth/vault/sidecar | M3 + M5 stable, distribution gates | full matrix trong M8 và clean-machine rehearsal | Chỉ đổi default sau rollback rehearsal, OAuth/signing/notarization/Gatekeeper và Electron retirement scan. |
+
+### 0.5 Mẫu task packet tối thiểu
+
+Người giao việc nên copy mẫu này thay vì giao “làm M3” hoặc “tối ưu Rust”:
+
+```markdown
+## Task <W*-...>
+Owner:
+Allowed files:
+Read-only references:
+Prerequisites:
+Baseline command:
+Single hypothesis:
+Acceptance checks:
+Evidence path:
+Rollback command/path:
+Hard stop:
+Next action:
+```
+
+Ví dụ một task đúng phạm vi là “đo peak RSS của M3.04 trên PCM16LE 60 giây và 15 phút, không đổi production path”. Ví dụ không đủ phạm vi là “làm audio Rust nhanh hơn”.
 
 ## 1. Mục tiêu và nguyên tắc
 
@@ -205,7 +393,7 @@ docs/
     ROLLBACK.md
 ```
 
-Chỉ tạo `orbital-math`, `orbital-wasm` và `rust-bridge` ở M1. Những crate còn lại là dự kiến. Không thêm dependency lớn (Bevy, wgpu, Skia, FFmpeg) vào pilot.
+Ở baseline ban đầu chỉ dự kiến tạo `orbital-math`, `orbital-wasm` và `rust-bridge` ở M1. HEAD hiện tại đã có thêm `orbital-worker` và `orbital-render` do các pilot trước đó. Worker phải đọc `rust/Cargo.toml`, `git ls-files rust packages/rust-bridge` và STATUS trước khi tạo crate; không xóa hoặc tạo bản sao crate hiện có. Những crate còn lại trong sơ đồ chỉ là dự kiến cho đến khi một task packet mở chúng. Không thêm dependency lớn (Bevy, wgpu, Skia, FFmpeg) vào M1 hoặc vào pilot chưa có spike, license review và gate riêng.
 
 ## 5. Contract giữa TypeScript, WASM và native
 
@@ -239,7 +427,7 @@ Tên public helper hiện tại như `compose2D`, `multiply2D`, `decompose2D`, `
 
 ### 5.2 Native worker boundary (từ M3)
 
-- Electron main spawn worker bằng executable path xác định lúc đóng gói; không thông qua shell, không nhận arbitrary command string từ UI/agent.
+- Trong M3–M7, Electron main spawn worker bằng executable path xác định lúc đóng gói. Sau khi M8 đạt, Tauri Rust Host là process cha và giữ nguyên wire contract. Không thông qua shell, không nhận arbitrary command string từ UI/agent.
 - Dùng stdio private giữa parent/child, frame protocol length-prefixed hoặc NDJSON giới hạn kích thước cho control plane. stdout chỉ protocol, stderr là log đã redacted. Không tạo network listener mới chỉ vì migration.
 - Handshake trả protocol version, worker build ID, platform, arch và capabilities. ABI mismatch/missing binary -> unavailable.
 - Mỗi request có `requestId`, `projectId`, `revision`, `operation`, `deadlineMs`; response trả `requestId`, status và typed result/error. Cancellation idempotent; kết quả trễ không được áp vào project/revision khác.
@@ -337,7 +525,7 @@ Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạ
 
 **Thứ tự cục bộ:** giữ probe Mediabunny, đo waveform và khoảng lặng PCM16LE trên fixture ngắn và 15 phút. Chỉ mở rộng thumbnail, filmstrip và CLI sau khi waveform desktop đạt gate riêng.
 
-- [ ] M3.01: Xây `orbital-worker` với handshake, capability, framed IPC, bounded queue, cancellation, crash/restart policy; test fake worker.
+- [x] M3.01: Xây `orbital-worker` với handshake, capability, framed IPC, bounded queue, cancellation, crash/restart policy; test fake worker. [Kiểm chứng contract cục bộ](evidence/w5-w6-20261219/README.md).
 - [ ] M3.02: So sánh FFmpeg sidecar, GStreamer và thư viện Rust phù hợp bằng spike có license/codec matrix. Chọn một backend theo workload, packaging và khả năng support; không mặc định cài cả hai.
 - [ ] M3.03: Native probe/capture thumbnail theo contract hiện có; so sánh duration, rotation, SAR, color space, pixel format, keyframe/seek, VFR, media hỏng, file thiếu audio/video.
 - [ ] M3.04: Audio peak/silence processing cho file dài; bounded memory, không decode toàn bộ RAM, cache versioning, test cancellation và cache invalidation.
@@ -403,7 +591,7 @@ Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạ
 
 **Gate:** đầy đủ evidence, không P0/P1 regression, rollback được diễn tập, release notes trung thực. TypeScript implementation chỉ cân nhắc xóa sau ít nhất hai chu kỳ release ổn định đề xuất và maintainer phê duyệt; giữ oracle hoặc fixtures nếu cần.
 
-### M8 — Tauri 2 + WKWebView + Rust Core & Lazy JS Sidecar (Agent / MCP / CLI / BYOK / OAuth)
+### M8 — Full cutover Tauri 2 + WKWebView + Rust Core & Lazy JS Sidecar (Agent / MCP / CLI / BYOK / OAuth)
 
 - **Hiện trạng đã đạt (M8.00 — macOS arm64 MVP):**
   - Đã dựng `apps/desktop-tauri2`, `orbital-compile` và `orbital-edit` (`swc_core` chạy trong child process cách ly), `scoped_fs`, Guest Mode, ad-hoc signing và bộ test đơn vị/smoke `.app`.
@@ -412,10 +600,13 @@ Lộ trình thực thi hiện hành ưu tiên theo 3 giai đoạn: **Giai đoạ
   - **WKWebView Renderer (`apps/web`):** Giữ nguyên 100% UI SolidJS, Koota, Canvas/WebCodecs, kết nối qua `tauri-desktop.ts`.
   - **Tauri 2 Rust Host (`apps/desktop-tauri2`):** Sở hữu cửa sổ WKWebView và vòng đời app, `scoped_fs`, child compiler/editor (`orbital-compile`/`orbital-edit`), OS Keychain (`SecureStorage`), vòng đời lazy sidecar (chỉ spawn khi dùng Agent/BYOK/MCP; 0 MB RAM nền khi không dùng) và `DAPI_WIRE` broker.
   - **Lazy JS Sidecar (Bun `bun build --compile` ưu tiên sau spike; Node-compatible ESM fallback dùng chung giao thức RPC):** Tái sử dụng trực tiếp `packages/agent-chat/src/host/` (Claude Agent SDK, Codex, Pi, Antigravity), `apps/desktop/src/ai-providers/gateway.ts` và `apps/desktop/src/dapi/server.ts` (`ByokSocketServer` + MCP). Giao tiếp với Rust Host qua stdio JSON-RPC hoặc Unix socket riêng kèm session token (fail-closed); không truyền raw credential ra renderer hay agent ngoài.
+
+> **Lưu ý trạng thái:** M8.00 là trạng thái implementation/MVP, không phải Gate M8. Theo `STATUS.md` ngày 2026-12-18, Track C0–C3 và M8.02 vẫn `HOLD`. Không bật OAuth, paid BYOK, signing/notarization hoặc đổi default launch chỉ vì bundle local build được. Worker M8 phải bắt đầu bằng việc đối chiếu ancestry, clean checkout, stock bundle và evidence hiện có.
+
 - **Backlog triển khai M8:**
-  - [ ] M8.01: Hoàn tất 2 bản vá ổn định nền (chuyển project không cần restart + compile local `.json` import).
+  - [x] M8.01: Hoàn tất 2 bản vá ổn định nền (chuyển project không cần restart + compile local `.json` import). [Kiểm chứng bundle arm64 cục bộ](evidence/m801/README.md).
   - [ ] M8.02: Benchmark đối chứng **Tauri 2 + WKWebView vs Electron** (cold start, idle RAM, peak RSS khi edit/reload, kích thước bundle) trên macOS arm64.
-  - [ ] M8.03: Spike runtime sidecar (Bun single binary vs Node ESM với `@anthropic-ai/claude-agent-sdk`, `ws`, Unix socket, spawn CLI con) và chốt protocol RPC (handshake, token, lazy spawn, timeout, crash/restart, clean shutdown).
+  - [x] M8.03: Spike runtime sidecar (Bun single binary vs Node ESM với `@anthropic-ai/claude-agent-sdk`, `ws`, Unix socket, spawn CLI con) và chốt protocol RPC (handshake, token, lazy spawn, timeout, crash/restart, clean shutdown). [Kiểm chứng hai runtime](evidence/m803/README.md).
   - [ ] M8.04: **Lát cắt 1 — Agent Chat Sidecar:** Nối `agent-chat:endpoint` trong `apps/desktop-tauri2/src/bridge.rs` sang sidecar chạy `packages/agent-chat/src/host/` (Claude Code, Codex, Pi, Antigravity), thay stub trong `services.rs`; kiểm chứng streaming, cancel và 0 MB sidecar RAM khi chưa mở chat.
   - [ ] M8.05: **Lát cắt 2 — MCP / DAPI & CLI Bridge:** Xây cầu RPC 2 chiều `dapi:call`/`dapi:reply` qua Rust Host xuống WKWebView renderer; nối `mcp:status`, `mcp:apply`, `cli:status/install/uninstall` và kiểm chứng CLI `orbital`.
   - [ ] M8.06: **Lát cắt 3 — BYOK & Credential Vault:** Implement `SecureStorage` bằng Rust OS Keychain (macOS Security framework) cấp riêng cho sidecar qua RPC nội bộ; nối `credentials:*`, `byok:*` và `ByokSocketServer`; giữ nguyên mọi ràng buộc mục 10 (fail-closed, không tự retry paid call, không fallback Cloud).

@@ -4,7 +4,7 @@
 
 import { createMemo, createSignal, Show } from "solid-js";
 import { toast } from "somoto";
-import { basename } from "@diffusionstudio/assets";
+import { basename } from "@orbital/assets";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -18,7 +18,7 @@ import { Icon } from "../ui/icon";
 import { MiddleEllipsis } from "../ui/middle-ellipsis";
 import { useLibrary } from "@/engine/library";
 
-import type { AssetLibrary } from "@diffusionstudio/assets";
+import type { AssetLibrary } from "@orbital/assets";
 
 /** Drag payloads: comma-separated asset ids, and newline-separated folder paths. */
 export const ASSET_DRAG_TYPE = "application/x-asset-id";

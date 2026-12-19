@@ -9,7 +9,7 @@
  * controller itself never paints.
  */
 
-import { AdjustmentLayer, Geometry, Group, getSelection, getTimelineView } from '@diffusionstudio/runtime';
+import { AdjustmentLayer, Geometry, Group, getSelection, getTimelineView } from '@orbital/runtime';
 import { Or } from 'koota';
 
 import { assert, clamp } from '@/utils';

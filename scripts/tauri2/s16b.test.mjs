@@ -42,7 +42,7 @@ test("native Apple upscale dimensions and limits", { skip: process.platform !== 
   const dir = mkdtempSync(join(tmpdir(), "orbital-s16b-"));
   try {
     const helper = join(dir, "orbital-apple-ai");
-    const source = fileURLToPath(new URL("../../apps/desktop/native/apple-ai/main.swift", import.meta.url));
+    const source = fileURLToPath(new URL("../../packages/desktop-host/native/apple-ai/main.swift", import.meta.url));
     const arch = process.arch === "arm64" ? "arm64" : "x86_64";
     execFileSync("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", join(dir, "modules"),
       "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI", "-target", `${arch}-apple-macos14.0`, source, "-o", helper],

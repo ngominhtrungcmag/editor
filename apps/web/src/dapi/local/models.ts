@@ -4,7 +4,7 @@
 
 import { sam } from "./sam";
 
-import type { LocalModelId } from "@diffusionstudio/dapi";
+import type { LocalModelId } from "@orbital/dapi";
 import type { LocalModel } from "./model";
 
 /** Every local model the catalog names, by id: one missing fails the type check. */

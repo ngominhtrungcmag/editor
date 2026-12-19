@@ -73,7 +73,7 @@ test("builds packaged web assets before running the local CLI", () => {
     launch(mode, (...args) => { calls.push(args); return "tauri-cli 2.13.0"; },
       (args, options) => calls.push(["npm", args, options]), () => {}, false, resolveCompiler);
     const cwd = local("");
-    const web = ["exec", "--workspace=@diffusionstudio/web", "--"];
+    const web = ["exec", "--workspace=@orbital/web", "--"];
     const stage = { cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit" };
     const apple = sidecarExecutable.replace("orbital-agent-host", "orbital-apple-ai");
     assert.deepEqual(calls, [
@@ -84,7 +84,7 @@ test("builds packaged web assets before running the local CLI", () => {
       }],
       ["xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", "swift-module-cache", "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI",
         "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`,
-        local("apps/desktop/native/apple-ai/main.swift"), "-o", apple], stage],
+        local("packages/desktop-host/native/apple-ai/main.swift"), "-o", apple], stage],
       ["/usr/bin/codesign", ["--force", "--sign", "-", apple], stage],
       [pinnedBun, ["build", ...compileFlags, local("apps/desktop-tauri2/sidecar/main.ts"), "--outfile", sidecarExecutable], {
         cwd: local("apps/desktop-tauri2/target/sidecars/"), stdio: "inherit",
@@ -174,12 +174,9 @@ test("defaults to Tauri 2 and keeps the explicit desktop routes", () => {
   assert.equal(scripts["dev:desktop"], "node scripts/tauri2/launch.mjs dev");
   assert.equal(scripts["build:desktop"], "node scripts/tauri2/launch.mjs build");
   assert.equal(scripts.make, "node scripts/tauri2/launch.mjs make");
-  assert.equal(scripts["dev:desktop:electron"], "node scripts/dev-desktop.mjs");
-  assert.equal(scripts["build:desktop:electron"], "npm run build --workspace=@diffusionstudio/desktop");
-  assert.equal(scripts["make:electron"], "npm run make --workspace=@diffusionstudio/desktop");
-  assert.equal(scripts["dev:web_v1"], "npm run dev --workspace=@diffusionstudio/web");
+  assert.equal(scripts["dev:web_v1"], "npm run dev --workspace=@orbital/web");
   assert.equal(scripts.build, "npm run build:desktop");
-  assert.equal(scripts["build:web_v1"], "npm run build --workspace=@diffusionstudio/web");
+  assert.equal(scripts["build:web_v1"], "npm run build --workspace=@orbital/web");
 });
 
 test("cutover changes the bundle, scheme and bundled CLI only after explicit opt-in", () => {

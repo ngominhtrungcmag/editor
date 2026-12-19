@@ -10,15 +10,15 @@
 
 import { createEffect, createRoot, createSignal, on } from "solid-js";
 import { toast } from "somoto";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
-import { BYOK_PROVIDER_IDS, byokCatalog } from "@diffusionstudio/dapi";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
+import { BYOK_PROVIDER_IDS, byokCatalog } from "@orbital/dapi";
 
 import { appleCan, encodeAppleMedia, refreshAppleAi } from "./apple-ai";
 import { byokOnly } from "./byok-mode";
 import { mainBridge } from "./ipc";
 import { isTauriDesktop } from "./tauri-desktop";
 
-import type { ByokErrorReason, ByokImage, ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
+import type { ByokErrorReason, ByokImage, ByokJobView, ByokProvider } from "@orbital/dapi";
 
 /** How often a running job is asked for its state. */
 const POLL_INTERVAL = 1500;

@@ -4,12 +4,12 @@
 
 /** The API as the tools call it: signed in, its failures as tool errors. */
 
-import { DapiError } from "@diffusionstudio/dapi";
+import { DapiError } from "@orbital/dapi";
 import { TRPCClientError } from "@trpc/client";
 
 import { supabase } from "@/lib/supabase";
 
-import type { DapiErrorCode } from "@diffusionstudio/dapi";
+import type { DapiErrorCode } from "@orbital/dapi";
 
 export async function requireSignIn(): Promise<void> {
   const session = await supabase?.auth.getSession();

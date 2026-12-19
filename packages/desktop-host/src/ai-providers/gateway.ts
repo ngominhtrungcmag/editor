@@ -7,13 +7,13 @@
 // destination bound at submit. fal library jobs are checkpointed for restart.
 
 import { randomUUID } from "node:crypto";
-import { BYOK_JOB_PREFIX, ByokError, DapiError, byokCatalog, byokCloudOnlyFlag, byokDefaultModel, byokFindModel } from "@diffusionstudio/dapi";
-import { ProviderError } from "@diffusionstudio/ai-providers";
+import { BYOK_JOB_PREFIX, ByokError, DapiError, byokCatalog, byokCloudOnlyFlag, byokDefaultModel, byokFindModel } from "@orbital/dapi";
+import { ProviderError } from "@orbital/ai-providers";
 import type { FalRecovery, RecoveryRecord } from "./fal-recovery";
 
-import type { DapiErrorCode } from "@diffusionstudio/dapi";
-import type { ByokImage, ByokImportRequest, ByokImportedFile, ByokInput, ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
-import type { GeneratedMedia, ProviderAdapter, ProviderJob, ProviderJobRef } from "@diffusionstudio/ai-providers";
+import type { DapiErrorCode } from "@orbital/dapi";
+import type { ByokImage, ByokImportRequest, ByokImportedFile, ByokInput, ByokJobView, ByokProvider, ByokTarget } from "@orbital/dapi";
+import type { GeneratedMedia, ProviderAdapter, ProviderJob, ProviderJobRef } from "@orbital/ai-providers";
 
 export type ByokSource = "desktop" | "local-agent";
 

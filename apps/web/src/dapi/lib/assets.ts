@@ -2,13 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getLibrary } from "@diffusionstudio/runtime";
-import { AssetLibrary, isAbsoluteSource, isProjectSource, isUrlSource } from "@diffusionstudio/assets";
-import { DapiError } from "@diffusionstudio/dapi";
+import { getLibrary } from "@orbital/runtime";
+import { AssetLibrary, isAbsoluteSource, isProjectSource, isUrlSource } from "@orbital/assets";
+import { DapiError } from "@orbital/dapi";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { createProjectFS } from "@/projects/fs";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 import type { ToolContext } from "../handler";
 
 /**

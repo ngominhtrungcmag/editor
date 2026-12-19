@@ -12,7 +12,7 @@ import {
   byokSocketPaths,
   validateByokSocket,
   validateByokSocketDirectory,
-} from "@diffusionstudio/dapi/byok-socket";
+} from "@orbital/dapi/byok-socket";
 
 type ByokSocketServerOptions = {
   requestHandler: RequestListener;

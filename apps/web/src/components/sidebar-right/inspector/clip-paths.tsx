@@ -4,7 +4,7 @@
 
 import { For, Show } from "solid-js";
 import { PanelSection } from "@/components/ui/panel-section";
-import { Cache } from "@diffusionstudio/runtime";
+import { Cache } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { ContainerRow } from "./masks";
 

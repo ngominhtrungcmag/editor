@@ -14,7 +14,7 @@
  * one picks it up.
  */
 
-import { Shimmering, Source, Time } from '@diffusionstudio/runtime';
+import { Shimmering, Source, Time } from '@orbital/runtime';
 
 import { getDocumentEditor } from '../editor';
 

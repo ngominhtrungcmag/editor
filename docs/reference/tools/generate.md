@@ -5,8 +5,8 @@ Start a job on a generative model — images, video, music, sound effects, speec
 | | |
 | --- | --- |
 | MCP tool | `generate` |
-| CLI | `diffusion generate <model> [fields] [options]` |
-| CLI aliases | `diffusion gen` |
+| CLI | `orbital generate <model> [fields] [options]` |
+| CLI aliases | `orbital gen` |
 
 ## Input
 
@@ -37,11 +37,11 @@ Where a field takes a file (`images`, `startFrame`, `endFrame`, `image`, `video`
 ```
 
 ```bash
-diffusion generate flux-2-klein --prompt "A red fox at dawn, misty meadow, telephoto"
-diffusion generate nano-banana-pro --prompt "The fox in the forest" '{"images":[{"path":"./fox.png"},{"path":"./forest.jpg"}],"aspectRatio":"16:9"}'
-diffusion generate veo-3.1-fast --prompt "The fox turns and runs into the trees" '{"startFrame":{"path":"./fox.png"},"duration":6}' -o ./fox-run.mp4
-diffusion generate elevenlabs-v3 --prompt "Welcome back to the channel." '{"voice":"JBFqnCBsd6RMkjVDRZzb"}'
-diffusion generate bria-rmbg-2.0 '{"image":{"path":"./fox.png"}}'
+orbital generate flux-2-klein --prompt "A red fox at dawn, misty meadow, telephoto"
+orbital generate nano-banana-pro --prompt "The fox in the forest" '{"images":[{"path":"./fox.png"},{"path":"./forest.jpg"}],"aspectRatio":"16:9"}'
+orbital generate veo-3.1-fast --prompt "The fox turns and runs into the trees" '{"startFrame":{"path":"./fox.png"},"duration":6}' -o ./fox-run.mp4
+orbital generate elevenlabs-v3 --prompt "Welcome back to the channel." '{"voice":"JBFqnCBsd6RMkjVDRZzb"}'
+orbital generate bria-rmbg-2.0 '{"image":{"path":"./fox.png"}}'
 ```
 
 ## Estimating
@@ -49,7 +49,7 @@ diffusion generate bria-rmbg-2.0 '{"image":{"path":"./fox.png"}}'
 With `estimate`, the request is priced instead of run: no job starts, no credits are spent, and the answer is the job's price and run time alone. Ask before a job whose price matters — a long video, a large `count`, a tool priced by its input's length — or to compare models for the same request.
 
 ```bash
-diffusion generate veo-3.1-fast --prompt "The fox turns and runs into the trees" '{"duration":8}' --estimate
+orbital generate veo-3.1-fast --prompt "The fox turns and runs into the trees" '{"duration":8}' --estimate
 # prints { "credits": …, "etaSeconds": … }
 ```
 

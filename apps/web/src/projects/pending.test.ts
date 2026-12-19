@@ -2,13 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AssetLibrary } from '@diffusionstudio/assets';
+import { AssetLibrary } from '@orbital/assets';
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MAIN_CHANNELS, MAIN_WIRE } from '@desktop/main-channels';
+import { MAIN_CHANNELS, MAIN_WIRE } from '@desktop-host/main-channels';
 import { createComponent, createRoot } from 'solid-js';
 
-import type { Manifest } from '@diffusionstudio/assets';
+import type { Manifest } from '@orbital/assets';
 
 const mocks = vi.hoisted(() => ({
 	call: vi.fn(),
@@ -27,9 +27,9 @@ vi.mock('@/lib/electron-file-handle', () => ({
 }));
 vi.mock('./tauri-media-import', () => ({ importTauriMedia: mocks.importMedia }));
 vi.mock('@/context/commands', () => ({ useCommand: () => {} }));
-vi.mock('@diffusionstudio/runtime', () => ({ getActiveEntity: vi.fn() }));
-vi.mock('@diffusionstudio/jsx', () => ({ parseSource: vi.fn() }));
-vi.mock('@diffusionstudio/koota-solid', () => ({ useTrait: vi.fn(), useWorld: vi.fn() }));
+vi.mock('@orbital/runtime', () => ({ getActiveEntity: vi.fn() }));
+vi.mock('@orbital/jsx', () => ({ parseSource: vi.fn() }));
+vi.mock('@orbital/koota-solid', () => ({ useTrait: vi.fn(), useWorld: vi.fn() }));
 vi.mock('@/engine/insert-asset', () => ({ insertAsset: vi.fn() }));
 vi.mock('@/engine/new-scene', () => ({ insertAssetsInNewScene: vi.fn() }));
 vi.mock('@/engine/timeline/media', () => ({ forgetAssetMedia: vi.fn() }));

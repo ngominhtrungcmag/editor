@@ -3,15 +3,15 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AssetLibrary } from "@diffusionstudio/assets";
-import { getLibrary } from "@diffusionstudio/runtime";
-import { DapiError } from "@diffusionstudio/dapi";
+import { AssetLibrary } from "@orbital/assets";
+import { getLibrary } from "@orbital/runtime";
+import { DapiError } from "@orbital/dapi";
 import { requireSignIn } from "../lib/remote";
 import { byokImport, byokTarget } from "./byok";
 import { generate, job } from "./generate";
 
-import type { ByokImportRequest } from "@diffusionstudio/dapi";
-import type { Manifest, ProjectFS } from "@diffusionstudio/assets";
+import type { ByokImportRequest } from "@orbital/dapi";
+import type { Manifest, ProjectFS } from "@orbital/assets";
 import type { ToolContext } from "../handler";
 import type { EditorSession } from "../session";
 
@@ -19,7 +19,7 @@ const { tauri, importFile } = vi.hoisted(() => ({ tauri: vi.fn(() => false), imp
 vi.mock("@/lib/tauri-desktop", () => ({ isTauriDesktop: tauri }));
 vi.mock("@/projects/fs", () => ({ tauriImportFor: () => importFile }));
 
-vi.mock("@diffusionstudio/runtime", () => ({ getLibrary: vi.fn(), getAssetFile: vi.fn() }));
+vi.mock("@orbital/runtime", () => ({ getLibrary: vi.fn(), getAssetFile: vi.fn() }));
 vi.mock("../lib/remote", () => ({
   requireSignIn: vi.fn(async () => {
     throw new Error("signed out");

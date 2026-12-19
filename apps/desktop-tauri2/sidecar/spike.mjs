@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import WebSocket, { WebSocketServer } from "ws";
@@ -47,17 +48,26 @@ if (process.argv.includes("--socket")) {
     timeout: 3000,
   });
   assert.equal(stdout, "m8");
-  // Run the SDK transport with a local fixture that exits before provider work.
+  let discovered = false;
   const session = query({
     prompt: "local transport fixture",
-    options: { pathToClaudeCodeExecutable: "/usr/bin/false", env: {} },
+    options: {
+      env: {},
+      spawnClaudeCodeProcess({ command, args }) {
+        discovered = [command, ...args.slice(0, 1)].some((path) =>
+          ["claude", "cli.js"].includes(basename(path)) && existsSync(path));
+        // Let the SDK resolve its CLI, then substitute a local stub before execution.
+        return spawn("/usr/bin/false", [], { env: {}, stdio: ["pipe", "pipe", "pipe"] });
+      },
+    },
   });
   try {
     await assert.rejects(async () => {
       for await (const _ of session) assert.fail("unexpected provider response");
     }, /exited with code 1/);
+    assert.ok(discovered, "SDK did not resolve an installed CLI");
   } finally {
     session.close();
   }
-  console.log("SDK child failure and spawned CLI passed");
+  console.log("SDK CLI discovery, child failure and spawned CLI passed");
 }

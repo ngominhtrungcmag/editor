@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { isAbsoluteSource, isProjectSource, isUrlSource } from "@diffusionstudio/assets";
-import { DapiError } from "@diffusionstudio/dapi";
+import { isAbsoluteSource, isProjectSource, isUrlSource } from "@orbital/assets";
+import { DapiError } from "@orbital/dapi";
 import { tauriImportFor } from "@/projects/fs";
 
-import type { Asset, AssetLibrary } from "@diffusionstudio/assets";
-import type { ByokInput } from "@diffusionstudio/dapi";
+import type { Asset, AssetLibrary } from "@orbital/assets";
+import type { ByokInput } from "@orbital/dapi";
 import type { PaidMediaImport } from "@/projects/tauri-media-import";
 import type { EditorSession } from "../session";
 

@@ -387,10 +387,10 @@ async function smoke(bootOnly, app) {
     step = "quit the packaged app";
     console.log("Click the red button and verify the window hides while the app stays in the Dock.");
     console.log("Click the app's Dock icon and verify the same window reopens.");
-    console.log("Press Command–Q in the Smoke window to verify clean shutdown.");
+    console.log("Press Command–Q in the test window to verify clean shutdown.");
     const closed = await Promise.race([
       exited,
-      delay(25_000, null, { signal: deadline, ref: false }).catch(() => null),
+      delay(75_000, null, { signal: deadline, ref: false }).catch(() => null),
     ]);
     requireThat(closed?.code === 0 && !closed.signal, "The test window did not shut down cleanly.");
     console.log("Clean app shutdown passed.");

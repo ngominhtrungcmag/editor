@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createSignal, onMount, onCleanup, For, Show, createMemo } from "solid-js";
-import { assetFolder, assetName } from "@diffusionstudio/assets";
+import { assetFolder, assetName } from "@orbital/assets";
 import { replaceAssetSource, saveAssetAs } from "@/engine/asset-actions";
 import {
   ContextMenu,
@@ -23,7 +23,7 @@ import { MiddleEllipsis } from "../ui/middle-ellipsis";
 import { formatAssetDuration } from "@/utils";
 import { useLibrary } from "@/engine/library";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 
 export type LazyAssetItemProps = {
   asset: Asset;

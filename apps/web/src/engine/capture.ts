@@ -20,18 +20,18 @@
  * is any `src` of it resolved.
  */
 
-import { mount } from '@diffusionstudio/reconciler';
+import { mount } from '@orbital/reconciler';
 import {
 	FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
 	RenderSurface, Root, Source,
 	createRuntimeWorld, disposeDecoders, getParentNode, removeChild, resetCamera,
 	childrenOf,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { loadProjectBundle } from '@/lib/db';
 import { compileProject, isDesktop, isTauriDesktop } from '@/projects';
 
-import type { RuntimeMode } from '@diffusionstudio/runtime';
+import type { RuntimeMode } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 export interface CaptureOptions {

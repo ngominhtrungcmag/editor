@@ -3,11 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // File actions on the library, with the user told how they went: the
-// mechanics live in @diffusionstudio/assets.
+// mechanics live in @orbital/assets.
 
 import { toast } from "somoto";
-import { importFiles as importFilesInto, pickFiles, saveAssetAs as saveAs } from "@diffusionstudio/assets";
-import { getActiveEntity } from "@diffusionstudio/runtime";
+import { importFiles as importFilesInto, pickFiles, saveAssetAs as saveAs } from "@orbital/assets";
+import { getActiveEntity } from "@orbital/runtime";
 import { insertAsset } from "./insert-asset";
 import { insertAssetsInNewScene } from "./new-scene";
 import { forgetAssetMedia } from "./timeline/media";
@@ -18,10 +18,10 @@ import { trackTauriOperation } from "@/projects/pending";
 
 import type { Entity, World } from "koota";
 
-import type { Asset, AssetLibrary, ImportResult } from "@diffusionstudio/assets";
+import type { Asset, AssetLibrary, ImportResult } from "@orbital/assets";
 import { importTauriClipboard, type ClipboardMedia } from "@/lib/clipboard";
 
-export { droppedFiles, pickFiles } from "@diffusionstudio/assets";
+export { droppedFiles, pickFiles } from "@orbital/assets";
 
 /** Saves a copy of an asset's file where the user says; reports failure. */
 export async function saveAssetAs(asset: Pick<Asset, "handle" | "mimeType" | "path">): Promise<void> {

@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { describe, expect, it } from "vitest";
-import { LOG_MESSAGE_MAX, LOG_TAIL } from "@diffusionstudio/dapi";
+import { LOG_MESSAGE_MAX, LOG_TAIL } from "@orbital/dapi";
 import { logs } from "./logs";
 
-import type { LogEntry } from "@diffusionstudio/dapi";
+import type { LogEntry } from "@orbital/dapi";
 import type { MainContext } from "../handler";
 
 const entry = (ts: number, message: string, level: LogEntry["level"] = "info"): LogEntry => ({ ts, level, message, source: "" });

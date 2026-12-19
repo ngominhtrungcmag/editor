@@ -12,12 +12,17 @@ import { resolveBun } from "./pinned-bun.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const host = fileURLToPath(new URL("../../apps/desktop-tauri2/", import.meta.url));
 const sidecarStage = fileURLToPath(new URL("../../apps/desktop-tauri2/target/sidecars/", import.meta.url));
-export const sidecarExecutable = `orbital-agent-host-${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
+const targetTriple = process.platform === "darwin"
+  ? `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`
+  : process.platform === "win32"
+    ? `${process.arch === "arm64" ? "aarch64" : "x86_64"}-pc-windows-msvc`
+    : `${process.arch === "arm64" ? "aarch64" : "x86_64"}-unknown-linux-gnu`;
+export const sidecarExecutable = `orbital-agent-host-${targetTriple}`;
 export const compileFlags = ["--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig"];
 const sidecarEntry = fileURLToPath(new URL("../../apps/desktop-tauri2/sidecar/main.ts", import.meta.url));
 export const cliExecutable = sidecarExecutable.replace("orbital-agent-host", "orbital-cli");
 const appleExecutable = sidecarExecutable.replace("orbital-agent-host", "orbital-apple-ai");
-const appleSource = fileURLToPath(new URL("../../apps/desktop/native/apple-ai/main.swift", import.meta.url));
+const appleSource = fileURLToPath(new URL("../../packages/desktop-host/native/apple-ai/main.swift", import.meta.url));
 const bundleCli = fileURLToPath(new URL("./bundle-cli.mjs", import.meta.url));
 const viteConfig = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
 const smokeViteConfig = fileURLToPath(new URL("./vite.smoke.config.ts", import.meta.url));
@@ -71,7 +76,7 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
   const cli = run("cargo", ["tauri", "--version"], { cwd: host, encoding: "utf8" });
   if (!/^tauri-cli 2\./.test(cli)) throw new Error("Tauri 2 requires the Cargo tauri-cli version 2.");
   const bun = resolveCompiler();
-  const web = ["exec", "--workspace=@diffusionstudio/web", "--"];
+  const web = ["exec", "--workspace=@orbital/web", "--"];
   runNpm([...web, "tsc", "-b"], { cwd: root });
   const webOutput = fixture ? `target/${fixture}/web` : "web";
   runNpm([...web, "vite", "build", "--config", smoke ? smokeViteConfig : viteConfig, "--mode", "tauri", "--base=./", `--outDir=../desktop-tauri2/${webOutput}`, "--emptyOutDir"], {
@@ -79,11 +84,13 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
     env: { ...process.env, ORBITAL_TAURI2_CUTOVER: cutover ? "1" : "0", VITE_TAURI_ELECTRON_CUTOVER: String(cutover) },
   });
   mkdir(stage, { recursive: true });
-  run("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", "swift-module-cache", "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI",
-      "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos${minimumMacOS}`,
-      appleSource, "-o", appleExecutable], { cwd: stage, stdio: "inherit" });
-  run("/usr/bin/codesign", ["--force", "--sign", "-", appleExecutable], { cwd: stage, stdio: "inherit" });
-  config.bundle.externalBin.push(`${stagePath}/orbital-apple-ai`);
+  if (process.platform === "darwin") {
+    run("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", "swift-module-cache", "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI",
+        "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos${minimumMacOS}`,
+        appleSource, "-o", appleExecutable], { cwd: stage, stdio: "inherit" });
+    run("/usr/bin/codesign", ["--force", "--sign", "-", appleExecutable], { cwd: stage, stdio: "inherit" });
+  }
+  if (process.platform === "darwin") config.bundle.externalBin.push(`${stagePath}/orbital-apple-ai`);
   run(bun, ["build", ...compileFlags, ...(smoke ? ["--define", "ORBITAL_TAURI2_SMOKE=true"] : cutover ? ["--define", "ORBITAL_TAURI2_CUTOVER=true"] : []), sidecarEntry, "--outfile", sidecarExecutable], { cwd: stage, stdio: "inherit" });
   run(process.execPath, [bundleCli, ...(smoke ? ["--smoke"] : cutover ? ["--cutover"] : [])], { cwd: stage, stdio: "inherit" });
   run(bun, ["build", ...compileFlags, "orbital-cli.mjs", "--outfile", cliExecutable], { cwd: stage, stdio: "inherit" });
@@ -94,8 +101,10 @@ export function launch(mode, run = execFileSync, runNpm = npm, mkdir = mkdirSync
     const product = smoke ? "Orbital Studio Tauri 2 Smoke" : cutover ? cutoverProduct : "Orbital Studio Tauri 2";
     const bundle = join(buildTarget, "release/bundle/macos", `${product}.app`);
     const flags = smoke ? ["--smoke"] : cutover ? ["--cutover"] : [];
-    run(process.execPath, [signLocal, bundle, ...flags], { cwd: host, stdio: "inherit" });
-    run(process.execPath, [verifyBundle, bundle, ...flags], { cwd: host, stdio: "inherit" });
+    if (process.platform === "darwin") {
+      run(process.execPath, [signLocal, bundle, ...flags], { cwd: host, stdio: "inherit" });
+      run(process.execPath, [verifyBundle, bundle, ...flags], { cwd: host, stdio: "inherit" });
+    }
   }
 }
 

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { waveformAsset } from "@diffusionstudio/runtime";
+import { waveformAsset } from "@orbital/runtime";
 
 import type { ToolContext } from "../handler";
 
@@ -19,11 +19,11 @@ const expectedOptions = { start: 1, end: 3, scale: 2 };
 const args = { path: "a.mp3", ...expectedOptions };
 
 vi.mock("@/init", () => ({ store: { get } }));
-vi.mock("@diffusionstudio/rust-bridge/editor", () => {
+vi.mock("@orbital/rust-bridge/editor", () => {
   importBridge();
   return { loadWaveformKernels };
 });
-vi.mock("@diffusionstudio/runtime", () => ({ waveformAsset: vi.fn() }));
+vi.mock("@orbital/runtime", () => ({ waveformAsset: vi.fn() }));
 vi.mock("../lib/assets", () => ({ resolveAsset: async () => asset }));
 
 let waveform: typeof import("./waveform").waveform;

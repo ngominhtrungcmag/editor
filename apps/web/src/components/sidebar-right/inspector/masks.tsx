@@ -8,8 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Icon } from "@/components/ui/icon";
 import { ItemRow } from "@/components/ui/item-row";
 import { PanelSection } from "@/components/ui/panel-section";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { Cache, Name } from "@diffusionstudio/runtime";
+import { useTrait, useWorld } from "@orbital/koota-solid";
+import { Cache, Name } from "@orbital/runtime";
 import { beginMaskFor } from "@/engine/mask";
 import { useDerived, useEditor } from "@/engine/hooks";
 

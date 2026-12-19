@@ -4,7 +4,7 @@
 
 import { expect, it, vi } from "vitest";
 import { setEditorSession, type EditorSession } from "@/dapi/session";
-import type { ChatSummary } from "@diffusionstudio/agent-chat";
+import type { ChatSummary } from "@orbital/agent-chat";
 
 const { request, unsubscribe, open } = vi.hoisted(() => {
   const unsubscribe = vi.fn();

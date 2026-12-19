@@ -83,6 +83,24 @@ The local trial candidate reuses only the outcome of a stamp traversal that foun
 
 Retain the original stamp, write and compile paths after two trials at `c04e3806d82163461129bb76059016d69296dbc0`. Both candidates reduced the independent disk compile median and missed the 20% end-to-end wall gate at both sizes. That establishes **HOLD** under the two-trial limit. Preserve both candidate and test patches with the shared harness and raw per-arm measurements. Both offline builds matched the original manifest hashes. [Measurements and replay](evidence/m601/README.md#final-gate-and-replay).
 
+### M5.00 Phase 2 — Tauri 2 WKWebView baseline
+
+Establish a separate baseline on the packaged Tauri 2 Wry host using production Canvas/Mediabunny. Probe actual disk export and independent decode for AVC MP4 with AAC, including an HTML-only paint region and a negative control, before running timed trials. Use copied projects, offline inputs, and the production capture and positioned-write path through file close. Record case manifests and attribute the associated WebKit processes before collecting performance samples. Keep the native spike gated on a complete baseline and a measured hotspot with at least 20% possible wall savings. [Phase 2 evidence](evidence/m500-tauri/README.md).
+
+Allow at most two controlled rounds per task or technical failure. Record the first failure and root-cause evidence before applying a minimal correction for round two. A second failure closes the gate as **HOLD** or **NO-GO**. Preserve useful replay evidence and roll back only unsuccessful changes from the campaign. Runbook §6 hard stops apply immediately.
+
+**HOLD.** Runbook §6.4 stopped the campaign after two system checks reproduced `EPERM` on the IPv4 loopback bind required by the production export driver. Resume the capability probes in an authorized isolated desktop environment that permits the listener. [Raw preflight](evidence/m500-tauri/preflight.txt).
+
+The manager's two loopback controls passed at `beb7a2d`. Use the packaged editor's UI to exercise staged disk writes and commit, with an independent decoded treatment and control oracle. **HOLD** remains in effect pending isolated desktop replay and production capability evidence. [Desktop replay](evidence/m500-tauri/README.md#replay-in-an-authorized-desktop-session).
+
+**2026-12-17 HOLD.** The manager's checkout was dirty at `beb7a2d`. The account's Darwin user temp directory already contained `orbital`, and the hosts share a Keychain service. The production GUI remained untested. No baseline was collected and no native export spike was started. [Capability evidence](evidence/m500-tauri/README.md#2026-12-17-hold).
+
+### M5.01–04 Phase 2 — Preflight for the one-overlay pilot
+
+Keep desktop background exports on the browser-grade capture path. For a future pilot, retain the existing Solid/JSX compile and mount in the trusted host flow. Resolve the work area sequentially in TypeScript and allow only a checked, immutable job and hash-verified media into a future executor. Keep project JavaScript outside any process holding secrets. A scene the pilot format cannot represent selects whole-scene Canvas/Mediabunny fallback before opening a destination. A stale or malformed job is rejected. The selected pilot is AVC/AAC MP4 with one footage layer, one solid rectangular overlay above it, and one resolved stereo audio track. [Path and snapshot contract](evidence/m500-tauri/prep.md).
+
+**HOLD.** The manager's workspace check and tests exited 0. Workspace lint exited 1. The isolated web lint reproduced three diagnostics unchanged from `HEAD`, so Runbook §5 remains unmet. [Verification results](evidence/m500-tauri/prep.md#manager-workspace-verification).
+
 ## Decision 005 · Tauri 2 + WKWebView + Rust Core with Lazy JS Sidecar for Agent, MCP, and BYOK
 
 Keep `apps/desktop-tauri2` and the native Rust SWC child process (`orbital-compile` / `orbital-edit`) as the desktop shell on macOS arm64, while keeping `apps/desktop` (Electron) as the supported fallback until all M8 gates pass.
@@ -93,3 +111,7 @@ Security and lifecycle boundaries:
 - **Rust Host ownership:** `apps/desktop-tauri2` owns OS Keychain access (`SecureStorage` `encryptString`/`decryptString` exposed only to the sidecar over private RPC), scoped filesystem permissions (`scoped_fs.rs`), child compiler/editor execution, `DAPI_WIRE` brokering to the WKWebView renderer, and lazy sidecar process lifecycle (0 MB idle sidecar overhead when Agent/BYOK/MCP is unused).
 - **Credential & paid-call isolation:** Never expose raw credentials to the WKWebView renderer, external agents, or logs; preserve fail-closed BYOK routing, single-submit paid semantics, and no Cloud fallback.
 - **OAuth gating:** Keep `ENABLED = false` in `apps/desktop-tauri2/src/auth.rs` until the hosted callback (`tauri2-callback.html`) and PKCE flow for `orbital-tauri2://` are deployed and approved.
+
+## Decision 006 · Track C closeout disposition (2026-12-18)
+
+Keep Track C on **HOLD**. The integration checkout does not ancestrally include A5, the `0.1.0` pin, or B3, so no release claim can be made until branch reconciliation is explicitly performed. Preserve the lazy Bun sidecar and the existing security boundaries. Do not enable OAuth, signing, notarization, paid BYOK, or native Claude Agent SDK rewrite. Product WKWebView Save As/export evidence and M8.02 paired measurements remain open because the authorized isolated GUI and clean reproducibility conditions were unavailable. Workflow Electron references and generated-bundle SBOM review remain M8.07 blockers.

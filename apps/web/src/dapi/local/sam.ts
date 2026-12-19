@@ -3,11 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { CanvasSink } from "mediabunny";
-import { MASK_EXTENSION, traceMask } from "@diffusionstudio/assets";
-import { DapiError, WEAK_IOU } from "@diffusionstudio/dapi";
-import { encodePng } from "@diffusionstudio/encoder";
-import { FrameRate, formatTimecode, getLibrary, getVideoTrack } from "@diffusionstudio/runtime";
-import { downloadSize, sam2Model } from "@diffusionstudio/sam2/models";
+import { MASK_EXTENSION, traceMask } from "@orbital/assets";
+import { DapiError, WEAK_IOU } from "@orbital/dapi";
+import { encodePng } from "@orbital/encoder";
+import { FrameRate, formatTimecode, getLibrary, getVideoTrack } from "@orbital/runtime";
+import { downloadSize, sam2Model } from "@orbital/sam2/models";
 
 import { TAURI_MEDIA_BYTES } from "../lib/transfer-limit";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
@@ -18,10 +18,10 @@ import { requireAssetType, resolveAsset } from "../lib/assets";
 import { SheetCollector } from "../lib/sheets";
 
 import type { InputVideoTrack } from "mediabunny";
-import type { MaskFrame, VideoAsset } from "@diffusionstudio/assets";
-import type { SamDetails, SamRequest } from "@diffusionstudio/dapi";
-import type { Sam2Point } from "@diffusionstudio/sam2";
-import type { Sam2ModelId } from "@diffusionstudio/sam2/models";
+import type { MaskFrame, VideoAsset } from "@orbital/assets";
+import type { SamDetails, SamRequest } from "@orbital/dapi";
+import type { Sam2Point } from "@orbital/sam2";
+import type { Sam2ModelId } from "@orbital/sam2/models";
 import type { FootageSegmentRequest, FootageSegments } from "@/engine/object-mask/tracking";
 import type { ToolContext } from "../handler";
 import type { LocalModel, LocalOutput, LocalRun } from "./model";
@@ -121,7 +121,7 @@ type Estimate = { download: number; work: number };
 /** Seconds the job is reckoned to take: the model's download, when it is not cached whole, then the frames. */
 async function estimateSeconds(request: SegmentRequest): Promise<Estimate> {
   const work = request.preview ? PREVIEW_SECONDS : request.count * SECONDS_PER_FRAME[request.model];
-  const { cachedSam2Models } = await import("@diffusionstudio/sam2");
+  const { cachedSam2Models } = await import("@orbital/sam2");
   const cached = await cachedSam2Models().catch(() => new Set<Sam2ModelId>());
   return { download: cached.has(request.model) ? 0 : downloadSize(sam2Model(request.model)) / DOWNLOAD_RATE, work };
 }

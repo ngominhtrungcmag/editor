@@ -28,9 +28,9 @@ import {
   projectsRevision,
 } from "@/projects";
 import { listEditors, openInEditor, revealPath } from "@/lib/shell";
-import { AssetId, ChildOf, Name, Root, Scene, getAssetFile, getActiveEntity, sortByItemIndex } from "@diffusionstudio/runtime";
-import { assetName } from "@diffusionstudio/assets";
-import { useQuery, useWorld } from "@diffusionstudio/koota-solid";
+import { AssetId, ChildOf, Name, Root, Scene, getAssetFile, getActiveEntity, sortByItemIndex } from "@orbital/runtime";
+import { assetName } from "@orbital/assets";
+import { useQuery, useWorld } from "@orbital/koota-solid";
 import { useLibrary } from "@/engine/library";
 import { useAssetSelection } from "@/engine/hooks";
 import { pickAndImport } from "@/engine/asset-actions";

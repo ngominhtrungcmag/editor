@@ -5,7 +5,7 @@
 import { createSignal } from "solid-js";
 import { invokeTauriMain } from "@/lib/tauri-desktop";
 import { trackTauriOperation } from "@/projects/pending";
-import type { ExportResult, WritableFileTarget } from "@diffusionstudio/encoder";
+import type { ExportResult, WritableFileTarget } from "@orbital/encoder";
 import type { StreamTargetChunk } from "mediabunny";
 
 const CHUNK_BYTES = 1024 * 1024;

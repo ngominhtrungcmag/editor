@@ -24,7 +24,7 @@ export async function bundleRenderer() {
       name: 'adapter-fixtures',
       setup(plugin) {
         const modules = {
-          '@diffusionstudio/runtime': `
+          '@orbital/runtime': `
             export { filmstripAsset, waveformAsset, stampTimestampLabel } from './packages/runtime/src/media/transcode.ts'
             export { formatTimecode } from './packages/runtime/src/utils/time.ts'
             ${getAssetFile}`,
@@ -35,12 +35,12 @@ export async function bundleRenderer() {
               if (!types.includes(asset.type)) throw new Error('wrong fixture media type')
             }`,
           '../lib/frame-triage': 'export const pickInformativeTimes = () => { throw new Error("auto selection is outside the fixture") }',
-          '@diffusionstudio/encoder': `
+          '@orbital/encoder': `
             export { encodePng } from './packages/encoder/src/png.ts'
             export { composeSheet, planSheet, planSheetSizes, sheetTimecode } from './packages/encoder/src/contact-sheet.ts'`,
-          '@diffusionstudio/dapi': "export { DapiError } from './packages/dapi/src/errors.ts'",
+          '@orbital/dapi': "export { DapiError } from './packages/dapi/src/errors.ts'",
         }
-        plugin.onResolve({ filter: /^(?:@diffusionstudio\/(runtime|dapi|encoder)|\.\.\/(actions\/assets|lib\/(assets|frame-triage)))$/ }, ({ path }) => ({
+        plugin.onResolve({ filter: /^(?:@orbital\/(runtime|dapi|encoder)|\.\.\/(actions\/assets|lib\/(assets|frame-triage)))$/ }, ({ path }) => ({
           path, namespace: 'fixture',
         }))
         plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({

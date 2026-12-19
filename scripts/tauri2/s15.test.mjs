@@ -14,7 +14,7 @@ test("offline Apple transcription helper", { skip: process.platform !== "darwin"
   const dir = mkdtempSync(join(tmpdir(), "orbital-s15-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const helper = join(dir, "orbital-apple-ai");
-  const source = fileURLToPath(new URL("../../apps/desktop/native/apple-ai/main.swift", import.meta.url));
+  const source = fileURLToPath(new URL("../../packages/desktop-host/native/apple-ai/main.swift", import.meta.url));
   const arch = process.arch === "arm64" ? "arm64" : "x86_64";
   const build = spawnSync("xcrun", ["--sdk", "macosx", "swiftc", "-module-cache-path", join(dir, "modules"),
     "-O", "-swift-version", "5", "-D", "TAURI_LOCAL_AI", "-target", `${arch}-apple-macos14.0`,

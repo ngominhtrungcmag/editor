@@ -3,12 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { toolJsonSchemas, tools } from "@diffusionstudio/dapi";
+import { toolJsonSchemas, tools } from "@orbital/dapi";
 import type { AiSource } from "../main-channels";
 import { present, toCallToolResult, toErrorResult } from "./present";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { GenericTool, ToolName } from "@diffusionstudio/dapi";
+import type { GenericTool, ToolName } from "@orbital/dapi";
 
 /** Cloud-only tools, not offered in a BYOK session. `transcribe` returns when on-device Apple transcription is available. */
 const BYOK_HIDDEN: ReadonlySet<string> = new Set(["transcribe", "listen"]);

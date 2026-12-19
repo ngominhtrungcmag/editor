@@ -2,13 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getActiveEntity, Library, Root } from "@diffusionstudio/runtime";
+import { getActiveEntity, Library, Root } from "@orbital/runtime";
 import { importFiles } from "@/engine/asset-actions";
 import { AUDIO_SIZE, insertAsset } from "@/engine/insert-asset";
 import { createScene, DEFAULT_SCENE_FORMAT, hasSize, sizeOf } from "@/engine/new-scene";
 import { bindFinderStage } from "@/lib/tauri-desktop";
 
-import type { AssetLibrary } from "@diffusionstudio/assets";
+import type { AssetLibrary } from "@orbital/assets";
 import type { World } from "koota";
 import type { NewSceneOptions } from "@/engine/new-scene";
 

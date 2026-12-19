@@ -1,0 +1,27 @@
+Checkout: feat/rust-foundation beb7a2d
+Original worker socket controls retained in preflight.txt. No repeat socket checks.
+
+Input generation evaluation, FFmpeg 9.1 on managed worker:
+1. h264_videotoolbox -allow_sw 1, 160x90 and 30 fps: compression session creation returned -12908 before encoding a frame.
+2. 320x180, explicit 1 Mbps and -realtime 1, still with -allow_sw 1: compression session creation again returned -12908.
+The failure is at FFmpeg's native compression-session initialization. It does not characterize WKWebView. The fixture uses local libvpx-vp9 source generation. The production output gate still requires AVC/AAC MP4.
+
+The first oracle self-test using /usr/bin/python3 (3.9.6) stopped on the unavailable hashlib.file_digest API. Invoking the installed Python 3.12 resolved this dependency without workspace or system changes.
+$ /opt/homebrew/bin/python3.12 scripts/benchmarks/m500-tauri-capability.py --self-test
+{"event": "self-test-passed", "arms": ["html", "control"]}
+exit 0
+
+$ /usr/bin/codesign --verify --deep --strict 'apps/desktop-tauri2/target/release/bundle/macos/Orbital Studio Tauri 2.app'
+exit 0
+Bundle identifier: studio.diffusion.orbital.tauri2
+Bundle version: 0.1.0
+The available bundle has no verified mapping to this checkout. No production app, sidecar or benchmark was launched in the worker.
+
+MP4 brand correction (beb7a2d):
+FFprobe uses mov,mp4,m4a,3gp,3g2,mj2 for both containers. The old format-name gate accepted the QuickTime negative control when replayed in memory. The first fixture attempt used VP9, which FFmpeg's MOV muxer rejected at header creation. The final control uses built-in MPEG-4 video and copies AAC into a QuickTime container named quicktime.mp4.
+The gate accepts mp41/mp42 major brands or isom/iso5 with an aligned mp41/mp42 compatible brand. The installed Mediabunny 1.50.6 ftyp writer declares isom with mp41 for regular MP4 and iso5 with mp41 for fragmented MP4. The FFmpeg MP4 positives declare isom with mp41 compatibility.
+$ /opt/homebrew/bin/python3.12 scripts/benchmarks/m500-tauri-capability.py --self-test
+{"event": "self-test-mov-rejected", "error": "quicktime: MP4 brand required (major='qt  ', compatible='qt  ')"}
+{"event": "self-test-passed", "arms": ["html", "control"]}
+exit 0
+Verification used synthetic fixtures in automatically cleaned temporary directories. Production Mediabunny branding was checked in the installed muxer source. No GUI trial or Phase 2 disposition was made.

@@ -1,25 +1,23 @@
 # report
 
-Report a bug in diffusion or the app itself. Files a GitHub issue on diffusionstudio/editor with diagnostics attached (diffusion version, platform, recent app logs) and returns its URL. Submits immediately and publicly through the gh CLI, which must be installed and authenticated; there is no review step, so only report real defects and check the attached logs for anything private.
+Report a bug in Orbital Studio or its tools. Tauri 2 files a public GitHub issue with the supplied text, app version, and platform, then returns its URL.
 
 | | |
 | --- | --- |
 | MCP tool | `report` |
-| CLI | `diffusion report <title> [options]` |
-| CLI aliases | `diffusion issue` |
+| CLI | `orbital report <title> [options]` |
+| CLI aliases | `orbital issue` |
 
 ## Input
 
 | Field | Type | CLI | Description |
 | --- | --- | --- | --- |
 | `title` | `string`, required | `<title>` | one-line summary of the problem |
-| `body` | `string` | `-b, --body <text>` | what happened, in markdown: expected vs actual, and anything the diagnostics won't show |
-| `commands` | `string[]` | `-c, --commands <cmd...>` | the diffusion commands or tool calls that reproduce it, in order |
-| `logs` | `integer` | `--logs <n>` | trailing app log entries to attach (0 to omit; default: 50) |
+| `body` | `string` | `-b, --body <text>` | what happened and what you expected, in Markdown |
+| `commands` | `string[]` | `-c, --commands <cmd...>` | the commands or tool calls that reproduce it, in order |
+| `logs` | `integer` | `--logs <n>` | omit or set to 0 on Tauri 2 |
 
-For a tool that errors, contradicts this reference, or returns something it shouldn't. The description is bundled with diagnostics (app version, platform, Electron version, the app's recent console output) and filed as a GitHub issue on [diffusionstudio/editor](https://github.com/diffusionstudio/editor/issues).
-
-The issue is submitted immediately, with no review step: the call returns once the issue exists. Filing goes through the [`gh`](https://cli.github.com) CLI, which must be installed and authenticated (`gh auth login`) on this machine; without it nothing is filed. It runs in the app's main process, so no project needs to be open.
+The issue is submitted immediately, so review the text for private information before running the command. Filing requires an installed, authenticated [`gh`](https://cli.github.com) CLI. No project needs to be open.
 
 This is for defects in the tooling, not for problems inside a project: a composition that looks wrong or a node in the wrong place are editing problems, not reported here.
 
@@ -29,7 +27,7 @@ One JSON object:
 
 ```ts
 {
-  url: string  // the created github.com/diffusionstudio/editor issue
+  url: string  // the created GitHub issue
 }
 ```
 
@@ -43,7 +41,7 @@ The title is the issue title; the body is assembled from the fields and the diag
 ## Repro
 
 ```sh
-diffusion capture intro
+orbital capture intro
 ```
 
 ## Environment
@@ -52,21 +50,15 @@ diffusion capture intro
 | --- | --- |
 | app | 0.204.1 |
 | platform | darwin 25.5.0 (arm64) |
-| electron | 38.2.0 |
-
-## App logs
-
-```
-19:37:17.538 [info] Finalizing file  (…)
-```
+| desktop | Tauri 2 |
 ````
 
-`commands` are rendered as a shell block under `## Repro`, in the order given; from a shell, `-c` is repeatable (`-c "diffusion context" -c "diffusion capture intro"`). `logs: 0` omits the log section.
+`commands` are rendered as a shell block under `## Repro`, in the order given. From a shell, `-c` is repeatable (`-c "orbital context" -c "orbital capture intro"`).
 
-## Notes
+## Legacy Electron
 
-- Attached logs are the same entries [`logs`](./logs.md) returns, and can contain project names, file paths, and prompt text. They go straight to a public issue: pass `logs: 0`, or check what [`logs`](./logs.md) currently holds, before reporting from a sensitive project.
+The legacy `diffusion report` command files on [diffusionstudio/editor](https://github.com/diffusionstudio/editor/issues) and includes the Electron version and up to 50 recent app log entries by default. Those entries can contain project names, file paths, and prompt text. Use `--logs 0` or review the entries returned by [`logs`](./logs.md) before filing.
 
 ## Errors
 
-Fails on an empty title, a `logs` value below 0, a missing `gh`, or a failure from `gh` (not authenticated, no access to the repo); the message from `gh` is passed through.
+On Tauri 2, the title must fit on one line within 256 bytes, and the assembled issue body must fit within 16 KiB. A nonzero `logs` value, missing `gh`, or failure to confirm issue creation also fails the command.

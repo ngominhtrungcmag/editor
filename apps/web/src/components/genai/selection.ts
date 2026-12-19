@@ -3,12 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createMemo } from "solid-js";
-import { AssetId, PaintType } from "@diffusionstudio/runtime";
+import { AssetId, PaintType } from "@orbital/runtime";
 import { useDerived, useSelection } from "@/engine/hooks";
 import { topMedia } from "@/engine/generate";
 import { useLibrary } from "@/engine/library";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 import type { NodeMedia } from "@/engine/generate";
 
 /** A selected node's top media, and the library asset it shows once that has loaded. */

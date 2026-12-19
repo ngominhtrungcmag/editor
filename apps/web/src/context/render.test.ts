@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { expect, it, vi } from "vitest";
-import { createEncoder } from "@diffusionstudio/encoder";
+import { createEncoder } from "@orbital/encoder";
 import { createCapture } from "@/engine/capture";
 
 import { cancelRender, renderOverlay, renderScene } from "./render";
@@ -12,8 +12,8 @@ import type { Engine } from "@/engine";
 import type { Capture } from "@/engine/capture";
 import type { RenderSceneOptions } from "./render";
 
-vi.mock("@diffusionstudio/encoder", () => ({ createEncoder: vi.fn() }));
-vi.mock("@diffusionstudio/runtime", () => ({ Computed: {}, FrameRate: {}, Workarea: {} }));
+vi.mock("@orbital/encoder", () => ({ createEncoder: vi.fn() }));
+vi.mock("@orbital/runtime", () => ({ Computed: {}, FrameRate: {}, Workarea: {} }));
 vi.mock("@/engine/capture", () => ({ createCapture: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 

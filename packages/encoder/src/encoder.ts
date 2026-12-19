@@ -20,7 +20,7 @@ import {
 	Time, FrameRate, RenderSurface, AudioEngine, Root,
 	FramePromises,
 	childrenOf,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { TargetBuffer } from './buffer';
 import { createOutputFormat } from './format';

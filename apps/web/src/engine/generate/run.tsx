@@ -18,9 +18,9 @@
  * and a job that fails leaves no trace but the toast saying why.
  */
 
-import { Audio, ImagePaint, Rect, VideoPaint, authoredElement, renderAuthored } from '@diffusionstudio/reconciler';
-import { AssetId, Cache, getCameraMatrix, getNextName, getParentEntity, Library, Paint, revealRect, Root, Selected, Size, Source } from '@diffusionstudio/runtime';
-import { assetName } from '@diffusionstudio/assets';
+import { Audio, ImagePaint, Rect, VideoPaint, authoredElement, renderAuthored } from '@orbital/reconciler';
+import { AssetId, Cache, getCameraMatrix, getNextName, getParentEntity, Library, Paint, revealRect, Root, Selected, Size, Source } from '@orbital/runtime';
+import { assetName } from '@orbital/assets';
 import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
@@ -37,9 +37,9 @@ import { findPlacement, PLACEMENT_GAP } from './placement';
 import { trackPlaceholder } from './placeholder';
 import { topMedia } from './media';
 
-import type { Asset, AssetLibrary } from '@diffusionstudio/assets';
+import type { Asset, AssetLibrary } from '@orbital/assets';
 import type { AssetRef, GenerateRequestInput, Job } from '@diffusionstudio/api-contract';
-import type { ByokImage, ByokJobView, ByokProvider } from '@diffusionstudio/dapi';
+import type { ByokImage, ByokJobView, ByokProvider } from '@orbital/dapi';
 import type { Entity, World } from 'koota';
 import type { NodeMedia } from './media';
 import type { GenerationState, Placeholder } from './placeholder';

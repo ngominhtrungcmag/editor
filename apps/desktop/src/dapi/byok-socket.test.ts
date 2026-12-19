@@ -8,7 +8,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ByokSocketServer } from "./byok-socket";
-import { byokSocketPaths, validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { byokSocketPaths, validateByokSocket } from "@orbital/dapi/byok-socket";
 
 let root: string;
 const servers: ByokSocketServer[] = [];

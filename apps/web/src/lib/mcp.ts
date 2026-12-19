@@ -3,13 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The renderer's view of the agent setup main keeps: which agents carry the
-// app's MCP entry, and whether `diffusion` is on PATH. Desktop only — in the
+// app's MCP entry, and whether the desktop CLI is on PATH. Desktop only — in the
 // browser there are no configs to write, and every call here says so by
 // resolving to null.
 
 import { createSignal } from "solid-js";
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
 import { isDesktop } from "@/projects";
 
@@ -21,9 +21,9 @@ import type {
   McpApplyRequest,
   McpApplyResult,
   McpStatus,
-} from "@desktop/main-channels";
+} from "@desktop-host/main-channels";
 
-export type { AgentId, McpAgentStatus, McpStatus, CliStatus } from "@desktop/main-channels";
+export type { AgentId, McpAgentStatus, McpStatus, CliStatus } from "@desktop-host/main-channels";
 
 /** The icon each agent is drawn with, by the name in `assets/icons`. */
 export const AGENT_ICONS: Record<AgentId, string> = {

@@ -282,7 +282,10 @@ impl Visit for Elements<'_> {
         let control = loop_tag(&name) && node.closing.is_some();
         let stamped = composition(&name) && !(self.inside_svg && svg_collision(&name));
         let canonical = name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-            || imported.is_some_and(|module| module == "@diffusionstudio/jsx");
+            || matches!(
+                imported.map(String::as_str),
+                Some("@orbital/jsx" | "@diffusionstudio/jsx")
+            );
         let solid_loop = control && imported.is_some_and(|module| module == "solid-js");
         let attrs = opening
             .attrs

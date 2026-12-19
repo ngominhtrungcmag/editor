@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { For, Show, createSignal, onMount } from "solid-js";
-import type { HarnessId, HarnessInfo } from "@diffusionstudio/agent-chat";
+import type { HarnessId, HarnessInfo } from "@orbital/agent-chat";
 
 import { client } from "@/agent-chat/connection";
 import { harnessIcon } from "@/agent-chat/model-picker";

@@ -5,7 +5,7 @@
 import { APPLE_OFF, appleCan, appleTranscribe } from "@/lib/apple-ai";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
-import { DapiError } from "@diffusionstudio/dapi";
+import { DapiError } from "@orbital/dapi";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { sha256, uploadFile } from "@/lib/uploads";
 import { requireAssetType, resolveAsset } from "../lib/assets";

@@ -1,9 +1,9 @@
 import { createSignal } from "solid-js";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 import { mainBridge } from "./ipc";
 
-import type { AiSource } from "@desktop/main-channels";
+import type { AiSource } from "@desktop-host/main-channels";
 
 /** The text a Cloud call fails with in BYOK mode (the contract's, shared with main). */
 export const CLOUD_OFF =

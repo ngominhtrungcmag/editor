@@ -33,7 +33,7 @@ import {
 	store,
 	togglePlayback,
 	childrenOf, isNodeEntity,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { Or } from 'koota';
 
 import { claimClipboard, hasMedia, readClipboardMedia } from '@/lib/clipboard';
@@ -53,7 +53,7 @@ import { editTransform } from './interactions';
 
 import type { ClipboardMedia } from '@/lib/clipboard';
 import type { TransformWrite } from './interactions';
-import type { CameraMatrix } from '@diffusionstudio/runtime';
+import type { CameraMatrix } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 type Shortcut = {

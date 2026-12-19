@@ -13,15 +13,15 @@ import { useEditorApi } from "@/dapi";
 import { RULER_HEIGHT } from "@/engine/timeline";
 import { createEffect, onCleanup, untrack } from 'solid-js';
 import { toast } from 'somoto';
-import { useWorld } from '@diffusionstudio/koota-solid';
-import { mount } from '@diffusionstudio/reconciler';
+import { useWorld } from '@orbital/koota-solid';
+import { mount } from '@orbital/reconciler';
 import { getDocumentEditor } from '@/engine/editor';
 import { getEditHistory } from '@/engine/history';
 import { setInspectEntries } from '@/engine/inspect';
 import { attachLibrary, isLibraryFile } from '@/engine/library';
 import { attachProjectConfig, isProjectConfigFile } from '@/engine/project-config';
 import { loadProjectBundle, rememberProjectBundle } from '@/lib/db';
-import { isCacheFile } from '@diffusionstudio/assets';
+import { isCacheFile } from '@orbital/assets';
 import { useBeforeLeave } from '@solidjs/router';
 import { blockTauriProjectShortcut, drainTauriProject, registerTauriDrain, settleTauriOperations, tauriProjectBusy, withTauriProjectTransition } from '@/projects/pending';
 import { createEditWriter, loadTauriProject } from '@/projects/edits';
@@ -31,7 +31,7 @@ import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
 import { recoverByokJobs, recoverySummary, watchByokEnabled } from "@/lib/byok";
 
-import type { Mount } from '@diffusionstudio/reconciler';
+import type { Mount } from '@orbital/reconciler';
 import type { EditWriter } from '@/projects/edits';
 
 const MIN_CANVAS_HEIGHT = 200;

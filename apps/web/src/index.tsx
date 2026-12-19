@@ -46,7 +46,7 @@ render(() => <App />, root!)
 // The pilot exercises synthetic batches only. Project transforms stay in TypeScript.
 try {
   if (store.get<boolean>('experimental.rust.math') === true) {
-    void import('@diffusionstudio/rust-bridge/editor')
+    void import('@orbital/rust-bridge/editor')
       .then(({ checkMath }) => checkMath())
       .then(result => console.info('experimental.rust.math', JSON.stringify(result)))
       .catch(() => console.info('experimental.rust.math', 'typescript:load'))

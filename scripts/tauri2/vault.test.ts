@@ -5,8 +5,8 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
-import { byokCatalog } from "@diffusionstudio/dapi";
+import { createProviderRegistry } from "@orbital/ai-providers";
+import { byokCatalog } from "@orbital/dapi";
 import { BoundProviderRecovery } from "../../apps/desktop-tauri2/sidecar/byok-recovery";
 import { createByok } from "../../apps/desktop-tauri2/sidecar/byok";
 import { falUrls, falMedia, png, KEY } from "../../apps/desktop/src/ai-providers/fixtures";
@@ -449,7 +449,7 @@ test("private socket keeps MCP sessions and carries only scoped BYOK requests to
   const directory = await mkdtemp("/private/tmp/orbital-byok-test-");
   const { createServer } = await import("node:http");
   const { once } = await import("node:events");
-  const { byokSocketPaths, validateByokSocket } = await import("@diffusionstudio/dapi/byok-socket");
+  const { byokSocketPaths, validateByokSocket } = await import("@orbital/dapi/byok-socket");
   const { listenByok } = await import("../../apps/desktop-tauri2/sidecar/private-byok");
   const { BYOK_PROFILE_DIRECTORY } = await import("../../apps/desktop-tauri2/sidecar/byok-path");
   const v2Root = join(directory, BYOK_PROFILE_DIRECTORY);

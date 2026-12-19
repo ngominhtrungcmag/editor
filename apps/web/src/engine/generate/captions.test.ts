@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, expect, it, vi } from 'vitest';
-import { AssetId, Audio, Caption, Workarea } from '@diffusionstudio/runtime';
-import { createEncoder } from '@diffusionstudio/encoder';
+import { AssetId, Audio, Caption, Workarea } from '@orbital/runtime';
+import { createEncoder } from '@orbital/encoder';
 import { toast } from 'somoto';
 import { byokOnly } from '@/lib/byok-mode';
 import { invokeTauriMain } from '@/lib/tauri-desktop';
@@ -15,15 +15,15 @@ import { generateCaptions } from './captions';
 
 import type { Entity, World } from 'koota';
 
-vi.mock('@diffusionstudio/runtime', () => ({
+vi.mock('@orbital/runtime', () => ({
 	AssetId: Symbol(), Audio: Symbol(), Caption: Symbol(), Hidden: Symbol(),
 	Library: Symbol(), Muted: Symbol(), Paint: Symbol(), PaintType: { VIDEO: 'video' },
 	Shimmering: Symbol(), Workarea: Symbol(),
 	getEntityTree: (_world: unknown, scene: { children: unknown[] }) => scene.children,
 }));
-vi.mock('@diffusionstudio/assets', () => ({ assetName: vi.fn() }));
-vi.mock('@diffusionstudio/reconciler', () => ({ Captions: vi.fn() }));
-vi.mock('@diffusionstudio/encoder', () => ({ createEncoder: vi.fn() }));
+vi.mock('@orbital/assets', () => ({ assetName: vi.fn() }));
+vi.mock('@orbital/reconciler', () => ({ Captions: vi.fn() }));
+vi.mock('@orbital/encoder', () => ({ createEncoder: vi.fn() }));
 vi.mock('somoto', () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/lib/byok-mode', () => ({ byokOnly: vi.fn() }));
 vi.mock('@/lib/tauri-desktop', () => ({ isTauriDesktop: () => true, invokeTauriMain: vi.fn() }));

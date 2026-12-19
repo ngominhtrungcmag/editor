@@ -6,11 +6,11 @@
 // enabled providers offer, as the Cloud's ModelMenu and VoiceMenu list them.
 
 import { appleVoiceAvailable } from "@/lib/apple-ai";
-import { byokCatalog } from "@diffusionstudio/dapi";
+import { byokCatalog } from "@orbital/dapi";
 
 import { ELEVENLABS_VOICE_OPTIONS, GEMINI_VOICE_OPTIONS, MODEL_OPTIONS, voiceThumbnail } from "./config";
 
-import type { ByokProvider } from "@diffusionstudio/dapi";
+import type { ByokProvider } from "@orbital/dapi";
 import type { VoiceOption } from "./config";
 
 /** "vi-VN" as "Vietnamese (Vietnam)"; any other value as it is. */

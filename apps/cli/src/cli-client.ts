@@ -5,11 +5,11 @@
 import { execFile, spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_URL } from "@diffusionstudio/dapi";
+import { MCP_URL } from "@orbital/dapi";
 import { byokSocketPath, connectSocket, isByokCall, rejectCloudOnly, socketExists, waitForSocket } from "./byok-client";
 import { version } from "../../../package.json";
 
-import type { ToolInput, ToolName, ToolOutput } from "@diffusionstudio/dapi";
+import type { ToolInput, ToolName, ToolOutput } from "@orbital/dapi";
 
 export const APP_NAME = "Diffusion Studio";
 

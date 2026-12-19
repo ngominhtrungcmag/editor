@@ -21,7 +21,7 @@ import {
 } from "@/lib/mcp";
 import { byokOnly } from "@/lib/byok-mode";
 import { copyTauriMcpConfiguration, invokeTauriMain, isTauriDesktop, tauriCutoverBuild } from "@/lib/tauri-desktop";
-import type { McpApplyResult, McpStatus } from "@desktop/main-channels";
+import type { McpApplyResult, McpStatus } from "@desktop-host/main-channels";
 import { isDesktop } from "@/projects";
 
 import {

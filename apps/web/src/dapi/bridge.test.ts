@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, expect, it, vi } from "vitest";
-import { DAPI_WIRE } from "@diffusionstudio/dapi";
+import { DAPI_WIRE } from "@orbital/dapi";
 
 import type { Handlers, InternalHandlers, ToolContext } from "./handler";
 

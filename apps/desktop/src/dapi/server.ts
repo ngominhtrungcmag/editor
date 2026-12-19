@@ -3,9 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, LOCAL_MODEL_IDS, isByokJobId, isLocalJobId, isByokProvider, isDapiError, tools } from "@diffusionstudio/dapi";
+import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, LOCAL_MODEL_IDS, isByokJobId, isLocalJobId, isByokProvider, isDapiError, tools } from "@orbital/dapi";
 import { BYOK_REFUSES_CLOUD, CLOUD_REFUSES_BYOK } from "../ai-source";
-import { supportsByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { supportsByokSocket } from "@orbital/dapi/byok-socket";
 import { credentialVault } from "../credentials";
 import { deliver } from "../ai-providers/deliver";
 import { ByokSocketServer } from "./byok-socket";
@@ -17,7 +17,7 @@ import { RendererCalls } from "./renderer-calls";
 import { serveCatalog } from "./tools-session";
 
 import type { TrackProps } from "@diffusionstudio/api-contract";
-import type { ByokTarget, GenerationResult, LogEntry } from "@diffusionstudio/dapi";
+import type { ByokTarget, GenerationResult, LogEntry } from "@orbital/dapi";
 import type { AiSource } from "../main-channels";
 import type { ByokGateway } from "../ai-providers/gateway";
 import type { AppWindow, MainContext, MainToolName } from "./handler";

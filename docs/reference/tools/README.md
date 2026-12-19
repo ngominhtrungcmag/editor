@@ -1,11 +1,13 @@
-# Tool reference
+# Orbital Studio tool reference
 
-Diffusion Studio exposes one set of tools, reachable two ways:
+Orbital Studio exposes one set of tools through MCP and the CLI.
 
-- **MCP.** The running app serves an MCP server at `http://127.0.0.1:3274/mcp` (Streamable HTTP). A connected agent gets every tool in `tools/list`, with the descriptions on these pages and its input and output as JSON Schema 2020-12, and instructions that give the path of these docs in the installed app. A client that can only spawn a stdio server can bridge to the URL with a generic proxy such as `mcp-remote`.
-- **CLI.** `diffusion`, the command-line client shipped with the app, wraps every tool as a command for shells, scripts and CI. `diffusion <command> --help` prints the same description and the same field help. (`dapi` also works, as an alias.)
+- **MCP.** Copy the MCP configuration from Orbital Studio Settings. The bundled `orbital mcp` command serves tools over stdio. A connected agent gets the tool descriptions and schemas in `tools/list`, plus instructions that give the path of these docs in the installed app.
+- **CLI.** The bundled `orbital` client wraps the tools as commands for shells, scripts and CI. `orbital <command> --help` prints the description and field help.
 
-Both validate against the same schemas and return the same result, so each tool is documented once, on its own page. The catalog behind all three (server, CLI, these pages) lives in `packages/dapi`.
+The legacy Electron app uses `diffusion` (alias `dapi`) and serves MCP at `http://127.0.0.1:3274/mcp` over Streamable HTTP.
+
+MCP and the CLI validate against the same schemas and return the same structured results. The tool catalog lives in `packages/dapi`.
 
 The JSX code syntax specified in [jsx/](../jsx/README.md) is **pseudo-SVG**, mirroring SVG's shape-and-paint model with the editor's own tags and props rather than the SVG spec. A project is a folder of that JSX, and **the source is the document**: the app compiles the entry file and renders every element into an editable node, and edits made on the canvas are written back to the element that authored them. So the loop is [`open`](./open.md) once, then edit the files — there is no tool that pushes content into the app. What the tools do is read the running app ([`context`](./context.md), [`capture`](./capture.md), [`logs`](./logs.md)), inspect media, and list what a declaration may name.
 
@@ -13,8 +15,8 @@ The JSX code syntax specified in [jsx/](../jsx/README.md) is **pseudo-SVG**, mir
 
 A tool is named as MCP lists it, and the CLI spelling follows from the name:
 
-- The tool name is the command: `grab` is `diffusion grab`.
-- A tool's first field is the positional argument: `capture`'s `id` is `diffusion capture <id>`.
+- The tool name is the command: `grab` is `orbital grab`.
+- A tool's first field is the positional argument: `capture`'s `id` is `orbital capture <id>`.
 - Every other field is an option in kebab-case: `perSheet` is `--per-sheet`, `separate` is `--separate`. Short forms are listed on each page.
 - Times are written the same way everywhere: seconds (`1.5`), frames at the project's rate (`45f`), or a clock string (`1:30`, `00:01:30`). Times in **results** are plain seconds.
 
@@ -26,30 +28,30 @@ Every tool returns one JSON object, its *structured content*. Over MCP that is t
 
 A failure is a sentence written to be read, e.g. `No project open — run open first`. Over MCP it arrives as a tool result with `isError: true`, not as a protocol error; the CLI prints it to stderr and exits `1`. Each page's Errors section lists what the tool fails on; only the delivery differs by surface.
 
-Every tool runs inside the app, so the app has to be running. Over MCP that is a given — the connection is to the app. From a shell, `diffusion open` launches it (macOS and Windows) or surfaces the running instance; every other command prints a launch instruction and exits `1` while the app is down.
+Every tool runs inside the app. From a shell on macOS, `orbital open` launches Orbital Studio or surfaces the running instance. Run it first if a tool command reports that the app is down.
 
 ## The tools
 
 | Tool | CLI | Does |
 | --- | --- | --- |
-| [`open`](./open.md) | `diffusion open` | Open project |
-| [`context`](./context.md) | `diffusion context` | App context |
-| [`capture`](./capture.md) | `diffusion capture` | Capture frames |
-| [`check`](./check.md) | `diffusion check` | Check structure |
-| [`export`](./export.md) | `diffusion export` | Export scene |
-| [`probe`](./probe.md) | `diffusion probe` | Probe media |
-| [`grab`](./grab.md) | `diffusion grab` | Grab frames |
-| [`transcribe`](./transcribe.md) | `diffusion transcribe` | Transcribe speech |
-| [`filmstrip`](./filmstrip.md) | `diffusion filmstrip` | Filmstrip preview |
-| [`waveform`](./waveform.md) | `diffusion waveform` | Waveform preview |
-| [`listen`](./listen.md) | `diffusion listen` | Listen to audio |
-| [`generate`](./generate.md) | `diffusion generate` | Generate media |
-| [`job`](./job.md) | `diffusion job` | Generation job |
-| [`logs`](./logs.md) | `diffusion logs` | App logs |
-| [`screenshot`](./screenshot.md) | `diffusion screenshot` | Window screenshot |
-| [`window`](./window.md) | `diffusion window` | App window |
-| [`fonts`](./fonts.md) | `diffusion fonts` | Fonts |
-| [`report`](./report.md) | `diffusion report` | Report a bug |
+| [`open`](./open.md) | `orbital open` | Open project |
+| [`context`](./context.md) | `orbital context` | App context |
+| [`capture`](./capture.md) | `orbital capture` | Capture frames |
+| [`check`](./check.md) | `orbital check` | Check structure |
+| [`export`](./export.md) | `orbital export` | Export scene |
+| [`probe`](./probe.md) | `orbital probe` | Probe media |
+| [`grab`](./grab.md) | `orbital grab` | Grab frames |
+| [`transcribe`](./transcribe.md) | `orbital transcribe` | Transcribe speech |
+| [`filmstrip`](./filmstrip.md) | `orbital filmstrip` | Filmstrip preview |
+| [`waveform`](./waveform.md) | `orbital waveform` | Waveform preview |
+| [`listen`](./listen.md) | `orbital listen` | Listen to audio |
+| [`generate`](./generate.md) | `orbital generate` | Generate media |
+| [`job`](./job.md) | `orbital job` | Generation job |
+| [`logs`](./logs.md) | `orbital logs` | App logs |
+| [`screenshot`](./screenshot.md) | `orbital screenshot` | Window screenshot |
+| [`window`](./window.md) | `orbital window` | App window |
+| [`fonts`](./fonts.md) | `orbital fonts` | Fonts |
+| [`report`](./report.md) | `orbital report` | Report a bug |
 
 How the surface is divided:
 

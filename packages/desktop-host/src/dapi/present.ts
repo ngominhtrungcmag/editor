@@ -9,9 +9,9 @@ import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { generatedPath } from "@diffusionstudio/dapi";
+import { generatedPath } from "@orbital/dapi";
 
-import type { GenerationResult, TimecodedImage, ToolArgs, ToolName, ToolOutput, ToolResult } from "@diffusionstudio/dapi";
+import type { GenerationResult, TimecodedImage, ToolArgs, ToolName, ToolOutput, ToolResult } from "@orbital/dapi";
 
 /** A file the tool wrote, kept in memory only long enough to decide whether to inline it. */
 export type WrittenImage = { path: string; png: Uint8Array };

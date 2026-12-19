@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/context-menu";
 import { createStoredSignal } from "@/lib/store";
 import { store } from "@/init";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
+import { useTrait, useWorld } from "@orbital/koota-solid";
 import {
   Computed,
   FrameRate,
@@ -44,7 +44,7 @@ import {
   isGroupLike,
   isScene,
   secondsToFrames,
-} from "@diffusionstudio/runtime";
+} from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { editTime, trimIn, trimOut } from "@/engine/timing";
 

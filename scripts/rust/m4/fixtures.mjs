@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-import { RuntimeDocument } from '@diffusionstudio/reconciler'
+import { RuntimeDocument } from '@orbital/reconciler'
 import {
   Background, Camera, Computed, FrameRate, LocalTransform, Mode, RenderSurface, Root, createRuntimeWorld,
   motionSystem, playbackSystem, renderSystem, setPlayhead, store, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 
 const rgba = (r, g, b, a = 1) => ({ kind: 'solid', rgba: [r / 255, g / 255, b / 255, a] })
 const red = rgba(255, 0, 0, 0.5)

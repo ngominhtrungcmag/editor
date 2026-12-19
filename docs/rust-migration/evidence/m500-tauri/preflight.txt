@@ -1,0 +1,9 @@
+Check 1, Node loopback listener matching the production IPv4 address and ephemeral port
+$ node --input-type=module -e 'import { createServer } from "node:net"; const server = createServer(); server.once("error", ({code, syscall}) => { console.log(JSON.stringify({probe:"production-mcp-loopback-bind", code, syscall})); process.exitCode = 1; }); server.listen(0, "127.0.0.1", () => { console.log(JSON.stringify({probe:"production-mcp-loopback-bind", code:"OK"})); server.close(); });'
+{"probe":"production-mcp-loopback-bind","code":"EPERM","syscall":"listen"}
+exit 1
+
+Check 2, direct socket calls to distinguish OS bind denial from the Node listen wrapper
+$ python3 -c 'import errno,json,socket; s=socket.socket(socket.AF_INET,socket.SOCK_STREAM); stage="bind"; exec("try:\n s.bind((\"127.0.0.1\",0))\n stage=\"listen\"\n s.listen(1)\n print(json.dumps(dict(probe=\"native-loopback\",stage=stage,code=\"OK\")))\nexcept OSError as e:\n print(json.dumps(dict(probe=\"native-loopback\",stage=stage,code=errno.errorcode[e.errno],errno=e.errno)))\n raise SystemExit(1)\nfinally:\n s.close()")'
+{"probe": "native-loopback", "stage": "bind", "code": "EPERM", "errno": 1}
+exit 1

@@ -171,7 +171,7 @@ async function reclaimPort(port) {
 
 // 1. Build the CLI (blocking) so `dapi` and the app agree on the latest code.
 console.log("[dev:desktop] building CLI…");
-npm(["run", "build", "--workspace=@diffusionstudio/cli"]);
+npm(["run", "build", "--workspace=@orbital/cli"]);
 
 // 2. Start the web dev server, on a port that is free.
 await reclaimPort(DEV_PORT);
@@ -187,6 +187,6 @@ try {
   shutdown(1);
 }
 console.log("[dev:desktop] building desktop app…");
-npm(["run", "build", "--workspace=@diffusionstudio/desktop"]);
+npm(["run", "build", "--workspace=@orbital/desktop"]);
 console.log("[dev:desktop] starting desktop app…");
 run("desktop", "electron-forge", ["start"], join(ROOT, "apps", "desktop"));

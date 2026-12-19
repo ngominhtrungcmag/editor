@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useProject } from "@/context/project";
 import { downloadDesktopApp } from "@/lib/desktop-app";
 
-import type { ModelRef } from "@diffusionstudio/agent-chat";
+import type { ModelRef } from "@orbital/agent-chat";
 
 import { attachmentPaths } from "./attachments";
 import { Composer } from "./composer";

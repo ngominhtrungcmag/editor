@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { canEncodeVideo } from "mediabunny";
-import { computeOutputSize } from "@diffusionstudio/encoder";
-import { Computed, FrameRate, Workarea } from "@diffusionstudio/runtime";
-import { isAbsoluteSource } from "@diffusionstudio/assets";
-import { DapiError } from "@diffusionstudio/dapi";
+import { computeOutputSize } from "@orbital/encoder";
+import { Computed, FrameRate, Workarea } from "@orbital/runtime";
+import { isAbsoluteSource } from "@orbital/assets";
+import { DapiError } from "@orbital/dapi";
 
 import { cancelRender, renderOverlay, renderScene } from "@/context/render";
 import { ElectronWritableFileHandle } from "@/lib/electron-file-writable";
@@ -15,12 +15,12 @@ import { sceneConfigKey } from "@/engine/project-config";
 import { getDefaultExportTemplate, VIDEO_FORMAT_OPTIONS } from "@/components/sidebar-right/inspector/export-templates";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { mainBridge } from "@/lib/ipc";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { requireScene } from "../lib/scene";
 
 import type { AudioCodec, OutputFormat, VideoCodec } from "mediabunny";
-import type { WritableFileTarget } from "@diffusionstudio/encoder";
-import type { ExportSettings } from "@diffusionstudio/dapi";
+import type { WritableFileTarget } from "@orbital/encoder";
+import type { ExportSettings } from "@orbital/dapi";
 import type { ContainerFormat, ExportConfig } from "@/engine/project-config";
 import type { ToolHandler } from "../handler";
 

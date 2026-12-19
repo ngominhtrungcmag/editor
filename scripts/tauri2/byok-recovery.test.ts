@@ -6,8 +6,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
-import { byokCatalog } from "@diffusionstudio/dapi";
+import { createProviderRegistry } from "@orbital/ai-providers";
+import { byokCatalog } from "@orbital/dapi";
 import { createByok } from "../../apps/desktop-tauri2/sidecar/byok";
 import { googleOk, KEY, wav } from "../../apps/desktop/src/ai-providers/fixtures";
 

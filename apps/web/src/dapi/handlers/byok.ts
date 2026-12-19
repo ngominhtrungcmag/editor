@@ -6,14 +6,14 @@
 // files will go, and putting them there. Not in the public catalog, so never
 // listed over MCP.
 
-import { getLibrary } from "@diffusionstudio/runtime";
-import { BYOK_JOB_PREFIX, DapiError, generatedPath } from "@diffusionstudio/dapi";
+import { getLibrary } from "@orbital/runtime";
+import { BYOK_JOB_PREFIX, DapiError, generatedPath } from "@orbital/dapi";
 
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { trackTauriOperation } from "@/projects/pending";
 import { destination, importPaidTauriFile, storeAt } from "../lib/outputs";
 
-import type { ByokImportRequest, ByokImportedFile, ByokTarget } from "@diffusionstudio/dapi";
+import type { ByokImportRequest, ByokImportedFile, ByokTarget } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
 
 const paidExtensions = new Map([

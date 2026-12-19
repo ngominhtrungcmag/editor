@@ -5,8 +5,8 @@ Render the audio track of a video or audio file as a waveform PNG (local render,
 | | |
 | --- | --- |
 | MCP tool | `waveform` |
-| CLI | `diffusion waveform <path> [options]` |
-| CLI aliases | `diffusion wave` |
+| CLI | `orbital waveform <path> [options]` |
+| CLI aliases | `orbital wave` |
 
 ## Input
 

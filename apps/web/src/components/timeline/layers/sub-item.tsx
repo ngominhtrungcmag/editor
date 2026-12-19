@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createMemo, Show } from 'solid-js';
-import { useTag, useWorld } from '@diffusionstudio/koota-solid';
+import { useTag, useWorld } from '@orbital/koota-solid';
 import {
   ClipPath,
   ColorStop,
@@ -17,7 +17,7 @@ import {
   Selected,
   Shadow,
   Stroke,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { Icon } from '@/components/ui/icon';
 import { useEditor } from '@/engine/hooks';
 import { KEYFRAME_TRACK_HEIGHT } from '@/engine/timeline';

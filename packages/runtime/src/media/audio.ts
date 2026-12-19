@@ -11,7 +11,7 @@ import { getAsset, getAssetFile } from '../actions/assets';
 import { TimeStretcher } from './time-stretcher';
 
 import type { Entity, World } from 'koota';
-import type { AudioAsset, VideoAsset } from '@diffusionstudio/assets';
+import type { AudioAsset, VideoAsset } from '@orbital/assets';
 import type { AudioBus } from './audio-bus';
 
 let audioTrackCache = new WeakMap<AudioAsset['handle'], Promise<InputAudioTrack | null>>();

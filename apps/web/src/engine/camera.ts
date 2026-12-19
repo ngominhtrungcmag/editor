@@ -17,7 +17,7 @@ import {
 	panCamera,
 	setCameraZoom,
 	zoomCameraBy,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getDocumentEditor } from './editor';
 

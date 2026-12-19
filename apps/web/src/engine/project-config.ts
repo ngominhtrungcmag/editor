@@ -13,7 +13,7 @@
 // trait.
 //
 // Each setting is a map keyed by the scene's `id` in the JSX (see ID_ATTR in
-// @diffusionstudio/jsx): stamped once by the compiler where the author wrote
+// @orbital/jsx): stamped once by the compiler where the author wrote
 // none and never rewritten, so it is the one durable name every element has.
 // A scene with no entry has nothing set up.
 //
@@ -23,9 +23,9 @@
 // then the project is new, and the canvas offers to make its first scene.
 
 import { createSignal } from 'solid-js';
-import { Source } from '@diffusionstudio/runtime';
-import { parseSource } from '@diffusionstudio/jsx';
-import { useTrait, useWorld } from '@diffusionstudio/koota-solid';
+import { Source } from '@orbital/runtime';
+import { parseSource } from '@orbital/jsx';
+import { useTrait, useWorld } from '@orbital/koota-solid';
 
 import { isTauriDesktop, readProjectConfig, writeProjectConfig } from '@/projects/host';
 import { registerTauriDrain } from '@/projects/pending';

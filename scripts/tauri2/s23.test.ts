@@ -7,8 +7,8 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile
 import { request } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
-import { MCP_PATH } from "@diffusionstudio/dapi";
-import { byokSocketPaths } from "@diffusionstudio/dapi/byok-socket";
+import { MCP_PATH } from "@orbital/dapi";
+import { byokSocketPaths } from "@orbital/dapi/byok-socket";
 import { mcpInstructions } from "../../apps/desktop-tauri2/sidecar/mcp-docs";
 import { clearPreviews, mcpRequest } from "../../apps/desktop-tauri2/sidecar/mcp";
 import { listenByok } from "../../apps/desktop-tauri2/sidecar/private-byok";

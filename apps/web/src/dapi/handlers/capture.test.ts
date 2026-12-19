@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TIME_FPS } from "@diffusionstudio/jsx";
-import { planSheet } from "@diffusionstudio/encoder";
+import { TIME_FPS } from "@orbital/jsx";
+import { planSheet } from "@orbital/encoder";
 import { capture } from "./capture";
 
 import type { ToolContext } from "../handler";
@@ -14,12 +14,12 @@ const { createImageEncoder, decodePng, createCapture } = vi.hoisted(() => ({
   decodePng: vi.fn(),
   createCapture: vi.fn(),
 }));
-vi.mock("@diffusionstudio/encoder", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@diffusionstudio/encoder")>(),
+vi.mock("@orbital/encoder", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@orbital/encoder")>(),
   createImageEncoder,
   decodePng,
 }));
-vi.mock("@diffusionstudio/runtime", () => ({
+vi.mock("@orbital/runtime", () => ({
   stampTimestampLabel: (ctx: { fillText(label: string): void }, _height: number, label: string) => ctx.fillText(label),
 }));
 vi.mock("@/engine/capture", () => ({ createCapture }));

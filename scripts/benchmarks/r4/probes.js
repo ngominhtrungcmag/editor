@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { AudioSample, AudioSampleSink, BlobSource, CanvasSink, EncodedPacketSink, Input, VideoSample } from 'mediabunny'
-import { AudioDecoder as RuntimeAudioDecoder, KeyframeIndex, VideoBuffer } from '@diffusionstudio/runtime'
+import { AudioDecoder as RuntimeAudioDecoder, KeyframeIndex, VideoBuffer } from '@orbital/runtime'
 import { coveredMs } from './measure.mjs'
 
 let active

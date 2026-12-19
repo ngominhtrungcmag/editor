@@ -12,7 +12,7 @@ import { uploadAsset } from "@/engine/generate";
 import { AUDIO_SIZE } from "@/engine/insert-asset";
 import { ASPECT_RATIO_DIMENSIONS, DEFAULT_RESOLUTION, MODEL_MODES, defaultModelOption, durationsAt, modelOption } from "./config";
 
-import type { AssetLibrary } from "@diffusionstudio/assets";
+import type { AssetLibrary } from "@orbital/assets";
 import type { AssetRef, GenerateRequest, GenerateRequestInput, ModelId, Resolution } from "@diffusionstudio/api-contract";
 import type { GenerationOutput } from "@/engine/generate";
 import type { AspectRatio, PromptMode } from "./config";

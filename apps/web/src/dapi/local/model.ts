@@ -7,7 +7,7 @@
 // timestamps, cancelling, errors, and where its files are saved. A model
 // says what the job will be and does the work.
 
-import type { LocalModelId, LocalRequest } from "@diffusionstudio/dapi";
+import type { LocalModelId, LocalRequest } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
 
 export interface LocalModel<M extends LocalModelId> {

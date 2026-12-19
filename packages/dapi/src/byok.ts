@@ -6,8 +6,8 @@
 // the desktop main-process gateway, the CLI and the MCP proxy. Browser-safe:
 // only the provider catalog, never adapters or credentials.
 
-import { PROVIDER_IDS, defaultModel, findModel, isProviderId, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
-import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
+import { PROVIDER_IDS, defaultModel, findModel, isProviderId, providerCatalog } from "@orbital/ai-providers/catalog";
+import type { ProviderId } from "@orbital/ai-providers/catalog";
 import { DapiError } from "./errors";
 import type { DapiErrorCode } from "./errors";
 

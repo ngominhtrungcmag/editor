@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MAIN_CHANNELS } from '@desktop/main-channels';
+import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 
 import type { World } from 'koota';
 import type { EditWriter } from './edits';

@@ -6,15 +6,15 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
-import { byokCatalog } from "@diffusionstudio/dapi";
+import { createProviderRegistry } from "@orbital/ai-providers";
+import { byokCatalog } from "@orbital/dapi";
 import { AppleAi, MAX_IMAGE_BYTES, registerAppleAiIpc } from "./apple-ai";
 import { ByokGateway } from "./ai-providers/gateway";
 import { CredentialVault } from "./credentials/vault";
 import { MAIN_CHANNELS } from "./main-channels";
 
 import type { IpcMainEvent } from "electron";
-import type { ByokProvider } from "@diffusionstudio/dapi";
+import type { ByokProvider } from "@orbital/dapi";
 import type { Run } from "./apple-ai";
 
 const STATUS = JSON.stringify({ macos: "26.0.0", speech: true, removeBackground: true, transcribe: true, upscale: true, upscaleFactors: [4] });

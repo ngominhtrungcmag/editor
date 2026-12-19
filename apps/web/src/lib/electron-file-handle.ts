@@ -4,7 +4,7 @@
 
 import { mainBridge } from "@/lib/ipc";
 import { isTauriDesktop, readTauriProjectFile } from "@/lib/tauri-desktop";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 const INPUT_ID = "__electron-file-import-input__";
 const INPUT_SELECTOR = `#${INPUT_ID}`;

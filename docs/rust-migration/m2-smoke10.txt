@@ -1,3 +1,0 @@
-M2 baseline smoke-mixed
-M2 baseline smoke-pcm
-M2 baseline pcm-no-audio

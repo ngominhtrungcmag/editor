@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-import { getRuntimeDocument, mount } from '@diffusionstudio/reconciler'
+import { getRuntimeDocument, mount } from '@orbital/reconciler'
 import { mountPrepared, prepareMount } from '../../packages/reconciler/src/mount'
 import { $internal } from 'koota'
 import {
   Cache, Computed, FrameRate, HitRegions, Keyframe, Name, RenderSurface, Root, Scene, Source, Time, Tickers,
   buildTimelineLayers, childrenOf, createRuntimeWorld, getActiveEntity, motionSystem, playbackSystem,
   renderSystem, resetCamera, setPlayhead, store, syncInteractiveState, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 import { getDocumentEditor } from '../../apps/web/src/engine/editor'
 import { getEditHistory } from '../../apps/web/src/engine/history'
 import { setInspectEntries } from '../../apps/web/src/engine/inspect'

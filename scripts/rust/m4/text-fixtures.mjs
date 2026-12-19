@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-import { RuntimeDocument } from '@diffusionstudio/reconciler'
+import { RuntimeDocument } from '@orbital/reconciler'
 import {
   Background, Camera, Computed, FrameRate, Mode, RenderSurface, Root, TextCache, WorldTransform,
   createRuntimeWorld, motionSystem, playbackSystem, renderSystem, setPlayhead, store, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 import { drawOnto } from '../../../packages/runtime/src/utils/surface.ts'
 import { renderText } from '../../../packages/runtime/src/utils/text.ts'
 

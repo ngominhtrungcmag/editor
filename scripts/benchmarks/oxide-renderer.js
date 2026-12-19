@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-import { mount } from '@diffusionstudio/reconciler'
+import { mount } from '@orbital/reconciler'
 import {
   createRuntimeWorld, disposeDecoders, FramePromises, FrameRate, Mode, RenderSurface, Root,
   Scene, transformSystem, waveformAsset, Workarea,
-} from '@diffusionstudio/runtime'
-import { createEncoder } from '@diffusionstudio/encoder'
+} from '@orbital/runtime'
+import { createEncoder } from '@orbital/encoder'
 import { BlobSource, CanvasSink, canEncodeVideo, EncodedPacketSink, Input, MP4 } from 'mediabunny'
 
 function check(condition, message) {

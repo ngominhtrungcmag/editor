@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 const on = vi.hoisted(() => vi.fn());
 vi.mock("electron", () => ({ ipcMain: { on } }));
 
-import { ByokError } from "@diffusionstudio/dapi";
+import { ByokError } from "@orbital/dapi";
 import { MAIN_CHANNELS } from "./main-channels";
 import { mainBridge } from "./main-manager";
 

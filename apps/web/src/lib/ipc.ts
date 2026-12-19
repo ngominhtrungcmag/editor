@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop/main-channels";
+import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop-host/main-channels";
 import type {
   MainEvent,
   MainEventChannel,
@@ -11,7 +11,7 @@ import type {
   MainRequest,
   MainRequestChannel,
   MainRequestMap,
-} from "@desktop/main-channels";
+} from "@desktop-host/main-channels";
 import { isTauriDesktop } from "./tauri-desktop";
 
 /** The reason (BYOK) or DapiError code main attached to a failed call, if any. */

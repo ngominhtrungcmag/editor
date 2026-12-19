@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { isProjectSource } from '@diffusionstudio/assets';
-import { FrameRate, Library, Tool, ToolType, getSourceWindow, getVideoTrack } from '@diffusionstudio/runtime';
-import { paintMask } from '@diffusionstudio/sam2/mask';
-import { sam2ModelOfRepo } from '@diffusionstudio/sam2/models';
+import { isProjectSource } from '@orbital/assets';
+import { FrameRate, Library, Tool, ToolType, getSourceWindow, getVideoTrack } from '@orbital/runtime';
+import { paintMask } from '@orbital/sam2/mask';
+import { sam2ModelOfRepo } from '@orbital/sam2/models';
 import { toast } from 'somoto';
 
 import { getDocumentEditor } from '../editor';
@@ -19,10 +19,10 @@ import {
 
 import type { Entity, World } from 'koota';
 import type { InputVideoTrack } from 'mediabunny';
-import type { Sam2Mask } from '@diffusionstudio/sam2/mask';
-import type { Sam2Point, Sam2Video } from '@diffusionstudio/sam2';
-import type { Sam2Model, Sam2ModelId } from '@diffusionstudio/sam2/models';
-import type { AssetLibrary, MaskAsset, MaskFrame, VideoAsset } from '@diffusionstudio/assets';
+import type { Sam2Mask } from '@orbital/sam2/mask';
+import type { Sam2Point, Sam2Video } from '@orbital/sam2';
+import type { Sam2Model, Sam2ModelId } from '@orbital/sam2/models';
+import type { AssetLibrary, MaskAsset, MaskFrame, VideoAsset } from '@orbital/assets';
 import type { MaskPoint, MaskRestore, MaskStroke, ObjectMaskModelLoad, ObjectTrack } from './store';
 
 // The model holds one object's memory and one held frame, so requests run
@@ -108,7 +108,7 @@ export function trackObjectMask(world: World): void {
 
 	enqueue(world, track, async (session) => {
 		const { signal } = track.controller;
-		const { trackObject } = await import('@diffusionstudio/sam2');
+		const { trackObject } = await import('@orbital/sam2');
 
 		// Every source frame of the clip, masked outward from the prompted one.
 		const window = getSourceWindow(track.clip);
@@ -265,7 +265,7 @@ export function restoreObjectMask(world: World, asset: MaskAsset): void {
 			const model = sam2ModelOfRepo(recipe.model)?.id ?? objectMaskModel();
 			const session = await openSession(video, asset.frameRate, model, (download) => (restore.download = download));
 			if (signal.aborted) return;
-			const { trackObject } = await import('@diffusionstudio/sam2');
+			const { trackObject } = await import('@orbital/sam2');
 
 			const masks = new Array<MaskFrame | null>(total).fill(null);
 			restore.status = 'tracking';
@@ -371,7 +371,7 @@ export function segmentFootage(request: FootageSegmentRequest): Promise<FootageS
 					return;
 				}
 
-				const { trackObject } = await import('@diffusionstudio/sam2');
+				const { trackObject } = await import('@orbital/sam2');
 				const masks = new Array<MaskFrame | null>(count).fill(null);
 				let completed = 0;
 				releaseFrame(session);
@@ -437,7 +437,7 @@ async function loadModel(id: Sam2ModelId, onDownload?: (progress: number | null)
 	};
 
 	try {
-		const { loadSam2 } = await import('@diffusionstudio/sam2');
+		const { loadSam2 } = await import('@orbital/sam2');
 		const model = await loadSam2(id, {
 			onProgress: (progress) => {
 				const fraction = progress.phase === 'download' ? progress.loaded / progress.total : null;
@@ -517,7 +517,7 @@ function corrector(strokes: readonly MaskStroke[], aspect: number): ((mask: Sam2
 /** Has the model hold `frame` of what `owner` plays, unless it already does. */
 async function holdFrame(session: Session, owner: Entity | string, frame: number): Promise<void> {
 	if (held && held.owner === owner && held.frame === frame && session.model.holding) return;
-	const { holdFrame: hold } = await import('@diffusionstudio/sam2');
+	const { holdFrame: hold } = await import('@orbital/sam2');
 	await hold(session.model, { track: session.video, timestamp: session.seconds(frame) });
 	held = { owner, frame };
 }

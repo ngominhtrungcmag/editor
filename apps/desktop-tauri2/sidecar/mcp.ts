@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { DapiError, isByokJobId, isLocalJobId, isLocalModel, toolByName } from "@diffusionstudio/dapi";
+import { DapiError, isByokJobId, isLocalJobId, isLocalModel, toolByName } from "@orbital/dapi";
 import { toCallToolResult, toErrorResult } from "../../../packages/desktop-host/src/dapi/present";
 import { mcpInstructions } from "./mcp-docs";
 import { reportIssue } from "./report";

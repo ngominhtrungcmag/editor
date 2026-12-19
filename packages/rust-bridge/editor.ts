@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { createMathBackend, type Bindings } from './index'
-import type { PeakReducer, SilenceScanner } from '@diffusionstudio/runtime'
+import type { PeakReducer, SilenceScanner } from '@orbital/runtime'
 
 type Loader = Bindings & {
   default: () => Promise<unknown>

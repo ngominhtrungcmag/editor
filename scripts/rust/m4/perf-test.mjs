@@ -55,7 +55,7 @@ try {
   const workspace = Object.fromEntries(['runtime', 'reconciler', 'assets', 'jsx'].map((name) => {
     const folder = join(root, 'packages', name)
     const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
-    return ['@diffusionstudio/' + name, join(folder, manifest.exports['.'])]
+    return ['@orbital/' + name, join(folder, manifest.exports['.'])]
   }))
   const bundle = join(dir, 'browser.js')
   const built = await build({

@@ -15,9 +15,9 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { ItemRow } from "@/components/ui/item-row";
 import { PanelSection } from "@/components/ui/panel-section";
-import { useHas, useTrait } from "@diffusionstudio/koota-solid";
-import { Stroke as StrokeElement } from "@diffusionstudio/reconciler";
-import { Cache, Color, Computed, Hidden, Paint, PaintType, colorToHex } from "@diffusionstudio/runtime";
+import { useHas, useTrait } from "@orbital/koota-solid";
+import { Stroke as StrokeElement } from "@orbital/reconciler";
+import { Cache, Color, Computed, Hidden, Paint, PaintType, colorToHex } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { StrokeInspector, useStrokePaint } from "./stroke-inspector";
 

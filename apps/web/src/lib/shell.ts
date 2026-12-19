@@ -6,10 +6,10 @@
 // process can perform. Off the desktop build there is no shell to talk to, so
 // these are no-ops rather than errors.
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
 
-import type { EditorId, EditorInfo } from "@desktop/main-channels";
+import type { EditorId, EditorInfo } from "@desktop-host/main-channels";
 
 export type { EditorId, EditorInfo };
 

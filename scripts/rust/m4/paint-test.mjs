@@ -168,7 +168,7 @@ try {
   }
   const browserPath = join(scratch, 'browser.js')
   const workspaces = ['runtime', 'reconciler', 'assets', 'jsx'].map((name) =>
-    ['@diffusionstudio/' + name, join(root, 'packages', name, 'src/index.ts')])
+    ['@orbital/' + name, join(root, 'packages', name, 'src/index.ts')])
   await build({
     absWorkingDir: root, entryPoints: [join(source, 'paint-browser.mjs')], outfile: browserPath,
     bundle: true, format: 'esm', platform: 'browser', conditions: ['browser', 'production'],

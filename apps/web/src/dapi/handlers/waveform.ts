@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { waveformAsset } from "@diffusionstudio/runtime";
+import { waveformAsset } from "@orbital/runtime";
 import { store } from "@/init";
 import { resolveAsset } from "../lib/assets";
 import { dataUrlToBytes } from "../lib/png";
 
-import type { loadWaveformKernels } from "@diffusionstudio/rust-bridge/editor";
+import type { loadWaveformKernels } from "@orbital/rust-bridge/editor";
 import type { ToolHandler } from "../handler";
 
 let kernels: ReturnType<typeof loadWaveformKernels> | undefined;
@@ -18,7 +18,7 @@ function getWaveformKernels() {
   } catch {
     return;
   }
-  return kernels ??= import("@diffusionstudio/rust-bridge/editor")
+  return kernels ??= import("@orbital/rust-bridge/editor")
     .then(({ loadWaveformKernels }) => loadWaveformKernels())
     .catch(() => undefined);
 }

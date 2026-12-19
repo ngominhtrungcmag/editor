@@ -8,7 +8,7 @@
 
 import { For, Show, createEffect, createSignal, on } from "solid-js";
 
-import type { Item } from "@diffusionstudio/agent-chat";
+import type { Item } from "@orbital/agent-chat";
 
 import { ChatItem } from "./items";
 import { RunningIndicator } from "./running-indicator";

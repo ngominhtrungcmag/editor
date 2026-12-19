@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-import { RuntimeDocument } from '@diffusionstudio/reconciler'
+import { RuntimeDocument } from '@orbital/reconciler'
 import {
   Background, Camera, Computed, FrameRate, HitRegions, LocalTransform, Mode, RenderSurface, Root,
   createRuntimeWorld, motionSystem, playbackSystem, renderSystem, setPlayhead, store, transformSystem,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 
 const goldenColors = [[34, 180, 92], [230, 94, 54], [51, 96, 225]]
 const hex = (rgb) => '#' + rgb.map((n) => n.toString(16).padStart(2, '0')).join('')

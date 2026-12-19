@@ -6,7 +6,7 @@
 // canvas (renderer) and the edit writer (main). Types only, with no Node
 // imports, so the renderer's program can include it without Node's types.
 
-import type { InspectValue, PropValue } from "@diffusionstudio/jsx";
+import type { InspectValue, PropValue } from "@orbital/jsx";
 
 export type { PropValue };
 
@@ -93,7 +93,7 @@ export interface SourceUnroll {
 
 /**
  * Overwrites the initializer of an `@inspect`-annotated top-level const (see
- * @diffusionstudio/jsx's inspect). Addressed by file and variable name — a
+ * @orbital/jsx's inspect). Addressed by file and variable name — a
  * const's name is unique in its module, so no id is needed — and only written
  * when the declaration still carries the annotation and holds a literal: an
  * initializer someone rewrote into an expression is theirs again.

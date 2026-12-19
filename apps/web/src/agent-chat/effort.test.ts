@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { atEffort, effortOptions, rememberEffort, withRememberedEffort } from "./effort";
 
-import type { HarnessInfo } from "@diffusionstudio/agent-chat";
+import type { HarnessInfo } from "@orbital/agent-chat";
 
 const CLAUDE: HarnessInfo = {
   id: "claude",

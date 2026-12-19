@@ -9,7 +9,7 @@ vi.mock("./ipc", () => ({ mainBridge: { call: vi.fn(), handle: vi.fn() } }));
 vi.mock("./tauri-desktop", () => ({ isTauriDesktop: vi.fn(() => false) }));
 vi.mock("somoto", () => ({ toast: { error: vi.fn() } }));
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { createRoot } from "solid-js";
 import { toast } from "somoto";
 import { byokErrorCode, describeByokError, recoverByokJobs, recoverySummary, runByok } from "./byok";
@@ -17,7 +17,7 @@ import { byokErrorCode, describeByokError, recoverByokJobs, recoverySummary, run
 import { mainBridge } from "./ipc";
 import { isTauriDesktop } from "./tauri-desktop";
 
-import type { ByokJobView } from "@diffusionstudio/dapi";
+import type { ByokJobView } from "@orbital/dapi";
 
 describe("provider status lifecycle", () => {
   const call = vi.mocked(mainBridge.call);

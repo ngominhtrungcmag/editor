@@ -36,8 +36,8 @@ import {
 } from "@/components/ui/select";
 import { SliderInput } from "@/components/ui/slider-input";
 import { ControlledTextField } from "@/components/ui/text-field";
-import { useHas, useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { Cache, Computed, Effect, Hidden, getParentNode } from "@diffusionstudio/runtime";
+import { useHas, useTrait, useWorld } from "@orbital/koota-solid";
+import { Cache, Computed, Effect, Hidden, getParentNode } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { removeKeyframeTrack, syncKeyframe } from "@/engine/keyframes";
 import { copyObjectMask, useObjectMasks } from "@/engine/object-mask";

@@ -4,7 +4,7 @@
 
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { toast } from 'somoto';
-import { loadGoogleFontPreview, loadGoogleFonts, POPULAR_FONTS } from '@diffusionstudio/runtime';
+import { loadGoogleFontPreview, loadGoogleFonts, POPULAR_FONTS } from '@orbital/runtime';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from '@/components/ui/popover';
@@ -15,7 +15,7 @@ import { usePermissionState } from '@/hooks/use-permission';
 import { getLocalFonts } from '@/engine/fonts';
 import { cx } from '@/lib/cva';
 
-import type { GoogleFont } from '@diffusionstudio/runtime';
+import type { GoogleFont } from '@orbital/runtime';
 
 type FontCategory = 'popular' | 'google' | 'installed';
 

@@ -4,8 +4,8 @@
 
 import { createEffect, createContext, useContext, onCleanup } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { Project } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { Project } from "@orbital/runtime";
 import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
 import { rememberProject } from "@/lib/db";

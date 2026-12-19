@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getActiveEntity, getLibrary, setPlayhead } from "@diffusionstudio/runtime";
+import { getActiveEntity, getLibrary, setPlayhead } from "@orbital/runtime";
 import { editorSession } from "@/dapi/session";
 import { importFiles } from "@/engine/asset-actions";
 import { invokeTauriMain, tauriProjectRequest } from "@/lib/tauri-desktop";

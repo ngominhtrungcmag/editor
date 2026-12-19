@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop/main-channels";
-import { DAPI_WIRE } from "@diffusionstudio/dapi";
+import { MAIN_CHANNELS, MAIN_WIRE } from "@desktop-host/main-channels";
+import { DAPI_WIRE } from "@orbital/dapi";
 import { toast } from "somoto";
 import { settleTauriOperations, tauriProjectBusy } from "@/projects/pending";
-import type { MainReply, MainRequest, ProjectInfo } from "@desktop/main-channels";
+import type { MainReply, MainRequest, ProjectInfo } from "@desktop-host/main-channels";
 
 declare global {
   interface WindowEventMap {

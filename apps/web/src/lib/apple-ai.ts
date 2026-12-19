@@ -1,12 +1,12 @@
 import { toast } from "somoto";
 import { createEffect, createRoot, createSignal, on } from "solid-js";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 import { byokOnly } from "./byok-mode";
 import { mainBridge } from "./ipc";
 import { invokeTauriMain, isTauriDesktop } from "./tauri-desktop";
 
-import type { Transcript } from "@diffusionstudio/assets";
+import type { Transcript } from "@orbital/assets";
 
 /** What main reports about Apple's on-device AI on this Mac (see APPLE_AI_STATUS). */
 export type AppleStatus = {

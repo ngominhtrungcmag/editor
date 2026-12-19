@@ -2,6 +2,8 @@
 
 Codex · feat/rust-foundation · baseline 70204ee674e6110e811f9e8369691f08cd60a622 (main = origin/main, only origin). Candidate working diff, no commit. macOS arm64. No rollout.
 
+> Note: Raw historical M0–M6/M8 benchmark and evidence artifacts were pruned from the working tree (recoverable from Git history), while Tauri 2 evidence (`evidence/m500-tauri/`, `evidence/p2dec*`, `evidence/s19-bun.md`) is retained.
+
 | ID | Status | Evidence | Blocker | Next action |
 | --- | --- | --- | --- | --- |
 | M0.01 | PASS | README, npm workspaces, release/Windows CI, BYOK security, architecture and upstream sync inspected. 35 files changed from f510beb2 including BYOK and agent settings. Existing untracked .local-plans/ and locks/ preserved. | — | Run baseline |
@@ -144,6 +146,22 @@ Historical checkpoint. **HOLD** after round 1. Four cases completed round 1. Ove
 
 Full offline replay from the recorded HEAD restored the exact tracked input diff, matched all nine manifest file hashes in each round and passed both self-tests. M5.00 remains on **HOLD**. M6.01 deterministic agent-loop profiling is the next independent task. [Replay instructions](evidence/m500/README.md#archive-replay).
 
+### M5.00 Phase 2 — Tauri 2 preflight HOLD
+
+**HOLD** at `beb7a2d`. Both system checks hit `EPERM` on the loopback listener needed by the Tauri 2 production export driver, triggering Runbook §6.4. Actual codec, media and HTML fallback capability remain unverified. M5.04a remains gated on a valid baseline and a measured hotspot. M5.07a requires a passing native exporter. [Tauri preflight evidence](evidence/m500-tauri/README.md).
+
+The manager's two loopback checks passed at the same SHA. The synthetic UI capability harness and its offline oracle self-test are ready. The managed worker has no authorized isolated GUI launch path. Production capability and baseline timing remain pending desktop replay. [Replay commands and evidence](evidence/m500-tauri/README.md#resume-after-the-manager-socket-controls).
+
+**2026-12-17 HOLD.** The manager's checkout was dirty at `beb7a2d`. The account's Darwin user temp directory already contained `orbital`, and the hosts share a Keychain service. The production GUI remained untested. No baseline was collected and no native export spike was started. [Capability evidence](evidence/m500-tauri/README.md#2026-12-17-hold).
+
+**2026-12-18 verification.** The oracle self-test passed in a fresh `TMPDIR` with `/opt/homebrew/bin/python3.12` (`self-test-bundle-identity-rejected`, `self-test-mov-rejected`, and `self-test-passed` for both synthetic arms). `npm run check`, `npm test` (808 passed, 1 skipped), and `npm run build:desktop` all exited 0. The build emitted only existing Vite chunk-size and dynamic-import warnings. This does not establish production WKWebView export capability, codec parity, timing, RSS, or bundle provenance because the isolated GUI session and stock-bundle replay were unavailable. The Phase 2 baseline remains **HOLD/BLOCKED** on the clean macOS GUI account and shared temp/Keychain isolation described in the runbook.
+
+The current checkout was rebuilt with `npm run make:tauri2`; the resulting bundle passed the local ad hoc signature preflight and carries `CFBundleIdentifier=studio.orbital.editor`. A real harness launch reached the packaged dashboard, then stopped before export because the account already had Orbital launch state. A subsequent attempt was rejected immediately by the harness's clean-account guard. No production output was accepted as evidence, and no existing user launch state or Keychain data was removed.
+
+### M5.01–04 Phase 2 — Local preparation checkpoint
+
+**HOLD.** The manager ran `npm run check` and `npm test` (both exit 0) and `npm run lint` (exit 1). Six encoder tests also passed independently. The isolated web lint reproduced three diagnostics unchanged from `HEAD`. The preflight exercises whole-scene fallback selection in isolation. Desktop export still uses the browser-grade path. M5.04a and M5.07a remain gated on their existing prerequisites. [Verification and limits](evidence/m500-tauri/prep.md).
+
 ### M6.01–03 edit loop
 
 **HOLD.** The Node replay verified exact TSX and completed the production write and both disk compiles on flat 512- and 1000-node fixtures. The harness bundles build locally. The manager Electron smoke and paired performance gate remain pending. [Replay commands and raw evidence](evidence/m601/README.md).
@@ -172,3 +190,43 @@ S19 is **CLOSED** for local arm64 packaging. On arm64 macOS 27.4, standard make 
 - [ ] Notarize and staple the distribution artifact.
 - [ ] Verify Gatekeeper acceptance on a clean machine.
 - [ ] Validate delivery through a test channel and rehearse rollback.
+
+For the full list of environment-, hardware-, and credential-gated tasks open for community continuation (including macOS GUI isolation, Linux/Windows BYOK transport, live provider smoke tests, and hosted CI), see [COMMUNITY-HANDOFF.md](../COMMUNITY-HANDOFF.md).
+
+## Track C0–C3 — 2026-12-18 local closeout
+
+**C0 — HOLD for ancestry reconciliation.** `feat/rust-foundation` at `906a71f9` does not contain A5 `94770601`, version pin `5508707d`, or B3 `574c7e9d` as ancestors, although those commits remain available on their dedicated branches and the B1–B3 integration line. The checkout is intentionally dirty and was not reset or cherry-picked. The `bowhead` `bridge.rs` patch is preserved for C1 review. [Raw evidence](evidence/c0-c3-20261218/README.md).
+
+**C1 — HOLD.** Existing two-round WKWebView/bootstrap evidence remains the source of truth. Product-bundle Save As and real WKWebView export were not accepted, and no blind GUI rerun was performed. `projects:delete` remains Recent-only by existing contract. The 4 MiB DAPI payload limit remains an explicit boundary.
+
+**C2 — HOLD.** No new M8.02 pair is accepted from the dirty checkout. Existing S19/P2 measurements remain local historical evidence. The npm cache currently contains `nanoid-6.0.1.tgz`, so the prior offline `ENOTCACHED` failure needs a clean isolated reproduction before any fix is claimed.
+
+**C3 — HOLD.** Workflow audit found Electron still invoked by `rust-pilot.yml` and Electron package targets in release workflows. Source-level scan found no tracked FFmpeg/GPL reference, but no generated-bundle SBOM was produced. Hosted CI, signing, notarization and OAuth remain gated and untouched.
+
+See [Track C evidence](evidence/c0-c3-20261218/README.md).
+
+## M8.01–M8.06 verification
+
+**M8.01 — PASS on macOS arm64.** An ad hoc product bundle switched A→B→A within the same process. The renderer applied a local JSON import, and focused web, startup and native compiler tests passed. [Evidence](evidence/m801/README.md).
+
+**M8.02 — HOLD.** The opt-in harness records unique bundle bytes, launch-to-visible-window time, idle process-tree RSS and optional edit/reload peak RSS. Unit tests passed. A one-pair launch probe is available and Node 24 emitted an Electron Forge bundle. A matched stock-bundle edit/reload run and complete WebKit process attribution remain pending. [Evidence](evidence/m802/README.md).
+
+**M8.03 — PASS on macOS arm64.** Node ESM and pinned compiled Bun both resolved the SDK CLI, exercised a stub child, spawned a local command and passed the Unix WebSocket round-trip. The protocol and Rust lifecycle suites passed. [Evidence](evidence/m803/README.md).
+
+**M8.04 — HOLD.** The existing lazy Agent Chat sidecar passed the local fake-harness contract for authorization, streaming, reconnect, cancellation and shutdown. Live provider and packaged clean-account GUI replay remain unverified. [Evidence](evidence/m804/README.md).
+
+**M8.05 — HOLD.** The existing DAPI/MCP/CLI bridge passed focused synthetic transfer, reverse-call, cancellation, error and CLI settings tests. The packaged CLI returned the active project through real WKWebView on both sides of a live switch. Concurrent packaged multi-project isolation remains unverified. [Evidence](evidence/m805/README.md).
+
+**M8.06 — HOLD.** Rust Keychain and private BYOK RPC contract tests passed for validation, provider allow-list, versioning, masked summaries and recovery policy. The integrated Bun vault and recovery fixtures passed 9/9. Real Keychain GUI smoke remains unverified. [Evidence](evidence/m806/README.md).
+
+### M5.00 product-bundle vector smoke, December 19
+
+The arm64 product bundle exported a half-second vector scene through the packaged CLI and real WKWebView. The MP4 contains 15 H.264 frames at 30 fps and an AAC track. Both streams report 0.500 seconds. First and last decoded samples match each other, with a nine-level maximum difference from the authored RGB. M5.00 still requires the matched corpus baseline, including media, timing and RSS. [Fixture and results](evidence/m801/README.md#packaged-vector-export-smoke).
+
+### W5 protocol and W6 PCM replay, December 19
+
+**W5 — PASS locally.** The Rust workspace and all nine worker protocol and WAV oracle tests passed. **W6 — HOLD.** The 15-minute fixture matched the TypeScript oracle and was faster at the operation boundary. Short requests remained slower and the replay did not measure production IPC or process-tree RSS. [Commands and raw paired timing](evidence/w5-w6-20261219/README.md).
+
+### Standalone macOS arm64 build and local acceptance
+
+**PASS for the local standalone build, native Save As and packaged smoke.** The relocated ad hoc product bundle booted in Guest mode, served MCP, persisted an edited project through native Save As and reopen, and exited cleanly. The isolated fixture passed WAV import, capture, MP4 video and audio, and shutdown. This milestone does not close the stock corpus or performance gates. Intel/macOS 14 runtime, OAuth production and distribution were out of scope. [Build and test evidence](evidence/local-arm64-20261219/README.md).

@@ -103,7 +103,7 @@ function spawnAppServer(binary: string, cwd: string, env: Record<string, string>
 
 async function initialize(peer: JsonRpcPeer, version: string): Promise<{ version?: string }> {
   const result = (await peer.request("initialize", {
-    clientInfo: { name: CLIENT_NAME, title: "Diffusion Studio", version },
+    clientInfo: { name: CLIENT_NAME, title: "Orbital Studio", version },
     capabilities: { experimentalApi: true },
   })) as { userAgent?: string };
   peer.notify("initialized");

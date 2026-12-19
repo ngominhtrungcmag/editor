@@ -197,7 +197,7 @@ export class QuestionBox {
 /** The instructions every chat appends, with the project folder filled in. */
 export function chatInstructions(cwd: string, custom?: string): string {
   const base =
-    `You are running in Diffusion Studio's chat panel. The open project is at \`${cwd}\`. ` +
+    `You are running in Orbital Studio's chat panel. The open project is at \`${cwd}\`. ` +
     "The `diffusion` MCP tools act on it live — use `capture`/`check` to verify edits. " +
     "Before deleting or overwriting source media, or acting outside this folder, ask first with a question.";
   return custom ? `${base}\n\n${custom}` : base;

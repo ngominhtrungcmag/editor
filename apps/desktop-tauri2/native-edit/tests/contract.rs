@@ -287,10 +287,13 @@ export default () => <scene><Index each={["one"]}>{(item) => {
         {"index.tsx:label":{"props":{"x":2},"text":"one"},"index.tsx:box":{"props":{}}},
         {"index.tsx:label":{"props":{"x":3},"text":"two","pending":"pending#2"},"index.tsx:box":{"props":{},"pending":"pending#3"}}
     ]}]);
-    let out = edit(&snapshot(project), unroll.clone()).unwrap();
-    assert!(source(&out).contains(r#"id="label" x={2}>one"#));
-    assert!(source(&out).contains(r#"x={3}>two"#));
-    assert!(!source(&out).contains("...item()"));
+    let renamed = project.replace("@diffusionstudio/jsx", "@orbital/jsx");
+    for input in [project, &renamed] {
+        let out = edit(&snapshot(input), unroll.clone()).unwrap();
+        assert!(source(&out).contains(r#"id="label" x={2}>one"#));
+        assert!(source(&out).contains(r#"x={3}>two"#));
+        assert!(!source(&out).contains("...item()"));
+    }
     let shadowed = project.replace("export default () =>", "export default (Index: any) =>");
     assert_eq!(
         edit(&snapshot(&shadowed), unroll).unwrap_err(),

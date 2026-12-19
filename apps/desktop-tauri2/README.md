@@ -13,7 +13,7 @@ The launcher calls the Cargo Tauri CLI and builds a local frontend and two sidec
 
 The bundle targets macOS 14.0. Local ad hoc packaging and GUI smoke were verified on arm64 macOS 27.4. Runtime checks on macOS 14 and Intel, Developer ID signing, notarization, stapling and clean-machine Gatekeeper verification remain pending. [S19 verification](../../docs/rust-migration/evidence/s19-bun.md)
 
-The launcher writes and ad hoc signs `apps/desktop-tauri2/target/release/bundle/macos/Orbital Studio Tauri 2.app`. The `studio.orbital.editor` bundle ID selects its application data and MCP discovery file. The CLI command and agent configuration key are both `orbital`. The private BYOK socket uses its own directory. The callback scheme remains `orbital-tauri2`, and OAuth remains gated pending deployment of the Tauri 2 redirect and PKCE initiation.
+The launcher writes and ad hoc signs `apps/desktop-tauri2/target/release/bundle/macos/Orbital Studio Tauri 2.app`. The `studio.orbital.editor` bundle ID selects its application data and MCP discovery file. The CLI command and agent configuration key are both `orbital`. The private BYOK socket uses its own directory. The callback scheme remains `orbital-tauri2`, and OAuth remains gated pending deployment of the Tauri 2 redirect and PKCE initiation. See the migration and installation gates in the [Orbital transition plan](../../docs/orbital-transition.md).
 
 ```sh
 node --test scripts/tauri2/launch.test.mjs scripts/tauri2/offline-audio.test.mjs

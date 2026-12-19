@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
-import { BYOK_PROVIDER_IDS, byokCatalog } from "@diffusionstudio/dapi";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
+import { BYOK_PROVIDER_IDS, byokCatalog } from "@orbital/dapi";
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, on, onMount } from "solid-js";
 
 import {
@@ -24,8 +24,8 @@ import { isTauriDesktop, saveTauriCredential } from "@/lib/tauri-desktop";
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
 import type { AppleStatus } from "@/lib/apple-ai";
-import type { CredentialStatus } from "@desktop/main-channels";
-import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
+import type { CredentialStatus } from "@desktop-host/main-channels";
+import type { ByokJobView, ByokProvider } from "@orbital/dapi";
 import { folderName, refreshByokEnabled } from "@/lib/byok";
 
 type AgentStatus = { supported: boolean; listening: boolean };

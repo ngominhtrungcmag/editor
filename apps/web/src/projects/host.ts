@@ -6,7 +6,7 @@
 import { createSignal } from 'solid-js';
 import { toast } from 'somoto';
 
-import { MAIN_CHANNELS } from '@desktop/main-channels';
+import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 import { mainBridge } from '@/lib/ipc';
 import { drainTauriProject, withTauriProjectSwitch } from './pending';
 import { tauriCutoverBuild, tauriProjectRequest, type TauriRecentProject } from '@/lib/tauri-desktop';
@@ -21,7 +21,7 @@ import {
 	updateProjectRecord,
 } from '@/lib/db';
 
-import type { CompileResult, MissingProjectChoice, ProjectInfo, SourceEdit, WriteResult } from '@desktop/main-channels';
+import type { CompileResult, MissingProjectChoice, ProjectInfo, SourceEdit, WriteResult } from '@desktop-host/main-channels';
 import type { ProjectRecord } from '@/lib/db';
 
 export type { CompileResult, MissingProjectChoice, ProjectInfo, ProjectRecord, SourceEdit, WriteResult };

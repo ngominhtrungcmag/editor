@@ -3,14 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { isAbsolute } from "node:path";
-import { BYOK_JOB_PREFIX, isByokProvider } from "@diffusionstudio/dapi";
-import { supportsByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { BYOK_JOB_PREFIX, isByokProvider } from "@orbital/dapi";
+import { supportsByokSocket } from "@orbital/dapi/byok-socket";
 import { MAIN_CHANNELS } from "../main-channels";
 import { providerRequest, trustedSender } from "../credentials/ipc";
 import { deliver } from "./deliver";
 
 import type { IpcMainEvent, WebContents } from "electron";
-import type { ByokTarget } from "@diffusionstudio/dapi";
+import type { ByokTarget } from "@orbital/dapi";
 import type { mainBridge } from "../main-manager";
 import type { ByokGateway } from "./gateway";
 

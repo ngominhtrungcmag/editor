@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DAPI_WIRE, DapiError, isDapiError } from "@diffusionstudio/dapi";
+import { DAPI_WIRE, DapiError, isDapiError } from "@orbital/dapi";
 import { isTauriDesktop, tauriProjectRequest } from "@/lib/tauri-desktop";
 import { TAURI_MEDIA_BYTES } from "./lib/transfer-limit";
 import { trackTauriOperation, withTauriProjectSwitch } from "@/projects/pending";
 
-import type { ByokImportRequest, DapiCall, DapiCancel, DapiReply } from "@diffusionstudio/dapi";
+import type { ByokImportRequest, DapiCall, DapiCancel, DapiReply } from "@orbital/dapi";
 import type { Handlers, InternalHandlers, ServedToolName, ToolContext } from "./handler";
 
 const MEDIA_TOOLS = new Set(["capture", "grab", "filmstrip", "waveform", "export", "generate", "job", "transcribe", "listen"]);

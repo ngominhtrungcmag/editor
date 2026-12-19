@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Computed, Fonts, FrameRate, getActiveEntity } from "@diffusionstudio/runtime";
+import { Computed, Fonts, FrameRate, getActiveEntity } from "@orbital/runtime";
 import { saveFolder } from "@/projects";
 
 import type { ToolHandler } from "../handler";

@@ -5,7 +5,7 @@ Show or hide the app's editor window, or, without arguments, report whether it i
 | | |
 | --- | --- |
 | MCP tool | `window` |
-| CLI | `diffusion window [show\|hide]` |
+| CLI | `orbital window [show\|hide]` |
 
 ## Input
 

@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { LOG_MESSAGE_MAX, LOG_TAIL } from "@diffusionstudio/dapi";
+import { LOG_MESSAGE_MAX, LOG_TAIL } from "@orbital/dapi";
 
-import type { LogEntry, LogLevel } from "@diffusionstudio/dapi";
+import type { LogEntry, LogLevel } from "@orbital/dapi";
 import type { MainHandler } from "../handler";
 
 const LEVEL_RANK: Record<LogLevel, number> = { debug: 0, info: 1, warning: 2, error: 3 };

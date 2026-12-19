@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { z } from "zod";
-import { parseTime } from "@diffusionstudio/jsx";
+import { parseTime } from "@orbital/jsx";
 
 export const TIME_FORMS = `seconds ("1.5"), frames ("45f"), or "MM:SS"`;
 

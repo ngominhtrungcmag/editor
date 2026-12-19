@@ -18,11 +18,11 @@ import {
 	isScene,
 	isSequence,
 	isText,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { COLORS } from './constants';
 
-import type { Asset } from '@diffusionstudio/assets';
+import type { Asset } from '@orbital/assets';
 import type { Entity, World } from 'koota';
 
 export type ClipStyle = {

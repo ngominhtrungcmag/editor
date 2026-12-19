@@ -9,17 +9,17 @@
  * the press was in, a scene always at the root.
  */
 
-import { Ellipse, Polygon, Rect, Scene, SolidPaint, Text } from '@diffusionstudio/reconciler';
+import { Ellipse, Polygon, Rect, Scene, SolidPaint, Text } from '@orbital/reconciler';
 import {
 	Computed, GeometryType, HitRegions, RenderSurface, Root, Source, Tool, ToolType,
 	findSceneAt, getNextName, identity2D, rectToQuad, screenToWorld, store, traceShape, worldToLocal,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getDocumentEditor } from './editor';
 import { DrawTool, Pointer } from './traits';
 
 import type { World } from 'koota';
-import type { DispatchedPointerEvent, Point } from '@diffusionstudio/runtime';
+import type { DispatchedPointerEvent, Point } from '@orbital/runtime';
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 

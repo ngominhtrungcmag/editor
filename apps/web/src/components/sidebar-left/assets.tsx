@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { basename, dirname } from "@diffusionstudio/assets";
+import { basename, dirname } from "@orbital/assets";
 import { usePromptInput } from "@/context/prompt-input";
 import { restoreConfig } from "@/components/genai/saved-config";
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { useWorld } from "@orbital/koota-solid";
 import { SidebarTabs } from "@/agent-chat";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -49,7 +49,7 @@ import { pasteInto } from "@/engine/input/shortcuts";
 import { isInputTarget } from "@/utils";
 import { useCommand } from "@/context/commands";
 
-import type { Asset, AssetLibrary } from "@diffusionstudio/assets";
+import type { Asset, AssetLibrary } from "@orbital/assets";
 
 /** The ancestors of a folder path, root excluded, nearest last. */
 /**

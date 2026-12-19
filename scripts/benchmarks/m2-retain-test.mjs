@@ -141,14 +141,14 @@ async function run() {
       let pointerLoads = 0
       return { get pointerLoads() { return pointerLoads }, plugin: { name: 'm2-retain-source', setup(api) {
         // The installed workspace symlinks point at the original checkout.
-        api.onResolve({ filter: /^@diffusionstudio\// }, ({ path }) => {
+        api.onResolve({ filter: /^@orbital\// }, ({ path }) => {
           const [, name, ...subpath] = path.split('/')
           const dir = ['packages', 'apps'].map(group => join(group, name))
             .find(dir => existsSync(join(dir, 'package.json')))
           if (!dir) return
           const manifest = join(dir, 'package.json')
           const pkg = json(manifest)
-          assert.equal(pkg.name, '@diffusionstudio/' + name)
+          assert.equal(pkg.name, '@orbital/' + name)
           const entry = pkg.exports?.[subpath.length ? './' + subpath.join('/') : '.']
           assert(typeof entry === 'string' && entry.startsWith('./'), 'unsupported workspace export ' + path)
           workspaceManifests.add(manifest)

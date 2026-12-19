@@ -9,11 +9,11 @@
  * them, so a row and its label stay the same height.
  */
 
-import { ClipHeight, Timeline, store } from '@diffusionstudio/runtime';
+import { ClipHeight, Timeline, store } from '@orbital/runtime';
 
 import { DEFAULT_CLIP_HEIGHT, KEYFRAME_TRACK_HEIGHT } from './config';
 
-import type { TimelineNode } from '@diffusionstudio/runtime';
+import type { TimelineNode } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 /**

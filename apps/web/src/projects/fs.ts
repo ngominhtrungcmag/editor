@@ -7,16 +7,16 @@
 // come in as real Files (see ElectronFileHandle) and go out through the
 // streaming FILE_WRITE_* channels.
 
-import { MAIN_CHANNELS } from '@desktop/main-channels';
+import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 import { mainBridge } from '@/lib/ipc';
 import { finderProjectFile } from '@/lib/tauri-desktop';
 import { ElectronFileHandle } from '@/lib/electron-file-handle';
 import { ElectronWritableFileHandle } from '@/lib/electron-file-writable';
-import { isAbsoluteSource, isUrlSource, normalizeManifest } from '@diffusionstudio/assets';
+import { isAbsoluteSource, isUrlSource, normalizeManifest } from '@orbital/assets';
 import { isTauriDesktop } from './host';
 import { importTauriMedia, writeTauriAsset } from './tauri-media-import';
 
-import type { Manifest, ProjectFS } from '@diffusionstudio/assets';
+import type { Manifest, ProjectFS } from '@orbital/assets';
 import type { PaidMediaImport } from './tauri-media-import';
 
 /** Streams `blob` to an absolute path in chunks. */

@@ -15,7 +15,7 @@
  * they are covered entirely, and split in two when the drop lands inside one.
  */
 
-import { Computed, Geometry, Group, Sequential, childrenOf, getParentNode, isGroup, store } from '@diffusionstudio/runtime';
+import { Computed, Geometry, Group, Sequential, childrenOf, getParentNode, isGroup, store } from '@orbital/runtime';
 
 import { getDocumentEditor } from './editor';
 import { trimIn, trimOut } from './timing';

@@ -26,6 +26,27 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+it("binds both JSX import names to the host runtime without project dependencies", async () => {
+  await writeFile(join(dir, "index.tsx"), `
+    import { Rect as LegacyRect } from "@diffusionstudio/jsx";
+    import { Rect } from "@orbital/jsx";
+    export default () => LegacyRect === Rect && typeof Rect === "function";
+  `);
+  const result = await compileProject(dir);
+  if (!result.ok) throw new Error(JSON.stringify(result));
+
+  const Rect = vi.fn();
+  const require = vi.fn((id: string) => {
+    if (id === "@diffusionstudio/jsx" || id === "@orbital/jsx") return { Rect };
+    throw new Error(`Unexpected external module: ${id}`);
+  });
+  const module = { exports: {} };
+  new Function("require", "module", result.code)(require, module);
+  expect(require).toHaveBeenCalledWith("@diffusionstudio/jsx");
+  expect(require).toHaveBeenCalledWith("@orbital/jsx");
+  expect((module.exports as { default: () => boolean }).default()).toBe(true);
+});
+
 it("compiles the latest content of a changed dependency", async () => {
   await writeFile(join(dir, "index.tsx"), 'export { revision } from "./scene";');
   const scene = join(dir, "scene.tsx");

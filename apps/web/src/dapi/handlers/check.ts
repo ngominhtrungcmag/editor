@@ -7,11 +7,11 @@ import {
   Group, Hidden, Opacity, PaintType, Scene, Sequential, Source,
   SourceError, Workarea, framesToSeconds, getIntrinsicPaint, getParentEntity,
   isClipPath, isMaskContainer, isText,
-} from "@diffusionstudio/runtime";
+} from "@orbital/runtime";
 
 import { resolveNode } from "../lib/nodes";
 
-import type { CheckIssue } from "@diffusionstudio/dapi";
+import type { CheckIssue } from "@orbital/dapi";
 import type { Entity } from "koota";
 import type { ToolHandler } from "../handler";
 

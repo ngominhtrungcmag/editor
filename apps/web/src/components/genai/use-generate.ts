@@ -4,9 +4,9 @@
 
 import { appleCan, cancelableAppleTool } from "@/lib/apple-ai";
 import { isTauriDesktop } from "@/lib/tauri-desktop";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { Library } from "@diffusionstudio/runtime";
-import { byokFindModel } from "@diffusionstudio/dapi";
+import { useWorld } from "@orbital/koota-solid";
+import { Library } from "@orbital/runtime";
+import { byokFindModel } from "@orbital/dapi";
 import { toast } from "somoto";
 import { byokOnly } from "@/lib/byok-mode";
 import { byokEnabled, describeByokError } from "@/lib/byok";
@@ -18,9 +18,9 @@ import { inputToConfig, byokProviderOf } from "./byok-models";
 import { ASPECT_RATIO_DIMENSIONS } from "./config";
 import { outputOf, toRequest } from "./requests";
 
-import type { Asset, AssetLibrary } from "@diffusionstudio/assets";
+import type { Asset, AssetLibrary } from "@orbital/assets";
 import type { GenerateRequest } from "@diffusionstudio/api-contract";
-import type { ByokImage, ByokInput } from "@diffusionstudio/dapi";
+import type { ByokImage, ByokInput } from "@orbital/dapi";
 import type { GenerationConfig } from "./types";
 
 /** The bytes of library images, as a BYOK request carries them (with the library path they came from). */

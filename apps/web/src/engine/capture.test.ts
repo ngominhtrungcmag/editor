@@ -12,8 +12,8 @@ const { compileProject, loadProjectBundle, mount } = vi.hoisted(() => ({
 	loadProjectBundle: vi.fn(),
 	mount: vi.fn(),
 }));
-vi.mock('@diffusionstudio/reconciler', () => ({ mount }));
-vi.mock('@diffusionstudio/runtime', () => ({ Project: {}, Source: {} }));
+vi.mock('@orbital/reconciler', () => ({ mount }));
+vi.mock('@orbital/runtime', () => ({ Project: {}, Source: {} }));
 vi.mock('@/lib/db', () => ({ loadProjectBundle }));
 vi.mock('@/projects', () => ({
 	compileProject,

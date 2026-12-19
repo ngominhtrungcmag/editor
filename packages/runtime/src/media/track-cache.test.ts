@@ -11,7 +11,7 @@ import { clearAudioTrackCache, getAudioTrack } from './audio';
 import { clearVideoTrackCache, getVideoTrack } from './video';
 import { clearKeyframeIndexCache, getKeyframeIndex } from './keyframe-index';
 
-import type { VideoAsset } from '@diffusionstudio/assets';
+import type { VideoAsset } from '@orbital/assets';
 
 function mediaAsset(id: string, file = new File([], 'clip.mp4')): VideoAsset {
 	return {

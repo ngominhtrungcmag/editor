@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { useQuery, useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { ChildOf, Library, Root, setCamera, Source } from "@diffusionstudio/runtime";
+import { useQuery, useTrait, useWorld } from "@orbital/koota-solid";
+import { ChildOf, Library, Root, setCamera, Source } from "@orbital/runtime";
 import { Icon } from "@/components/ui/icon";
 import {
   DropdownMenu,
@@ -27,7 +27,7 @@ import { createScene, insertAssetsInNewScene } from "@/engine/new-scene";
 import { importFinderScene } from "./import-finder-scene";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
 
-import type { Rect } from "@diffusionstudio/runtime";
+import type { Rect } from "@orbital/runtime";
 import type { LayoutPreset } from "@/lib/layout-presets";
 
 

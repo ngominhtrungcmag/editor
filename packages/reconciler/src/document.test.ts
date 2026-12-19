@@ -2,14 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Cache, ChildOf, Computed, Host, ItemIndex, Position, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@diffusionstudio/runtime';
+import { Cache, ChildOf, Computed, Host, ItemIndex, Position, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
 import { IsExcluded } from 'koota';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createRuntimeDocument, getRuntimeDocument } from './document';
 import { useTicker, withDocument } from './renderer';
 
-import type { SceneNode } from '@diffusionstudio/runtime';
+import type { SceneNode } from '@orbital/runtime';
 import type { Entity } from 'koota';
 
 // The runtime's render module constructs an identity matrix at import time.

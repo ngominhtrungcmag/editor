@@ -21,7 +21,7 @@ import {
   FloatingInspectorHeader,
   FloatingInspectorTitle,
 } from "@/components/ui/floating-inspector";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
+import { useTrait, useWorld } from "@orbital/koota-solid";
 import {
   ColorStop as ColorStopElement,
   ImagePaint,
@@ -30,8 +30,8 @@ import {
   AngularGradientPaint,
   SolidPaint,
   VideoPaint,
-} from "@diffusionstudio/reconciler";
-import { BlendMode, BlendModeType, Cache, Color, ELLIPTICAL_GRADIENT_DEFAULTS, EllipticalGradient, Paint, PaintType, Rotation, ScaleMode, ScaleModeType, Stroke, getParentEntity } from "@diffusionstudio/runtime";
+} from "@orbital/reconciler";
+import { BlendMode, BlendModeType, Cache, Color, ELLIPTICAL_GRADIENT_DEFAULTS, EllipticalGradient, Paint, PaintType, Rotation, ScaleMode, ScaleModeType, Stroke, getParentEntity } from "@orbital/runtime";
 import { useEditor } from "@/engine/hooks";
 import { BLEND_MODE_ORDER, BLEND_MODE_SEPARATORS, blendModeName, displayBlendMode } from "./blend-modes";
 import { readStopProps } from "./gradient-stops";
@@ -40,8 +40,8 @@ import { GradientFillPicker } from "./gradient-picker";
 import { AssetFillPicker } from "./asset-picker";
 import { assert } from "@/utils";
 
-import type { Fit } from "@diffusionstudio/jsx";
-import type { Asset } from "@diffusionstudio/assets";
+import type { Fit } from "@orbital/jsx";
+import type { Asset } from "@orbital/assets";
 import type { Entity } from "koota";
 
 export type FillTab = "solid" | "gradient" | "asset";

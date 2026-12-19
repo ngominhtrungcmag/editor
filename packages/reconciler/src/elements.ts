@@ -53,7 +53,7 @@ import type {
   TextProps,
   TextRangeProps,
   VideoProps,
-} from "@diffusionstudio/jsx";
+} from "@orbital/jsx";
 
 /**
  * A component wrapping one host element: creates the node, routes `ref`

@@ -1,9 +1,9 @@
 {
-  "name": "@diffusionstudio/rust-bridge",
+  "name": "@orbital/rust-bridge",
   "version": "0.1.0",
   "private": true,
   "license": "MPL-2.0",
   "type": "module",
   "exports": { ".": "./index.ts", "./editor": "./editor.ts" },
-  "dependencies": { "@diffusionstudio/runtime": "*" }
+  "dependencies": { "@orbital/runtime": "*" }
 }

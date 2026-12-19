@@ -21,7 +21,7 @@ fn fixture(files: &[(&str, &str)]) -> BTreeMap<String, String> {
 #[test]
 fn matches_frozen_legacy_renderer_output() {
     let entry = "index.tsx";
-    let sources = fixture(&[
+    let mut sources = fixture(&[
         (entry, include_str!("fixtures/index.tsx")),
         ("nested/index.ts", include_str!("fixtures/nested/index.ts")),
         ("nested/tile.jsx", include_str!("fixtures/nested/tile.jsx")),
@@ -40,6 +40,8 @@ fn matches_frozen_legacy_renderer_output() {
         ("unused.js", "import 'unapproved';"),
     ]);
     let code = compile(entry, &sources).unwrap();
+    let source = sources.get_mut(entry).unwrap();
+    *source = source.replace("@diffusionstudio/jsx", "@orbital/jsx");
     assert_eq!(code, compile(entry, &sources).unwrap());
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/runtime.mjs");
     let mut node = Command::new("node")

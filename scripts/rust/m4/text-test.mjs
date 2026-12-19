@@ -124,7 +124,7 @@ try {
       // Use the isolated tree's sources even when node_modules is a symlink
       // to the original checkout with npm workspace symlinks of its own.
       ...Object.fromEntries(['runtime', 'reconciler', 'assets', 'jsx'].map((pkg) =>
-        ['@diffusionstudio/' + pkg, join(root, 'packages', pkg, 'src/index.ts')])),
+        ['@orbital/' + pkg, join(root, 'packages', pkg, 'src/index.ts')])),
       'text-font-regular': join(root, fontFiles[0]),
       'text-font-italic': join(root, fontFiles[1]),
     },

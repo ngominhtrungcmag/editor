@@ -8,9 +8,9 @@
 // (for requests) a UUID for correlation.
 //
 // Tool calls from the MCP server use their own wire (DAPI_WIRE in
-// @diffusionstudio/dapi), in the other direction: main asks, the renderer answers.
-import type { ByokJobView, ByokProvider, ByokTarget, LogEntry, ScreenshotResult } from "@diffusionstudio/dapi";
-import type { ProviderId } from "@diffusionstudio/ai-providers/catalog";
+// @orbital/dapi), in the other direction: main asks, the renderer answers.
+import type { ByokJobView, ByokProvider, ByokTarget, LogEntry, ScreenshotResult } from "@orbital/dapi";
+import type { ProviderId } from "@orbital/ai-providers/catalog";
 import type { SourceEdit, WriteResult } from "./edit-types";
 
 export const MAIN_WIRE = {

@@ -55,7 +55,7 @@ function find(node, id) {
 }
 
 export async function exercise(code) {
-  const modules = { 'solid-js': solid, 'solid-js/store': store, '@diffusionstudio/jsx': JSX_RUNTIME };
+  const modules = { 'solid-js': solid, 'solid-js/store': store, '@orbital/jsx': JSX_RUNTIME };
   const module = { exports: {} };
   assert.equal(typeof evaluate(code), 'function');
   const { entries } = collectInspect(() => new Function('require', 'module', 'exports', code)(id => {

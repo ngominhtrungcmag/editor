@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-import { getRuntimeDocument, mount } from '@diffusionstudio/reconciler'
-import { createImageEncoder, encodePng } from '@diffusionstudio/encoder'
+import { getRuntimeDocument, mount } from '@orbital/reconciler'
+import { createImageEncoder, encodePng } from '@orbital/encoder'
 import {
   FramePromises, FrameRate, ItemIndex, Loop, Name, Position, RenderSurface, Root, Scene, Size,
   Source, Tickers, buildTimelineLayers, childrenOf, createRuntimeWorld, getActiveEntity, getEntityChildren,
-} from '@diffusionstudio/runtime'
+} from '@orbital/runtime'
 import { createCapture } from '../../apps/web/src/engine/capture'
 import { getDocumentEditor } from '../../apps/web/src/engine/editor'
 import { getEditHistory } from '../../apps/web/src/engine/history'

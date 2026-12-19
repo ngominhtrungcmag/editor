@@ -16,16 +16,16 @@ import { ControlRow } from "@/components/ui/control-group";
 import { AssetThumbnail } from "@/components/ui/asset-thumbnail";
 import { OpacitySwatch } from "@/components/ui/opacity-swatch";
 import { ColorOpacityPicker } from "@/components/ui/color-opacity-picker";
-import { assetName } from "@diffusionstudio/assets";
-import { useHas, useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { AssetId, Color, Computed, PaintType, colorToHex, getIntrinsicPaint, isText, parseColor } from "@diffusionstudio/runtime";
+import { assetName } from "@orbital/assets";
+import { useHas, useTrait, useWorld } from "@orbital/koota-solid";
+import { AssetId, Color, Computed, PaintType, colorToHex, getIntrinsicPaint, isText, parseColor } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { syncKeyframe } from "@/engine/keyframes";
 import { useLibrary } from "@/engine/library";
 import { FitMenu } from "./fill-picker";
 import { AssetFillPicker } from "./asset-picker";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 import type { Entity } from "koota";
 
 /** Which kind of media the node is, for the row's empty state and tooltip. */

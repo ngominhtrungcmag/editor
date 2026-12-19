@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { mount } from '@diffusionstudio/reconciler'
+import { mount } from '@orbital/reconciler'
 import {
   createRuntimeWorld,
   RenderSurface,
@@ -11,8 +11,8 @@ import {
   childrenOf,
   buildTimelineLayers,
   transformSystem,
-} from '@diffusionstudio/runtime'
-import { createImageEncoder, encodePng } from '@diffusionstudio/encoder'
+} from '@orbital/runtime'
+import { createImageEncoder, encodePng } from '@orbital/encoder'
 import { getRowsHeight } from '../../apps/web/src/engine/timeline/layout'
 
 function createReplayWorld() {

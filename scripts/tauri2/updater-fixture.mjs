@@ -57,7 +57,7 @@ try {
     "capabilities", "icons", "native-compile", "native-edit", "src"]) {
     copy(`apps/desktop-tauri2/${path}`);
   }
-  copy("apps/desktop/assets/tray");
+  copy("packages/desktop-host/assets/tray");
   copy("rust/Cargo.toml");
   copy("rust/crates");
 

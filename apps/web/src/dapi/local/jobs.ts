@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { z } from "zod";
-import { getLibrary } from "@diffusionstudio/runtime";
-import { DapiError, LOCAL_JOB_PREFIX, LOCAL_MODELS, generatedPath, isDapiError } from "@diffusionstudio/dapi";
+import { getLibrary } from "@orbital/runtime";
+import { DapiError, LOCAL_JOB_PREFIX, LOCAL_MODELS, generatedPath, isDapiError } from "@orbital/dapi";
 
 import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { trackTauriOperation } from "@/projects/pending";
@@ -14,7 +14,7 @@ import { localModels } from "./models";
 import type { World } from "koota";
 import type { Accessor } from "solid-js";
 import type { JobErrorCode } from "@diffusionstudio/api-contract";
-import type { GenerateRequest, GenerationEstimate, GenerationResult, LocalModelId } from "@diffusionstudio/dapi";
+import type { GenerateRequest, GenerationEstimate, GenerationResult, LocalModelId } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
 import type { Destination } from "../lib/outputs";
 import type { EditorSession } from "../session";

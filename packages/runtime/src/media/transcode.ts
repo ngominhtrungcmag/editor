@@ -12,7 +12,7 @@ import { assert } from '../utils/assert';
 import { formatTimestamp } from '../utils/time';
 import { getAssetFile } from '../actions/assets';
 
-import type { Asset, VideoAsset, AudioAsset } from '@diffusionstudio/assets';
+import type { Asset, VideoAsset, AudioAsset } from '@orbital/assets';
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
