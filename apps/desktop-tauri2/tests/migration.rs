@@ -1224,3 +1224,68 @@ fn concurrent_previous_tauri_import_publishes_once() {
     ));
     assert_eq!(source.parent().unwrap().read_dir().unwrap().count(), 2);
 }
+
+#[test]
+fn rollback_preserves_dotted_profiles_and_project_bytes() {
+    let fx = Fixture::new();
+    let base = fx.source.parent().unwrap();
+    let legacy = base.join("studio.diffusion.orbital.tauri2");
+    let destination = base.join("studio.orbital.editor");
+    let retained = base.join("studio.orbital.editor.rollback");
+    put(&legacy, "settings.json", br#"{"fixture":"legacy"}"#);
+    chmod(&legacy, 0o700);
+    put(base, "Dự án 東京/scene.jsx", b"export default () => null;\n");
+    put(base, "Dự án 東京/media.bin", [0, 17, 255]);
+
+    assert_eq!(
+        migration::rollback(&legacy, |_| panic!("legacy Tauri has no Electron journal"))
+            .unwrap_err()
+            .problem,
+        Problem::Unsafe
+    );
+
+    let ai_source = br#"{"source":"byok"}"#;
+    put(&fx.source, "ai-source.json", ai_source);
+    fx.prepare();
+    migration::install(&fx.staging, &destination).unwrap();
+    put(&destination, "settings.json", br#"{"fixture":"new"}"#);
+    fs::create_dir(&retained).unwrap();
+    put(&retained, "settings.json", br#"{"fixture":"existing backup"}"#);
+    assert_eq!(
+        migration::rollback(&destination, |_| panic!("existing backup blocks rollback"))
+            .unwrap_err()
+            .problem,
+        Problem::Unsafe
+    );
+    assert_eq!(
+        fs::read(destination.join("settings.json")).unwrap(),
+        br#"{"fixture":"new"}"#
+    );
+    let earlier = base.join("earlier-backup");
+    fs::rename(&retained, &earlier).unwrap();
+    migration::rollback(&destination, |_| panic!("fixture has no Electron journal")).unwrap();
+
+    assert!(!destination.exists());
+    assert_eq!(
+        fs::read(earlier.join("settings.json")).unwrap(),
+        br#"{"fixture":"existing backup"}"#
+    );
+    assert_eq!(
+        fs::read(retained.join("settings.json")).unwrap(),
+        br#"{"fixture":"new"}"#
+    );
+    assert_eq!(
+        fs::read(legacy.join("settings.json")).unwrap(),
+        br#"{"fixture":"legacy"}"#
+    );
+    assert_eq!(fs::read(retained.join("byok-mode")).unwrap(), b"byok");
+    assert_eq!(fs::read(fx.source.join("ai-source.json")).unwrap(), ai_source);
+    assert_eq!(
+        fs::read(base.join("Dự án 東京/scene.jsx")).unwrap(),
+        b"export default () => null;\n"
+    );
+    assert_eq!(
+        fs::read(base.join("Dự án 東京/media.bin")).unwrap(),
+        [0, 17, 255]
+    );
+}
