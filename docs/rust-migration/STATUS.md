@@ -230,3 +230,7 @@ The arm64 product bundle exported a half-second vector scene through the package
 ### Standalone macOS arm64 build and local acceptance
 
 **PASS for the local standalone build, native Save As and packaged smoke.** The relocated ad hoc product bundle booted in Guest mode, served MCP, persisted an edited project through native Save As and reopen, and exited cleanly. The isolated fixture passed WAV import, capture, MP4 video and audio, and shutdown. This milestone does not close the stock corpus or performance gates. Intel/macOS 14 runtime, OAuth production and distribution were out of scope. [Build and test evidence](evidence/local-arm64-20261219/README.md).
+
+### M4 Rust renderer bridge
+
+**PASS for the local Rust renderer bridge.** `orbital-render` now has a normal `@orbital/rust-bridge/renderer` entry point, a version-pinned WASM build script, ABI and fail-closed diagnostics, and two bridge tests. The bridge owns scene validation and tessellation while the WebGPU host owns command submission. The production Canvas render system remains the fallback until broader scene capability, performance and device-loss gates pass.

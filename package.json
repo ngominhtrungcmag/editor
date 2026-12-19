@@ -25,6 +25,7 @@
     "check": "npm run check --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "rust:build:wasm": "node scripts/rust/build.mjs",
+    "rust:build:renderer": "node scripts/rust/build-render.mjs",
     "rust:test:parity": "npm run rust:build:wasm && node scripts/rust/build.mjs --parity && node tests/parity/check.mjs",
     "rust:bench": "node scripts/rust/build.mjs --parity && node scripts/benchmarks/math.mjs"
   },

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { createMathBackend, type Bindings } from './index'
+import type { RendererBindings } from './renderer'
 import type { PeakReducer, SilenceScanner } from '@orbital/runtime'
 
 type Loader = Bindings & {
@@ -31,6 +32,15 @@ export async function loadWaveformKernels() {
     reducePeaks: typeof api.reduce_peak_bytes === 'function' ? api.reduce_peak_bytes
       : typeof api.reduce_peaks === 'function' ? api.reduce_peaks : undefined,
   }
+}
+
+export async function loadRendererKernel() {
+	if (typeof WebAssembly === 'undefined') return
+	const [load] = Object.values(import.meta.glob<{ default: () => Promise<unknown>; abi_version(): number; tessellate(input: Float64Array): Float32Array; build: string }>('./generated/renderer-loader.js'))
+	if (!load) return
+	const api = await load()
+	if (api.abi_version() !== 1) return
+	return { api: api as RendererBindings, build: api.build }
 }
 
 export async function checkMath() {
