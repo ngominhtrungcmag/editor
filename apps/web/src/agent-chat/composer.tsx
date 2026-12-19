@@ -11,7 +11,7 @@ import { For, Show, createEffect } from "solid-js";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
-import type { ModelRef } from "@diffusionstudio/agent-chat";
+import type { ModelRef } from "@orbital/agent-chat";
 
 import { AttachmentTile, DropOverlay, createDropZone, createPasteHandler, mergeAttachments, pickAttachments, type Attachment } from "./attachments";
 import { EffortPicker, ModelPicker } from "./model-picker";

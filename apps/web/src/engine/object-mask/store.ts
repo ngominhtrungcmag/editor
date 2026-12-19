@@ -2,17 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Tool, ToolType, getParentNode } from '@diffusionstudio/runtime';
-import { DEFAULT_SAM2_MODEL, SAM2_MODELS } from '@diffusionstudio/sam2/models';
+import { Tool, ToolType, getParentNode } from '@orbital/runtime';
+import { DEFAULT_SAM2_MODEL, SAM2_MODELS } from '@orbital/sam2/models';
 import { createSignal } from 'solid-js';
 
 import { store } from '@/init';
 import { createStoredSignal } from '@/lib/store';
 
 import type { Entity, World } from 'koota';
-import type { MaskAsset, MaskFrame } from '@diffusionstudio/assets';
-import type { Sam2Mask } from '@diffusionstudio/sam2/mask';
-import type { Sam2Model, Sam2ModelId } from '@diffusionstudio/sam2/models';
+import type { MaskAsset, MaskFrame } from '@orbital/assets';
+import type { Sam2Mask } from '@orbital/sam2/mask';
+import type { Sam2Model, Sam2ModelId } from '@orbital/sam2/models';
 
 /** A prompt on the video, in 0..1 of its frame; label 1 marks the object, 0 marks background. */
 export type MaskPoint = { x: number; y: number; label: 0 | 1 };

@@ -1,5 +1,5 @@
 {
-  "name": "@diffusionstudio/runtime",
+  "name": "@orbital/runtime",
   "version": "0.1.0",
   "description": "Headless editor runtime: koota traits, world, actions, systems, media decoding, and capture. No DOM, no solid-js.",
   "license": "MPL-2.0",
@@ -21,8 +21,8 @@
     "video"
   ],
   "dependencies": {
-    "@diffusionstudio/assets": "*",
-    "@diffusionstudio/jsx": "*",
+    "@orbital/assets": "*",
+    "@orbital/jsx": "*",
     "animejs": "^4.4.1",
     "colord": "^2.9.3",
     "koota": "^0.6.6",

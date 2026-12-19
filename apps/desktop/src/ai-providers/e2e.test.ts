@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { DapiError, byokCatalog } from "@diffusionstudio/dapi";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
+import { DapiError, byokCatalog } from "@orbital/dapi";
+import { createProviderRegistry } from "@orbital/ai-providers";
 import { socketTransport } from "../../../cli/src/byok-client";
 import { DapiServer } from "../dapi/server";
 import { MAIN_CHANNELS } from "../main-channels";
@@ -16,8 +16,8 @@ import { ByokGateway } from "./gateway";
 import { registerByokIpc } from "./ipc";
 import { KEY, falMedia, falUrls, googleOk, png, wav } from "./fixtures";
 
-import type { FetchLike } from "@diffusionstudio/ai-providers";
-import type { ByokImportRequest, ByokJobView, ByokProvider, ByokTarget } from "@diffusionstudio/dapi";
+import type { FetchLike } from "@orbital/ai-providers";
+import type { ByokImportRequest, ByokJobView, ByokProvider, ByokTarget } from "@orbital/dapi";
 import type { ByokSource } from "./gateway";
 
 vi.mock("electron", () => ({ ipcMain: { on: vi.fn() }, app: {}, shell: {}, BrowserWindow: class {}, clipboard: {}, dialog: {} }));

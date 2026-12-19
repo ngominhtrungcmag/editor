@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 
-import type { ChatSummary } from "@diffusionstudio/agent-chat";
+import type { ChatSummary } from "@orbital/agent-chat";
 
 import { chatState, deleteChat, refreshChats } from "./store";
 

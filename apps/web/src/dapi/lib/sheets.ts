@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { composeSheet, planSheet, planSheetSizes, sheetTimecode } from "@diffusionstudio/encoder";
+import { composeSheet, planSheet, planSheetSizes, sheetTimecode } from "@orbital/encoder";
 
-import type { SheetPlan } from "@diffusionstudio/encoder";
-import type { TimecodedImage } from "@diffusionstudio/dapi";
+import type { SheetPlan } from "@orbital/encoder";
+import type { TimecodedImage } from "@orbital/dapi";
 
 export type SheetFrame = {
   /** Where the frame sits, in the caller's clock; orders cells within a sheet's label. */

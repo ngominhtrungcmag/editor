@@ -10,19 +10,19 @@
  * where the commands live.
  */
 
-import { Active, Background, Chars, colorToHex, Computed, DEFAULT_BACKGROUND, FrameRate, framesToSeconds, getActiveEntity, getEntityChildren, getEntityTree, getIntrinsicPaint, getParentEntity, getTimelineOrigin, isText, Loop, PaintType, Selected, Sequential, setActive, Size, Source, Stage } from '@diffusionstudio/runtime';
-import { isPropValue, SOURCE_ATTR } from '@diffusionstudio/jsx';
+import { Active, Background, Chars, colorToHex, Computed, DEFAULT_BACKGROUND, FrameRate, framesToSeconds, getActiveEntity, getEntityChildren, getEntityTree, getIntrinsicPaint, getParentEntity, getTimelineOrigin, isText, Loop, PaintType, Selected, Sequential, setActive, Size, Source, Stage } from '@orbital/runtime';
+import { isPropValue, SOURCE_ATTR } from '@orbital/jsx';
 import { createRoot } from 'solid-js';
 
-import { authoredElement, authoredTree, getRuntimeDocument, insert, isSceneNode, renderAuthored, withDocument } from '@diffusionstudio/reconciler';
+import { authoredElement, authoredTree, getRuntimeDocument, insert, isSceneNode, renderAuthored, withDocument } from '@orbital/reconciler';
 
 import { findInspectEntry } from './inspect';
 import { AssetSelection } from './traits';
 
-import type { SceneNode } from '@diffusionstudio/runtime';
-import type { InspectValue, PropValue } from '@diffusionstudio/jsx';
+import type { SceneNode } from '@orbital/runtime';
+import type { InspectValue, PropValue } from '@orbital/jsx';
 import type { Entity, World } from 'koota';
-import type { AuthoredTree, ProjectDocument, RuntimeDocument } from '@diffusionstudio/reconciler';
+import type { AuthoredTree, ProjectDocument, RuntimeDocument } from '@orbital/reconciler';
 
 /**
  * A property the editor changed, in the vocabulary of the JSX rather than of

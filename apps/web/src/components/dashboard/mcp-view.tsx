@@ -19,6 +19,9 @@ import {
   type AgentId,
   type McpAgentStatus,
 } from "@/lib/mcp";
+import { byokOnly } from "@/lib/byok-mode";
+import { copyTauriMcpConfiguration, invokeTauriMain, isTauriDesktop, tauriCutoverBuild } from "@/lib/tauri-desktop";
+import type { McpApplyResult, McpStatus } from "@desktop-host/main-channels";
 import { isDesktop } from "@/projects";
 
 import {
@@ -31,6 +34,15 @@ import {
 } from "./shared";
 
 const MCP_DOCS_URL = "https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers";
+
+async function fetchDashboardMcpStatus(): Promise<McpStatus | null> {
+  if (!isTauriDesktop()) return fetchMcpStatus();
+  const core = window.__TAURI__?.core;
+  if (!core) return null;
+  const reply = await invokeTauriMain(core, crypto.randomUUID(), "mcp:status", { interactive: true });
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.data as McpStatus;
+}
 
 // --- Agents ------------------------------------------------------------------
 
@@ -49,11 +61,12 @@ function AgentRow(props: AgentRowProps) {
       layout="inline"
       leadingSize="sm"
       title={props.agent.label}
+      description={isTauriDesktop() ? props.agent.unavailable ?? undefined : undefined}
       leading={<Icon name={AGENT_ICONS[props.agent.id]} class="text-foreground" />}
       action={
         <Toggle
           checked={checked()}
-          disabled={props.pending !== undefined}
+          disabled={props.pending !== undefined || (isTauriDesktop() && !checked() && !!props.agent.unavailable)}
           onChange={props.onChange}
           class="flex shrink-0 items-center"
         >
@@ -68,13 +81,42 @@ function AgentRow(props: AgentRowProps) {
 }
 
 function DashboardAgentsSection() {
-  const [status, { refetch }] = createResource(fetchMcpStatus);
+  const [status, { refetch }] = createResource(fetchDashboardMcpStatus);
   const [pending, setPending] = createSignal<Partial<Record<AgentId, boolean>>>({});
+
+  const [migration] = createResource(async () => {
+    const core = window.__TAURI__?.core;
+    if (!tauriCutoverBuild || !isTauriDesktop() || !core) return false;
+    const reply = await invokeTauriMain(core, crypto.randomUUID(), "migration:mcp-agents", null);
+    return reply.ok && Array.isArray(reply.data) && reply.data.length > 0;
+  });
+  const [migrating, setMigrating] = createSignal(false);
+
+  const migrate = async () => {
+    const core = window.__TAURI__?.core;
+    if (!core || migrating()) return;
+    setMigrating(true);
+    try {
+      const reply = await invokeTauriMain(core, crypto.randomUUID(), "migration:mcp-apply", null);
+      if (!reply.ok) throw new Error();
+      const result = reply.data as McpApplyResult | null;
+      if (result?.failures.length) {
+        toast.error("Some Electron registrations were skipped", {
+          description: result.failures.map((failure) => labelOf(failure.id)).join(", "),
+        });
+      }
+      await refetch();
+    } catch {
+      toast.error("Could not migrate Electron MCP connections");
+    } finally {
+      setMigrating(false);
+    }
+  };
 
   const labelOf = (id: AgentId) => status()?.agents.find((agent) => agent.id === id)?.label ?? id;
 
   /** Every agent not yet connected. */
-  const connectable = () => (status()?.agents ?? []).filter((agent) => !agent.connected);
+  const connectable = () => (status()?.agents ?? []).filter((agent) => !agent.connected && (!isTauriDesktop() || !agent.unavailable));
 
   /**
    * Writes the change straight into the agents' configs — a switch is not a
@@ -123,6 +165,11 @@ function DashboardAgentsSection() {
       }
     >
       <DashboardSurfaceCard class="flex flex-col gap-3">
+        <Show when={migration()}>
+          <Button variant="secondary" disabled={migrating()} onClick={() => void migrate()}>
+            Migrate Electron connections
+          </Button>
+        </Show>
         <Show
           when={status()}
           fallback={<p class="text-xs text-muted-foreground">Checking agents...</p>}
@@ -151,16 +198,17 @@ function DashboardAgentsSection() {
 const COPIED_LABEL_MS = 2000;
 
 function DashboardMcpServerSection() {
-  const [status] = createResource(fetchMcpStatus);
+  const [status] = createResource(() => !isTauriDesktop(), fetchMcpStatus);
   const [copied, setCopied] = createSignal(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copiedTimer));
 
   const copy = async () => {
     const url = status()?.url;
-    if (!url) return;
     try {
-      await navigator.clipboard.writeText(url);
+      if (isTauriDesktop()) await copyTauriMcpConfiguration();
+      else if (url) await navigator.clipboard.writeText(url);
+      else return;
       // The button itself says so for a moment, then goes back to its label.
       setCopied(true);
       clearTimeout(copiedTimer);
@@ -178,14 +226,26 @@ function DashboardMcpServerSection() {
           leadingSize="sm"
           title="Orbital Studio MCP"
           leading={<Icon name="ai-mcp-cli" class="text-foreground" />}
-          description="Connect any other agent that supports MCP over Streamable HTTP."
+          description={isTauriDesktop() ? "Connect an agent that supports local MCP commands." : "Connect any other agent that supports MCP over Streamable HTTP."}
           action={
             <div class="flex shrink-0 items-center gap-2">
-              <div class="flex h-7 w-41 items-center rounded-md bg-input px-2">
-                <span class="min-w-0 flex-1 truncate text-xs text-foreground">{status()?.url ?? "..."}</span>
-              </div>
-              <Button variant="secondary" disabled={!status()} onClick={copy}>
-                {copied() ? "Copied!" : "Copy URL"}
+              <Show when={!isTauriDesktop()}>
+                <div class="flex h-7 w-41 items-center rounded-md bg-input px-2">
+                  <span class="min-w-0 flex-1 truncate text-xs text-foreground">{status()?.url ?? "..."}</span>
+                </div>
+              </Show>
+              <Show when={isTauriDesktop() && byokOnly()}>
+                <Button variant="secondary" onClick={() => {
+                  void copyTauriMcpConfiguration(true).then(
+                    () => toast.success("Private BYOK configuration copied"),
+                    (error: Error) => toast.error("Failed to copy", { description: error.message }),
+                  );
+                }}>
+                  Copy BYOK config
+                </Button>
+              </Show>
+              <Button variant="secondary" disabled={!isTauriDesktop() && !status()} onClick={copy}>
+                {copied() ? "Copied!" : isTauriDesktop() ? "Copy config" : "Copy URL"}
               </Button>
             </div>
           }
@@ -212,7 +272,9 @@ function DashboardCliSection() {
     try {
       const result = await installCli();
       if (result.status === "installed") {
-        toast("CLI installed", { description: "Run diffusion --help in a terminal to get started." });
+        toast("CLI installed", {
+          description: isTauriDesktop() ? "Run ~/.local/bin/diffusion --help in a terminal." : "Run diffusion --help in a terminal to get started.",
+        });
       }
       if (result.status === "error") {
         toast.error("Could not install the CLI", { description: result.error });
@@ -247,7 +309,7 @@ function DashboardCliSection() {
       <DashboardInfoActionRow
         layout="inline"
         leadingSize="sm"
-        title="diffusion CLI"
+        title="Orbital Studio CLI"
         leading={<Icon name="dapi-cli" class="text-foreground" />}
         description="Orbital Studio’s command-line tool for accessing its media tools and managing projects."
         action={
@@ -274,7 +336,7 @@ function DashboardCliSection() {
               </Tooltip>
             </Match>
             <Match when={true}>
-              <Button variant="secondary" disabled={busy()} onClick={handleInstall}>
+              <Button variant="secondary" disabled={busy() || (isTauriDesktop() && !status()?.available)} onClick={handleInstall}>
                 Install
               </Button>
             </Match>
@@ -285,7 +347,7 @@ function DashboardCliSection() {
   );
 }
 
-export function DashboardMcpView() {
+export function DashboardMcpView(props: { localOnly?: boolean }) {
   return (
     <DashboardScrollView>
       <Show
@@ -298,9 +360,13 @@ export function DashboardMcpView() {
           </DashboardSurfaceSection>
         }
       >
-        <DashboardAgentsSection />
+        <Show when={!props.localOnly}>
+          <DashboardAgentsSection />
+        </Show>
         <DashboardMcpServerSection />
-        <DashboardCliSection />
+        <Show when={!props.localOnly}>
+          <DashboardCliSection />
+        </Show>
       </Show>
     </DashboardScrollView>
   );

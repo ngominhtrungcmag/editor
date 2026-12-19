@@ -11,8 +11,8 @@ import { request } from "node:http";
 import { Readable } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_PATH, isByokJobId, byokCloudOnlyFlag } from "@diffusionstudio/dapi";
-import { byokSocketPaths, validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { MCP_PATH, isByokJobId, byokCloudOnlyFlag } from "@orbital/dapi";
+import { byokSocketPaths, validateByokSocket } from "@orbital/dapi/byok-socket";
 import { version } from "../../../package.json";
 
 /** Operations restricted to the private BYOK socket. */

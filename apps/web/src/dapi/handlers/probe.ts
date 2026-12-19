@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
-import { getAssetFile } from "@diffusionstudio/runtime";
-import { assetName } from "@diffusionstudio/assets";
+import { getAssetFile } from "@orbital/runtime";
+import { assetName } from "@orbital/assets";
 import { resolveAsset } from "../lib/assets";
 
 import type { ToolHandler } from "../handler";

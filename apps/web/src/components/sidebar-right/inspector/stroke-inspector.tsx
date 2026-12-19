@@ -27,8 +27,8 @@ import { ControlledTextField } from "@/components/ui/text-field";
 import { IncrementDecrementControl } from "@/components/ui/increment-decrement-control";
 import { SegmentedIconTabs } from "@/components/ui/segmented-icon-tabs";
 import { Keyframe } from "@/components/ui/keyframe";
-import { useHas, useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { Cache, Computed, StrokeCap, StrokeDash, StrokeJoin, StrokeStyle } from "@diffusionstudio/runtime";
+import { useHas, useTrait, useWorld } from "@orbital/koota-solid";
+import { Cache, Computed, StrokeCap, StrokeDash, StrokeJoin, StrokeStyle } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { removeKeyframeTrack, syncKeyframe } from "@/engine/keyframes";
 import { FillPicker, type FillTab } from "./fill-picker";
@@ -39,7 +39,7 @@ import type {
   AnimatableProperty,
   StrokeCap as StrokeCapName,
   StrokeJoin as StrokeJoinName,
-} from "@diffusionstudio/jsx";
+} from "@orbital/jsx";
 import type { Entity } from "koota";
 
 const JOIN_SEGMENTS: { value: StrokeJoinName; icon: string; label: string }[] = [

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import type { LogEntry, ToolArgs, ToolResult } from "@diffusionstudio/dapi";
+import type { LogEntry, ToolArgs, ToolResult } from "@orbital/dapi";
 
 /** The main window, as the `window` tool drives it. */
 export type AppWindow = {

@@ -10,7 +10,7 @@
  * canvas shows: an element beside the one it came from, with its own times.
  */
 
-import { Sequence } from '@diffusionstudio/reconciler';
+import { Sequence } from '@orbital/reconciler';
 import {
 	AdjustmentLayer,
 	Computed,
@@ -25,7 +25,7 @@ import {
 	isSequence,
 	store,
 	childrenOf, isNodeEntity,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { Or } from 'koota';
 
 import { getDocumentEditor } from './editor';

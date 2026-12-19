@@ -20,17 +20,17 @@ import {
   createProject,
   deleteProject,
   duplicateProject,
+  isTauriDesktop,
   isWindowsDesktop,
   listProjects,
-  openProjectFolder,
-  pickProjectFolder,
+  openProjectWithPicker,
   projectKey,
   projectsRevision,
 } from "@/projects";
 import { listEditors, openInEditor, revealPath } from "@/lib/shell";
-import { AssetId, ChildOf, Name, Root, Scene, getAssetFile, getActiveEntity, sortByItemIndex } from "@diffusionstudio/runtime";
-import { assetName } from "@diffusionstudio/assets";
-import { useQuery, useWorld } from "@diffusionstudio/koota-solid";
+import { AssetId, ChildOf, Name, Root, Scene, getAssetFile, getActiveEntity, sortByItemIndex } from "@orbital/runtime";
+import { assetName } from "@orbital/assets";
+import { useQuery, useWorld } from "@orbital/koota-solid";
 import { useLibrary } from "@/engine/library";
 import { useAssetSelection } from "@/engine/hooks";
 import { pickAndImport } from "@/engine/asset-actions";
@@ -60,7 +60,7 @@ export function useFileCommands() {
   const newProject = async () => {
     try {
       const created = await createProject();
-      navigate(projectRoute(created.id), { state: location.state });
+      if (!isTauriDesktop()) navigate(projectRoute(created.id), { state: location.state });
     } catch (e) {
       toast.error("Failed to create project", {
         description: (e as Error).message,
@@ -70,9 +70,8 @@ export function useFileCommands() {
 
   const openProject = async () => {
     try {
-      const dir = await pickProjectFolder();
-      if (!dir) return;
-      const opened = await openProjectFolder(dir);
+      const opened = await openProjectWithPicker();
+      if (!opened || isTauriDesktop()) return;
       navigate(projectRoute(projectKey(opened)), { state: location.state });
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
@@ -81,8 +80,8 @@ export function useFileCommands() {
 
   const duplicate = async () => {
     try {
-      const copy = await duplicateProject(project.dir());
-      navigate(projectRoute(copy.id), { state: location.state });
+      const copy = await duplicateProject(project.dir(), true);
+      if (copy && !isTauriDesktop()) navigate(projectRoute(copy.id), { state: location.state });
     } catch (e) {
       toast.error("Failed to duplicate project", { description: (e as Error).message });
     }
@@ -134,10 +133,11 @@ export function FileMenu() {
   const handleDeleteProject = async () => {
     try {
       await deleteProject(project.dir());
+      if (isTauriDesktop()) return;
       forgetProjectBundle(project.id());
       navigate("/?dashboard=projects");
     } catch (e) {
-      toast.error("Failed to delete project", { description: (e as Error).message });
+      toast.error(isTauriDesktop() ? "Failed to remove project from the list" : "Failed to delete project", { description: (e as Error).message });
     }
   };
 
@@ -243,7 +243,7 @@ export function FileMenu() {
 
       <DropdownMenuGroup>
         <DropdownMenuItem onSelect={handleDeleteProject}>
-          Delete project
+          {isTauriDesktop() ? "Remove from List" : "Delete project"}
         </DropdownMenuItem>
       </DropdownMenuGroup>
     </>
@@ -264,9 +264,13 @@ export function FileRecentMenu() {
   );
 
   const handleOpen = async (record: ProjectRecord) => {
-    const found = await openProjectFromList(record);
-    if (!found) return;
-    navigate(projectRoute(projectKey(found)), { state: location.state });
+    try {
+      const found = await openProjectFromList(record);
+      if (!found || isTauriDesktop()) return;
+      navigate(projectRoute(projectKey(found)), { state: location.state });
+    } catch (error) {
+      toast.error("Failed to open project", { description: (error as Error).message });
+    }
   };
 
   return (

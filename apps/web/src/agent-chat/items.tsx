@@ -9,7 +9,7 @@ import { For, Show, createSignal } from "solid-js";
 
 import { Icon } from "@/components/ui/icon";
 
-import type { Item } from "@diffusionstudio/agent-chat";
+import type { Item } from "@orbital/agent-chat";
 
 import { AttachmentChip } from "./attachments";
 import { Markdown } from "./markdown";

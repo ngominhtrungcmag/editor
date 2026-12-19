@@ -10,7 +10,7 @@ vi.mock("./ipc", () => ({
   mainBridge: { call, handle: (channel: string, fn: (data: unknown) => void) => void handlers.set(channel, fn) },
 }));
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 async function load(desktop: boolean) {
   vi.resetModules();

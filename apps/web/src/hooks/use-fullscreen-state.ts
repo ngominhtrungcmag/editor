@@ -5,7 +5,7 @@
 import { createEffect, createResource, onCleanup, onMount } from "solid-js";
 
 import { mainBridge } from "@/lib/ipc";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 /**
  * Tracks the desktop window's fullscreen state and mirrors it onto

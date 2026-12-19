@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { Scene } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { Scene } from "@orbital/runtime";
 import { useProject } from "@/context/project";
 import { generateCaptions } from "@/engine/generate";
 import { useActiveScene, useSelection } from "@/engine/hooks";

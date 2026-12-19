@@ -10,7 +10,7 @@ import { createStore } from "solid-js/store";
 
 import { Button } from "@/components/ui/button";
 
-import type { PendingRequest, Question } from "@diffusionstudio/agent-chat";
+import type { PendingRequest, Question } from "@orbital/agent-chat";
 
 const OTHER = "__other__";
 

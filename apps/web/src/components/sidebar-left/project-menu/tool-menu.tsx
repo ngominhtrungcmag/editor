@@ -9,8 +9,8 @@ import {
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { usePromptInput } from "@/context/prompt-input";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { Tool, ToolType } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { Tool, ToolType } from "@orbital/runtime";
 
 export function ToolMenu() {
   const { setPromptInputOpen } = usePromptInput();

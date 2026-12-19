@@ -1,0 +1,157 @@
+{
+  "initial": ["root", {}, [
+    ["Stage", {"__source": "index.tsx:main"}, [
+      ["Scene", {"duration": 5, "__source": "index.tsx:3"}, [
+        ["Rect", {"x": 1, "fill": "red", "__source": "index.tsx:rect"}, []],
+        ["Group", {"__source": "index.tsx:local-runtime-binding"}, []],
+        ["Ellipse", {"__source": "index.tsx:local-rect"}, []],
+        ["Rect", {"id": "alias"}, []],
+        ["Rect", {"fill": "red", "__source": "nested/tile.jsx:tile"}, []],
+        ["Ellipse", {"__source": "nested/tile.jsx:tile-pair"}, []],
+        ["Text", {"x": 0, "__source": "index.tsx:label", "__loop": "index.tsx:9"}, [
+          "A",
+          " & ",
+          "red"
+        ]],
+        ["Text", {"x": 1, "__source": "index.tsx:label", "__loop": "index.tsx:9"}, [
+          "B",
+          " & ",
+          "red"
+        ]],
+        ["Rect", {"x": 11, "__source": "index.tsx:index", "__loop": "index.tsx:11"}, []],
+        ["Group", {"__source": "index.tsx:shown"}, [
+          ["Rect", {"__source": "index.tsx:nested-pin"}, []]
+        ]],
+        ["Html", {"__source": "index.tsx:17"}, [
+          ["div", {"directive": "local getter binding"}, [
+            ["svg", {}, [
+              ["defs", {}, [
+                ["clipPath", {"id": "clip"}, [
+                  ["path", {"d": "M 0 0"}, []]
+                ]]
+              ]],
+              ["rect", {"id": "svg-rect"}, []]
+            ]],
+            ["span", {"id": "inside"}, [
+              "visible"
+            ]],
+            ["span", {"id": "after"}, [
+              "3"
+            ]]
+          ]]
+        ]],
+        ["Group", {"__source": "index.tsx:outer-loop", "__loop": "index.tsx:26"}, [
+          ["Rect", {"__source": "index.tsx:inner-loop", "__loop": "index.tsx:28"}, []]
+        ]],
+        ["Html", {"__source": "index.tsx:30"}, [
+          ["svg", {}, [
+            ["svg:g", {"directive": "local getter binding", "id": "namespaced"}, []]
+          ]],
+          ["div", {"id": "reactive-props", "innerHTML": "<input>", "title": "red"}, []]
+        ]]
+      ]]
+    ]]
+  ]],
+  "updated": ["root", {}, [
+    ["Stage", {"__source": "index.tsx:main"}, [
+      ["Scene", {"duration": 5, "__source": "index.tsx:3"}, [
+        ["Rect", {"x": 12, "fill": "blue", "__source": "index.tsx:rect"}, []],
+        ["Group", {"__source": "index.tsx:local-runtime-binding"}, []],
+        ["Ellipse", {"__source": "index.tsx:local-rect"}, []],
+        ["Rect", {"id": "alias"}, []],
+        ["Rect", {"fill": "blue", "__source": "nested/tile.jsx:tile"}, []],
+        ["Ellipse", {"__source": "nested/tile.jsx:tile-pair"}, []],
+        ["Text", {"x": 0, "__source": "index.tsx:label", "__loop": "index.tsx:9"}, [
+          "A",
+          " & ",
+          "blue"
+        ]],
+        ["Text", {"x": 1, "__source": "index.tsx:label", "__loop": "index.tsx:9"}, [
+          "B",
+          " & ",
+          "blue"
+        ]],
+        ["Rect", {"x": 11, "__source": "index.tsx:index", "__loop": "index.tsx:11"}, []],
+        ["Ellipse", {"__source": "index.tsx:fallback"}, []],
+        ["Html", {"__source": "index.tsx:17"}, [
+          ["div", {"directive": "local getter binding"}, [
+            ["svg", {}, [
+              ["defs", {}, [
+                ["clipPath", {"id": "clip"}, [
+                  ["path", {"d": "M 0 0"}, []]
+                ]]
+              ]],
+              ["rect", {"id": "svg-rect"}, []]
+            ]],
+            "",
+            ["span", {"id": "after"}, [
+              "8"
+            ]]
+          ]]
+        ]],
+        ["Group", {"__source": "index.tsx:outer-loop", "__loop": "index.tsx:26"}, [
+          ["Rect", {"__source": "index.tsx:inner-loop", "__loop": "index.tsx:28"}, []]
+        ]],
+        ["Html", {"__source": "index.tsx:30"}, [
+          ["svg", {}, [
+            ["svg:g", {"directive": "local getter binding", "id": "namespaced"}, []]
+          ]],
+          ["div", {"id": "reactive-props", "innerHTML": "", "title": "blue"}, []]
+        ]]
+      ]]
+    ]]
+  ]],
+  "restored": ["root", {}, [
+    ["Stage", {"__source": "index.tsx:main"}, [
+      ["Scene", {"duration": 5, "__source": "index.tsx:3"}, [
+        ["Rect", {"x": 12, "fill": "blue", "__source": "index.tsx:rect"}, []],
+        ["Group", {"__source": "index.tsx:local-runtime-binding"}, []],
+        ["Ellipse", {"__source": "index.tsx:local-rect"}, []],
+        ["Rect", {"id": "alias"}, []],
+        ["Rect", {"fill": "blue", "__source": "nested/tile.jsx:tile"}, []],
+        ["Ellipse", {"__source": "nested/tile.jsx:tile-pair"}, []],
+        ["Text", {"x": 0, "__source": "index.tsx:label", "__loop": "index.tsx:9"}, [
+          "A",
+          " & ",
+          "blue"
+        ]],
+        ["Text", {"x": 1, "__source": "index.tsx:label", "__loop": "index.tsx:9"}, [
+          "B",
+          " & ",
+          "blue"
+        ]],
+        ["Rect", {"x": 11, "__source": "index.tsx:index", "__loop": "index.tsx:11"}, []],
+        ["Group", {"__source": "index.tsx:shown"}, [
+          ["Rect", {"__source": "index.tsx:nested-pin"}, []]
+        ]],
+        ["Html", {"__source": "index.tsx:17"}, [
+          ["div", {"directive": "local getter binding"}, [
+            ["svg", {}, [
+              ["defs", {}, [
+                ["clipPath", {"id": "clip"}, [
+                  ["path", {"d": "M 0 0"}, []]
+                ]]
+              ]],
+              ["rect", {"id": "svg-rect"}, []]
+            ]],
+            ["span", {"id": "inside"}, [
+              "visible"
+            ]],
+            ["span", {"id": "after"}, [
+              "8"
+            ]]
+          ]]
+        ]],
+        ["Group", {"__source": "index.tsx:outer-loop", "__loop": "index.tsx:26"}, [
+          ["Rect", {"__source": "index.tsx:inner-loop", "__loop": "index.tsx:28"}, []]
+        ]],
+        ["Html", {"__source": "index.tsx:30"}, [
+          ["svg", {}, [
+            ["svg:g", {"directive": "local getter binding", "id": "namespaced"}, []]
+          ]],
+          ["div", {"id": "reactive-props", "innerHTML": "<input>", "title": "blue"}, []]
+        ]]
+      ]]
+    ]]
+  ]]
+}

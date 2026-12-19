@@ -1,5 +1,5 @@
 {
-  "name": "@diffusionstudio/desktop",
+  "name": "@orbital/desktop",
   "private": true,
   "productName": "Orbital Studio",
   "version": "0.216.1-beta.1",
@@ -45,10 +45,10 @@
   "dependencies": {
     "@babel/core": "^7.29.7",
     "@babel/preset-typescript": "^7.27.1",
-    "@diffusionstudio/agent-chat": "*",
-    "@diffusionstudio/ai-providers": "*",
-    "@diffusionstudio/dapi": "*",
-    "@diffusionstudio/jsx": "*",
+    "@orbital/agent-chat": "*",
+    "@orbital/ai-providers": "*",
+    "@orbital/dapi": "*",
+    "@orbital/jsx": "*",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "babel-preset-solid": "^1.9.12",
     "esbuild": "^0.28.1",

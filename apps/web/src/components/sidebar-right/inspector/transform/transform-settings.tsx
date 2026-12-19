@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { Keyframe } from "@/components/ui/keyframe";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
+import { useTrait, useWorld } from "@orbital/koota-solid";
 import {
   Computed,
   Pivot,
@@ -25,7 +25,7 @@ import {
   isGroup,
   isScene,
   isSequence,
-} from "@diffusionstudio/runtime";
+} from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { syncKeyframe } from "@/engine/keyframes";
 import { RotateRow } from "./rotate-row";

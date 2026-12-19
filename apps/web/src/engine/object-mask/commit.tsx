@@ -2,17 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MASK_EXTENSION, assetName, encodeMaskFile } from '@diffusionstudio/assets';
-import { Effect as EffectElement, Mask } from '@diffusionstudio/reconciler';
-import { Cache, Effect, EffectType, FrameRate, Hidden, Library, getParentNode } from '@diffusionstudio/runtime';
-import { geometryOf } from '@diffusionstudio/sam2/models';
+import { MASK_EXTENSION, assetName, encodeMaskFile } from '@orbital/assets';
+import { Effect as EffectElement, Mask } from '@orbital/reconciler';
+import { Cache, Effect, EffectType, FrameRate, Hidden, Library, getParentNode } from '@orbital/runtime';
+import { geometryOf } from '@orbital/sam2/models';
 
 import { getDocumentEditor } from '../editor';
 import { getVideoRect } from './media';
 import { getTargetEffect } from './store';
 
 import type { Entity, World } from 'koota';
-import type { AssetLibrary, MaskFrame, MaskRecipe, VideoAsset } from '@diffusionstudio/assets';
+import type { AssetLibrary, MaskFrame, MaskRecipe, VideoAsset } from '@orbital/assets';
 import type { ObjectTrack } from './store';
 
 /** Where masks go in the library: a folder per video under this one. */

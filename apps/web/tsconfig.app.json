@@ -24,13 +24,12 @@
       "@/*": [
         "./src/*"
       ],
-      "@desktop/*": [
-        "../desktop/src/*"
+      "@desktop-host/*": [
+        "../../packages/desktop-host/src/*"
       ]
     }
   },
   "include": [
-    "src",
-    "../desktop/src/ipc-channels.ts"
+    "src"
   ]
 }

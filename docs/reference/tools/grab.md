@@ -5,8 +5,8 @@ Decode frames of a video file and write them as PNGs (local render, no credits).
 | | |
 | --- | --- |
 | MCP tool | `grab` |
-| CLI | `diffusion grab <path> [options]` |
-| CLI aliases | `diffusion sample` |
+| CLI | `orbital grab <path> [options]` |
+| CLI aliases | `orbital sample` |
 
 ## Input
 

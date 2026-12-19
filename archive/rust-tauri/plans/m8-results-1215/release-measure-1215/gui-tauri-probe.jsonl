@@ -1,0 +1,8 @@
+{"check": "fixture-proxy-guard", "proxy": "127.0.0.1:9", "mock_sidecar": true, "kernel_egress_probe": false}
+{"check": "loopback-roundtrip", "host": "127.0.0.1", "status": "passed"}
+{"check": "renderer-fixture-config", "shell": "tauri", "root": "/Users/ngominhtrung/sources/github/editor/apps/desktop-tauri/target/m8-resume-1215/release-candidate/source/apps/desktop-tauri/web", "proxy": "http://127.0.0.1:9"}
+{"check": "bundle", "shell": "tauri", "path": "/Users/ngominhtrung/sources/github/editor/apps/desktop-tauri/target/m8-resume-1215/release-candidate/mock.app", "bytes": 556445884, "arch": "arm64"}
+{"check": "dom-probe-evidence", "output": "/Users/ngominhtrung/sources/github/editor/apps/desktop-tauri/target/m8-resume-1215/release-measure-1215/benchmark-probe-7wbb_uaj", "profile": "/Users/ngominhtrung/sources/github/editor/apps/desktop-tauri/target/m8-resume-1215/release-candidate/source/m8-benchmark-profiles-benchmark-probe-7wbb_uaj/1"}
+{"check": "dom-dashboard", "dashboard": true, "route": "#/", "origin": "http://tauri.localhost", "isolated": true, "sharedBuffers": true}
+{"check": "dashboard-create-and-canvas"}
+{"check": "process-cleanup", "launch": 1, "surviving_children": 0}

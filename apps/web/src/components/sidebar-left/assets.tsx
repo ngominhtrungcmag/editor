@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { basename, dirname } from "@diffusionstudio/assets";
+import { basename, dirname } from "@orbital/assets";
 import { usePromptInput } from "@/context/prompt-input";
 import { restoreConfig } from "@/components/genai/saved-config";
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { useWorld } from "@orbital/koota-solid";
 import { SidebarTabs } from "@/agent-chat";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -41,12 +41,15 @@ import { clearRevealRequest, revealRequest } from "./reveal";
 import { FolderItem, handleFolderDrop, isAssetOrFolderDrag, ASSET_DRAG_TYPE, FOLDER_DRAG_TYPE } from "./folder-item";
 import { useLibrary } from "@/engine/library";
 import { useAssetSelection } from "@/engine/hooks";
+import { isTauriDesktop } from "@/projects/host";
+import { tauriProjectBusy, trackTauriOperation } from "@/projects/pending";
 import { droppedFiles, importClipboard, importFiles, insertAssetsAtPlayhead, insertAssetsAtStart, pickAndImport } from "@/engine/asset-actions";
 import { clipboardHasMedia, hasMedia, pastedMedia, readClipboardMedia } from "@/lib/clipboard";
+import { pasteInto } from "@/engine/input/shortcuts";
 import { isInputTarget } from "@/utils";
 import { useCommand } from "@/context/commands";
 
-import type { Asset, AssetLibrary } from "@diffusionstudio/assets";
+import type { Asset, AssetLibrary } from "@orbital/assets";
 
 /** The ancestors of a folder path, root excluded, nearest last. */
 /**
@@ -284,12 +287,15 @@ export function Assets() {
     if (!lib) return;
     const assets = selectedAssets();
     const folders = assetSelection.folders();
-    try {
+    const remove = async () => {
       if (assets.length) await lib.remove(assets);
       // A folder inside another selected folder is gone with it.
       for (const folder of folders) {
         if (lib.folders().has(folder)) await lib.deleteFolder(folder);
       }
+    };
+    try {
+      await (isTauriDesktop() ? trackTauriOperation(remove) : remove());
     } catch (e) {
       toast.error("Failed to delete", { description: (e as Error).message });
     }
@@ -373,7 +379,10 @@ export function Assets() {
 
   /** Media copied in another app, into the folder in view: from the menu. */
   const handlePaste = () => withLibrary(async (lib) => {
-    selectImported(await importClipboard(lib, await readClipboardMedia(), currentFolder()));
+    const media = await readClipboardMedia();
+    if (tauriProjectBusy() || library() !== lib) return;
+    const assets = await importClipboard(lib, media, currentFolder());
+    if (library() === lib) selectImported(assets);
   });
 
   /**
@@ -381,13 +390,21 @@ export function Assets() {
    * paste goes on to the stage, as it would with the panel out of focus.
    */
   const handlePasteEvent = (event: ClipboardEvent) => {
-    if (isInputTarget(event)) return;
-    const media = pastedMedia(event);
+    if (event.defaultPrevented || tauriProjectBusy() || isInputTarget(event)) return;
     const lib = library();
-    if (!hasMedia(media) || !lib) return;
+    if (!lib) return;
+    const media = pastedMedia(event);
+    if (!(media instanceof Promise) && !hasMedia(media)) return;
     event.preventDefault();
     event.stopPropagation();
-    importClipboard(lib, media, currentFolder()).then(selectImported);
+    const folder = currentFolder();
+    void (async () => {
+      const resolved = media instanceof Promise ? await media : media;
+      if (tauriProjectBusy() || library() !== lib) return;
+      if (!hasMedia(resolved)) return pasteInto(world, resolved);
+      const assets = await importClipboard(lib, resolved, folder);
+      if (library() === lib) selectImported(assets);
+    })();
   };
 
   const handleDrop = async (event: DragEvent) => {
@@ -583,7 +600,8 @@ export function Assets() {
     const lib = library();
     if (!created || !lib) return;
     try {
-      await lib.deleteFolder(folder);
+      const remove = () => lib.deleteFolder(folder);
+      await (isTauriDesktop() ? trackTauriOperation(remove) : remove());
     } catch (e) {
       toast.error("Failed to delete", { description: (e as Error).message });
     }
@@ -639,6 +657,7 @@ export function Assets() {
 
   return (
     <div
+      data-finder-assets
       on:drop={handleDrop}
       on:dragover={handleDragOver}
       on:dragenter={handleDragEnter}

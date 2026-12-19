@@ -5,7 +5,7 @@ The state of a job started with [`generate`](./generate.md): its status, progres
 | | |
 | --- | --- |
 | MCP tool | `job` |
-| CLI | `diffusion job <id>` |
+| CLI | `orbital job <id>` |
 
 ## Input
 
@@ -20,12 +20,12 @@ A job is `queued`, then `running`, then ends `succeeded`, `failed` or `canceled`
 
 The first call that sees the job succeed downloads its files to where [`generate`](./generate.md#where-the-files-go) was told and returns their paths in `assets`; later calls return the same paths without downloading again. A job whose files are in the open project's library already is never downloaded again: `assets` lists the files of it still there, so a lookup changes nothing. A job started with `generate` before the app restarted, with none of its files in the library, is saved to the default place: the open project's library, or the temp dir with none open.
 
-From a shell, `diffusion job` exits `1` once the job has failed or was canceled, and prints the job either way:
+From a shell, `orbital job` exits `1` once the job has failed or was canceled, and prints the job either way:
 
 ```bash
-id=$(diffusion generate flux-2-klein --prompt "A red fox at dawn" | jq -r .id)
+id=$(orbital generate flux-2-klein --prompt "A red fox at dawn" | jq -r .id)
 sleep 15
-diffusion job "$id" | jq '{status, etaRemainingSeconds, assets: [.assets[].path]}'
+orbital job "$id" | jq '{status, etaRemainingSeconds, assets: [.assets[].path]}'
 ```
 
 ## Local jobs
@@ -47,7 +47,7 @@ assets:
 ```
 
 ```bash
-diffusion job b22bbf6f-4c94-4a5b-a4c7-98c696706906 | jq .request
+orbital job b22bbf6f-4c94-4a5b-a4c7-98c696706906 | jq .request
 ```
 
 ## Output

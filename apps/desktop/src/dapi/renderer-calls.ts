@@ -4,10 +4,10 @@
 
 import { randomUUID } from "node:crypto";
 import { ipcMain } from "electron";
-import { DAPI_WIRE, DapiError } from "@diffusionstudio/dapi";
+import { DAPI_WIRE, DapiError } from "@orbital/dapi";
 
 import type { BrowserWindow } from "electron";
-import type { DapiCall, DapiCancel, DapiReply } from "@diffusionstudio/dapi";
+import type { DapiCall, DapiCancel, DapiReply } from "@orbital/dapi";
 
 type InFlight = {
   resolve(data: unknown): void;

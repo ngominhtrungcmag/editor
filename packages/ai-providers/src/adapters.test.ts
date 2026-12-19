@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { createProviderRegistry, type FetchLike } from "@diffusionstudio/ai-providers";
-import { defaultModel, findModel, providerCatalog } from "@diffusionstudio/ai-providers/catalog";
+import { createProviderRegistry, type FetchLike } from "@orbital/ai-providers";
+import { defaultModel, findModel, providerCatalog } from "@orbital/ai-providers/catalog";
 
 const googleModel = providerCatalog.google.models[0].id;
 const falModel = providerCatalog.fal.models[0].id;

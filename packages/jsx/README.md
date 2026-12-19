@@ -1,4 +1,4 @@
-# @diffusionstudio/jsx
+# @orbital/jsx
 
 The editor supplies the runtime when a project is mounted, so this package is
 needed for **types and tooling** — IntelliSense and `tsc --noEmit`. It carries

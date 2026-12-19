@@ -5,7 +5,7 @@ Transcribe the speech in a video or audio file and write the timed transcript to
 | | |
 | --- | --- |
 | MCP tool | `transcribe` |
-| CLI | `diffusion transcribe <path>` |
+| CLI | `orbital transcribe <path>` |
 
 ## Input
 

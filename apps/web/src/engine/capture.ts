@@ -20,18 +20,18 @@
  * is any `src` of it resolved.
  */
 
-import { mount } from '@diffusionstudio/reconciler';
+import { mount } from '@orbital/reconciler';
 import {
 	FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
 	RenderSurface, Root, Source,
 	createRuntimeWorld, disposeDecoders, getParentNode, removeChild, resetCamera,
 	childrenOf,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { loadProjectBundle } from '@/lib/db';
-import { compileProject, isDesktop } from '@/projects';
+import { compileProject, isDesktop, isTauriDesktop } from '@/projects';
 
-import type { RuntimeMode } from '@diffusionstudio/runtime';
+import type { RuntimeMode } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 export interface CaptureOptions {
@@ -51,7 +51,9 @@ export interface CaptureOptions {
  * remembered bundle answers off the desktop, where there is no compiler.
  */
 async function bundleFor(source: World, dir?: string): Promise<string> {
-	if (dir && isDesktop()) {
+	const tauri = isTauriDesktop();
+	if (tauri && !dir) throw new Error('The project folder is required to render on Tauri.');
+	if (dir && (tauri || isDesktop())) {
 		const result = await compileProject(dir);
 		if (!result.ok) throw new Error(result.error);
 		return result.code;

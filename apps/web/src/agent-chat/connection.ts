@@ -7,8 +7,8 @@
 // URL, which a sandbox will hand out later. The client re-resolves on every
 // reconnect, so a host that came back on another port is found again.
 
-import { AgentChatClient } from "@diffusionstudio/agent-chat";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { AgentChatClient } from "@orbital/agent-chat";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
 
 const configuredUrl = (): string | null => (import.meta.env.VITE_AGENT_CHAT_URL as string | undefined) || null;

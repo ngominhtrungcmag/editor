@@ -8,8 +8,39 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/context/auth";
 import { useAvatar } from "@/hooks/use-avatar";
+import { useFullscreenState } from "@/hooks/use-fullscreen-state";
 import { cx } from "@/lib/cva";
 import { planName } from "@/lib/checkout";
+import { isWindowsDesktop } from "@/projects";
+import { Separator } from "@/components/ui/separator";
+
+export function DashboardShell(props: {
+  settingsNav: boolean;
+  sidebar: JSX.Element;
+  children: JSX.Element;
+}) {
+  const isFullscreen = useFullscreenState();
+
+  return (
+    <div class="flex h-screen w-full min-h-0 flex-row overflow-hidden bg-sidebar">
+      <aside class="relative flex min-h-0 w-69 shrink-0 flex-col">
+        <Show when={!!window.desktop && !isFullscreen()}>
+          <div class="absolute inset-x-0 top-0 h-10 z-20" style="-webkit-app-region: drag;" />
+        </Show>
+        <Show when={!isWindowsDesktop()} fallback={<DashboardSidebarTitleBar />}>
+          <Show when={!props.settingsNav} fallback={<DashboardSidebarTopSpacer />}>
+            <DashboardSidebarHeader />
+          </Show>
+        </Show>
+        {props.sidebar}
+      </aside>
+      <Separator orientation="vertical" class="bg-border-strong" />
+      <section class="flex min-h-0 flex-1 flex-col bg-overlay-soft">
+        {props.children}
+      </section>
+    </div>
+  );
+}
 
 type DashboardSidebarItemProps = {
   icon: string;
@@ -24,8 +55,9 @@ export function DashboardSidebarItem(props: DashboardSidebarItemProps) {
     <button
       type="button"
       onClick={props.onClick}
+      aria-current={props.active ? "page" : undefined}
       class={cx(
-        "my-0.5 flex h-7 w-full shrink-0 items-center gap-1 rounded-md pl-0 pr-1 hover:bg-accent",
+        "my-0.5 flex h-7 w-full shrink-0 items-center gap-1 rounded-md pl-0 pr-1 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         props.class,
       )}
       classList={{ "bg-accent": props.active }}
@@ -53,7 +85,7 @@ export function DashboardSidebarHeader() {
     // Extra top padding on the macOS desktop build clears the traffic lights
     // (hiddenInset title bar), except in fullscreen where they are gone.
     <div class="flex flex-col items-start gap-3 p-4 [[data-platform=darwin]:not([data-fullscreen=true])_&]:pt-14">
-      <Icon name="diffusion-logo-large" class="text-muted-foreground" />
+      <Icon name="orbital-logo-large" class="text-muted-foreground" />
       <div class="flex w-full flex-col items-start gap-1 text-muted-foreground">
         <p class="w-full text-2xl leading-5 font-450 text-muted-foreground">
           Orbital Studio
@@ -75,7 +107,7 @@ export function DashboardSidebarHeader() {
 export function DashboardSidebarTitleBar() {
   return (
     <div class="flex h-10 shrink-0 items-center gap-2 pl-3 pr-4">
-      <Icon name="diffusion-logo" class="shrink-0 text-muted-foreground" />
+      <Icon name="orbital-logo" class="shrink-0 text-muted-foreground" />
       <p class="min-w-0 flex-1 truncate text-xs font-450 text-muted-foreground">Orbital Studio</p>
       <p class="shrink-0 text-xxs text-muted-foreground">v{APP_VERSION}</p>
     </div>
@@ -151,6 +183,7 @@ export function DashboardSidebarSection(props: DashboardSidebarSectionProps) {
 }
 
 type DashboardSidebarUserProps = {
+  localOnly?: boolean;
   onClick: () => void;
 };
 
@@ -158,11 +191,12 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
   const auth = useAuth();
 
   const displayName = () => {
+    if (props.localOnly) return "Settings";
     const user = auth.user();
     return user?.user_metadata?.full_name || user?.email || "User";
   };
 
-  const planLabel = () => `${planName(auth.plan())} Plan`;
+  const planLabel = () => props.localOnly ? "Signed out" : `${planName(auth.plan())} Plan`;
 
   const initial = () => displayName().charAt(0).toUpperCase();
   const avatarUrl = useAvatar();
@@ -172,13 +206,13 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
       <button
         type="button"
         onClick={props.onClick}
-        class="flex w-full items-center gap-2 rounded-md p-2 text-left hover:bg-accent"
+        class="flex w-full items-center gap-2 rounded-md p-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <Show
-          when={avatarUrl()}
+          when={!props.localOnly && avatarUrl()}
           fallback={
-            <div class="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs text-foreground">
-              {initial()}
+            <div aria-hidden={props.localOnly ? "true" : undefined} class="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs text-foreground">
+              {props.localOnly ? <Icon name="user" /> : initial()}
             </div>
           }
         >
@@ -194,7 +228,7 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
           <span class="truncate text-xs font-450 text-foreground">
             {displayName()}
           </span>
-          <Show when={!byokOnly()}>
+          <Show when={props.localOnly || !byokOnly()}>
             <span class="truncate text-xxs text-muted-foreground">
               {planLabel()}
             </span>

@@ -14,7 +14,7 @@ import { SequenceDecoder } from './sequence';
 
 import type { Entity, World } from 'koota';
 import type { KeyframeIndex } from './keyframe-index';
-import type { VideoAsset } from '@diffusionstudio/assets';
+import type { VideoAsset } from '@orbital/assets';
 
 
 export type VideoBufferMode = 'discarded' | 'idle' | 'alive';
@@ -686,33 +686,38 @@ export class VideoExporter {
  */
 export type VideoDecoderInstance = VideoBuffer | VideoExporter | SequenceDecoder | MaskDecoder;
 
-const videoTrackCache = new Map<string, Promise<InputVideoTrack | null>>();
+let videoTrackCache = new WeakMap<VideoAsset['handle'], Promise<InputVideoTrack | null>>();
 
 export function clearVideoTrackCache() {
-	videoTrackCache.clear();
+	videoTrackCache = new WeakMap();
 }
 
 export function getVideoTrack(source: VideoAsset) {
-	let promise = videoTrackCache.get(source.id);
-	if (promise) {
-		return promise;
-	}
+	const { handle } = source;
+	const cached = videoTrackCache.get(handle);
+	if (cached) return cached;
 
-	promise = (async () => {
+	const promise = (async () => {
+		const blob = await getAssetFile(source);
+		const input = new Input({
+			formats: ALL_FORMATS,
+			source: new BlobSource(blob),
+		});
+		let track: InputVideoTrack | null = null;
 		try {
-			const blob = await getAssetFile(source);
-			const input = new Input({
-				formats: ALL_FORMATS,
-				source: new BlobSource(blob)
-			});
-			return await input.getPrimaryVideoTrack();
-		} catch {
-			videoTrackCache.delete(source.id);
-			return null;
+			track = await input.getPrimaryVideoTrack();
+			return track;
+		} finally {
+			if (!track) input.dispose();
 		}
-	})();
+	})().catch(() => {
+		if (videoTrackCache.get(handle) === promise) {
+			videoTrackCache.delete(handle);
+		}
+		return null;
+	});
 
-	videoTrackCache.set(source.id, promise);
+	videoTrackCache.set(handle, promise);
 	return promise;
 }
 

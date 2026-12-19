@@ -5,7 +5,7 @@ Capture the entire application window as a PNG — the full UI as the user sees 
 | | |
 | --- | --- |
 | MCP tool | `screenshot` |
-| CLI | `diffusion screenshot [options]` |
+| CLI | `orbital screenshot [options]` |
 
 ## Input
 

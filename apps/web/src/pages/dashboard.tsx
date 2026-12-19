@@ -17,22 +17,19 @@ import { DashboardAgentsView } from "@/components/dashboard/agents-view";
 import { DashboardMcpView } from "@/components/dashboard/mcp-view";
 import { DashboardProjectsView } from "@/components/dashboard/projects-view";
 import { DashboardSettingsView } from "@/components/dashboard/settings-view";
+import { DashboardSignInRequired } from "@/components/dashboard/tauri-guest";
 import {
+  DashboardShell,
   DashboardSidebarConnectCard,
-  DashboardSidebarHeader,
   DashboardSidebarItem,
   DashboardSidebarNav,
   DashboardSidebarSection,
-  DashboardSidebarTitleBar,
-  DashboardSidebarTopSpacer,
   DashboardSidebarUser,
 } from "@/components/dashboard/sidebar";
-import { Separator } from "@/components/ui/separator";
-import { useFullscreenState } from "@/hooks/use-fullscreen-state";
 import { connectedAgents, fetchMcpStatus } from "@/lib/mcp";
+import { tauriGuestDashboardView } from "@/lib/tauri-desktop";
 import {
   isDesktop,
-  isWindowsDesktop,
   listCollections,
   projectsRevision,
   type CollectionRecord,
@@ -72,16 +69,21 @@ function parseView(value: string | string[] | undefined): DashboardView {
   return DASHBOARD_VIEWS.find((v) => v === raw) ?? "home";
 }
 
-function isSettingsView(view: DashboardView): boolean {
-  return SETTINGS_VIEWS.includes(view);
+function isSettingsView(view: DashboardView | null): boolean {
+  return view === null || SETTINGS_VIEWS.includes(view);
 }
 
-export function DashboardPage() {
+export function DashboardPage(props: { localOnly?: boolean }) {
   const [params, setParams] = useSearchParams();
-  const isFullscreen = useFullscreenState();
 
-  const view = (): DashboardView => parseView(params.dashboard);
-  const setView = (next: DashboardView) => setParams({ dashboard: next, collection: undefined }, { replace: true });
+  // A cold link can open General, but access to the vault or MCP settings
+  // requires deliberate navigation in this dashboard session.
+  const [requestedView, setRequestedView] = createSignal<DashboardView>();
+  const view = () => props.localOnly ? tauriGuestDashboardView(params.dashboard, requestedView() === "mcp") : parseView(params.dashboard);
+  const setView = (next: DashboardView) => {
+    setRequestedView(next);
+    setParams({ dashboard: next, collection: undefined }, { replace: true });
+  };
 
   // The projects view lists one collection's projects when the URL names it.
   const [collections] = createResource(projectsRevision, () => listCollections(), { initialValue: [] });
@@ -94,13 +96,13 @@ export function DashboardPage() {
 
   const projectScope = createMemo((): ProjectScope => {
     if (view() === "drafts") return { kind: "drafts" };
-    const collection = collections().find((c) => c.id === collectionId());
+    const collection = (collections.error ? [] : collections()).find((c) => c.id === collectionId());
     return collection ? { kind: "collection", collection } : { kind: "all" };
   });
 
   // A collection deleted (or never there) leaves the URL naming nothing: back to all.
   createEffect(() => {
-    if (collections.loading || !collectionId()) return;
+    if (collections.loading || collections.error || !collectionId() || (props.localOnly && view() !== "projects")) return;
     if (!collections().some((c) => c.id === collectionId())) setView("projects");
   });
 
@@ -116,16 +118,18 @@ export function DashboardPage() {
 
   const openProfile = () => {
     setSettingsNavOpen(true);
-    setView("account");
+    setView(props.localOnly ? "settings" : "account");
   };
   const openAgentSetup = () => {
     setSettingsNavOpen(true);
     setView("mcp");
   };
 
-  onMount(() => fetchMcpStatus().catch(() => { }));
+  onMount(() => {
+    if (!props.localOnly) void fetchMcpStatus().catch(() => {});
+  });
 
-  const showConnectCard = () => isDesktop() && connectedAgents() === 0;
+  const showConnectCard = () => props.localOnly || (isDesktop() && connectedAgents() === 0);
 
   const backToDashboard = () => {
     setSettingsNavOpen(false);
@@ -133,16 +137,8 @@ export function DashboardPage() {
   };
 
   return (
-    <div class="flex h-screen w-full min-h-0 flex-row overflow-hidden bg-sidebar">
-      <aside class="relative flex min-h-0 w-69 shrink-0 flex-col">
-        <Show when={!!window.desktop && !isFullscreen()}>
-          <div class="absolute inset-x-0 top-0 h-10 z-20" style="-webkit-app-region: drag;" />
-        </Show>
-        <Show when={!isWindowsDesktop()} fallback={<DashboardSidebarTitleBar />}>
-          <Show when={!settingsNavOpen()} fallback={<DashboardSidebarTopSpacer />}>
-            <DashboardSidebarHeader />
-          </Show>
-        </Show>
+    <DashboardShell settingsNav={settingsNavOpen()} sidebar={
+      <>
         <DashboardSidebarNav
           footer={
             <Show when={!settingsNavOpen() && showConnectCard()}>
@@ -161,7 +157,7 @@ export function DashboardPage() {
                   <DashboardSidebarItem active={projectScope().kind === "all" && view() === "projects"} onClick={() => setView("projects")} icon="view-grid" label="All" />
                   <DashboardSidebarItem active={view() === "drafts"} onClick={() => setView("drafts")} icon="navigation.folder" label="Drafts" />
                   <DashboardSidebarCollections
-                    collections={collections()}
+                    collections={collections.error ? [] : collections()}
                     activeId={view() === "projects" ? collectionId() : null}
                     onOpen={openCollection}
                   />
@@ -188,16 +184,19 @@ export function DashboardPage() {
           </Show>
         </DashboardSidebarNav>
         <Show when={!settingsNavOpen()}>
-          <DashboardSidebarUser onClick={openProfile} />
+          <DashboardSidebarUser localOnly={props.localOnly} onClick={openProfile} />
         </Show>
-      </aside>
-
-      <Separator orientation="vertical" class="bg-border-strong" />
-
-      <section class="flex min-h-0 flex-1 flex-col bg-overlay-soft">
+      </>
+    }>
         <Switch>
+          <Match when={view() === null}>
+            <DashboardSignInRequired onOpenProjects={() => {
+              setSettingsNavOpen(false);
+              setView("projects");
+            }} />
+          </Match>
           <Match when={view() === "home"}>
-            <DashboardHomeView />
+            <DashboardHomeView localOnly={props.localOnly} />
           </Match>
           <Match when={view() === "projects" || view() === "drafts"}>
             <DashboardProjectsView scope={projectScope()} />
@@ -212,20 +211,19 @@ export function DashboardPage() {
             <DashboardAccountView />
           </Match>
           <Match when={view() === "settings"}>
-            <DashboardSettingsView />
+            <DashboardSettingsView providersRequested={requestedView() === "settings"} />
           </Match>
           <Match when={view() === "agents"}>
             <DashboardAgentsView />
           </Match>
           <Match when={view() === "mcp"}>
-            <DashboardMcpView />
+            <DashboardMcpView localOnly={props.localOnly} />
           </Match>
           <Match when={view() === "help"}>
             <DashboardHelpView />
           </Match>
         </Switch>
         <DashboardGetDesktopApp />
-      </section>
-    </div>
+    </DashboardShell>
   );
 }

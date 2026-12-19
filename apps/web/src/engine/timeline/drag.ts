@@ -26,7 +26,7 @@ import {
 	findClosestParentGeometry,
 	framesToSeconds,
 	store,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { Not, Or } from 'koota';
 
 import { clamp } from '@/utils';

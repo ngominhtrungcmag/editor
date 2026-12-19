@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { byokCatalog } from "@diffusionstudio/dapi";
+import { byokCatalog } from "@orbital/dapi";
 import { describe, expect, it } from "vitest";
 
 import { byokVoiceDefault, byokVoiceModels, byokVoiceOptions, byokVoiceSubmit } from "./byok-voice";

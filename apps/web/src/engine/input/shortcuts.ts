@@ -33,11 +33,12 @@ import {
 	store,
 	togglePlayback,
 	childrenOf, isNodeEntity,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { Or } from 'koota';
 
 import { claimClipboard, hasMedia, readClipboardMedia } from '@/lib/clipboard';
 import { pasteClipboardMedia } from '../asset-actions';
+import { tauriProjectBusy } from '@/projects/pending';
 import { zoomBy, zoomTo, zoomToFit, zoomToSelection } from '../camera';
 import { applyMasks, applySelectionAsMask, cancelMask } from '../mask';
 import { getDocumentEditor } from '../editor';
@@ -52,7 +53,7 @@ import { editTransform } from './interactions';
 
 import type { ClipboardMedia } from '@/lib/clipboard';
 import type { TransformWrite } from './interactions';
-import type { CameraMatrix } from '@diffusionstudio/runtime';
+import type { CameraMatrix } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 type Shortcut = {
@@ -108,7 +109,7 @@ export function cutSelection(world: World): void {
  * `pasteInto`. ⌘V pastes from its paste event instead (see the engine).
  */
 export async function pasteSelection(world: World): Promise<void> {
-	await pasteInto(world, await readClipboardMedia());
+	await pasteInto(world, readClipboardMedia());
 }
 
 /**
@@ -121,7 +122,13 @@ export async function pasteSelection(world: World): Promise<void> {
  * files from the Finder) is pasted instead: imported into the library, then
  * inserted into the same parent, or a new scene when there is none.
  */
-export async function pasteInto(world: World, media: ClipboardMedia): Promise<void> {
+export async function pasteInto(world: World, media: ClipboardMedia | Promise<ClipboardMedia>): Promise<void> {
+	if (media instanceof Promise) {
+		const library = world.get(Library);
+		media = await media;
+		if (tauriProjectBusy() || world.get(Library) !== library) return;
+	}
+
 	const [selected] = world.query(Selected);
 
 	if (selected === undefined) {
@@ -511,6 +518,34 @@ const maskStrokeToUndo = (world: World): boolean => {
 	return objectMaskTool(world) && track?.status === 'seeded' && track.strokes.length > 0;
 };
 
+export function undoCanvasShortcut(world: World): void {
+	if (maskStrokeToUndo(world)) undoMaskStroke(world);
+	else undoEdit(world);
+}
+
+const zoomIn = zoom(ZOOM_STEP);
+const zoomOut = zoom(1 / ZOOM_STEP);
+
+/** Consume these chords before WebKit can replay an unhandled key to the native menu. */
+export function handleTauriCanvasKeyDown(world: World, event: KeyboardEvent): boolean {
+	const key = event.key.toLowerCase();
+	if (event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey
+		&& ['Equal', 'Minus', 'Digit0'].includes(event.code)) return true;
+
+	const action = key === 'z' ? (event.shiftKey ? redoEdit : undoCanvasShortcut)
+		: key === '=' || key === '+' ? zoomIn
+		: key === '-' ? zoomOut
+		: key === '0' ? zoomActualSize
+		: undefined;
+	if (!action) return false;
+
+	if (event.metaKey && !event.ctrlKey && !event.altKey && !event.defaultPrevented) {
+		event.preventDefault();
+		if (!event.repeat && !event.isComposing && !tauriProjectBusy()) action(world);
+	}
+	return true;
+}
+
 const maskTool = (world: World): boolean => world.get(Tool)?.value === ToolType.MASK;
 
 /** Enter on a lone selected path edits its vertices, where it would otherwise step into children. */
@@ -545,9 +580,9 @@ const PRESSED_SHORTCUTS: readonly Shortcut[] = [
 	{ keys: ['x', 'mod'], action: cutSelection },
 	{ keys: ['h', 'mod', 'shift'], action: toggleSelectionHidden },
 	{ keys: ['a', 'mod'], action: selectAll },
-	{ keys: ['=', 'mod'], action: zoom(ZOOM_STEP) },
-	{ keys: ['+', 'mod'], action: zoom(ZOOM_STEP) },
-	{ keys: ['-', 'mod'], action: zoom(1 / ZOOM_STEP) },
+	{ keys: ['=', 'mod'], action: zoomIn },
+	{ keys: ['+', 'mod'], action: zoomIn },
+	{ keys: ['-', 'mod'], action: zoomOut },
 	{ keys: ['0', 'mod'], action: zoomActualSize },
 	{ keys: ['1', 'mod'], action: zoomToFit },
 	{ keys: ['2', 'mod'], action: zoomToSelection },

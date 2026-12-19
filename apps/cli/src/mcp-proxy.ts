@@ -10,8 +10,8 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_URL } from "@diffusionstudio/dapi";
-import { supportsByokSocket, validateByokSocket } from "@diffusionstudio/dapi/byok-socket";
+import { MCP_URL } from "@orbital/dapi";
+import { supportsByokSocket, validateByokSocket } from "@orbital/dapi/byok-socket";
 import { APP_NAME, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
 import { byokSocketPath, isByokCall, socketAppears, socketTransport } from "./byok-client";
 

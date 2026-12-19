@@ -40,6 +40,8 @@ export interface ProjectFS {
 	write(path: string, data: Blob): Promise<void>;
 	/** Removes a file or directory inside the project; missing is fine. */
 	remove(path: string): Promise<void>;
+	/** Keep library records until the host confirms removal. */
+	readonly requireRemoveSuccess?: boolean;
 	/**
 	 * Where a path really is, symlinks resolved; null when it does not exist.
 	 * Optional: a host that has no such notion (a browser) leaves it out, and

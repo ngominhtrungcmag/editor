@@ -10,7 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@desktop": fileURLToPath(new URL("../desktop/src", import.meta.url)),
+      "@desktop-host": fileURLToPath(new URL("../../packages/desktop-host/src", import.meta.url)),
     },
   },
 });

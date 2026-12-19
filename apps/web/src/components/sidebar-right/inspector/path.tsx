@@ -23,8 +23,8 @@ import {
   ContextMenuContent,
   ContextMenuItem,
 } from "@/components/ui/context-menu";
-import { useWorld } from "@diffusionstudio/koota-solid";
-import { Computed } from "@diffusionstudio/runtime";
+import { useWorld } from "@orbital/koota-solid";
+import { Computed } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { syncKeyframe } from "@/engine/keyframes";
 import { createStoredSignal } from "@/lib/store";

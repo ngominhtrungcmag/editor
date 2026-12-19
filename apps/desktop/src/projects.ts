@@ -10,7 +10,7 @@ import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:f
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { nanoid } from "nanoid";
-import { MCP_URL } from "@diffusionstudio/dapi";
+import { MCP_URL } from "@orbital/dapi";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import type { PluginItem, TransformOptions } from "@babel/core";
@@ -24,20 +24,22 @@ import { MAIN_CHANNELS } from "./main-channels";
 import { applyEdits, editLabel, stampProject } from "./edit";
 import { migrateGenerations } from "./legacy-generations";
 import { canonicalizeTagsPlugin, inspectPlugin, sourcePlugin } from "./source";
-import type { CompileResult, FsEntry, FsStat, ProjectInfo, SourceEdit, WriteResult } from "./main-channels";
+import type { CompileResult, FsEntry, FsStat, MissingProjectChoice, ProjectInfo, SaveAction, SourceEdit, WriteResult } from "./main-channels";
 import type { SourceContext } from "./edit";
+
+export type { MissingProjectChoice, SaveAction } from "./main-channels";
 
 /** Entry points looked up in a project folder, in order of preference. */
 export const ENTRY_FILES = ["index.tsx", "index.ts", "index.jsx", "index.js"];
 
 /** The module compiled project code imports its JSX runtime from. */
-const RUNTIME_MODULE = "@diffusionstudio/jsx";
+const RUNTIME_MODULE = "@orbital/jsx";
 
 /**
  * Imports left for the renderer to resolve against its own module instances
  * (one solid-js reactive graph, one JSX host).
  */
-const EXTERNAL = ["solid-js", "solid-js/*", RUNTIME_MODULE];
+const EXTERNAL = ["solid-js", "solid-js/*", RUNTIME_MODULE, "@diffusionstudio/jsx"];
 
 const BUILD_OPTIONS: BuildOptions = {
   bundle: true,
@@ -215,9 +217,6 @@ async function saveProblem(dir: string, target: string): Promise<string | null> 
   if (isDraft(target)) return "Choose a folder outside the drafts folder.";
   return null;
 }
-
-/** What the save picker is asked for: saving a draft, or moving a saved project. */
-export type SaveAction = "save" | "move";
 
 /**
  * Asks where to save the draft in `dir`, or where to move the project there:
@@ -471,9 +470,6 @@ export async function findMovedProject(dir: string, id: string): Promise<Project
   }
   return null;
 }
-
-/** What the user wants done about a project whose folder can't be found. */
-export type MissingProjectChoice = "locate" | "remove" | "cancel";
 
 /** Tells the user the project's folder is gone, and asks what to do about it. */
 export async function askAboutMissingProject(

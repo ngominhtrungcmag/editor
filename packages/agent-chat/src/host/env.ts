@@ -10,9 +10,10 @@
 import { execFile, spawn } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 import type { ChildProcess } from "node:child_process";
+import type { UserInfo } from "node:os";
 
 export type HostEnv = {
   /** Hydrated environment for children: login-shell PATH, no ELECTRON_* / NODE_OPTIONS. */
@@ -22,6 +23,7 @@ export type HostEnv = {
 };
 
 const SHELL_TIMEOUT_MS = 5000;
+const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 const IS_WINDOWS = process.platform === "win32";
 
 /** Variables the app's own process carries that a user's CLI must not inherit. */
@@ -52,16 +54,22 @@ function candidateShells(): string[] {
 }
 
 /** The login shell's PATH, or null when no shell answered in time. */
-function loginShellPath(shell: string): Promise<string | null> {
+function loginShellPath(shell: string, acpEnv?: Record<string, string>): Promise<string | null> {
   return new Promise((resolvePath) => {
     const child = execFile(
       shell,
-      ["-ilc", "printf __S__; printenv PATH; printf __E__"],
-      { timeout: SHELL_TIMEOUT_MS, encoding: "utf8", env: process.env, windowsHide: true },
+      ["-ilc", acpEnv ? "command printf '__S__%s__E__' \"$PATH\"" : "printf __S__; printenv PATH; printf __E__"],
+      {
+        timeout: SHELL_TIMEOUT_MS,
+        encoding: "utf8",
+        env: acpEnv ?? process.env,
+        windowsHide: true,
+        ...(acpEnv && { cwd: "/", killSignal: "SIGKILL", maxBuffer: 64 * 1024 }),
+      },
       (error, stdout) => {
         if (error) return resolvePath(null);
         const match = /__S__([\s\S]*?)__E__/.exec(stdout);
-        const path = match?.[1]?.trim();
+        const path = acpEnv ? match?.[1] : match?.[1]?.trim();
         resolvePath(path ? path : null);
       },
     );
@@ -98,9 +106,30 @@ export async function hydrateEnv(): Promise<HostEnv> {
         break;
       }
     }
-    if (!env.PATH) env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+    if (!env.PATH) env.PATH = SYSTEM_PATH;
   }
   return { env, extraDirs: knownDirs() };
+}
+
+/** Discover ACP executables without inheriting the app environment or searching the project cwd. */
+export async function hydrateAcpEnv(): Promise<HostEnv> {
+  let account: UserInfo<string> | undefined;
+  try {
+    account = userInfo();
+  } catch {
+    // The system defaults also work without a passwd entry.
+  }
+  const home = account?.homedir;
+  const env = { HOME: home && isAbsolute(home) ? home : "/", PATH: IS_WINDOWS ? "" : SYSTEM_PATH };
+  let loginPath: string | null = null;
+  if (!IS_WINDOWS) {
+    const shells = ["/bin/zsh", "/bin/bash"];
+    const preferred = account?.shell;
+    const shell = preferred && shells.includes(preferred) && existsSync(preferred) ? preferred : shells.find(existsSync);
+    if (shell) loginPath = await loginShellPath(shell, env);
+  }
+  const dirs = loginPath?.split(delimiter).filter((dir) => isAbsolute(dir) && !dir.includes("\0"));
+  return { env: { ...env, PATH: dirs?.length ? [...new Set(dirs)].join(delimiter) : env.PATH }, extraDirs: [] };
 }
 
 /** The env without hydration: for tests and for a host that has not finished starting. */

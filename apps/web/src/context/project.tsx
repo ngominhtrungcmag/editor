@@ -13,7 +13,8 @@
 import { createContext, createMemo, createSignal, onCleanup, onMount, useContext, type Accessor, type JSX } from 'solid-js';
 import { toast } from 'somoto';
 
-import { moveProject, pickSaveLocation, refreshProject, renameProject, saveProject } from '@/projects';
+import { isTauriDesktop, moveProject, pickSaveLocation, refreshProject, renameProject, saveProject } from '@/projects';
+import { trackTauriOperation, withTauriProjectTransition } from '@/projects/pending';
 
 import type { ProjectInfo } from '@/projects';
 
@@ -67,7 +68,9 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	const draft = createMemo(() => !!info().draft);
 
 	const rename = async (displayName: string): Promise<void> => {
-		setInfo(await renameProject(dir(), displayName));
+		const rename = async () => { setInfo(await renameProject(dir(), displayName)); };
+		if (isTauriDesktop()) await trackTauriOperation(rename);
+		else await rename();
 	};
 
 	const refresh = async (): Promise<void> => {
@@ -78,20 +81,22 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	const save = async (): Promise<boolean> => {
 		if (!draft() || saving) return false;
 		saving = true;
-		try {
+		const tauri = isTauriDesktop();
+		const saveDraft = async () => {
 			const from = info().dir;
-			// Asked before anything lets go: the user can still cancel, and the
-			// editor keeps working behind the picker meanwhile.
 			const target = await pickSaveLocation(from, info().displayName);
 			if (!target) return false;
 
-			setMoving(true);
+			if (!tauri) setMoving(true);
 			try {
 				setInfo(await saveProject(from, target));
 			} finally {
-				setMoving(false);
+				if (!tauri) setMoving(false);
 			}
 			return true;
+		};
+		try {
+			return await (tauri ? withTauriProjectTransition(saveDraft) : saveDraft());
 		} finally {
 			saving = false;
 		}
@@ -100,18 +105,22 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	const move = async (): Promise<boolean> => {
 		if (draft() || saving) return false;
 		saving = true;
-		try {
+		const tauri = isTauriDesktop();
+		const moveFolder = async () => {
 			const from = info().dir;
 			const target = await pickSaveLocation(from, info().name, 'move');
 			if (!target) return false;
 
-			setMoving(true);
+			if (!tauri) setMoving(true);
 			try {
 				setInfo(await moveProject(from, target));
 			} finally {
-				setMoving(false);
+				if (!tauri) setMoving(false);
 			}
 			return true;
+		};
+		try {
+			return await (tauri ? withTauriProjectTransition(moveFolder) : moveFolder());
 		} finally {
 			saving = false;
 		}

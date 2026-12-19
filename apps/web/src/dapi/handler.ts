@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { Accessor } from "solid-js";
-import type { ByokImportRequest, ByokImportedFile, ByokTarget, ToolArgs, ToolName, ToolResult } from "@diffusionstudio/dapi";
+import type { ByokImportRequest, ByokImportedFile, ByokTarget, ToolArgs, ToolName, ToolResult } from "@orbital/dapi";
 import type { EditorSession } from "./session";
 
 /**

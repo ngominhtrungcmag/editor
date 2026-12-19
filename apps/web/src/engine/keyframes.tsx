@@ -13,7 +13,7 @@
  * (`AnimatableProperty`), the way a track in the file is.
  */
 
-import { Keyframe as KeyframeElement, KeyframeTrack as KeyframeTrackElement, trackPropertyPath } from "@diffusionstudio/reconciler";
+import { Keyframe as KeyframeElement, KeyframeTrack as KeyframeTrackElement, trackPropertyPath } from "@orbital/reconciler";
 import {
   Cache,
   Keyframe,
@@ -30,9 +30,9 @@ import {
   Paint,
   PaintType,
 	childrenOf,
-} from "@diffusionstudio/runtime";
+} from "@orbital/runtime";
 
-import type { AnimatableProperty } from "@diffusionstudio/jsx";
+import type { AnimatableProperty } from "@orbital/jsx";
 import type { Entity, World } from "koota";
 import type { DocumentEditor } from "./editor";
 

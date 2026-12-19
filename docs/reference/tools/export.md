@@ -5,7 +5,7 @@ Encode a scene to a video file — the same render the app's export runs, coveri
 | | |
 | --- | --- |
 | MCP tool | `export` |
-| CLI | `diffusion export <id> [output]` |
+| CLI | `orbital export <id> [output]` |
 
 ## Input
 
@@ -25,6 +25,8 @@ Renders take as long as the scene demands: the CLI waits up to 60 minutes, and a
 Scenes only: a scene is the unit an export renders, and the error names the scene to export when the id is some other node's.
 
 ## Output path
+
+Tauri 2 DAPI exports return a file in a private temporary directory. Omit the output argument. The transfer is limited to 4 MiB. Use the app’s Export Video dialog to choose a destination or save larger renders. The path rules below apply to the Electron host.
 
 The `path` extension picks the container — `.mp4`, `.webm`, `.ogg` (audio only), `.mov` — overriding the configured format, so the file is always what its name says. A path without one of those extensions is an error. Omitted, the file lands at `exports/<id>.<format>` in the project folder (parent directories are created); an existing file is overwritten. The path must be absolute over MCP; from a shell, a relative path resolves against the working directory.
 

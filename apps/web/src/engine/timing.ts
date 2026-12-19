@@ -26,12 +26,12 @@ import {
 	secondsToFrames,
 	setPlayhead,
 	store,
-} from '@diffusionstudio/runtime';
-import { parseTime } from '@diffusionstudio/jsx';
+} from '@orbital/runtime';
+import { parseTime } from '@orbital/jsx';
 
 import { getDocumentEditor } from './editor';
 
-import type { Time } from '@diffusionstudio/jsx';
+import type { Time } from '@orbital/jsx';
 import type { Entity, World } from 'koota';
 
 /** The time a node authors, in the vocabulary of the JSX rather than the traits'. */

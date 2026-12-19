@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// On-device Apple AI: runs the native helper (native/apple-ai) for speech,
+// On-device Apple AI: runs the native helper (packages/desktop-host/native/apple-ai) for speech,
 // cutouts and transcription. Free and keyless, so the only gates are the AI
 // source (BYOK), the user's opt-in (the "apple" provider enabled) and what
 // this Mac's OS offers. The helper is spawned without a shell; media goes
@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProviderError } from "@diffusionstudio/ai-providers";
+import { ProviderError } from "@orbital/ai-providers";
 import { trustedSender } from "./credentials/ipc";
 import { MAIN_CHANNELS } from "./main-channels";
 

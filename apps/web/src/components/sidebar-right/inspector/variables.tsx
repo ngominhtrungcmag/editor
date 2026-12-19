@@ -4,7 +4,7 @@
 
 /**
  * The dynamic inspector: one control per `@inspect` variable of the mounted
- * project (see @diffusionstudio/jsx's inspect), filed under the groups their
+ * project (see @orbital/jsx's inspect), filed under the groups their
  * paths spell. A control moves the variable's signal live — one reactive
  * graph, no remount — and every settled value goes through the editor, so the
  * declaration's initializer and the undo history hear it like any other edit.
@@ -39,15 +39,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { For, Match, Switch, createMemo, createSignal } from "solid-js";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { useWorld } from "@orbital/koota-solid";
 import { useEditor } from "@/engine/hooks";
 import { useInspectEntries } from "@/engine/inspect";
 import { colorToHex, parseColor } from "@/utils/color";
 import { FontDropdown } from "./font-picker";
 import { GrowingTextArea } from "./text";
 
-import type { InspectEntry } from "@diffusionstudio/reconciler";
-import type { InspectValue } from "@diffusionstudio/jsx";
+import type { InspectEntry } from "@orbital/reconciler";
+import type { InspectValue } from "@orbital/jsx";
 
 export function VariablesSettings() {
   const world = useWorld();

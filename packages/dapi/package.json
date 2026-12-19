@@ -1,5 +1,5 @@
 {
-  "name": "@diffusionstudio/dapi",
+  "name": "@orbital/dapi",
   "version": "0.1.0",
   "description": "The dapi tool catalog: every tool the Diffusion Studio app exposes to agents and the CLI, as a name, a description, and zod input/output schemas. The one definition the app serves, the CLI derives its commands from, and the renderer validates against. Depends on zod, the Time parser, and the API contract (for its model ids).",
   "license": "MPL-2.0",
@@ -19,9 +19,9 @@
     "zod"
   ],
   "dependencies": {
-    "@diffusionstudio/ai-providers": "*",
+    "@orbital/ai-providers": "*",
     "@diffusionstudio/api-contract": "^0.5.0",
-    "@diffusionstudio/jsx": "*",
+    "@orbital/jsx": "*",
     "zod": "^4.4.3"
   },
   "devDependencies": {

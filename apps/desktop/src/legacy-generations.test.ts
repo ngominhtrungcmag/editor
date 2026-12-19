@@ -63,9 +63,9 @@ async function migrate(source: string, manifest: unknown = MANIFEST): Promise<st
 }
 
 describe("migrateGenerations", () => {
-  it("points declarations at the assets they made, chains and consts included, and drops the import", async () => {
+  it.each(["@diffusionstudio/jsx", "@orbital/jsx"])("points %s declarations at their assets and drops the import", async (jsxModule) => {
     const text = await migrate(`import { For } from "solid-js";
-import { generate, transform } from "@diffusionstudio/jsx";
+import { generate, transform } from "${jsxModule}";
 
 const hero = generate.image({ prompt: "A neon city", aspectRatio: "16:9", seed: 7 });
 const motion = generate.video({ prompt: "push in", startFrame: hero, seed: 3 });
@@ -81,7 +81,7 @@ export default () => (
     expect(text).toContain(`const hero = "generated/A neon city.png";`);
     expect(text).toContain(`const motion = "generated/push in.mp4";`);
     expect(text).toContain(`<image id="b" src="generated/me (Upscaled).png" />`);
-    expect(text).not.toContain("@diffusionstudio/jsx");
+    expect(text).not.toContain(jsxModule);
     expect(text).toContain(`import { For } from "solid-js";`);
     expect(written).toEqual([FILE]);
   });

@@ -28,7 +28,7 @@ import {
 import { track } from "@/lib/analytics";
 import { byokOnly } from "@/lib/byok-mode";
 import { mainBridge } from "@/lib/ipc";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 const [open, setOpen] = createSignal(false);
 

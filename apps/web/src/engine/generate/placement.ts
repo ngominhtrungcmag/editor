@@ -10,9 +10,9 @@
  * middle of the view does, wherever it is; the camera follows (`revealRect`).
  */
 
-import { getEntityBounds, getEntityChildren, getViewport, Hidden, Root, screenToWorld } from '@diffusionstudio/runtime';
+import { getEntityBounds, getEntityChildren, getViewport, Hidden, Root, screenToWorld } from '@orbital/runtime';
 
-import type { AABB, Rect } from '@diffusionstudio/runtime';
+import type { AABB, Rect } from '@orbital/runtime';
 import type { World } from 'koota';
 
 /** Between the items of a block, and between the block and its neighbour. */

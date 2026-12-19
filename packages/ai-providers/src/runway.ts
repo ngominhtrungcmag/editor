@@ -65,7 +65,7 @@ export function runwayAdapter(request: HttpRequest): ProviderAdapter {
         case "THROTTLED": return { ...ref, status: "queued" };
         case "RUNNING": return { ...ref, status: "running" };
         case "FAILED":
-        case "CANCELLED": throw new ProviderError("request-failed");
+        case "CANCELLED": throw new ProviderError("job-failed");
         case "SUCCEEDED": break;
         default: throw new ProviderError("invalid-response");
       }

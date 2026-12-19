@@ -17,8 +17,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SegmentedIconTabs } from "@/components/ui/segmented-icon-tabs";
-import { useTrait } from "@diffusionstudio/koota-solid";
-import { Keyframe } from "@diffusionstudio/runtime";
+import { useTrait } from "@orbital/koota-solid";
+import { Keyframe } from "@orbital/runtime";
 import { useEditor } from "@/engine/hooks";
 import {
   DEFAULT_SPRING,

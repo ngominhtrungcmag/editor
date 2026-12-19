@@ -5,13 +5,13 @@
 /**
  * Editor state on the world, next to the runtime's own singletons: what the
  * pointer and keyboard are doing, and what the HUD is drawing because of it.
- * None of it belongs in `@diffusionstudio/runtime` (a headless world has no
+ * None of it belongs in `@orbital/runtime` (a headless world has no
  * pointer), and none of it is authored, so it never reaches the source.
  */
 
 import { trait } from 'koota';
 
-import type { CanvasPointerEvent, PathGeometry, Point } from '@diffusionstudio/runtime';
+import type { CanvasPointerEvent, PathGeometry, Point } from '@orbital/runtime';
 import type { Entity } from 'koota';
 import type { GradientHandle } from './gradient-tool';
 import type { PathPart, PenVertex } from './path-tool';

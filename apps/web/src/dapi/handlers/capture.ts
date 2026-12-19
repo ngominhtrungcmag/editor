@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createImageEncoder, decodePng } from "@diffusionstudio/encoder";
-import { TIME_FPS } from "@diffusionstudio/jsx";
-import { DapiError } from "@diffusionstudio/dapi";
+import { createImageEncoder, decodePng } from "@orbital/encoder";
+import { TIME_FPS } from "@orbital/jsx";
+import { DapiError } from "@orbital/dapi";
 import { createCapture } from "@/engine/capture";
 import { requireScene } from "../lib/scene";
 import { SheetCollector } from "../lib/sheets";

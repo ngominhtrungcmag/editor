@@ -11,10 +11,10 @@
  */
 
 import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Output } from "mediabunny";
-import { getAssetFile } from "@diffusionstudio/runtime";
-import { DapiError } from "@diffusionstudio/dapi";
+import { getAssetFile } from "@orbital/runtime";
+import { DapiError } from "@orbital/dapi";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 import type { AudioCodec, OutputFormat } from "mediabunny";
 
 /** The audio-only container each compressed codec is copied into. */

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { RenderSurface } from '@diffusionstudio/runtime';
+import { RenderSurface } from '@orbital/runtime';
 
 import { Keys, ObjectMaskTool, Pointer } from '../traits';
 import { beginMaskStroke, endMaskStroke, extendMaskStroke } from './brush';
@@ -10,7 +10,7 @@ import { getVideoRect, pointOnVideo } from './media';
 import { promptObjectMask } from './tracking';
 
 import type { World } from 'koota';
-import type { DispatchedPointerEvent } from '@diffusionstudio/runtime';
+import type { DispatchedPointerEvent } from '@orbital/runtime';
 import type { ObjectMaskOp } from './store';
 
 /** A pointer that traveled less than this, in CSS pixels, between press and release is a click. */

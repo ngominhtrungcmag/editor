@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DapiError, FONT_LIMIT } from "@diffusionstudio/dapi";
-import { FontStyle, googleFontUrl, loadGoogleFonts, POPULAR_FONTS } from "@diffusionstudio/runtime";
+import { DapiError, FONT_LIMIT } from "@orbital/dapi";
+import { FontStyle, googleFontUrl, loadGoogleFonts, POPULAR_FONTS } from "@orbital/runtime";
 import { getLocalFonts } from "@/engine/fonts";
 
-import type { FontFamily } from "@diffusionstudio/dapi";
+import type { FontFamily } from "@orbital/dapi";
 import type { ToolHandler } from "../handler";
 
 const POPULAR_RANK = new Map<string, number>(POPULAR_FONTS.map((family, i) => [family, i]));

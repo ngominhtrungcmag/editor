@@ -8,7 +8,7 @@
 // the slot per request instead of closing over a world at registration time.
 
 import { createSignal } from "solid-js";
-import { DapiError } from "@diffusionstudio/dapi";
+import { DapiError } from "@orbital/dapi";
 
 import type { Accessor } from "solid-js";
 import type { World } from "koota";

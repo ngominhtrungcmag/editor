@@ -3,14 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show } from "solid-js";
-import { useHas, useWorld } from "@diffusionstudio/koota-solid";
-import { Cache, Source } from "@diffusionstudio/runtime";
+import { useHas, useWorld } from "@orbital/koota-solid";
+import { Cache, Source } from "@orbital/runtime";
 import { cx } from "@/lib/cva";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { findKeyframeAt, findKeyframeTrack, findPaintKeyframeTracks, keyframeFrame, toggleKeyframe, togglePaintKeyframe } from "@/engine/keyframes";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
-import type { AnimatableProperty } from "@diffusionstudio/jsx";
+import type { AnimatableProperty } from "@orbital/jsx";
 import type { Entity } from "koota";
 
 type KeyframeProps = {

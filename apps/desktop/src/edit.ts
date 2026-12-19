@@ -9,11 +9,11 @@ import { join } from "node:path";
 
 import { IndentationText, Project, SyntaxKind } from "ts-morph";
 
-import { ID_ATTR, INSPECT_TAG, formatSource, isCompositionTag, isLoopTag, parseSource } from "@diffusionstudio/jsx";
+import { ID_ATTR, INSPECT_TAG, formatSource, isCompositionTag, isLoopTag, parseSource } from "@orbital/jsx";
 
 import { writeFileAtomic } from "./atomic";
 
-import type { PropValue } from "@diffusionstudio/jsx";
+import type { PropValue } from "@orbital/jsx";
 import type {
   ArrowFunction,
   FunctionExpression,

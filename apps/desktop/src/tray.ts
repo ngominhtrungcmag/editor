@@ -10,24 +10,24 @@
 import { basename } from "node:path";
 import { app, Menu, nativeImage, nativeTheme, Tray } from "electron";
 
-import idle1x from "../assets/tray/idleTemplate.png";
-import idle2x from "../assets/tray/idleTemplate@2x.png";
-import busy1x from "../assets/tray/busyTemplate.png";
-import busy2x from "../assets/tray/busyTemplate@2x.png";
-import win1x from "../assets/tray/win.png";
-import win2x from "../assets/tray/win@2x.png";
-import menuOpen1x from "../assets/tray/menu/open.png";
-import menuOpen2x from "../assets/tray/menu/open@2x.png";
-import menuHide1x from "../assets/tray/menu/hide.png";
-import menuHide2x from "../assets/tray/menu/hide@2x.png";
-import menuReady1x from "../assets/tray/menu/ready.png";
-import menuReady2x from "../assets/tray/menu/ready@2x.png";
-import menuBusy1x from "../assets/tray/menu/busy.png";
-import menuBusy2x from "../assets/tray/menu/busy@2x.png";
-import menuProject1x from "../assets/tray/menu/project.png";
-import menuProject2x from "../assets/tray/menu/project@2x.png";
-import menuQuit1x from "../assets/tray/menu/quit.png";
-import menuQuit2x from "../assets/tray/menu/quit@2x.png";
+import idle1x from "../../../packages/desktop-host/assets/tray/idleTemplate.png";
+import idle2x from "../../../packages/desktop-host/assets/tray/idleTemplate@2x.png";
+import busy1x from "../../../packages/desktop-host/assets/tray/busyTemplate.png";
+import busy2x from "../../../packages/desktop-host/assets/tray/busyTemplate@2x.png";
+import win1x from "../../../packages/desktop-host/assets/tray/win.png";
+import win2x from "../../../packages/desktop-host/assets/tray/win@2x.png";
+import menuOpen1x from "../../../packages/desktop-host/assets/tray/menu/open.png";
+import menuOpen2x from "../../../packages/desktop-host/assets/tray/menu/open@2x.png";
+import menuHide1x from "../../../packages/desktop-host/assets/tray/menu/hide.png";
+import menuHide2x from "../../../packages/desktop-host/assets/tray/menu/hide@2x.png";
+import menuReady1x from "../../../packages/desktop-host/assets/tray/menu/ready.png";
+import menuReady2x from "../../../packages/desktop-host/assets/tray/menu/ready@2x.png";
+import menuBusy1x from "../../../packages/desktop-host/assets/tray/menu/busy.png";
+import menuBusy2x from "../../../packages/desktop-host/assets/tray/menu/busy@2x.png";
+import menuProject1x from "../../../packages/desktop-host/assets/tray/menu/project.png";
+import menuProject2x from "../../../packages/desktop-host/assets/tray/menu/project@2x.png";
+import menuQuit1x from "../../../packages/desktop-host/assets/tray/menu/quit.png";
+import menuQuit2x from "../../../packages/desktop-host/assets/tray/menu/quit@2x.png";
 
 import type { NativeImage } from "electron";
 

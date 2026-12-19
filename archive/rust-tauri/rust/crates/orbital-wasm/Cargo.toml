@@ -1,0 +1,17 @@
+[package]
+name = "orbital-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+orbital-math = { path = "../orbital-math" }
+wasm-bindgen = "=0.2.117"
+
+[features]
+parity = []

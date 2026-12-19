@@ -17,12 +17,12 @@ vi.mock("node:fs", async (original) => {
   return { ...actual, existsSync: (...args: Parameters<typeof actual.existsSync>) => (fsSpy.exists(...args), actual.existsSync(...args)) };
 });
 
-vi.mock("@diffusionstudio/dapi/byok-socket", async (original) => {
-  const actual = await original<typeof import("@diffusionstudio/dapi/byok-socket")>();
+vi.mock("@orbital/dapi/byok-socket", async (original) => {
+  const actual = await original<typeof import("@orbital/dapi/byok-socket")>();
   return { ...actual, byokSocketPaths: () => actual.byokSocketPaths(process.platform === "darwin" ? state.root : undefined) };
 });
-vi.mock("@diffusionstudio/dapi", async (original) => {
-  const actual = await original<typeof import("@diffusionstudio/dapi")>();
+vi.mock("@orbital/dapi", async (original) => {
+  const actual = await original<typeof import("@orbital/dapi")>();
   // A getter: the test's TCP port is known only after import.
   return Object.defineProperty({ ...actual }, "MCP_URL", { get: () => `http://127.0.0.1:${state.tcpPort}/mcp`, enumerable: true });
 });

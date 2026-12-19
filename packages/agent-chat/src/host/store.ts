@@ -8,7 +8,8 @@
 // reads every meta, which is cheap at hundreds of chats and can never go
 // out of sync.
 
-import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { appendFile, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { emptyTranscript, reduce } from "../reduce";
@@ -44,23 +45,34 @@ export class ChatStore {
   }
 
   /** Every chat's meta, whatever its project; unreadable ones are skipped. */
-  async list(): Promise<ChatMeta[]> {
+  async list(strict = false): Promise<ChatMeta[]> {
     let entries: string[];
     try {
-      entries = await readdir(this.root);
-    } catch {
+      entries = (await readdir(this.root, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    } catch (error) {
+      if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       return [];
     }
-    const metas = await Promise.all(entries.map((id) => this.readMeta(id)));
+    const metas = await Promise.all(entries.map((id) => this.readMeta(id, strict)));
     return metas.filter((meta): meta is ChatMeta => meta !== null);
   }
 
-  async readMeta(chatId: string): Promise<ChatMeta | null> {
+  async readMeta(chatId: string, strict = false): Promise<ChatMeta | null> {
     try {
-      const raw = await readFile(join(this.dir(chatId), "meta.json"), "utf8");
-      const meta = JSON.parse(raw) as ChatMeta;
-      return meta && typeof meta.id === "string" ? meta : null;
-    } catch {
+      const file = await open(join(this.dir(chatId), "meta.json"), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      let meta: ChatMeta;
+      try {
+        if (!(await file.stat()).isFile()) throw new Error("Invalid chat metadata file");
+        meta = JSON.parse(await file.readFile("utf8")) as ChatMeta;
+      } finally {
+        await file.close();
+      }
+      if (meta?.id === chatId && typeof meta.projectId === "string") return meta;
+      if (strict) throw new Error("Invalid chat metadata");
+      return null;
+    } catch (error) {
+      if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       return null;
     }
   }

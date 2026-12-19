@@ -3,14 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
-import { encodePng } from "@diffusionstudio/encoder";
-import { formatTimecode, getAssetFile } from "@diffusionstudio/runtime";
-import { DapiError } from "@diffusionstudio/dapi";
+import { encodePng } from "@orbital/encoder";
+import { formatTimecode, getAssetFile } from "@orbital/runtime";
+import { DapiError } from "@orbital/dapi";
 import { pickInformativeTimes } from "../lib/frame-triage";
 import { requireAssetType, resolveAsset } from "../lib/assets";
 import { SheetCollector } from "../lib/sheets";
 
-import type { FrameQuality, TimecodedImage } from "@diffusionstudio/dapi";
+import type { FrameQuality, TimecodedImage } from "@orbital/dapi";
 import type { ToolHandler } from "../handler";
 
 // Named quality presets mapped to a per-frame total-pixel budget (aspect ratio

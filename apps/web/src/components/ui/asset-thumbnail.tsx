@@ -4,10 +4,10 @@
 
 import { Show, For, createResource, onCleanup } from 'solid-js';
 import { cx } from '@/lib/cva';
-import { getAssetFile } from '@diffusionstudio/runtime';
-import { deriveThumbnail, DEFAULT_THUMBNAIL_WIDTH, derivePeaks, MASK_MIME_TYPE } from '@diffusionstudio/assets';
+import { getAssetFile } from '@orbital/runtime';
+import { deriveThumbnail, DEFAULT_THUMBNAIL_WIDTH, derivePeaks, MASK_MIME_TYPE } from '@orbital/assets';
 
-import type { Asset as LibraryAsset, AssetCache, AudioAsset, VideoAsset, ImageAsset } from '@diffusionstudio/assets';
+import type { Asset as LibraryAsset, AssetCache, AudioAsset, VideoAsset, ImageAsset } from '@orbital/assets';
 
 /**
  * What a thumbnail needs of an asset: the runtime's `Asset` and the legacy

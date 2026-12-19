@@ -13,12 +13,12 @@
  * rect, depth and ancestor chain without the rows registering anything.
  */
 
-import { isGroupLike, isSequence } from '@diffusionstudio/runtime';
+import { isGroupLike, isSequence } from '@orbital/runtime';
 import { NESTED_INDENT_PX } from './config';
 
 import type { Accessor } from 'solid-js';
 import type { Entity } from 'koota';
-import type { TimelineNode } from '@diffusionstudio/runtime';
+import type { TimelineNode } from '@orbital/runtime';
 
 /** Client X of the insertion dot for a depth-0 drop; each depth steps inwards.
  *  Sits where a row's icon starts, past the chevron column. */

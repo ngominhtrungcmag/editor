@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Culled, Hidden, HitRegions, Tool, ToolType, entityQuad, isPointerInEntity } from '@diffusionstudio/runtime';
-import { traceMask } from '@diffusionstudio/assets';
-import { geometryOf } from '@diffusionstudio/sam2/models';
+import { Culled, Hidden, HitRegions, Tool, ToolType, entityQuad, isPointerInEntity } from '@orbital/runtime';
+import { traceMask } from '@orbital/assets';
+import { geometryOf } from '@orbital/sam2/models';
 
 import { ObjectMaskTool, Pointer } from '../traits';
 import { endMaskStroke, paintableObjectTrack } from './brush';
@@ -15,8 +15,8 @@ import { clearTargetEffect, getObjectHover, getObjectMask, getObjectTrack, getTa
 import { clearObjectHover, hoverObjectMask } from './tracking';
 
 import type { Entity, World } from 'koota';
-import type { MaskFrame } from '@diffusionstudio/assets';
-import type { Sam2Mask } from '@diffusionstudio/sam2/mask';
+import type { MaskFrame } from '@orbital/assets';
+import type { Sam2Mask } from '@orbital/sam2/mask';
 import type { MaskPoint } from './store';
 import type { VideoRect } from './media';
 

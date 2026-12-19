@@ -15,7 +15,7 @@
  * that replaced the old one picks it up — not once a frame.
  */
 
-import { Generating, Source } from '@diffusionstudio/runtime';
+import { Generating, Source } from '@orbital/runtime';
 
 import { getDocumentEditor } from '../editor';
 

@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
-import { BYOK_PROVIDER_IDS, byokCatalog } from "@diffusionstudio/dapi";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
+import { BYOK_PROVIDER_IDS, byokCatalog } from "@orbital/dapi";
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, on, onMount } from "solid-js";
 
 import {
@@ -19,12 +19,13 @@ import { Switch as Toggle, SwitchControl, SwitchInput, SwitchThumb } from "@/com
 import { TextField, TextFieldInput, TextFieldLabel } from "@/components/ui/text-field";
 import { appleStatus, appleStatusFailed, refreshAppleAi } from "@/lib/apple-ai";
 import { mainBridge } from "@/lib/ipc";
+import { isTauriDesktop, saveTauriCredential } from "@/lib/tauri-desktop";
 
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
 import type { AppleStatus } from "@/lib/apple-ai";
-import type { CredentialStatus } from "@desktop/main-channels";
-import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
+import type { CredentialStatus } from "@desktop-host/main-channels";
+import type { ByokJobView, ByokProvider } from "@orbital/dapi";
 import { folderName, refreshByokEnabled } from "@/lib/byok";
 
 type AgentStatus = { supported: boolean; listening: boolean };
@@ -55,7 +56,7 @@ function ProviderRow(props: {
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal<{ text: string; error?: boolean }>();
   const [confirmRemove, setConfirmRemove] = createSignal(false);
-  let keyInput!: HTMLInputElement;
+  let keyInput: HTMLInputElement | undefined;
 
   /** Runs one credential call; main's errors never carry the key. */
   const act = async (run: () => Promise<unknown>) => {
@@ -72,6 +73,14 @@ function ProviderRow(props: {
   };
 
   const save = () => {
+    if (isTauriDesktop()) {
+      void act(async () => {
+        const result = await saveTauriCredential(props.provider);
+        if (result) setMessage({ text: `${displayName} key saved.` });
+      });
+      return;
+    }
+    if (!keyInput) return;
     // The key lives only in the field: it is sent once and the field cleared at once.
     const key = keyInput.value;
     keyInput.value = "";
@@ -80,7 +89,7 @@ function ProviderRow(props: {
     void act(async () => {
       await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_SAVE, { provider: props.provider, key });
       setMessage({ text: `${displayName} key saved.` });
-    }).then(() => keyInput.focus());
+    }).then(() => keyInput?.focus());
   };
 
   const test = () =>
@@ -94,7 +103,7 @@ function ProviderRow(props: {
     void act(async () => {
       await mainBridge.call(MAIN_CHANNELS.CREDENTIALS_REMOVE, { provider: props.provider });
       setMessage({ text: `${displayName} key removed.` });
-    }).then(() => keyInput.focus());
+    }).then(() => keyInput?.focus());
   };
 
   return (
@@ -134,32 +143,41 @@ function ProviderRow(props: {
           </Show>
         }
       />
-      <form
-        class="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
+      <Show
+        when={!isTauriDesktop()}
+        fallback={
+          <Button type="button" variant="secondary" disabled={!props.status.storageAvailable || busy()} onClick={save}>
+            {summary() ? "Replace API key…" : "Enter API key…"}
+          </Button>
+        }
       >
-        <TextField class="min-w-0 flex-1">
-          <TextFieldLabel uiSize="compact" class="text-muted-foreground">
-            {summary() ? "Replace API key" : "API key"}
-          </TextFieldLabel>
-          <TextFieldInput
-            ref={keyInput}
-            uiSize="compact"
-            type="password"
-            autocomplete="off"
-            spellcheck={false}
-            disabled={!props.status.storageAvailable || busy()}
-            onKeyDown={(event) => event.stopPropagation()}
-            onKeyUp={(event) => event.stopPropagation()}
-          />
-        </TextField>
-        <Button type="submit" variant="secondary" disabled={!props.status.storageAvailable || busy()}>
-          Save
-        </Button>
-      </form>
+        <form
+          class="flex items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <TextField class="min-w-0 flex-1">
+            <TextFieldLabel uiSize="compact" class="text-muted-foreground">
+              {summary() ? "Replace API key" : "API key"}
+            </TextFieldLabel>
+            <TextFieldInput
+              ref={keyInput}
+              uiSize="compact"
+              type="password"
+              autocomplete="off"
+              spellcheck={false}
+              disabled={!props.status.storageAvailable || busy()}
+              onKeyDown={(event) => event.stopPropagation()}
+              onKeyUp={(event) => event.stopPropagation()}
+            />
+          </TextField>
+          <Button type="submit" variant="secondary" disabled={!props.status.storageAvailable || busy()}>
+            Save
+          </Button>
+        </form>
+      </Show>
       <Show when={summary()}>
         {(entry) => (
           <div class="flex flex-col gap-3">
@@ -239,12 +257,15 @@ function ProviderRow(props: {
 export function appleAvailability(status: AppleStatus | undefined, failed: boolean): string {
   if (failed) return "Could not read what this Mac supports.";
   if (!status) return "Checking this Mac...";
-  if (!status.supported) return "Available only on a Mac with the desktop app's Apple helper.";
-  const can = [status.speech && "voice", status.removeBackground && "remove background", status.transcribe && "captions"].filter(Boolean);
-  const missing = [!status.speech && "voice", !status.removeBackground && "remove background", !status.transcribe && "captions"].filter(Boolean);
+  if (!status.supported) return status.reason ?? "Available only on a Mac with the desktop app's Apple helper.";
+  const tools = [
+    ["speech", "voice"], ["removeBackground", "remove background"], ["transcribe", "captions"], ["upscale", "upscale"],
+  ] as const;
+  const available = tools.filter(([key]) => status[key]).map(([, label]) => label);
   return [
-    can.length ? `Available on this Mac: ${can.join(", ")}.` : "Nothing is available on this Mac.",
-    missing.length ? `Requires a newer macOS for: ${missing.join(", ")} (macOS 26).` : "",
+    available.length ? `Available on this Mac: ${available.join(", ")}.` : "Nothing is available on this Mac.",
+    ...tools.filter(([key]) => !status[key]).map(([key, label]) =>
+      `${label}: ${status.reasons?.[key] ?? "Unavailable on this Mac."}`),
   ].join(" ");
 }
 
@@ -295,7 +316,7 @@ function AppleRow(props: { provider: ByokProvider; status: CredentialStatus; age
           </Toggle>
         }
       />
-      <Show when={supported()}>
+      <Show when={supported() && !isTauriDesktop()}>
         <DashboardInfoActionRow
           layout="inline"
           title="Allow CLI and MCP agents"
@@ -326,7 +347,7 @@ function AppleRow(props: { provider: ByokProvider; status: CredentialStatus; age
   );
 }
 
-/** Editor jobs, including fal jobs restored on startup. */
+/** Editor jobs, including paid jobs restored on startup. */
 function JobsList() {
   const [copyStatus, setCopyStatus] = createSignal("");
   async function copyDiagnostics() {
@@ -390,7 +411,7 @@ function JobsList() {
 /** Bring-your-own-key providers: keys are kept by the desktop app and only masked summaries reach here. */
 export function DashboardAiProvidersSection() {
   const [status, { refetch }] = createResource(() => (window.desktop ? mainBridge.call(MAIN_CHANNELS.CREDENTIALS_STATUS, undefined) : null));
-  onMount(() => void refreshAppleAi());
+  onMount(() => { void refreshAppleAi(); });
   createEffect(on(status, () => void refreshByokEnabled(), { defer: true }));
   const [agent] = createResource(() => (window.desktop ? mainBridge.call(MAIN_CHANNELS.BYOK_AGENT_STATUS, undefined).catch(() => undefined) : undefined));
   // Kept here so the last result outlives the row's refetches.

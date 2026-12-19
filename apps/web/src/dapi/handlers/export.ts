@@ -3,22 +3,24 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { canEncodeVideo } from "mediabunny";
-import { computeOutputSize } from "@diffusionstudio/encoder";
-import { Computed, FrameRate, Workarea } from "@diffusionstudio/runtime";
-import { isAbsoluteSource } from "@diffusionstudio/assets";
-import { DapiError } from "@diffusionstudio/dapi";
+import { computeOutputSize } from "@orbital/encoder";
+import { Computed, FrameRate, Workarea } from "@orbital/runtime";
+import { isAbsoluteSource } from "@orbital/assets";
+import { DapiError } from "@orbital/dapi";
 
-import { renderOverlay, renderScene } from "@/context/render";
+import { cancelRender, renderOverlay, renderScene } from "@/context/render";
 import { ElectronWritableFileHandle } from "@/lib/electron-file-writable";
 import { ProjectConfig as ProjectConfigTrait } from "@/engine/traits";
 import { sceneConfigKey } from "@/engine/project-config";
 import { getDefaultExportTemplate, VIDEO_FORMAT_OPTIONS } from "@/components/sidebar-right/inspector/export-templates";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { mainBridge } from "@/lib/ipc";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { requireScene } from "../lib/scene";
 
 import type { AudioCodec, OutputFormat, VideoCodec } from "mediabunny";
-import type { ExportSettings } from "@diffusionstudio/dapi";
+import type { WritableFileTarget } from "@orbital/encoder";
+import type { ExportSettings } from "@orbital/dapi";
 import type { ContainerFormat, ExportConfig } from "@/engine/project-config";
 import type { ToolHandler } from "../handler";
 
@@ -92,6 +94,10 @@ async function reconcileCodecs(settings: ExportConfig, format: ContainerFormat):
 }
 
 export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
+  const tauri = isTauriDesktop();
+  if (tauri && path !== undefined) {
+    throw new DapiError("unsupported", "Tauri DAPI exports use a private temporary directory.");
+  }
   const { world, project, engine } = ctx.requireSession();
   const scene = requireScene(world, id, "export");
 
@@ -138,6 +144,40 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
     throw new DapiError("busy", "An export is already running — wait for it to finish, or cancel it in the app.");
   }
 
+  const config = { ...settings, format } satisfies ExportSettings;
+  const metadata = { width: videoEnabled ? width : 0, height: videoEnabled ? height : 0, duration, config };
+  if (tauri) {
+    // The positioned encoder stream never grows beyond the desktop transfer cap.
+    const buffer = new Uint8Array(4 * 1024 * 1024);
+    let size = 0;
+    const bounded: WritableFileTarget = {
+      async createWritable() {
+        return new WritableStream({
+          write({ position, data }) {
+            ctx.signal.throwIfAborted();
+            if (position + data.length > buffer.length) {
+              throw new DapiError("unsupported", "The export exceeds the 4 MiB transfer limit.");
+            }
+            buffer.set(data, position);
+            size = Math.max(size, position + data.length);
+          },
+        });
+      },
+    };
+    ctx.signal.throwIfAborted();
+    ctx.signal.addEventListener("abort", cancelRender, { once: true });
+    try {
+      const result = await renderScene(engine, { scene, target: bounded, config, dir: project.dir(), source: "agent" });
+      if (result.type === "canceled") throw new DapiError("canceled", "Export canceled in the app");
+      if (result.type === "error") throw result.error;
+      ctx.signal.throwIfAborted();
+      const transfer = { ...metadata, path: "", size, bytes: buffer.subarray(0, size) };
+      return transfer;
+    } finally {
+      ctx.signal.removeEventListener("abort", cancelRender);
+    }
+  }
+
   const handle = new ElectronWritableFileHandle(target);
   try {
     const result = await renderScene(engine, {
@@ -162,13 +202,5 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
 
   const stat = await mainBridge.call(MAIN_CHANNELS.PROJECTS_FS_STAT, { dir: project.dir(), source: target });
 
-  const config: ExportSettings = { format, video: settings.video, audio: settings.audio };
-  return {
-    path: target,
-    width: videoEnabled ? width : 0,
-    height: videoEnabled ? height : 0,
-    duration,
-    size: stat?.size ?? 0,
-    config,
-  };
+  return { ...metadata, path: target, size: stat?.size ?? 0 };
 };

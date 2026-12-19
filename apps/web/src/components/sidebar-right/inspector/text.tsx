@@ -16,7 +16,7 @@ import {
   SelectPortal,
 } from '@/components/ui/select';
 import { ControlledTextField } from '@/components/ui/text-field';
-import { useHas, useTrait, useWorld } from '@diffusionstudio/koota-solid';
+import { useHas, useTrait, useWorld } from '@orbital/koota-solid';
 import {
   Chars,
   Computed,
@@ -29,7 +29,7 @@ import {
   ToolType,
   isCaption,
   isText,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { FontDropdown } from './font-picker';
 import { useDerived, useEditor, useTool } from '@/engine/hooks';
 import { removeKeyframeTrack, syncKeyframe } from '@/engine/keyframes';

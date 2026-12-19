@@ -26,8 +26,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cva";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 
-import type { HarnessId, HarnessInfo, ModelRef } from "@diffusionstudio/agent-chat";
+import type { HarnessId, HarnessInfo, ModelRef } from "@orbital/agent-chat";
 
 import { effortOptions } from "./effort";
 import { chatState, ensureConnected, modelLabel, refreshHarnesses } from "./store";
@@ -57,11 +58,16 @@ type ModelPickerProps = {
 };
 
 export function ModelPicker(props: ModelPickerProps) {
-  ensureConnected();
+  if (!isTauriDesktop()) ensureConnected();
   const harnesses = () => chatState.harnesses;
 
   return (
-    <DropdownMenu placement="bottom-end" onOpenChange={(open) => open && refreshHarnesses()}>
+    <DropdownMenu placement="bottom-end" onOpenChange={(open) => {
+      if (open) {
+        ensureConnected();
+        refreshHarnesses();
+      }
+    }}>
       <DropdownMenuTrigger
         as={Button}
         variant="ghost"
@@ -81,7 +87,9 @@ export function ModelPicker(props: ModelPickerProps) {
             <Show when={harnesses().length === 0}>
               <DropdownMenuItem disabled>
                 <span class="min-w-0 flex-1 truncate text-muted-foreground">
-                  {chatState.connection === "unavailable" ? "Chat runs in the desktop app" : "Connecting…"}
+                  {chatState.connection === "unavailable"
+                    ? (isTauriDesktop() ? "The local agent host is unavailable" : "Chat runs in the desktop app")
+                    : isTauriDesktop() && chatState.connection === "open" ? "Agents unavailable" : "Connecting…"}
                 </span>
               </DropdownMenuItem>
             </Show>
@@ -139,7 +147,7 @@ type EffortPickerProps = { value: ModelRef | null; onSelect(effort: string | und
 
 /** The selected model's reasoning levels; hidden when it has none. */
 export function EffortPicker(props: EffortPickerProps) {
-  ensureConnected();
+  if (!isTauriDesktop()) ensureConnected();
   const options = () =>
     effortOptions(chatState.harnesses.find((h) => h.id === props.value?.harness)?.models.find((m) => m.id === props.value?.model));
   const selected = () => options().find((option) => option.value === (props.value?.effort ?? "")) ?? options()[0];

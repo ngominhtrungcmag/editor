@@ -4,7 +4,7 @@
 
 import { Show, createMemo, createResource, createSignal } from "solid-js";
 import { canEncodeVideo } from "mediabunny";
-import { computeOutputSize } from "@diffusionstudio/encoder";
+import { computeOutputSize } from "@orbital/encoder";
 import { PanelSection } from "@/components/ui/panel-section";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -29,8 +29,8 @@ import { Switch, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui
 import { Separator } from "@/components/ui/separator";
 import { SliderInput } from "@/components/ui/slider-input";
 import { formatBytes, formatDuration } from "@/utils/formatters";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { Computed, FrameRate, Source } from "@diffusionstudio/runtime";
+import { useTrait, useWorld } from "@orbital/koota-solid";
+import { Computed, FrameRate, Source } from "@orbital/runtime";
 import { useDerived } from "@/engine/hooks";
 import { useProjectConfig } from "@/engine/project-config";
 import { useExport } from "@/context/export";

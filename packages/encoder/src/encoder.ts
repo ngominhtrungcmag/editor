@@ -10,7 +10,7 @@ import {
 	canEncodeVideo,
 } from 'mediabunny';
 import {
-	setActive, framesToSeconds,
+	setActive,
 	assert, store, isScene,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
 	AudioBus, AudioBusHandle,
@@ -20,7 +20,7 @@ import {
 	Time, FrameRate, RenderSurface, AudioEngine, Root,
 	FramePromises,
 	childrenOf,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { TargetBuffer } from './buffer';
 import { createOutputFormat } from './format';
@@ -79,8 +79,9 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		? Math.max(workareaStart, Math.min(sceneEnd, workarea.end || sceneEnd))
 		: sceneEnd;
 
-	const playheadStartSeconds = framesToSeconds(workareaStart, frameRate);
-	const duration = framesToSeconds(workareaEnd - workareaStart, frameRate);
+	const totalFrames = workareaEnd - workareaStart;
+	const playheadStartSeconds = workareaStart / frameRate;
+	const duration = totalFrames / frameRate;
 
 	// Before the two below read them: ogg is an audio container, so asking for
 	// one is asking for the audio alone — and with `videoEnabled` derived
@@ -179,8 +180,8 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 	// Audio worklet streams render-quantum chunks back to the main thread so
 	// we can hand them to mediabunny in step with the visual frame loop.
-	const audioWorkletUrl = createAudioWorkletUrl();
-	await offlineAudioCtx.audioWorklet.addModule(audioWorkletUrl);
+	assert(typeof SharedArrayBuffer === 'function', 'Audio export requires shared buffers in an isolated renderer');
+	await loadAudioWorklet(offlineAudioCtx.audioWorklet);
 
 	const sharedBuffer = new SharedArrayBuffer(4);
 	const sharedUint32Array = new Uint32Array(sharedBuffer);
@@ -249,7 +250,6 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			await output.start();
 			const start = performance.now();
 			const startTime = start;
-			const totalFrames = Math.floor(duration * frameRate);
 
 			let audioRenderingDone = false;
 			let audioRenderingCompleted: Promise<AudioBuffer> | null = null;
@@ -346,10 +346,6 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				type: 'error',
 				error: e instanceof Error ? e : new Error('Unknown error'),
 			};
-		} finally {
-			// The world, its canvas and the decoders opened in it are the
-			// caller's to release; only the worklet is this encode's.
-			URL.revokeObjectURL(audioWorkletUrl);
 		}
 	};
 
@@ -359,53 +355,21 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	};
 }
 
-
-function audioWorkletCode() {
-	// eslint-disable-next-line no-undef
-	class SinkProcessor extends AudioWorkletProcessor {
-		buffer: Uint32Array;
-
-		constructor(options: {
-			processorOptions: {
-				buffer: Uint32Array;
-			};
-		}) {
-			super();
-
-			this.buffer = options.processorOptions.buffer;
-
-			this.port.onmessage = () => {
-				this.port.postMessage(new Float32Array(0));
-			};
-		}
-
-		process(inputs: Float32Array[][], outputs: Float32Array[][]) {
-			const input = inputs[0];
-			const output = outputs[0];
-			const renderQuantum = output[0].length;
-
-			while (Atomics.load(this.buffer, 0) < renderQuantum);
-
-			const planarBuffer = new Float32Array(output.length * output[0].length);
-			for (let channel = 0; channel < Math.min(input.length, output.length); channel++) {
-				planarBuffer.set(input[channel], channel * output[0].length);
-			}
-
-			this.port.postMessage(planarBuffer, [planarBuffer.buffer]);
-
-			Atomics.sub(this.buffer, 0, renderQuantum);
-
-			return true;
-		}
+async function loadAudioWorklet(worklet: AudioWorklet): Promise<void> {
+	// Vite emits the module beside the renderer assets, including in packaged desktop builds.
+	if ((import.meta as ImportMeta & { env?: unknown }).env && !import.meta.url.startsWith('file:')) {
+		await worklet.addModule(new URL('./audio-worklet.js?no-inline', import.meta.url).href);
+		return;
 	}
 
-	// eslint-disable-next-line no-undef
-	registerProcessor('sink', SinkProcessor);
-}
-
-function createAudioWorkletUrl(): string {
-	const blob = new Blob([`(${audioWorkletCode.toString()})()`], { type: 'application/javascript' });
-	return URL.createObjectURL(blob);
+	// Keep the existing loader for Electron's packaged file origin and standalone bundles.
+	const { registerSink } = await import('./audio-worklet.js');
+	const url = URL.createObjectURL(new Blob([`(${registerSink.toString()})()`], { type: 'application/javascript' }));
+	try {
+		await worklet.addModule(url);
+	} finally {
+		URL.revokeObjectURL(url);
+	}
 }
 
 function createThrottledCallback<T>(callback: ((value: T) => void) | undefined, intervalMs: number): (value: T) => void {

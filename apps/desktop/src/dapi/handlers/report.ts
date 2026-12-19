@@ -4,7 +4,7 @@
 
 import { spawn } from "node:child_process";
 import { arch, platform, release } from "node:os";
-import { DapiError, ISSUE_LOG_TAIL } from "@diffusionstudio/dapi";
+import { DapiError, ISSUE_LOG_TAIL } from "@orbital/dapi";
 import { formatLogEntry } from "./logs";
 
 import type { MainHandler } from "../handler";

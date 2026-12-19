@@ -1,0 +1,5 @@
+{"event": "self-test-bundle-identity-rejected", "field": "CFBundleIdentifier", "value": "studio.diffusion.orbital.tauri2"}
+{"event": "self-test-bundle-identity-rejected", "field": "CFBundleIdentifier", "value": "studio.diffusion.editor"}
+{"event": "self-test-bundle-identity-rejected", "field": "CFBundleExecutable", "value": "wrong-executable"}
+{"event": "self-test-mov-rejected", "error": "quicktime: MP4 brand required (major='qt  ', compatible='qt  ')"}
+{"event": "self-test-passed", "arms": ["html", "control"]}

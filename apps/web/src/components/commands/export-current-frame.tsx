@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { computeOutputSize } from "@diffusionstudio/encoder";
-import { Computed } from "@diffusionstudio/runtime";
+import { computeOutputSize } from "@orbital/encoder";
+import { Computed } from "@orbital/runtime";
 import { useCommand } from "@/context/commands";
 import { useExport } from "@/context/export";
 import { useActiveScene } from "@/engine/hooks";

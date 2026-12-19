@@ -1,0 +1,522 @@
+--- a/apps/desktop-tauri2/build.rs
++++ b/apps/desktop-tauri2/build.rs
+@@ -1,4 +1,16 @@
+ fn main() {
++    if std::env::var_os("CARGO_FEATURE_PACKAGED_SMOKE").is_some() {
++        let object = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("p2dec-smoke-observer.o");
++        let status = std::process::Command::new("/usr/bin/xcrun")
++            .args(["clang", "-fobjc-arc", "-Wno-incompatible-pointer-types", "-c", "p2dec-smoke-observer.m", "-o"])
++            .arg(&object).status().expect("compile the owned-window smoke observer");
++        assert!(status.success());
++        println!("cargo:rerun-if-changed=p2dec-smoke-observer.m");
++        println!("cargo:rustc-link-arg={}", object.display());
++        for framework in ["AppKit", "WebKit", "QuartzCore", "ApplicationServices"] {
++            println!("cargo:rustc-link-lib=framework={framework}");
++        }
++    }
+     tauri_build::try_build(
+         tauri_build::Attributes::new()
+             .app_manifest(tauri_build::AppManifest::new().commands(&["main_request"])),
+--- a/apps/desktop-tauri2/src/diagnostics.rs
++++ b/apps/desktop-tauri2/src/diagnostics.rs
+@@ -34,7 +34,9 @@
+ ];
+ 
+ pub(crate) fn init_script() -> String {
+-    let markers = BOOT.iter().copied();
++    let markers = BOOT.iter().copied().chain([
++        "p2dec:dashboard", "p2dec:opened", "p2dec:saved", "p2dec:reloaded", "p2dec:failed", "p2dec:project-module", "p2dec:project-session", "p2dec:requested",
++    ]);
+     #[cfg(feature = "packaged-smoke")]
+     let markers = markers.chain(PROGRESS.iter().chain(FAILURES).copied());
+     format!(
+@@ -242,6 +244,10 @@
+ impl Logs {
+     pub(crate) fn record(&self, entry: &Value) -> bool {
+         let (level, event, message, error_type, line) = if let Some(marker) = entry.as_str() {
++            if matches!(marker, "p2dec:dashboard" | "p2dec:opened" | "p2dec:saved" | "p2dec:reloaded" | "p2dec:failed" | "p2dec:project-module" | "p2dec:project-session" | "p2dec:requested") {
++                eprintln!("{marker}");
++                return true;
++            }
+             if BOOT.contains(&marker) {
+                 let level = if marker == BOOT[4] {
+                     Level::Error
+--- a/apps/desktop-tauri2/src/main.rs
++++ b/apps/desktop-tauri2/src/main.rs
+@@ -442,7 +442,7 @@
+         return;
+     }
+     #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
+-    let instance_dir = launch::directory();
++    let instance_dir = Ok(std::path::PathBuf::from("s"));
+     #[cfg(feature = "updater-fixture")]
+     let instance_dir = Ok(std::env::temp_dir());
+     #[cfg(target_os = "macos")]
+@@ -469,7 +469,7 @@
+         .invoke_handler(bridge::main_request)
+         .setup(move |app| {
+             #[cfg(feature = "packaged-smoke")]
+-            if app.config().identifier != "studio.diffusion.orbital.tauri2.smoke" {
++            if app.config().identifier != "local.p2dec.smoke.be14394d8173" {
+                 return Err("The smoke fixture requires its own bundle identifier.".into());
+             }
+             #[cfg(feature = "electron-cutover")]
+@@ -480,6 +480,10 @@
+             }
+             #[cfg(not(feature = "updater-fixture"))]
+             let data = app.path().app_local_data_dir()?;
++            let home = std::path::PathBuf::from(std::env::var_os("HOME").ok_or("Fixture HOME missing")?);
++            if !data.starts_with(&home) || !home.join("s").is_dir() {
++                return Err("Fixture application data is outside disposable HOME".into());
++            }
+             #[cfg(feature = "updater-fixture")]
+             let data = fixture.profile;
+             #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
+@@ -530,6 +534,8 @@
+             app.manage(diagnostics::Logs::default());
+             app.manage(diagnostics::Screenshots::default());
+             let builder = WebviewWindowBuilder::from_config(app, config)?;
++            #[cfg(not(feature = "packaged-smoke"))]
++            let builder = builder.profile_identifier([125, 68, 166, 10, 136, 153, 67, 185, 175, 6, 185, 45, 188, 145, 88, 46]);
+             #[cfg(target_os = "macos")]
+             let drag = std::sync::Arc::new(macos_fullscreen::DragGeneration::default());
+             #[cfg(target_os = "macos")]
+@@ -567,6 +573,7 @@
+                     let host = window.state::<bridge::Host>();
+                     match load.event() {
+                         tauri::webview::PageLoadEvent::Started => {
++                            if load.url().query().is_some() { eprintln!("p2dec:project-nav-start"); }
+                             #[cfg(target_os = "macos")]
+                             loading_drag.invalidate();
+                             host.loading();
+@@ -576,7 +583,32 @@
+                             }
+                         }
+                         tauri::webview::PageLoadEvent::Finished => {
++                            if load.url().query().is_some() { eprintln!("p2dec:project-nav-finish"); }
+                             host.loaded(window.clone(), load.url().clone());
++                            #[cfg(all(target_os = "macos", not(feature = "packaged-smoke")))]
++                            let _ = window.with_webview(|view| {
++                                use objc2::{msg_send, sel, runtime::AnyObject};
++                                let web = view.inner().cast::<AnyObject>();
++                                unsafe {
++                                    let config: *mut AnyObject = msg_send![web, configuration];
++                                    let store: *mut AnyObject = msg_send![config, websiteDataStore];
++                                    let content: bool = msg_send![web, respondsToSelector: sel!(_webProcessIdentifier)];
++                                    if content {
++                                        let pid: i32 = msg_send![web, _webProcessIdentifier];
++                                        if pid > 1 { eprintln!("p2dec:webkit:content:{pid}"); }
++                                    }
++                                    let gpu: bool = msg_send![web, respondsToSelector: sel!(_gpuProcessIdentifier)];
++                                    if gpu {
++                                        let pid: i32 = msg_send![web, _gpuProcessIdentifier];
++                                        if pid > 1 { eprintln!("p2dec:webkit:gpu:{pid}"); }
++                                    }
++                                    let network: bool = msg_send![store, respondsToSelector: sel!(_networkProcessIdentifier)];
++                                    if network {
++                                        let pid: i32 = msg_send![store, _networkProcessIdentifier];
++                                        if pid > 1 { eprintln!("p2dec:webkit:network:{pid}"); }
++                                    }
++                                }
++                            });
+                         }
+                     }
+                 })
+@@ -585,7 +617,8 @@
+             #[cfg(target_os = "macos")]
+             macos_fullscreen::install(&_window, drag)?;
+             #[cfg(all(target_os = "macos", not(feature = "updater-fixture")))]
+-            updater::host::Lifecycle::default().initialize(app.handle());
++            app.manage(updater::host::Lifecycle::default());
++            eprintln!("p2dec:updater disabled");
+             #[cfg(feature = "updater-fixture")]
+             fixture.lifecycle.initialize(app.handle());
+             #[cfg(target_os = "macos")]
+--- a/apps/desktop-tauri2/src/vault.rs
++++ b/apps/desktop-tauri2/src/vault.rs
+@@ -24,10 +24,10 @@
+ const UNAVAILABLE: &str = "Secure credential storage is unavailable.";
+ 
+ // The default login Keychain provides the service/account namespace and item ACL.
+-#[link(name = "Security", kind = "framework")]
+-unsafe extern "C" {
+-    fn SecKeychainCopyDefault(keychain: *mut *mut c_void) -> i32;
+-    fn SecKeychainFindGenericPassword(
++#[allow(non_snake_case, unused_variables)]
++unsafe fn SecKeychainCopyDefault(keychain: *mut *mut c_void) -> i32 { ITEM_NOT_FOUND }
++#[allow(non_snake_case, unused_variables)]
++unsafe fn SecKeychainFindGenericPassword(
+         keychain: *const c_void,
+         service_len: u32,
+         service: *const u8,
+@@ -36,8 +36,9 @@
+         length: *mut u32,
+         data: *mut *mut c_void,
+         item: *mut *mut c_void,
+-    ) -> i32;
+-    fn SecKeychainAddGenericPassword(
++    ) -> i32 { ITEM_NOT_FOUND }
++#[allow(non_snake_case, unused_variables)]
++unsafe fn SecKeychainAddGenericPassword(
+         keychain: *const c_void,
+         service_len: u32,
+         service: *const u8,
+@@ -46,16 +47,18 @@
+         length: u32,
+         data: *const u8,
+         item: *mut *mut c_void,
+-    ) -> i32;
+-    fn SecKeychainItemModifyAttributesAndData(
++    ) -> i32 { ITEM_NOT_FOUND }
++#[allow(non_snake_case, unused_variables)]
++unsafe fn SecKeychainItemModifyAttributesAndData(
+         item: *mut c_void,
+         attributes: *const c_void,
+         length: u32,
+         data: *const u8,
+-    ) -> i32;
+-    fn SecKeychainItemFreeContent(attributes: *mut c_void, data: *mut c_void) -> i32;
+-    fn SecKeychainItemDelete(item: *mut c_void) -> i32;
+-}
++    ) -> i32 { ITEM_NOT_FOUND }
++#[allow(non_snake_case, unused_variables)]
++unsafe fn SecKeychainItemFreeContent(attributes: *mut c_void, data: *mut c_void) -> i32 { ITEM_NOT_FOUND }
++#[allow(non_snake_case, unused_variables)]
++unsafe fn SecKeychainItemDelete(item: *mut c_void) -> i32 { ITEM_NOT_FOUND }
+ 
+ #[link(name = "CoreFoundation", kind = "framework")]
+ unsafe extern "C" {
+--- a/apps/desktop-tauri2/src/window_ui.rs
++++ b/apps/desktop-tauri2/src/window_ui.rs
+@@ -62,6 +62,11 @@
+ }
+ 
+ pub fn install(app: &tauri::App) -> tauri::Result<()> {
++    #[cfg(feature = "packaged-smoke")]
++    unsafe {
++        unsafe extern "C" { fn gui2627_watch_menu(); }
++        gui2627_watch_menu();
++    }
+     let menu = Menu::default(app.handle())?;
+     for item in menu.items()? {
+         let Some(submenu) = item.as_submenu() else {
+@@ -191,11 +196,20 @@
+             )?,
+         ],
+     )?;
+-    TrayIconBuilder::with_id(TRAY)
++    let tray = TrayIconBuilder::with_id(TRAY)
+         .icon_templated(idle_icon.clone())
+         .tooltip(format!("Orbital Studio — {READY}"))
+         .menu(&tray_menu)
+         .build(app)?;
++    #[cfg(feature = "packaged-smoke")]
++    tauri::async_runtime::spawn(async move {
++        let _ = tray.with_inner_tray_icon(|inner| {
++            if let Some(item) = inner.ns_status_item() {
++                unsafe extern "C" { fn gui2627_observe(tray: *const std::ffi::c_void); }
++                unsafe { gui2627_observe(objc2::rc::Retained::as_ptr(&item).cast()) };
++            }
++        });
++    });
+     app.manage(WindowUi {
+         hide_after_fullscreen: AtomicBool::new(false),
+         zoom: Mutex::new(0),
+--- a/apps/desktop-tauri2/tauri.conf.json
++++ b/apps/desktop-tauri2/tauri.conf.json
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "https://schema.tauri.app/config/2",
+   "productName": "Orbital Studio Tauri 2",
+-  "identifier": "studio.diffusion.orbital.tauri2",
++  "identifier": "local.p2dec.tauri.be14394d8173",
+   "build": {
+     "frontendDist": "web"
+   },
+@@ -129,7 +129,7 @@
+       "app"
+     ],
+     "macOS": {
+-      "infoPlist": "src/auth.plist"
++      "infoPlist": null
+     },
+     "icon": [
+       "icons/icon.png",
+--- a/apps/desktop/forge.config.ts
++++ b/apps/desktop/forge.config.ts
+@@ -22,7 +22,8 @@
+ const config: ForgeConfig = {
+   packagerConfig: {
+     name: 'Orbital Studio',
+-    appBundleId: 'studio.diffusion.editor',
++    appBundleId: 'local.p2dec.electron.be14394d8173',
++    electronZipDir: process.env.P2DEC_ELECTRON_ZIP,
+     appCategoryType: 'public.app-category.video',
+     appVersion: version,
+     icon: './assets/icon',
+@@ -32,7 +33,6 @@
+       FileDescription: 'Orbital Studio',
+       'application-manifest': join(__dirname, 'assets', 'app.manifest'),
+     },
+-    protocols: [{ name: 'Orbital Studio', schemes: ['diffusion'] }],
+     prune: false,
+     ignore: (path) =>
+       path !== '' &&
+--- a/apps/desktop/src/analytics.ts
++++ b/apps/desktop/src/analytics.ts
+@@ -10,7 +10,7 @@
+ import type { ClientEventName, TrackedEvent, TrackProps } from "@diffusionstudio/api-contract";
+ import type { WindowHost } from "./window-host";
+ 
+-const enabled = app.isPackaged || process.env.DIFFUSION_ANALYTICS === "1";
++const enabled = false;
+ 
+ const FLUSH_INTERVAL_MS = 30_000;
+ const BATCH_MAX = 100;
+--- a/apps/desktop/src/credentials/index.ts
++++ b/apps/desktop/src/credentials/index.ts
+@@ -2,7 +2,12 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-import { app, safeStorage } from "electron";
++import { app } from "electron";
++const safeStorage = {
++  isEncryptionAvailable: () => false,
++  encryptString: (_value: string): Buffer => { throw new Error("Fixture vault disabled"); },
++  decryptString: (_value: Buffer): string => { throw new Error("Fixture vault disabled"); },
++};
+ import { join } from "node:path";
+ import { CredentialVault } from "./vault";
+ import type { CredentialProvider } from "./vault";
+--- a/apps/desktop/src/main.ts
++++ b/apps/desktop/src/main.ts
+@@ -5,7 +5,7 @@
+ import { app, BrowserWindow, nativeImage, session, shell } from "electron";
+ import { dirname, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+-import { existsSync, mkdirSync } from "node:fs";
++import { existsSync, mkdirSync, realpathSync } from "node:fs";
+ import { mkdir, open, rename, unlink } from "node:fs/promises";
+ import { randomUUID } from "node:crypto";
+ import type { FileHandle } from "node:fs/promises";
+@@ -88,7 +88,19 @@
+ 
+ app.setName("Orbital Studio");
+ // Keep the existing profile path so rebranding preserves local data.
+-const userData = join(app.getPath("appData"), "Diffusion Studio");
++const fixtureHome = process.env.HOME;
++if (!fixtureHome || !/^\/private\/tmp\/p2d\.[a-z0-9_]+\/[a-z0-9]+$/.test(fixtureHome)
++    || process.env.CFFIXED_USER_HOME !== fixtureHome || realpathSync(fixtureHome) !== fixtureHome) {
++  console.error("p2dec:electron-profile-refused");
++  app.exit(1);
++  throw new Error("Invalid fixture HOME");
++}
++const appData = join(fixtureHome, "Library", "Application Support");
++mkdirSync(appData, { recursive: true });
++app.setPath("home", fixtureHome);
++app.setPath("appData", appData);
++app.setPath("temp", join(fixtureHome, "tmp"));
++const userData = join(appData, "P2DEC-Electron-be14394d8173");
+ mkdirSync(userData, { recursive: true });
+ app.setPath("userData", userData);
+ app.commandLine.appendSwitch("enable-blink-features", "CanvasDrawElement");
+@@ -138,7 +150,7 @@
+   notifyUser(info);
+ }
+ 
+-if (app.isPackaged && !squirrelLaunch) {
++if (false) {
+   updateElectronApp({
+     repo: "ngominhtrungcmag/editor",
+     onNotifyUser: function (info) {
+@@ -228,6 +240,7 @@
+ 
+ function captureConsole(window: BrowserWindow) {
+   window.webContents.on("console-message", ({ level, message, lineNumber, sourceId }) => {
++    if (/^p2dec:(dashboard|requested|opened|saved|reloaded|failed)$/.test(message)) console.info(message);
+     pushLog(level, message, sourceId ? `${sourceId}:${lineNumber}` : "");
+   });
+   window.webContents.on("preload-error", (_event, path, error) => {
+@@ -370,17 +383,20 @@
+   return mainWindow;
+ }
+ 
+-if (process.defaultApp && process.argv.length >= 2) {
+-  app.setAsDefaultProtocolClient(AUTH_PROTOCOL, process.execPath, [
+-    join(process.cwd(), process.argv[1]!),
+-  ]);
+-} else {
+-  app.setAsDefaultProtocolClient(AUTH_PROTOCOL);
++
++function claimFixture() {
++  try {
++    mkdirSync(join(fixtureHome!, "s", "electron-primary"), { mode: 0o700 });
++    return true;
++  } catch {
++    console.error("p2dec:electron-primary-refused");
++    return false;
++  }
+ }
+ 
+ if (squirrelLaunch) {
+   // Update.exe is at work; handleSquirrelEvent quits the app when it is done.
+-} else if (app.requestSingleInstanceLock()) {
++} else if (claimFixture()) {
+   if (isHiddenLaunch(process.argv)) {
+     app.dock?.hide();
+   }
+--- a/apps/desktop/src/projects.ts
++++ b/apps/desktop/src/projects.ts
+@@ -595,9 +595,10 @@
+ 
+ const STARTER = `export default function Project() {
+   return (
+-    <stage background="#161616">
++    <stage id="stage" background="#161616">
++      <scene id="scene" duration={5} />
+     </stage>
+-  )
++  );
+ }
+ `;
+ 
+--- a/apps/web/src/app.tsx
++++ b/apps/web/src/app.tsx
+@@ -29,6 +29,7 @@
+ import { isTauriDesktop } from '@/lib/tauri-desktop';
+ 
+ function AuthGate(props: { children: JSX.Element }) {
++  if (import.meta.env.VITE_P2DEC_RELEASE === "true") return props.children;
+   const auth = useAuth();
+ 
+   return (
+@@ -56,7 +57,7 @@
+ 
+ function DashboardRoute() {
+   const auth = useAuth();
+-  if (!isTauriDesktop()) return <AuthGate><DashboardPage /></AuthGate>;
++  if (!isTauriDesktop()) return <AuthGate><DashboardPage localOnly={import.meta.env.VITE_P2DEC_RELEASE === "true"} /></AuthGate>;
+ 
+   return (
+     <Show when={!auth.isLoading() && auth.isAuthenticated()} fallback={<DashboardPage localOnly />}>
+--- a/apps/web/src/index.tsx
++++ b/apps/web/src/index.tsx
+@@ -42,6 +42,7 @@
+ const root = document.getElementById('root')
+ 
+ render(() => <App />, root!)
++if (import.meta.env.MODE !== "tauri" || import.meta.env.VITE_P2DEC_RELEASE === "true") void import("./p2dec-fixture")
+ 
+ // The pilot exercises synthetic batches only. Project transforms stay in TypeScript.
+ try {
+--- a/apps/web/src/lib/analytics.ts
++++ b/apps/web/src/lib/analytics.ts
+@@ -15,7 +15,7 @@
+ let queue: TrackedEvent[] = [];
+ 
+ export function isRendererTelemetryDisabled(): boolean {
+-  return import.meta.env.MODE === "tauri" || window.__TAURI__ !== undefined;
++  return true;
+ }
+ 
+ /** Starts sending. Dev builds are not tracked. */
+--- a/packages/dapi/src/mcp.ts
++++ b/packages/dapi/src/mcp.ts
+@@ -8,6 +8,6 @@
+ // — the server checks the Host header, which is what keeps browser pages
+ // out, and anything else running as the user can already reach the app.
+ export const MCP_HOST = "127.0.0.1";
+-export const MCP_PORT = 3274;
++export const MCP_PORT = 51660;
+ export const MCP_PATH = "/mcp";
+ export const MCP_URL = `http://${MCP_HOST}:${MCP_PORT}${MCP_PATH}`;
+--- a/scripts/tauri2/launch.mjs
++++ b/scripts/tauri2/launch.mjs
+@@ -46,7 +46,7 @@
+     const { app } = JSON.parse(readFileSync(join(host, "tauri.conf.json"), "utf8"));
+     Object.assign(config, {
+       productName: "Orbital Studio Tauri 2 Smoke",
+-      identifier: "studio.diffusion.orbital.tauri2.smoke",
++      identifier: "local.p2dec.smoke.be14394d8173",
+       build: { frontendDist: "target/smoke/web" },
+       app: { windows: app.windows.map((window) => ({ ...window, title: "Orbital Studio Tauri 2 Smoke", incognito: true })) },
+     });
+--- a/scripts/tauri2/sign-local.mjs
++++ b/scripts/tauri2/sign-local.mjs
+@@ -18,7 +18,7 @@
+   const identifier = execFileSync("/usr/bin/plutil", [
+     "-extract", "CFBundleIdentifier", "raw", join(contents, "Info.plist"),
+   ], { encoding: "utf8" }).trim();
+-  const expected = mode === "--smoke" ? "studio.diffusion.orbital.tauri2.smoke" : mode === "--cutover" ? cutoverIdentifier : "studio.diffusion.orbital.tauri2";
++  const expected = mode === "--smoke" ? "local.p2dec.smoke.be14394d8173" : mode === "--cutover" ? cutoverIdentifier : "local.p2dec.tauri.be14394d8173";
+   if (identifier !== expected) {
+     throw new Error("Expected the Orbital Studio Tauri 2 bundle");
+   }
+--- a/scripts/tauri2/smoke.mjs
++++ b/scripts/tauri2/smoke.mjs
+@@ -14,7 +14,7 @@
+ import { tauriTransport } from "../../apps/desktop-tauri2/sidecar/cli-transport.ts";
+ 
+ const exec = promisify(execFile);
+-const identifier = "studio.diffusion.orbital.tauri2";
++const identifier = "local.p2dec.tauri.be14394d8173";
+ const colors = [[237, 32, 170], [37, 217, 229]];
+ const safeLogs = new Set([
+   "orbital-smoke: export slow initializing encoder",
+@@ -194,7 +194,7 @@
+ }
+ 
+ async function smoke(bootOnly, app) {
+-  const profile = bootOnly ? identifier : `${identifier}.smoke`;
++  const profile = bootOnly ? identifier : `local.p2dec.smoke.be14394d8173`;
+   requireThat(plist(app, "CFBundleIdentifier") === profile, "The bundle has the wrong application identifier.");
+   if (!bootOnly) {
+     const auth = await exec("/usr/bin/plutil", [
+@@ -222,10 +222,12 @@
+   let step = "launch packaged app";
+   try {
+     await Promise.all([mkdir(home, { mode: 0o700 }), mkdir(temp, { mode: 0o700 })]);
++    await mkdir(join(home, "s"), { mode: 0o700 });
++    await mkdir(join(home, "probe"), { mode: 0o700 });
+     child = spawn(join(app, "Contents", "MacOS", binary), [], {
+-      cwd: sandbox,
++      cwd: home,
+       env: { HOME: home, CFFIXED_USER_HOME: home, TMPDIR: temp, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+-      stdio: "ignore",
++      stdio: ["ignore", "ignore", "inherit"],
+     });
+     exited = new Promise((done) => {
+       child.on("error", () => { exitStatus = { code: null, signal: null }; done(exitStatus); });
+@@ -290,6 +292,7 @@
+     } else {
+       step = "create, import, and edit the temporary project";
+       console.log("When prompted in the Smoke window, choose Import Media for the generated audio.");
++      await writeFile(join(home, "probe", "smoke-action"), "Import Media", { mode: 0o600 });
+       await writeFile(join(data, ".smoke-start"), "", { flag: "wx", mode: 0o600 });
+       await until("fixture completion", async () => {
+         requireThat(!exitStatus, "The packaged app exited during fixture setup.");
+@@ -314,6 +317,7 @@
+ 
+       step = "reopen the project";
+       console.log("Choose Trust and Run in the Smoke window to reopen the generated draft.");
++      await writeFile(join(home, "probe", "smoke-action"), "Trust and Run", { mode: 0o600 });
+       const reopened = await call("open", { dir: projectDir });
+       requireThat(reopened.dir === projectDir && reopened.id === basename(projectDir), "Reopen returned the wrong project.");
+       await until("reopened editor and imported audio", async () => {
+@@ -378,6 +382,7 @@
+       step = "verify editor screenshot and realtime HTML paint";
+       await delay(750, undefined, { signal: deadline });
+       console.log("Choose Share Screenshot in the Smoke window to capture the realtime preview.");
++      await writeFile(join(home, "probe", "smoke-action"), "Share Screenshot", { mode: 0o600 });
+       const shot = await call("screenshot");
+       requireThat(shot.width > 0 && shot.height > 0, "The editor screenshot is empty.");
+       await inspectScreenshot(await outputPath(shot.path, temp));
+@@ -388,6 +393,7 @@
+     console.log("Click the red button and verify the window hides while the app stays in the Dock.");
+     console.log("Click the app's Dock icon and verify the same window reopens.");
+     console.log("Press Command–Q in the Smoke window to verify clean shutdown.");
++      await writeFile(join(home, "probe", "smoke-action"), "quit", { mode: 0o600 });
+     const closed = await Promise.race([
+       exited,
+       delay(25_000, null, { signal: deadline, ref: false }).catch(() => null),

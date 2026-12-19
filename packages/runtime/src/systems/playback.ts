@@ -193,18 +193,24 @@ function forwardAudioDecoder(world: World, scene: Entity, entity: Entity, audioS
 	const audioDelay = audioOffset - playbackOffset;
 	const bus = resolveAudioBus(world, entity);
 
+	const playing = computed.visibility[eid] === 1 && playback.playing[sid] === true && (playback.speed[sid] || 1) === 1;
+	const play = () => decoder.playTo(bus, {
+		relativeFrom: localFrame / fps,
+		relativeTo: localFrame / fps + AUDIO_LOOKAHEAD_SECONDS * playbackRate,
+		trimStart: source.in / fps,
+		trimEnd: source.out / fps,
+		playbackRate,
+		currentTime: currentTime / fps,
+		relativeDelay: (origin / fps) + audioDelay,
+	});
+
 	if (!decoder.ready) {
-		framePromises(world)?.push(initPromise);
-	} else if (computed.visibility[eid] === 1 && playback.playing[sid] === true && (playback.speed[sid] || 1) === 1) {
-		const playPromise = decoder.playTo(bus, {
-			relativeFrom: localFrame / fps,
-			relativeTo: localFrame / fps + AUDIO_LOOKAHEAD_SECONDS * playbackRate,
-			trimStart: source.in / fps,
-			trimEnd: source.out / fps,
-			playbackRate,
-			currentTime: currentTime / fps,
-			relativeDelay: (origin / fps) + audioDelay,
-		});
+		// The offline clock advances as soon as these promises settle.
+		framePromises(world)?.push(playing && world.get(Mode)?.value === 'offline-audio' && initPromise
+			? initPromise.then(play)
+			: initPromise);
+	} else if (playing) {
+		const playPromise = play();
 		framePromises(world)?.push(playPromise);
 	} else {
 		decoder.reset();

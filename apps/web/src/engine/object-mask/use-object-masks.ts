@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { findGeometryAsset } from '@diffusionstudio/runtime';
-import { useWorld } from '@diffusionstudio/koota-solid';
+import { findGeometryAsset } from '@orbital/runtime';
+import { useWorld } from '@orbital/koota-solid';
 import { createMemo } from 'solid-js';
 
 import { useDerived } from '../hooks';

@@ -10,9 +10,9 @@ import { app } from "electron";
 import { execFile, spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 
-export type EditorId = "vscode" | "cursor" | "zed";
+import type { EditorId, EditorInfo } from "../../../packages/desktop-host/src/main-channels";
 
-export type EditorInfo = { id: EditorId; label: string };
+export type { EditorId, EditorInfo };
 
 /**
  * The editors offered, in menu order. Each is found by the URL scheme it

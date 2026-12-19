@@ -48,8 +48,12 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@": resolve(__dirname, "./src"),
-        "@desktop": resolve(__dirname, "../desktop/src"),
+        "@desktop-host": resolve(__dirname, "../../packages/desktop-host/src"),
       }
-    }
+    },
+    // Desktop's editor bundle intentionally contains the renderer runtime and ML worker.
+    build: {
+      chunkSizeWarningLimit: 4096,
+    },
   }
 })

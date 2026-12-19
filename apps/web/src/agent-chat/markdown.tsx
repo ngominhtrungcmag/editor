@@ -9,7 +9,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { createMemo } from "solid-js";
 
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
 
 marked.setOptions({ gfm: true, breaks: true, async: false });

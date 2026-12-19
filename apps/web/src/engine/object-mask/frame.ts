@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { quantizeLogit } from '@diffusionstudio/assets';
+import { quantizeLogit } from '@orbital/assets';
 
-import type { MaskFrame } from '@diffusionstudio/assets';
-import type { Sam2Mask } from '@diffusionstudio/sam2/mask';
+import type { MaskFrame } from '@orbital/assets';
+import type { Sam2Mask } from '@orbital/sam2/mask';
 
 /**
  * The model's mask as a mask file's frame: its logits quantized, a byte a

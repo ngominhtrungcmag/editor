@@ -6,11 +6,11 @@ import {
 	AssetId, Computed, Library, ScaleMode, ScaleModeType,
 	entityWorldMat, findGeometryAssetSource, getScaledImageProps, getSourceWindow,
 	invert2D, multiply2D, store, transformPoint, translate2D,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import type { Entity, World } from 'koota';
-import type { VideoAsset } from '@diffusionstudio/assets';
-import type { Mat2D, Point } from '@diffusionstudio/runtime';
+import type { VideoAsset } from '@orbital/assets';
+import type { Mat2D, Point } from '@orbital/runtime';
 
 /**
  * Where a clip's video is on screen: the clip's box in device pixels, and the

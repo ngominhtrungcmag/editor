@@ -20,6 +20,10 @@ import type { Asset, AssetDirectoryHandle, AssetFileHandle, SequenceAsset } from
 /** How long changes pile up before the manifest is written. */
 const SAVE_DEBOUNCE = 200;
 
+/** Exact registrations retain their own identity when the source is re-probed or relinked. */
+const exactIdPrefix = (id: string): string =>
+	/^exact-[0-9a-f-]{36}-[0-9a-f]{16}$/.test(id) ? id.slice(0, id.lastIndexOf('-') + 1) : '';
+
 export interface LibraryOptions {
 	/**
 	 * Called when an asset's library path changes (renamed or moved), so the
@@ -45,6 +49,8 @@ export interface ImportOptions {
 	folder?: string;
 	/** Library name; the source's file name by default. */
 	name?: string;
+	/** Commit the caller’s placement with the asset path used by the library. */
+	beforeRegister?: (asset: Asset) => void;
 }
 
 export class AssetLibrary {
@@ -199,8 +205,13 @@ export class AssetLibrary {
 
 		if (record.type === 'SEQUENCE') {
 			const frames = sortFrames(await this.fs.list(record.source)).filter((entry) => entry.kind === 'file');
-			const id = await hashSequence(frames);
+			const prefix = exactIdPrefix(record.id);
+			const id = prefix + await hashSequence(frames);
 			if (id === record.id) return this.attach(record);
+			if (prefix) {
+				const asset = await this.describeSequence(record.source, frames, record);
+				return { ...asset, id, job: record.job, byok: record.byok };
+			}
 			return this.describeSequence(record.source, frames, { path: record.path, createdAt: record.createdAt });
 		}
 
@@ -210,7 +221,12 @@ export class AssetLibrary {
 		if (!stat || (record.stat && stat.size === record.stat.size && Math.floor(stat.mtime) === record.stat.mtime)) {
 			return this.attach(record);
 		}
-		return this.describeFile(record.source, { path: record.path, createdAt: record.createdAt });
+		const asset = await this.describeFile(record.source, record);
+		const prefix = exactIdPrefix(record.id);
+		if (prefix || (record.job !== undefined && asset.id === record.id)) {
+			return { ...asset, id: prefix + asset.id, job: record.job, byok: record.byok };
+		}
+		return asset;
 	}
 
 	/**
@@ -353,6 +369,8 @@ export class AssetLibrary {
 			return [await this.link(source, options)];
 		}
 
+		if (options.beforeRegister) throw new Error(`Expected a single asset: ${basename(source)}`);
+
 		// A folder of files: a folder here, with each of them in it.
 		const folder = this.createFolder(joinPath(options.folder ?? '', options.name ?? basename(source)));
 		const children = entries.filter((entry) => !entry.name.startsWith('.')).map((entry) => joinPath(source, entry.name));
@@ -362,14 +380,26 @@ export class AssetLibrary {
 	/** Links a file at `source` (absolute, or project-relative) into the library. */
 	private link(source: string, options: ImportOptions): Promise<Asset> {
 		const existing = this.bySource(source);
-		if (existing) return Promise.resolve(existing);
+		if (existing) {
+			options.beforeRegister?.(existing);
+			return Promise.resolve(existing);
+		}
 
-		return this.once(`link:${source}`, async () => {
+		const link = async () => {
 			const name = options.name ?? basename(source);
-			const path = this.uniquePath(joinPath(options.folder ?? '', name));
-			const asset = await this.describeSource(source, { path });
+			const requestedPath = joinPath(options.folder ?? '', name);
+			const asset = await this.describeSource(source, { path: this.uniquePath(requestedPath) });
+			if (options.beforeRegister) {
+				// A different import may have claimed the name while this file was probed.
+				asset.path = this.uniquePath(requestedPath);
+				const registered = this.map.get(asset.id);
+				options.beforeRegister(registered && !registered.transient ? registered : asset);
+			}
 			return this.add(asset);
-		});
+		};
+
+		// Each guarded import has its own placement and must validate it at commit.
+		return options.beforeRegister ? link() : this.once(`link:${source}`, link);
 	}
 
 	/**
@@ -382,6 +412,26 @@ export class AssetLibrary {
 		await this.fs.write(source, blob);
 		const asset = await this.describeFile(source, { path });
 		return this.add(asset);
+	}
+
+	/** Registers a root asset file already committed and verified by the paid import host. */
+	public async registerPaidFile(
+		name: string, metadata: Pick<Asset, 'byok'> & { job: string }, checkProject: () => void,
+	): Promise<Asset | undefined> {
+		if (!/^[a-z0-9][a-z0-9.-]*$/.test(name)) return undefined;
+		const source = joinPath(ASSETS_DIR, name);
+		const asset = await this.describeFile(source, { path: name });
+		checkProject();
+		const existing = this.get(name);
+		if (this.folders().has(name) || this.bySource(source) !== existing) return undefined;
+		if (existing) {
+			if (existing.path !== name || existing.source !== source) return undefined;
+			if (existing.job === metadata.job) return existing;
+			if (existing.job === undefined) return this.update(existing, metadata);
+			return undefined;
+		}
+		const id = `exact-${crypto.randomUUID()}-${asset.id}`;
+		return this.add({ ...asset, ...metadata, id });
 	}
 
 	/** Puts an asset into the library, deduplicating by content. */
@@ -428,6 +478,12 @@ export class AssetLibrary {
 	public async relink(asset: Asset, source: string): Promise<Asset> {
 		const next = await this.describeSource(source, { path: asset.path, createdAt: asset.createdAt });
 		const from = asset.id;
+		const prefix = exactIdPrefix(from);
+		if (prefix) {
+			next.id = prefix + next.id;
+			next.job = asset.job;
+			next.byok = asset.byok;
+		}
 		if (next.id === from) {
 			Object.assign(asset, next);
 			this.changed();
@@ -468,14 +524,25 @@ export class AssetLibrary {
 
 	/** Removes assets from the library. Bytes the app wrote into `assets/` go too. */
 	public async remove(assets: Asset[]): Promise<void> {
+		const { requireRemoveSuccess } = this.fs;
+		const errors: unknown[] = [];
 		for (const asset of assets) {
-			this.map.delete(asset.id);
+			if (!requireRemoveSuccess) this.map.delete(asset.id);
 			if (isProjectSource(asset.source) && asset.source.startsWith(`${ASSETS_DIR}/`)) {
-				await this.fs.remove(asset.source).catch(() => { });
+				try {
+					await this.fs.remove(asset.source);
+				} catch (error) {
+					if (requireRemoveSuccess) {
+						errors.push(error);
+						continue;
+					}
+				}
 			}
+			if (requireRemoveSuccess) this.map.delete(asset.id);
 			this.cache.remove(asset);
 		}
-		this.changed();
+		if (!requireRemoveSuccess || errors.length < assets.length) this.changed();
+		if (errors.length) throw errors[0];
 	}
 
 	public createFolder(path: string): string {
@@ -534,11 +601,13 @@ export class AssetLibrary {
 	/** Deletes a folder and everything in it. Returns the removed assets. */
 	public async deleteFolder(path: string): Promise<Asset[]> {
 		const prefix = `${path}/`;
+		const doomed = this.listNow().filter((asset) => asset.path.startsWith(prefix));
+		if (this.fs.requireRemoveSuccess) await this.remove(doomed);
 		for (const folder of [...this.declared]) {
 			if (folder === path || folder.startsWith(prefix)) this.declared.delete(folder);
 		}
-		const doomed = this.listNow().filter((asset) => asset.path.startsWith(prefix));
-		await this.remove(doomed);
+		if (this.fs.requireRemoveSuccess) this.changed();
+		else await this.remove(doomed);
 		return doomed;
 	}
 

@@ -11,9 +11,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { toast } from "somoto";
-import { trashProject } from "./shared";
+import { removeDashboardProject } from "./shared";
+import { isTauriDesktop } from "@/projects";
 
 import type { ProjectInfo } from "@/projects";
 
@@ -23,7 +24,7 @@ type DeleteProjectDialogProps = {
   projects: ProjectInfo[];
   /** Asked for whenever the dialog should close, confirmed or not. */
   onClose(): void;
-  /** The projects are in the Trash — for the list that showed them to catch up. */
+  /** Reports which projects were removed from the list. */
   onDeleted(projects: ProjectInfo[]): void;
 };
 
@@ -35,6 +36,7 @@ type DeleteProjectDialogProps = {
 export function DeleteProjectDialog(props: DeleteProjectDialogProps) {
   const [deleting, setDeleting] = createSignal(false);
   const multiple = () => props.projects.length > 1;
+  const forgetOnly = isTauriDesktop();
 
   const confirm = async () => {
     const projects = props.projects;
@@ -44,11 +46,11 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps) {
     const deleted: ProjectInfo[] = [];
     try {
       for (const project of projects) {
-        await trashProject(project);
+        await removeDashboardProject(project);
         deleted.push(project);
       }
     } catch (e) {
-      toast.error("Failed to delete project", {
+      toast.error(forgetOnly ? "Failed to remove project from the list" : "Failed to delete project", {
         description: (e as Error).message,
       });
     } finally {
@@ -67,19 +69,27 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps) {
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{multiple() ? `Delete ${props.projects.length} projects` : "Delete project"}</AlertDialogTitle>
+          <AlertDialogTitle>{forgetOnly
+            ? multiple() ? `Remove ${props.projects.length} projects from the list?` : "Remove project from the list?"
+            : multiple() ? `Delete ${props.projects.length} projects` : "Delete project"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            {multiple()
+            {forgetOnly ? "These folders and their files will stay on disk." : multiple()
               ? `${props.projects.length} projects will be moved to the Trash. You can restore them from there until the Trash is emptied.`
               : `"${props.projects[0]?.displayName ?? ""}" will be moved to the Trash. You can restore it from there until the Trash is emptied.`}
           </AlertDialogDescription>
+          <Show when={forgetOnly}>
+            <ul class="max-h-40 overflow-y-auto text-sm">
+              <For each={props.projects}>{(project) => <li class="break-all">{project.dir}</li>}</For>
+            </ul>
+          </Show>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <Button variant="secondary" disabled={deleting()} onClick={props.onClose}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={deleting()} onClick={confirm}>
-            {deleting() ? "Deleting..." : "Delete"}
+          <Button variant={forgetOnly ? "default" : "destructive"} disabled={deleting()} onClick={confirm}>
+            {forgetOnly ? deleting() ? "Removing..." : "Remove from List" : deleting() ? "Deleting..." : "Delete"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

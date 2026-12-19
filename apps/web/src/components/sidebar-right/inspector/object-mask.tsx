@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show } from "solid-js";
-import { DEFAULT_MASK_SMOOTHING, assetName } from "@diffusionstudio/assets";
+import { DEFAULT_MASK_SMOOTHING, assetName } from "@orbital/assets";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ControlRow } from "@/components/ui/control-group";
@@ -28,8 +28,8 @@ import {
 import { SliderInput } from "@/components/ui/slider-input";
 import { Switch, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
 import { ControlledTextField } from "@/components/ui/text-field";
-import { useHas, useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { AssetId, Computed, Hidden, Library, Mask, VideoDecoderHandle, getParentNode } from "@diffusionstudio/runtime";
+import { useHas, useTrait, useWorld } from "@orbital/koota-solid";
+import { AssetId, Computed, Hidden, Library, Mask, VideoDecoderHandle, getParentNode } from "@orbital/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { syncKeyframe } from "@/engine/keyframes";
 import {
@@ -40,7 +40,7 @@ import {
 } from "@/engine/object-mask";
 
 import type { Entity, World } from "koota";
-import type { MaskAsset } from "@diffusionstudio/assets";
+import type { MaskAsset } from "@orbital/assets";
 import type { MaskRestore, ObjectMaskGroup, ObjectMaskSource } from "@/engine/object-mask";
 
 type ObjectMaskInspectorProps = {

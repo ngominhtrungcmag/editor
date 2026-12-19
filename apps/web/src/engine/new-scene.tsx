@@ -8,14 +8,14 @@
 // would otherwise do. The canvas and the timeline share this; they differ
 // only in where the new scene should end up on screen.
 
-import { Scene as SceneElement, SolidPaint } from '@diffusionstudio/reconciler';
-import { focusRect, getCameraMatrix, getNextName, Root, Source } from '@diffusionstudio/runtime';
+import { Scene as SceneElement, SolidPaint } from '@orbital/reconciler';
+import { focusRect, getCameraMatrix, getNextName, Root, Source } from '@orbital/runtime';
 
 import { getDocumentEditor } from './editor';
 import { AUDIO_SIZE, insertAsset } from './insert-asset';
 
-import type { Asset } from '@diffusionstudio/assets';
-import type { Rect } from '@diffusionstudio/runtime';
+import type { Asset } from '@orbital/assets';
+import type { Rect } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 export interface Size {

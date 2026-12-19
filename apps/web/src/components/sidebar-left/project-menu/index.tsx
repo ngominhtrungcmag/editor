@@ -84,7 +84,7 @@ export function ProjectMenu() {
           type="button"
           class="flex items-center gap-0 h-7 rounded-md text-muted-foreground outline-none focus-ring hover:text-foreground data-expanded:text-foreground"
         >
-          <Icon name="diffusion-logo-transparent" class="text-foreground" />
+          <Icon name="orbital-logo-transparent" class="text-foreground" />
           <div class="flex items-center justify-center overflow-clip h-6 w-4">
             <Icon name="chevron-down" />
           </div>

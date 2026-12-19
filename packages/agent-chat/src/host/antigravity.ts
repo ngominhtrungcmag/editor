@@ -7,10 +7,12 @@
 // ignored. Model ids carry their effort ("gemini-4-neon-high"), so the picker
 // shows no separate effort.
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { isAbsolute } from "node:path";
+import { promisify } from "node:util";
 
 import { HARNESS_LABELS } from "../protocol";
-import { killTree, needsShell, quoteArg, resolveBinary, runOnce, parseVersion } from "./env";
+import { killTree, needsShell, quoteArg, resolveBinary, runOnce, parseVersion, which } from "./env";
 import { JsonRpcPeer, RpcError } from "./jsonrpc";
 import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
 
@@ -20,6 +22,7 @@ import type { HostEnv } from "./env";
 import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnModel, TurnOutcome } from "./harness";
 
 const PROBE_TIMEOUT_MS = 20_000;
+const exec = promisify(execFile);
 
 const STATIC_MODELS = [
   { id: "gemini-4-neon-high", label: "Gemini 4 Neon (high)" },
@@ -143,8 +146,12 @@ class AcpSession implements HarnessSession {
   }
 
   static async start(agent: AcpId, options: OpenOptions, command: AntigravityCommand): Promise<AcpSession> {
+    options.signal?.throwIfAborted();
     const child = spawnAcp(command, options.cwd, options.env.env);
     const peer = new JsonRpcPeer(child);
+    let closing: Promise<void> | undefined;
+    const abort = () => { closing ??= killTree(child); };
+    options.signal?.addEventListener("abort", abort, { once: true });
     try {
       await initialize(peer);
       const mcpServers = options.mcp ? [{ type: "http", name: "diffusion", url: options.mcp.url, headers: [] }] : [];
@@ -159,6 +166,7 @@ class AcpSession implements HarnessSession {
           state = (await peer.request("session/load", { sessionId: resumeId, cwd: options.cwd, mcpServers })) as SessionResult | null;
           sessionId = resumeId;
         } catch (error) {
+          if (options.privateAcp) throw new Error(`Could not resume the ${HARNESS_LABELS[agent]} session`);
           if (!(error instanceof RpcError)) throw error;
           options.emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "info", text: `Previous ${HARNESS_LABELS[agent]} session not found — started fresh` } });
         }
@@ -172,10 +180,14 @@ class AcpSession implements HarnessSession {
       const session = new AcpSession(agent, child, peer, sessionId, current ?? null, resumeId === sessionId ? undefined : options.instructions);
       session.effort = effortConfig(state);
       await session.selectModel(options.model);
+      options.signal?.throwIfAborted();
       return session;
     } catch (error) {
-      await killTree(child);
+      abort();
+      await closing;
       throw error;
+    } finally {
+      options.signal?.removeEventListener("abort", abort);
     }
   }
 
@@ -190,7 +202,7 @@ class AcpSession implements HarnessSession {
     this.model = model;
   }
 
-  async send(text: string, selection: TurnModel, emit: Emit): Promise<TurnOutcome> {
+  async send(text: string, selection: TurnModel, emit: Emit, signal?: AbortSignal, beforePrompt?: () => Promise<void>): Promise<TurnOutcome> {
     if (this.turn) throw new Error("A turn is already running");
     if (this.closed) throw new Error(HARNESS_LABELS[this.agent] + " exited");
     this.interrupting = false;
@@ -203,6 +215,9 @@ class AcpSession implements HarnessSession {
       }) as SessionResult;
       this.effort = effortConfig(state);
     }
+    if (signal?.aborted) return { status: "interrupted" };
+    if (beforePrompt) await beforePrompt();
+    if (signal?.aborted) return { status: "interrupted" };
     this.questions = new QuestionBox(emit);
     // shortcut: instructions ride on the first prompt; switch to session _meta if agy honors it reliably.
     const prompt = this.pendingInstructions ? `${this.pendingInstructions}\n\n${text}` : text;
@@ -349,30 +364,37 @@ export class AcpHarness implements Harness {
     this.override = override;
   }
 
-  private async command(env: HostEnv): Promise<AntigravityCommand | null> {
+  private async command(env: HostEnv, privateAcp?: boolean): Promise<AntigravityCommand | null> {
     if (this.override) return this.override;
+    const resolve = privateAcp ? which : resolveBinary;
     if (this.id === "opencode2") {
-      const binary = resolveBinary("opencode2", env) ?? resolveBinary("opencode", env);
-      if (!binary || !parseVersion(await runOnce(binary, ["--version"], env))?.startsWith("2.")) return null;
+      const binary = resolve("opencode2", env) ?? resolve("opencode", env);
+      if (!binary || (privateAcp && !isAbsolute(binary))) return null;
+      const version = privateAcp
+        ? await exec(binary, ["--version"], { cwd: "/", env: env.env, timeout: 10_000 }).then(({ stdout }) => stdout, () => null)
+        : await runOnce(binary, ["--version"], env);
+      if (!parseVersion(version)?.startsWith("2.")) return null;
       return { binary, args: ["acp"] };
     }
-    const binary = resolveBinary("agy", env) ?? resolveBinary("antigravity", env);
-    return binary ? { binary, args: ["acp"] } : null;
+    const binary = resolve("agy", env) ?? resolve("antigravity", env);
+    return binary && (!privateAcp || isAbsolute(binary)) ? { binary, args: ["acp"] } : null;
   }
 
-  async probe(env: HostEnv, signal: AbortSignal): Promise<HarnessInfo> {
+  async probe(env: HostEnv, signal: AbortSignal, privateAcp?: boolean): Promise<HarnessInfo> {
     const label = HARNESS_LABELS[this.id];
-    const command = await this.command(env);
+    const command = await this.command(env, privateAcp);
     if (!command) return { id: this.id, label, status: "not-installed", detail: `Install ${label}, then reopen the picker`, models: [] };
 
-    const child = spawnAcp(command, process.cwd(), env.env);
+    signal.throwIfAborted();
+    const cwd = privateAcp ? "/" : process.cwd();
+    const child = spawnAcp(command, cwd, env.env);
     const peer = new JsonRpcPeer(child);
     const timer = setTimeout(() => void killTree(child), PROBE_TIMEOUT_MS);
     const onAbort = () => void killTree(child);
     signal.addEventListener("abort", onAbort, { once: true });
     try {
       const { version } = await initialize(peer);
-      const created = (await peer.request("session/new", { cwd: process.cwd(), mcpServers: [] })) as SessionResult;
+      const created = (await peer.request("session/new", { cwd, mcpServers: [] })) as SessionResult;
       return { id: this.id, label, status: "ready", version, ...(this.id === "opencode2" ? await openCodeModels(peer, created) : antigravityModels(created)) };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
@@ -391,7 +413,7 @@ export class AcpHarness implements Harness {
   }
 
   async open(options: OpenOptions): Promise<HarnessSession> {
-    const command = await this.command(options.env);
+    const command = await this.command(options.env, options.privateAcp);
     if (!command) throw new Error(HARNESS_LABELS[this.id] + " is not installed");
     return AcpSession.start(this.id, options, command);
   }

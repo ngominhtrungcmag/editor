@@ -7,7 +7,7 @@ import {
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
 	Silent, Workarea, Playback, Computed,
 	Time, FrameRate, RenderSurface, AudioEngine,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { captureScene, normalizeSceneTransform, resolverSystem, warmupAssets } from './encoder';
 import { scaleSize } from './utils';

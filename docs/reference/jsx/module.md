@@ -23,7 +23,7 @@ The component receives no props. [`open`](../tools/open.md) opens the folder —
 | Path | What it is |
 | ---- | ---------- |
 | `index.tsx` | The entry. Its default export renders the composition. |
-| `package.json` | The project record: `projectId` (its identity, kept across renames), `displayName`, `main`, and the diffusion commands as scripts. |
+| `package.json` | The project record, including `projectId` (its identity, kept across renames), `displayName`, and `main`. Existing project scripts can reference the legacy Electron CLI. |
 | `tsconfig.json` | Types for the composition tags, through `jsxImportSource`. |
 | `assets.yml` | The asset library (see [media.md](./media.md#the-library)). |
 | `assets/` | The library's files: symlinks to media brought in from elsewhere, plus what the app produced itself. Media imported through the app is linked where it lies, never copied. |

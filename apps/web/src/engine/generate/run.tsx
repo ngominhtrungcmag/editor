@@ -18,13 +18,16 @@
  * and a job that fails leaves no trace but the toast saying why.
  */
 
-import { Audio, ImagePaint, Rect, VideoPaint, authoredElement, renderAuthored } from '@diffusionstudio/reconciler';
-import { AssetId, Cache, getCameraMatrix, getNextName, getParentEntity, Library, Paint, revealRect, Root, Selected, Size, Source } from '@diffusionstudio/runtime';
-import { assetName } from '@diffusionstudio/assets';
+import { Audio, ImagePaint, Rect, VideoPaint, authoredElement, renderAuthored } from '@orbital/reconciler';
+import { AssetId, Cache, getCameraMatrix, getNextName, getParentEntity, Library, Paint, revealRect, Root, Selected, Size, Source } from '@orbital/runtime';
+import { assetName } from '@orbital/assets';
 import { TRPCClientError } from '@trpc/client';
 import { toast } from 'somoto';
 
-import { appleRemoveBackground } from '@/lib/apple-ai';
+import { importGeneratedTauriFile } from '@/dapi/lib/outputs';
+import { appleRemoveBackground, appleSpeak, appleUpscale, cancelableAppleTool } from '@/lib/apple-ai';
+import { isTauriDesktop } from '@/lib/tauri-desktop';
+import { trackTauriOperation } from '@/projects/pending';
 import { byokErrorCode, runByok } from '@/lib/byok';
 import { jobFailure, runJob } from '@/lib/jobs';
 import { uploadFile } from '@/lib/uploads';
@@ -34,9 +37,9 @@ import { findPlacement, PLACEMENT_GAP } from './placement';
 import { trackPlaceholder } from './placeholder';
 import { topMedia } from './media';
 
-import type { Asset, AssetLibrary } from '@diffusionstudio/assets';
+import type { Asset, AssetLibrary } from '@orbital/assets';
 import type { AssetRef, GenerateRequestInput, Job } from '@diffusionstudio/api-contract';
-import type { ByokJobView, ByokProvider } from '@diffusionstudio/dapi';
+import type { ByokImage, ByokJobView, ByokProvider } from '@orbital/dapi';
 import type { Entity, World } from 'koota';
 import type { NodeMedia } from './media';
 import type { GenerationState, Placeholder } from './placeholder';
@@ -149,9 +152,38 @@ export async function generate(
 	}
 	if (inserted.length) editor.select(inserted);
 
+	let localJob: ByokJobView | undefined;
 	try {
 		let results: (Asset | undefined)[];
-		if (byok) {
+		if (byok?.provider === 'apple' && isTauriDesktop()) {
+			const upscale = byok.input.model === 'apple-upscale';
+			const model = upscale ? 'apple-upscale' : 'apple-speech';
+			const image = upscale && Array.isArray(byok.input.images) ? byok.input.images[0] as ByokImage | undefined : undefined;
+			const scale = Number(byok.input.scale ?? 4);
+			const prompt = String(byok.input.prompt ?? '');
+			const voice = String(byok.input.voice ?? 'en-US');
+			const view = localJob = {
+				id: `byok:${crypto.randomUUID()}`, provider: 'apple', model,
+				status: 'running', projectDir: byok.projectDir, createdAt: Date.now(),
+				input: upscale ? { model, scale, ...(image?.src && { images: [image.src] }) } : { model, prompt, voice },
+				cost: 'unavailable', assets: [],
+			};
+			progress.update({ ...view, etaSeconds: BYOK_ETA_SECONDS });
+			byok.onUpdate(view);
+			const asset = await trackTauriOperation(async () => {
+				if (upscale && !image) throw new Error('Select a source image.');
+				const bytes = image
+					? await appleUpscale(new Blob([image.bytes as BlobPart], { type: image.mediaType }), scale, byok.signal)
+					: await appleSpeak(prompt, voice, byok.signal);
+				byok.signal.throwIfAborted();
+				if (!world.isInitialized) throw new Error('The destination project closed.');
+				const asset = await importGeneratedTauriFile(library, upscale ? 'Apple upscale.png' : 'Apple speech.wav',
+					new Blob([bytes], { type: upscale ? 'image/png' : 'audio/wav' }));
+				return library.update(asset, { job: view.id, byok: view.input });
+			});
+			byok.onUpdate({ ...view, status: 'succeeded', assets: [{ filename: assetName(asset), src: asset.path }] });
+			results = [asset];
+		} else if (byok) {
 			const job = await runByok(byok.provider, byok.input, byok.projectDir, (view) => {
 				progress.update({ ...view, etaSeconds: BYOK_ETA_SECONDS });
 				byok.onUpdate(view);
@@ -178,7 +210,8 @@ export async function generate(
 		}
 	} catch (error) {
 		editor.remove(placeholders.map((placeholder) => placeholder.entity()).filter((entity) => entity !== undefined));
-		if (byok) byok.onError(error instanceof Error ? error.message : String(error), byokErrorCode(error));
+		if (localJob && byok?.signal.aborted) byok.onUpdate({ ...localJob, status: 'canceled' });
+		else if (byok) byok.onError(error instanceof Error ? error.message : String(error), byokErrorCode(error));
 		else report(output.title, error);
 	} finally {
 		for (const placeholder of placeholders) placeholder.release();
@@ -212,7 +245,14 @@ export async function transform(
 	try {
 		let result: Asset;
 		if (local) {
-			result = await local(library, input, await library.file(input));
+			const run = async (signal?: AbortSignal) => {
+				const file = await library.file(input);
+				signal?.throwIfAborted();
+				return local(library, input, file, signal);
+			};
+			result = isTauriDesktop()
+				? await trackTauriOperation(() => cancelableAppleTool('Processing with Apple AI', run))
+				: await run();
 		} else {
 			const job = await runJob(request(await uploadAsset(library, input)), progress.update);
 			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
@@ -226,22 +266,40 @@ export async function transform(
 		if (node) overlay(world, node, paint, result);
 		else toast('Generation finished', { description: 'Its element was removed, so the result is in the library only.' });
 	} catch (error) {
-		report(title, error);
+		if (!(error instanceof DOMException && error.name === 'AbortError')) report(title, error);
 	} finally {
 		placeholder?.release();
 	}
 }
 
 /** A tool run on this Mac in BYOK mode: the media's bytes in, the result stored in the library. */
-export type LocalTool = (library: AssetLibrary, input: Asset, file: Blob) => Promise<Asset>;
+export type LocalTool = (library: AssetLibrary, input: Asset, file: Blob, signal?: AbortSignal) => Promise<Asset>;
 
-export const removeBackgroundLocally: LocalTool = async (library, input, file) => {
-	const png = await appleRemoveBackground(new Uint8Array(await file.arrayBuffer()), file.type);
-	return library.store(new Blob([png as BlobPart], { type: 'image/png' }), { name: `${stem(input)} (no background).png` });
+function tauriImageMimeType(input: Asset, file: Blob): string {
+	// Tauri's file transfer can recreate the File without a MIME type.
+	if ((!file.type || file.type === 'application/octet-stream') && input.mimeType.startsWith('image/')) return input.mimeType;
+	return file.type;
+}
+
+export const removeBackgroundLocally: LocalTool = async (library, input, file, signal) => {
+	const tauri = isTauriDesktop();
+	const mimeType = tauri ? tauriImageMimeType(input, file) : file.type;
+	const png = await appleRemoveBackground(new Uint8Array(await file.arrayBuffer()), mimeType, signal);
+	signal?.throwIfAborted();
+	const blob = new Blob([png as BlobPart], { type: 'image/png' });
+	const name = `${stem(input)} (no background).png`;
+	return tauri ? importGeneratedTauriFile(library, name, blob) : library.store(blob, { name });
 };
 
 /** Apple's upscale, run as a BYOK job so its input is kept on the result (for rerun). */
-export const upscaleLocally = (projectDir: string, scale: number): LocalTool => async (library, input, file) => {
+export const upscaleLocally = (projectDir: string, scale: number): LocalTool => async (library, input, file, signal) => {
+	if (isTauriDesktop()) {
+		const mimeType = tauriImageMimeType(input, file);
+		const png = await appleUpscale(mimeType === file.type ? file : file.slice(0, file.size, mimeType), scale, signal);
+		signal?.throwIfAborted();
+		const asset = await importGeneratedTauriFile(library, `${stem(input)} (upscaled).png`, new Blob([png], { type: 'image/png' }));
+		return library.update(asset, { byok: { model: 'apple-upscale', images: [input.path], scale } });
+	}
 	const images = [{ bytes: new Uint8Array(await file.arrayBuffer()), mediaType: input.mimeType, src: input.path }];
 	const job = await runByok('apple', { model: 'apple-upscale', images, scale }, projectDir, () => {}, new AbortController().signal, () => true);
 	if (job.status !== 'succeeded') throw Object.assign(new Error(job.error?.message ?? 'The upscale failed.'), { code: job.error?.code });

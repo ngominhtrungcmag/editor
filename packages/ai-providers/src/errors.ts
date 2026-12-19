@@ -7,6 +7,7 @@ const messages = {
   "missing-credential": "A credential for this provider is required.",
   "invalid-credential": "The provider rejected its credential.",
   "rate-limited": "The provider rate limit was reached.",
+  "job-failed": "The provider reported that the job failed.",
   "request-failed": "The provider request failed.",
   "invalid-response": "The provider returned an invalid response.",
   "response-too-large": "The provider response exceeded the size limit.",

@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { FontStyle } from '@diffusionstudio/runtime';
+import { FontStyle } from '@orbital/runtime';
 
-import type { FontSources } from '@diffusionstudio/runtime';
+import type { FontSources } from '@orbital/runtime';
 
 interface LocalFont {
 	family: string;
@@ -19,7 +19,6 @@ interface LocalFont {
  */
 export async function getLocalFonts(): Promise<FontSources[]> {
 	const families = new Map<string, LocalFont[]>();
-
 	for (const font of (await window.queryLocalFonts()) as LocalFont[]) {
 		const variants = families.get(font.family);
 		if (variants) variants.push(font);

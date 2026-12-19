@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
+import { createProviderRegistry } from "@orbital/ai-providers";
 import { getProviderCredential } from "../credentials";
 import { ByokGateway } from "./gateway";
 
-import type { AppleSpeak, AppleUpscale } from "@diffusionstudio/ai-providers";
+import type { AppleSpeak, AppleUpscale } from "@orbital/ai-providers";
 
 import type { GatewayDeps } from "./gateway";
 

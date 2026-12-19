@@ -4,20 +4,25 @@
 
 
 import { createSignal } from 'solid-js';
+import { toast } from 'somoto';
 
-import { MAIN_CHANNELS } from '@desktop/main-channels';
+import { MAIN_CHANNELS } from '@desktop-host/main-channels';
 import { mainBridge } from '@/lib/ipc';
+import { drainTauriProject, withTauriProjectSwitch } from './pending';
+import { cancelDashboardChat } from '@/agent-chat/store';
+import { tauriCutoverBuild, tauriProjectRequest, type TauriRecentProject } from '@/lib/tauri-desktop';
 import {
 	findProjectRecords,
 	forgetProject as forgetProjectRecord,
 	getProjectRecord,
 	listProjectRecords,
+	importRecentProjects,
 	moveProjectRecord,
 	rememberProject,
 	updateProjectRecord,
 } from '@/lib/db';
 
-import type { CompileResult, MissingProjectChoice, ProjectInfo, SourceEdit, WriteResult } from '@desktop/main-channels';
+import type { CompileResult, MissingProjectChoice, ProjectInfo, SourceEdit, WriteResult } from '@desktop-host/main-channels';
 import type { ProjectRecord } from '@/lib/db';
 
 export type { CompileResult, MissingProjectChoice, ProjectInfo, ProjectRecord, SourceEdit, WriteResult };
@@ -55,6 +60,8 @@ export function markProjectsChanged(): void {
 }
 
 export const isDesktop = (): boolean => !!window.desktop;
+const tauriDesktop = typeof window !== 'undefined' && '__TAURI__' in window;
+export const isTauriDesktop = (): boolean => tauriDesktop;
 export const isWindowsDesktop = (): boolean => window.desktop?.platform === "win32";
 export const isMacOSDesktop = (): boolean => window.desktop?.platform === "darwin";
 
@@ -87,6 +94,79 @@ export async function pickProjectFolder(): Promise<string | null> {
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, undefined);
 }
 
+type BeforeProjectSwitch = (project: ProjectInfo, setChatHandoff: (id: string) => void) => Promise<void>;
+
+async function switchTauriProject(
+	choose: () => Promise<ProjectInfo | null>, collectionId?: string,
+	beforeSwitch?: BeforeProjectSwitch,
+	rememberBeforeSwitch = true,
+): Promise<ProjectInfo | null> {
+	return withTauriProjectSwitch(async () => {
+		let chatHandoff: string | undefined;
+		try {
+			const project = await choose();
+			if (!project) return null;
+			if (rememberBeforeSwitch) await remember(project, collectionId);
+			await beforeSwitch?.(project, (id) => { chatHandoff = id; });
+			const destination = { dir: project.dir, ...(chatHandoff ? { chatHandoff } : {}) };
+			await tauriProjectRequest('projects:switch', destination);
+			return project;
+		} catch (error) {
+			const failedHandoff = chatHandoff;
+			if (failedHandoff) {
+				try { cancelDashboardChat(failedHandoff); } catch {}
+			}
+			await tauriProjectRequest('projects:switch-cancel', undefined).catch(() => {});
+			throw error;
+		}
+	});
+}
+
+export async function openProjectWithPicker(collectionId?: string): Promise<ProjectInfo | null> {
+	if (isTauriDesktop()) {
+		// An empty path asks the Tauri host to pick the folder itself.
+		return switchTauriProject(() => mainBridge.call(MAIN_CHANNELS.PROJECTS_INIT, { dir: '' }), collectionId);
+	}
+	const dir = await pickProjectFolder();
+	return dir ? openProjectFolder(dir, collectionId) : null;
+}
+
+export function openTauriRecentProject(project: ProjectInfo, beforeSwitch?: BeforeProjectSwitch): Promise<ProjectInfo | null> {
+	const recent = recentRequest(project);
+	return switchTauriProject(async () => {
+		const current = await tauriProjectRequest('projects:open-recent', recent);
+		if (current) return current;
+		const choice = await askAboutMissingProject(project);
+		if (choice === 'remove') await forgetProject(project.dir);
+		if (choice !== 'locate') return null;
+		let located: ProjectInfo | null = null;
+		if (recent.id && !recent.legacyIdentity) {
+			try {
+				located = await mainBridge.call(MAIN_CHANNELS.PROJECTS_FIND_MOVED, { dir: recent.dir, id: recent.id });
+			} catch (error) {
+				if (error instanceof Error && error.message === 'Opening the moved project was cancelled.') return null;
+				throw error;
+			}
+		}
+		located ??= await tauriProjectRequest('projects:locate', recent);
+		if (located && located.dir !== project.dir) {
+			const existing = await getProjectRecord(located.dir);
+			if (existing && existing.id !== located.id) {
+				throw new Error('The destination already belongs to another recent project.');
+			}
+		}
+		return located;
+	}, undefined, beforeSwitch, false);
+}
+
+export function clearProjectChatHistory(project: TauriRecentProject) {
+	return tauriProjectRequest('projects:clear-chat-history', recentRequest(project));
+}
+
+function recentRequest(project: TauriRecentProject): TauriRecentProject {
+	return { dir: project.dir, id: project.id, legacyIdentity: project.legacyIdentity };
+}
+
 /**
  * The projects the app knows, most recently opened first, as their records
  * describe them — no folder is read. The dashboard shows this at launch, and
@@ -96,8 +176,23 @@ export async function pickProjectFolder(): Promise<string | null> {
  * whose folder is gone stays on the list until then: it may well come back
  * (a volume that is not mounted), and if not, opening it says so.
  */
+let recentImport: Promise<void> | undefined;
+async function importTauriRecent() {
+	const entries = await tauriProjectRequest('migration:recent', undefined);
+	if (entries === null) return;
+	await importRecentProjects(entries);
+	await tauriProjectRequest('migration:recent-ack', undefined);
+}
+
 export async function listProjects(): Promise<ProjectRecord[]> {
 	if (!isDesktop()) return [];
+	if (tauriCutoverBuild && isTauriDesktop()) {
+		recentImport ??= importTauriRecent().catch(() => {
+			recentImport = undefined;
+			console.warn('[projects] Offline Recent import is unavailable.');
+		});
+		await recentImport;
+	}
 	return listProjectRecords();
 }
 
@@ -177,9 +272,14 @@ export async function forgetProject(dir: string): Promise<void> {
  * so nothing is asked: where it lives and what it is called are settled when
  * it is saved (see `saveProject`).
  */
-export async function createProject(collectionId?: string): Promise<ProjectInfo> {
+export async function createProject(collectionId?: string, beforeSwitch?: BeforeProjectSwitch): Promise<ProjectInfo> {
 	if (!isDesktop()) throw new Error('Creating a project requires the desktop app.');
 
+	if (isTauriDesktop()) {
+		const project = await switchTauriProject(() => tauriProjectRequest('projects:create', undefined), collectionId, beforeSwitch);
+		if (!project) throw new Error('The desktop host did not create a project.');
+		return project;
+	}
 	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_CREATE, undefined);
 	await remember(project, collectionId);
 	return project;
@@ -191,12 +291,24 @@ export async function createProject(collectionId?: string): Promise<ProjectInfo>
  * `name` filled in: the folder it will become, or null when the user cancels.
  * Moves nothing yet.
  */
-export function pickSaveLocation(dir: string, name: string, action: 'save' | 'move' = 'save'): Promise<string | null> {
+export async function pickSaveLocation(dir: string, name: string, action: 'save' | 'move' = 'save'): Promise<string | null> {
+	if (isTauriDesktop()) await drainTauriProject();
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_SAVE, { dir, name, startIn: saveFolder(), action });
 }
 
 /** The folder `path` is in. */
 const parentOf = (path: string): string => path.replace(/[\\/]+[^\\/]*[\\/]*$/, '') || path;
+
+type ProjectSave = () => Promise<ProjectInfo>;
+const editSavers = new Map<string, (save: ProjectSave) => Promise<ProjectInfo>>();
+
+/** Lets the live editor serialize a native save with its source writes. */
+export function registerProjectEditSaver(dir: string, saveWithEdits: (save: ProjectSave) => Promise<ProjectInfo>): () => void {
+	editSavers.set(dir, saveWithEdits);
+	return () => {
+		if (editSavers.get(dir) === saveWithEdits) editSavers.delete(dir);
+	};
+}
 
 /**
  * Moves the draft in `dir` to `target` (from `pickSaveLocation`), names it
@@ -205,9 +317,20 @@ const parentOf = (path: string): string => path.replace(/[\\/]+[^\\/]*[\\/]*$/, 
  * may hold the folder meanwhile — see `ProjectProvider`.
  */
 export async function saveProject(dir: string, target: string): Promise<ProjectInfo> {
-	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_SAVE, { dir, target });
-	await moveProjectRecord(dir, project.dir);
-	await remember(project);
+	if (isTauriDesktop()) await drainTauriProject();
+	const save = () => mainBridge.call(MAIN_CHANNELS.PROJECTS_SAVE, { dir, target });
+	const project = await (editSavers.get(dir)?.(save) ?? save());
+	if (isTauriDesktop()) {
+		try {
+			await rememberProject(project, undefined, dir);
+			markProjectsChanged();
+		} catch (error) {
+			toast.error('Project saved, but Recent could not be updated', { description: String(error) });
+		}
+	} else {
+		await moveProjectRecord(dir, project.dir);
+		await remember(project);
+	}
 	storeSaveFolder(parentOf(project.dir));
 	return project;
 }
@@ -218,9 +341,23 @@ export async function saveProject(dir: string, target: string): Promise<ProjectI
  * follows the folder, as it does a save — and so does the next save picker.
  */
 export async function moveProject(dir: string, target: string): Promise<ProjectInfo> {
-	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_MOVE, { dir, target });
-	await moveProjectRecord(dir, project.dir);
-	await remember(project);
+	if (isTauriDesktop()) {
+		await drainTauriProject();
+		if (await getProjectRecord(target)) throw new Error('The destination is already on the recent projects list.');
+	}
+	const move = () => mainBridge.call(MAIN_CHANNELS.PROJECTS_MOVE, { dir, target });
+	const project = await (editSavers.get(dir)?.(move) ?? move());
+	if (isTauriDesktop()) {
+		try {
+			await rememberProject(project, undefined, dir);
+			markProjectsChanged();
+		} catch (error) {
+			toast.error('Project moved, but Recent could not be updated', { description: String(error) });
+		}
+	} else {
+		await moveProjectRecord(dir, project.dir);
+		await remember(project);
+	}
 	storeSaveFolder(parentOf(project.dir));
 	return project;
 }
@@ -235,6 +372,22 @@ export async function moveProject(dir: string, target: string): Promise<ProjectI
  */
 export async function resolveProject(ref: string): Promise<ProjectInfo | null> {
 	if (!ref || !isDesktop()) return null;
+
+	if (isTauriDesktop()) {
+		const project = await tauriProjectRequest('projects:current', undefined);
+		if (!project || (project.id !== ref && project.name !== ref)) return null;
+		const relinked = await tauriProjectRequest('projects:recent-from', { dir: project.dir });
+		if (relinked) {
+			try {
+				await rememberProject(project, undefined, relinked);
+				markProjectsChanged();
+				await tauriProjectRequest('projects:relink-complete', { dir: project.dir });
+			} catch (error) {
+				toast.error('Project opened, but Recent could not be updated', { description: String(error) });
+			}
+		}
+		return project;
+	}
 
 	for (const record of await findProjectRecords(ref)) {
 		// A folder renamed or moved since is looked for next to where it was.
@@ -254,7 +407,7 @@ export async function resolveProject(ref: string): Promise<ProjectInfo | null> {
  * given an `index.tsx` holding an empty stage — and nothing else. Put on the
  * list, so it stays reachable by name or id across relaunches, filed in
  * `collectionId` when it is new to the list and one is given. How
- * `diffusion open <path>` lands anywhere on disk.
+ * `orbital open <path>` lands anywhere on disk.
  */
 export async function openProjectFolder(dir: string, collectionId?: string): Promise<ProjectInfo> {
 	if (!isDesktop()) throw new Error('Opening a project folder requires the desktop app.');
@@ -283,20 +436,27 @@ export async function renameProject(dir: string, displayName: string): Promise<P
  * Copies the project in `dir` next to itself and returns the copy (a new id),
  * on the list in the collection the original is in.
  */
-export async function duplicateProject(dir: string): Promise<ProjectInfo> {
+export async function duplicateProject(dir: string, openCopy = false): Promise<ProjectInfo | null> {
 	if (!dir) throw new Error('No project folder.');
 
-	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_DUPLICATE, { dir });
-	const original = await getProjectRecord(dir);
-	await remember(project, original?.collectionId);
-	return project;
+	const duplicate = async () => {
+		const original = await getProjectRecord(dir);
+		const project = isTauriDesktop()
+			? await tauriProjectRequest(openCopy ? 'projects:duplicate-open' : 'projects:duplicate', original ? recentRequest(original) : { dir, id: '' })
+			: await mainBridge.call(MAIN_CHANNELS.PROJECTS_DUPLICATE, { dir });
+		if (project) await remember(project, original?.collectionId);
+		return project;
+	};
+	if (!isTauriDesktop()) return duplicate();
+	if (!openCopy) return withTauriProjectSwitch(duplicate);
+	return switchTauriProject(duplicate, undefined, undefined, false);
 }
 
-/** Moves the project in `dir` to the trash and takes it off the list. */
+/** Takes the project off the list. Electron also moves the folder to the Trash. */
 export async function deleteProject(dir: string): Promise<void> {
 	if (!dir) throw new Error('No project folder.');
 
-	await mainBridge.call(MAIN_CHANNELS.PROJECTS_DELETE, { dir });
+	if (!isTauriDesktop()) await mainBridge.call(MAIN_CHANNELS.PROJECTS_DELETE, { dir });
 	await forgetProject(dir);
 }
 

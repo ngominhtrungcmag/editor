@@ -3,22 +3,25 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { CanvasSink } from "mediabunny";
-import { MASK_EXTENSION, traceMask } from "@diffusionstudio/assets";
-import { DapiError, WEAK_IOU } from "@diffusionstudio/dapi";
-import { encodePng } from "@diffusionstudio/encoder";
-import { FrameRate, formatTimecode, getLibrary, getVideoTrack } from "@diffusionstudio/runtime";
-import { downloadSize, sam2Model } from "@diffusionstudio/sam2/models";
+import { MASK_EXTENSION, traceMask } from "@orbital/assets";
+import { DapiError, WEAK_IOU } from "@orbital/dapi";
+import { encodePng } from "@orbital/encoder";
+import { FrameRate, formatTimecode, getLibrary, getVideoTrack } from "@orbital/runtime";
+import { downloadSize, sam2Model } from "@orbital/sam2/models";
 
+import { TAURI_MEDIA_BYTES } from "../lib/transfer-limit";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
+import { objectMaskModelLoad } from "@/engine/object-mask/store";
 import { encodeObjectMask, nextTrackingName, objectMaskFolder } from "@/engine/object-mask/commit";
 import { segmentFootage } from "@/engine/object-mask/tracking";
 import { requireAssetType, resolveAsset } from "../lib/assets";
 import { SheetCollector } from "../lib/sheets";
 
 import type { InputVideoTrack } from "mediabunny";
-import type { MaskFrame, VideoAsset } from "@diffusionstudio/assets";
-import type { SamDetails, SamRequest } from "@diffusionstudio/dapi";
-import type { Sam2Point } from "@diffusionstudio/sam2";
-import type { Sam2ModelId } from "@diffusionstudio/sam2/models";
+import type { MaskFrame, VideoAsset } from "@orbital/assets";
+import type { SamDetails, SamRequest } from "@orbital/dapi";
+import type { Sam2Point } from "@orbital/sam2";
+import type { Sam2ModelId } from "@orbital/sam2/models";
 import type { FootageSegmentRequest, FootageSegments } from "@/engine/object-mask/tracking";
 import type { ToolContext } from "../handler";
 import type { LocalModel, LocalOutput, LocalRun } from "./model";
@@ -42,6 +45,14 @@ const SECONDS_PER_FRAME: Record<Sam2ModelId, number> = { tiny: 0.25, small: 2, "
 const PREVIEW_SECONDS = 2;
 /** The rate a first use's model download is reckoned at, in bytes a second. */
 const DOWNLOAD_RATE = 10_000_000;
+const MAX_TAURI_TRACK_FRAMES = 120;
+
+function requireLoadedModel(id: Sam2ModelId): void {
+  const loaded = objectMaskModelLoad();
+  if (loaded?.id !== id || loaded.phase !== "ready") {
+    throw new DapiError("unsupported", "Load this SAM model in the editor before running a Tauri DAPI job.");
+  }
+}
 
 type Prompt = Pick<SamRequest, "points" | "exclude" | "box">;
 type Found = Required<Pick<SamDetails, "bbox" | "area" | "score" | "iou" | "lost" | "weak">>;
@@ -87,6 +98,13 @@ export const sam: LocalModel<"sam-2.1"> = {
       count,
       preview: request.preview ?? false,
     };
+    const tauri = isTauriDesktop();
+    if (tauri) {
+      if (count > MAX_TAURI_TRACK_FRAMES) {
+        throw new DapiError("invalid-input", `Tauri DAPI tracks up to ${MAX_TAURI_TRACK_FRAMES} frames per job.`);
+      }
+      if (!request.estimate) requireLoadedModel(segment.model);
+    }
     const estimate = await estimateSeconds(segment);
     const span = { frameRate: fps, start: round(first / fps), end: round((first + count) / fps), frames: count };
     return {
@@ -103,7 +121,7 @@ type Estimate = { download: number; work: number };
 /** Seconds the job is reckoned to take: the model's download, when it is not cached whole, then the frames. */
 async function estimateSeconds(request: SegmentRequest): Promise<Estimate> {
   const work = request.preview ? PREVIEW_SECONDS : request.count * SECONDS_PER_FRAME[request.model];
-  const { cachedSam2Models } = await import("@diffusionstudio/sam2");
+  const { cachedSam2Models } = await import("@orbital/sam2");
   const cached = await cachedSam2Models().catch(() => new Set<Sam2ModelId>());
   return { download: cached.has(request.model) ? 0 : downloadSize(sam2Model(request.model)) / DOWNLOAD_RATE, work };
 }
@@ -115,6 +133,9 @@ async function run(request: SegmentRequest, prompt: Prompt, estimate: Estimate, 
     ...request,
     signal: job.signal,
     onStart: () => {
+      // The shared queue can wait behind an editor job. Check readiness
+      // again at dequeue, before the engine asks its shared loader.
+      if (isTauriDesktop()) requireLoadedModel(request.model);
       since = performance.now();
       job.start();
     },
@@ -130,13 +151,18 @@ async function run(request: SegmentRequest, prompt: Prompt, estimate: Estimate, 
 
   const { asset, first, fps, seedFrame } = request;
   const found = describeFound(segments, seedFrame - first, first, fps);
-  const video = await decodableTrack(asset);
   if (request.preview) {
+    const video = await decodableTrack(asset);
     const image = await previewImage(video, segments, seedFrame, segments.masks[0] ?? null, prompt);
     return { files: [], details: found, image };
   }
 
-  const image = await contactSheet(video, segments, asset, first, fps);
+  const sheet = async () => contactSheet(await decodableTrack(asset), segments, asset, first, fps);
+  // A contact sheet is optional when the Tauri tracking mask is already available.
+  const image = isTauriDesktop()
+    ? await sheet().then((png) => png.byteLength <= TAURI_MEDIA_BYTES ? png : undefined, () => undefined)
+    : await sheet();
+  job.signal.throwIfAborted();
   // Filed as the object mask tool files its masks: `masks/<video>/Tracking <n>.mask`.
   const folder = objectMaskFolder(asset);
   const session = ctx.session();

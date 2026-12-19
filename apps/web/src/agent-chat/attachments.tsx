@@ -3,16 +3,19 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { Show, createSignal } from "solid-js";
+import { Show, createComputed, createMemo, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
-import { pickFiles } from "@diffusionstudio/assets";
+import { pickFiles } from "@orbital/assets";
 
 import { Icon } from "@/components/ui/icon";
 import { RemoveButton } from "@/components/ui/remove-button";
+import { useProject } from "@/context/project";
 import { cx } from "@/lib/cva";
+import { finderChatFiles, isTauriDesktop } from "@/lib/tauri-desktop";
 
 import { client, hasHost } from "./connection";
+import { activeChatId, draftKey } from "./store";
 
 /**
  * A file or folder dropped onto a composer. Only what the tile and the
@@ -145,6 +148,24 @@ export function mergeAttachments(current: Attachment[], dropped: Attachment[]): 
 export function createDropZone(onDrop: (dropped: Attachment[]) => void) {
   let counter = 0;
   const [dragging, setDragging] = createSignal(false);
+  let chatRevision = 0;
+  if (isTauriDesktop() && window.desktop?.platform === "darwin") {
+    let project;
+    try {
+      project = useProject();
+    } catch {
+      // The dashboard composer has no project or chat yet.
+    }
+    if (project) {
+      const { id } = project;
+      const chat = createMemo(() => draftKey(id(), activeChatId(id())));
+      createComputed(() => {
+        chat();
+        chatRevision++;
+      });
+    }
+    onCleanup(() => { chatRevision++; });
+  }
 
   const onDragOver = (event: DragEvent) => {
     event.preventDefault();
@@ -170,6 +191,16 @@ export function createDropZone(onDrop: (dropped: Attachment[]) => void) {
     event.stopPropagation();
     counter = 0;
     setDragging(false);
+    const revision = chatRevision;
+    const finder = finderChatFiles(event, () => revision === chatRevision);
+    if (finder) {
+      void finder.files.then((files) => {
+        if (!files.length) return;
+        finder.verify();
+        onDrop(files.map(({ name, path }) => ({ key: path, name, kind: "file", path })));
+      }).catch((error: Error) => toast.error("Could not attach Finder files", { description: error.message }));
+      return;
+    }
     const dropped = droppedAttachments(event);
     if (dropped.length) onDrop(dropped);
   };

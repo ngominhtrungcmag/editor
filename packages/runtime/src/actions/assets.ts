@@ -3,14 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Reading assets out of the world. Everything that changes the asset set
-// goes through the AssetLibrary (@diffusionstudio/assets); these are the
+// goes through the AssetLibrary (@orbital/assets); these are the
 // lookups the decoders and hosts share.
 
 import { AssetId, Library, Paint, SourceFrameRate } from '../traits';
 import { PaintType } from '../constants';
 
 import type { Entity, World } from 'koota';
-import type { Asset, AssetLibrary, MaskAsset, SequenceAsset } from '@diffusionstudio/assets';
+import type { Asset, AssetLibrary, MaskAsset, SequenceAsset } from '@orbital/assets';
 
 /** The world's asset library; throws when the host attached none. */
 export function getLibrary(world: World): AssetLibrary {

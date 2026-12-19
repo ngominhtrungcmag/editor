@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getParentNode, isScene, Source } from "@diffusionstudio/runtime";
-import { DapiError } from "@diffusionstudio/dapi";
+import { getParentNode, isScene, Source } from "@orbital/runtime";
+import { DapiError } from "@orbital/dapi";
 import { resolveNode } from "./nodes";
 
 import type { Entity, World } from "koota";

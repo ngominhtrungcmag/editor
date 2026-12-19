@@ -10,40 +10,72 @@
 // process, and off the desktop a menu can only paste pictures.
 
 import { createSignal } from "solid-js";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "@/lib/ipc";
+import { invokeTauriMain, isTauriDesktop } from "@/lib/tauri-desktop";
 
 /**
  * Media to paste: files that are on this computer, by path, and pictures
  * that are only bytes. Copied files come alone: a copied file reads as a
  * picture of itself too, and the file is what was copied.
  */
-export type ClipboardMedia = { paths: string[]; images: Blob[] };
+export type ClipboardMedia = { paths: string[]; images: Blob[]; tauriFiles?: true };
 
 const NONE: ClipboardMedia = { paths: [], images: [] };
 
-export const hasMedia = (media: ClipboardMedia) => media.paths.length > 0 || media.images.length > 0;
+const TAURI_FILES: ClipboardMedia = { paths: [], images: [], tauriFiles: true };
+
+export const hasMedia = (media: ClipboardMedia) =>
+  !!media.tauriFiles || media.paths.length > 0 || media.images.length > 0;
+
+async function requestTauriClipboard(channel: "clipboard:has-files" | "clipboard:import"): Promise<unknown> {
+  const core = window.__TAURI__?.core;
+  if (!isTauriDesktop() || !core) throw new Error("Native clipboard is unavailable");
+  const reply = await invokeTauriMain(core, crypto.randomUUID(), channel, null);
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.data;
+}
+
+async function tauriClipboardHasFiles(): Promise<boolean> {
+  try {
+    return (await requestTauriClipboard("clipboard:has-files")) === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function importTauriClipboard(): Promise<unknown[]> {
+  const result = await requestTauriClipboard("clipboard:import");
+  if (!Array.isArray(result)) throw new Error("Invalid native clipboard import reply");
+  return result;
+}
 
 /**
  * What a paste event carries. Rich text from a document app carries a
  * picture of itself alongside, and that is not what was copied.
  */
-export function pastedMedia(event: ClipboardEvent): ClipboardMedia {
+export function pastedMedia(event: ClipboardEvent): ClipboardMedia | Promise<ClipboardMedia> {
   const data = event.clipboardData;
-  if (!data || data.types.includes("text/rtf")) return NONE;
+  const tauri = isTauriDesktop();
+  if (data?.types.includes("text/rtf") || (tauri && data?.types.includes("text/plain"))) {
+    return tauri ? tauriClipboardHasFiles().then((files) => files ? TAURI_FILES : NONE) : NONE;
+  }
 
   const paths: string[] = [];
   const images: Blob[] = [];
-  for (const file of Array.from(data.files)) {
-    const path = window.desktop?.getPathForFile(file) || null;
+  for (const file of Array.from(data?.files ?? [])) {
+    const path = tauri ? null : window.desktop?.getPathForFile(file);
     if (path) paths.push(path);
     else if (file.type.startsWith("image/")) images.push(file);
   }
-  return paths.length ? { paths, images: [] } : { paths, images };
+  const media = paths.length ? { paths, images: [] } : { paths, images };
+  return tauri ? tauriClipboardHasFiles().then((files) => files ? TAURI_FILES : media) : media;
 }
 
 /** What the clipboard holds to paste, read without a paste event; nothing when it cannot be read. */
 export async function readClipboardMedia(): Promise<ClipboardMedia> {
+  if (isTauriDesktop() && await tauriClipboardHasFiles()) return TAURI_FILES;
+
   const paths = await readClipboardPaths();
   if (paths.length) {
     setMediaOnClipboard(true);
@@ -112,6 +144,8 @@ let watching = false;
  * ask the user for it out of the blue.
  */
 export function clipboardHasMedia(): boolean {
+  // WKWebView can prompt for clipboard reads. Inspect it only on an explicit paste.
+  if (isTauriDesktop()) return true;
   if (!watching) {
     watching = true;
     window.addEventListener("focus", look);

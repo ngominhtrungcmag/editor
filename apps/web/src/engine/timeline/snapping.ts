@@ -22,7 +22,7 @@ import {
 	getParentEntity,
 	store,
 	childrenOf, isNodeEntity,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 import { Or } from 'koota';
 
 import { SNAP_DISTANCE } from './config';

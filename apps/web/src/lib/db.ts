@@ -5,11 +5,11 @@
 import { openDB } from 'idb';
 import type * as idb from 'idb';
 
-import type { ProjectInfo } from '@desktop/main-channels';
+import type { ProjectInfo } from '@desktop-host/main-channels';
 
 /**
  * A project the app knows: one it created, or one it was asked to open — from
- * the folder picker, or `diffusion open <path>`. The dashboard lists these and nothing else.
+ * the folder picker, or `orbital open <path>`. The dashboard lists these and nothing else.
  * Keyed by folder, which is how main addresses a project.
  */
 export interface ProjectRecord extends ProjectInfo {
@@ -126,17 +126,38 @@ async function retireRoots(db: idb.IDBPDatabase<GlobalDBSchema>, tx: UpgradeTran
  * replacing the copy the record held — or on record for the first time, filed
  * in `collectionId` when one is given.
  */
-export async function rememberProject(project: ProjectInfo, collectionId?: string): Promise<ProjectRecord> {
+export async function rememberProject(project: ProjectInfo, collectionId?: string, previousDir?: string): Promise<ProjectRecord> {
   const db = await dbPromise;
+  const tx = db.transaction('projects', 'readwrite');
   const now = new Date().toISOString();
-  const existing = await db.get('projects', project.dir);
+  const destination = await tx.store.get(project.dir);
+  const moved = previousDir && previousDir !== project.dir ? await tx.store.get(previousDir) : undefined;
+  if (moved && destination && destination.id !== project.id) {
+    throw new Error('The destination already belongs to another recent project.');
+  }
+  const existing = moved ?? destination;
 
   const record: ProjectRecord = existing
     ? { ...existing, ...project, lastOpenedAt: now }
     : { ...project, recordedAt: now, lastOpenedAt: now, cover: null, collectionId };
 
-  await db.put('projects', record);
+  if (moved) await tx.store.delete(moved.dir);
+  await tx.store.put(record);
+  await tx.done;
   return record;
+}
+
+export type RecentImport = Pick<ProjectRecord, 'dir' | 'id' | 'recordedAt' | 'lastOpenedAt'>;
+
+export async function importRecentProjects(entries: RecentImport[]): Promise<void> {
+  const db = await dbPromise;
+  const tx = db.transaction('projects', 'readwrite');
+  for (const { dir, id, recordedAt, lastOpenedAt } of entries) {
+    if (await tx.store.getKey(dir) === undefined) {
+      await tx.store.add({ ...placeholderRecord(dir, recordedAt, lastOpenedAt), id });
+    }
+  }
+  await tx.done;
 }
 
 /**

@@ -10,7 +10,7 @@
 
 import { createSignal, For, Show, splitProps } from "solid-js";
 import { byokOnly } from "@/lib/byok-mode";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { useWorld } from "@orbital/koota-solid";
 import {
   ContextMenu,
   ContextMenuContent,

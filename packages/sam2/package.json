@@ -1,5 +1,5 @@
 {
-  "name": "@diffusionstudio/sam2",
+  "name": "@orbital/sam2",
   "version": "0.1.0",
   "description": "SAM 2.1 video object segmentation and tracking in the browser: ONNX Runtime on WebGPU, frames decoded with mediabunny. Weights are fetched from Hugging Face on first use and cached locally.",
   "license": "MPL-2.0",

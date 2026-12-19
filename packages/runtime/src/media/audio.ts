@@ -11,38 +11,41 @@ import { getAsset, getAssetFile } from '../actions/assets';
 import { TimeStretcher } from './time-stretcher';
 
 import type { Entity, World } from 'koota';
-import type { AudioAsset, VideoAsset } from '@diffusionstudio/assets';
+import type { AudioAsset, VideoAsset } from '@orbital/assets';
 import type { AudioBus } from './audio-bus';
 
-const audioTrackCache = new Map<string, Promise<InputAudioTrack | null>>();
+let audioTrackCache = new WeakMap<AudioAsset['handle'], Promise<InputAudioTrack | null>>();
 
 export function clearAudioTrackCache() {
-	audioTrackCache.clear();
+	audioTrackCache = new WeakMap();
 }
 
-/**
- * Keyed by asset ID so multiple decoders for the same source
- * audio reuse a single Input + InputAudioTrack.
- */
 export function getAudioTrack(source: AudioAsset | VideoAsset) {
-	let promise = audioTrackCache.get(source.id);
-	if (promise) return promise;
+	const { handle } = source;
+	const cached = audioTrackCache.get(handle);
+	if (cached) return cached;
 
-	promise = (async () => {
+	const promise = (async () => {
+		const blob = await getAssetFile(source);
+		const input = new Input({
+			formats: ALL_FORMATS,
+			source: new BlobSource(blob),
+		});
+		let track: InputAudioTrack | null = null;
 		try {
-			const blob = await getAssetFile(source);
-			const input = new Input({
-				formats: ALL_FORMATS,
-				source: new BlobSource(blob),
-			});
-			return await input.getPrimaryAudioTrack();
-		} catch {
-			audioTrackCache.delete(source.id);
-			return null;
+			track = await input.getPrimaryAudioTrack();
+			return track;
+		} finally {
+			if (!track) input.dispose();
 		}
-	})();
+	})().catch(() => {
+		if (audioTrackCache.get(handle) === promise) {
+			audioTrackCache.delete(handle);
+		}
+		return null;
+	});
 
-	audioTrackCache.set(source.id, promise);
+	audioTrackCache.set(handle, promise);
 	return promise;
 }
 

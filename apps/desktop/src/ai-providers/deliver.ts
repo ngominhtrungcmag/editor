@@ -4,7 +4,7 @@
 
 import { present } from "../dapi/present";
 
-import type { ByokJobView, GenerationResult } from "@diffusionstudio/dapi";
+import type { ByokJobView, GenerationResult } from "@orbital/dapi";
 import type { ByokGateway, ByokResult } from "./gateway";
 
 /**

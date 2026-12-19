@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogPortal } from "@/components/ui/dialog";
 import { useAuth } from "@/context/auth";
 import { PLANS } from "@/lib/checkout";
 import { mainBridge } from "@/lib/ipc";
-import { MAIN_CHANNELS } from "@desktop/main-channels";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 
 import "./purchase-success.css";
 
@@ -238,7 +238,7 @@ export function PurchaseSuccess() {
               class="ps-rise text-[13px] leading-5 text-balance text-muted-foreground"
               style={{ "--ps-delay": "0.25s" }}
             >
-              <Switch fallback="Thank you for supporting Diffusion Studio.">
+              <Switch fallback="Thank you for supporting Orbital Studio.">
                 <Match when={plan()}>
                   Your{" "}
                   <span class="text-foreground">

@@ -4,7 +4,7 @@
 
 import { Icon } from "@/components/ui/icon";
 
-import type { Item } from "@diffusionstudio/agent-chat";
+import type { Item } from "@orbital/agent-chat";
 
 import "./activity.css";
 

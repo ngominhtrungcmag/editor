@@ -5,7 +5,7 @@
 // Reasoning effort for the composer: the menu's options, and the level
 // remembered per harness + model so switching models and back restores it.
 
-import type { HarnessInfo, ModelRef } from "@diffusionstudio/agent-chat";
+import type { HarnessInfo, ModelRef } from "@orbital/agent-chat";
 
 /** The effort last chosen per `harness/model`. */
 export type EffortMemory = Record<string, string>;

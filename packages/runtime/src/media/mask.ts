@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { DEFAULT_MASK_SMOOTHING, MASK_FIELD_MAX, MaskFile, traceMask } from '@diffusionstudio/assets';
+import { DEFAULT_MASK_SMOOTHING, MASK_FIELD_MAX, MaskFile, traceMask } from '@orbital/assets';
 
 import { getAssetFile } from '../actions/assets';
 
-import type { AssetStat, MaskAsset } from '@diffusionstudio/assets';
+import type { AssetStat, MaskAsset } from '@orbital/assets';
 
 /** White where the object is: a mask is read by its alpha. */
 const FOREGROUND = '#ffffff';

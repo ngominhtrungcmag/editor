@@ -14,7 +14,7 @@
  * in one go, so it is one step to undo.
  */
 
-import { Sequence } from '@diffusionstudio/reconciler';
+import { Sequence } from '@orbital/reconciler';
 import {
 	Computed,
 	FrameRate,
@@ -29,7 +29,7 @@ import {
 	getTimelineOrigin,
 	isGroup,
 	isSequence,
-} from '@diffusionstudio/runtime';
+} from '@orbital/runtime';
 
 import { getDocumentEditor } from '../editor';
 import { cloneFramesForSplit, clonePeaksForSplit } from '../timeline';
@@ -37,7 +37,7 @@ import { authoredTime, moveEntityTo, trimIn, trimOut } from '../timing';
 import { DEFAULT_SILENCE_OPTIONS } from './detect';
 
 import type { Entity, World } from 'koota';
-import type { AudioAsset, VideoAsset } from '@diffusionstudio/assets';
+import type { AudioAsset, VideoAsset } from '@orbital/assets';
 import type { SilenceOptions, Span } from './detect';
 import type { SilenceRequest, SilenceResponse } from './worker';
 

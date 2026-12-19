@@ -16,8 +16,8 @@ import { ColorOpacityRow } from "@/components/ui/color-opacity-row";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { createSignal } from "solid-js";
-import { Background, DEFAULT_BACKGROUND, Root, colorToHex } from "@diffusionstudio/runtime";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
+import { Background, DEFAULT_BACKGROUND, Root, colorToHex } from "@orbital/runtime";
+import { useTrait, useWorld } from "@orbital/koota-solid";
 import { useEditor } from "@/engine/hooks/use-editor";
 
 export function BackgroundSettings() {

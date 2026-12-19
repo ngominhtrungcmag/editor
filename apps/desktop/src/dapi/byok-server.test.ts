@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { byokCatalog } from "@diffusionstudio/dapi";
-import { createProviderRegistry } from "@diffusionstudio/ai-providers";
+import { byokCatalog } from "@orbital/dapi";
+import { createProviderRegistry } from "@orbital/ai-providers";
 import { ByokGateway } from "../ai-providers/gateway";
 import { KEY, falUrls, googleOk, png, wav } from "../ai-providers/fixtures";
 import { DapiServer } from "./server";
 
-import type { FetchLike } from "@diffusionstudio/ai-providers";
+import type { FetchLike } from "@orbital/ai-providers";
 
 vi.mock("electron", () => ({ ipcMain: { on: vi.fn() }, app: {}, shell: {}, BrowserWindow: class {}, clipboard: {}, dialog: {} }));
 

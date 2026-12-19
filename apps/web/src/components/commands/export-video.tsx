@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createMemo } from "solid-js";
-import { computeOutputSize } from "@diffusionstudio/encoder";
-import { Computed } from "@diffusionstudio/runtime";
+import { computeOutputSize } from "@orbital/encoder";
+import { Computed } from "@orbital/runtime";
 import { useCommand } from "@/context/commands";
 import { useExport } from "@/context/export";
 import { useActiveScene } from "@/engine/hooks";

@@ -19,14 +19,14 @@ import { Separator } from "@/components/ui/separator";
 import { LazyAssetItem } from "@/components/sidebar-left/asset-item";
 import { usePromptInput } from "@/context/prompt-input";
 import { restoreConfig } from "@/components/genai/saved-config";
-import { assetName } from "@diffusionstudio/assets";
-import { useTrait, useWorld } from "@diffusionstudio/koota-solid";
-import { AssetId, isScene } from "@diffusionstudio/runtime";
+import { assetName } from "@orbital/assets";
+import { useTrait, useWorld } from "@orbital/koota-solid";
+import { AssetId, isScene } from "@orbital/runtime";
 import { useLibrary } from "@/engine/library";
 import { insertAssetAtPlayhead, insertAssetsAtStart, pickAndImport } from "@/engine/asset-actions";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
 
-import type { Asset } from "@diffusionstudio/assets";
+import type { Asset } from "@orbital/assets";
 import type { Entity } from "koota";
 
 type AssetFilter = "ALL" | "IMAGE" | "VIDEO";

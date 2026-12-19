@@ -2,15 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { assetName } from '@diffusionstudio/assets';
-import { Mask } from '@diffusionstudio/reconciler';
-import { AssetId, Blur, Cache, Library, Mask as MaskTrait, getParentNode } from '@diffusionstudio/runtime';
+import { assetName } from '@orbital/assets';
+import { Mask } from '@orbital/reconciler';
+import { AssetId, Blur, Cache, Library, Mask as MaskTrait, getParentNode } from '@orbital/runtime';
 
 import { getDocumentEditor } from '../editor';
 import { getMaskRestoreOf } from './tracking';
 
 import type { Entity, World } from 'koota';
-import type { AssetLibrary, MaskAsset } from '@diffusionstudio/assets';
+import type { AssetLibrary, MaskAsset } from '@orbital/assets';
 
 /** A tracked mask in the library: what an effect can be given. */
 export type ObjectMaskSource = {

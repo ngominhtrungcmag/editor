@@ -24,16 +24,18 @@ import {
   type ModelRef,
   type RequestResponse,
   type ConnectionState,
-} from "@diffusionstudio/agent-chat";
-import type { Transcript } from "@diffusionstudio/agent-chat";
+} from "@orbital/agent-chat";
+import type { Transcript } from "@orbital/agent-chat";
 
 import { store as settings } from "@/init";
+import { editorSession } from "@/dapi/session";
 import { track } from "@/lib/analytics";
 import { createStoredSignal } from "@/lib/store";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { projectRoute } from "@/hooks/use-project-route";
 import type { ProjectInfo } from "@/projects";
 
-import { attachmentFromPath, attachmentPaths, type Attachment } from "./attachments";
+import { attachmentFromPath, type Attachment } from "./attachments";
 import { client, hasHost } from "./connection";
 import { atEffort, rememberEffort, withRememberedEffort, type EffortMemory } from "./effort";
 
@@ -243,6 +245,7 @@ function upsertSummary(chat: ChatSummary): void {
 }
 
 const subscriptions = new Map<string, () => void>();
+const historyRefreshes = new Map<string, object>();
 
 /** Subscribes to a chat (once); the transcript lands in the store and stays current. */
 export function openChat(chatId: string): void {
@@ -276,12 +279,16 @@ function applySnapshot(snapshot: ChatSnapshot): void {
 
 /** Fetches a project's history; the store keeps it current from then on. */
 export async function refreshChats(projectId: string): Promise<void> {
+  const refresh = {};
+  historyRefreshes.set(projectId, refresh);
   try {
     await whenOpen();
     const list = await client.request("chats.list", { projectId });
-    setState("lists", projectId, list);
+    if (historyRefreshes.get(projectId) === refresh) setState("lists", projectId, list);
   } catch {
     // Offline: whatever the store holds stays.
+  } finally {
+    if (historyRefreshes.get(projectId) === refresh) historyRefreshes.delete(projectId);
   }
 }
 
@@ -314,6 +321,9 @@ export type SendOptions = {
 
 /** Sends a turn; resolves with the chat id as soon as the host accepted it. */
 export async function send(options: SendOptions): Promise<string> {
+  const scoped = isTauriDesktop() && (options.model.harness === "antigravity" || options.model.harness === "opencode2");
+  const documentGeneration = scoped ? (window as Window & { __orbitalDocument?: string }).__orbitalDocument : undefined;
+  if (scoped && !documentGeneration) throw new Error("The project document is unavailable.");
   const key = draftKey(options.projectId, options.chatId);
   track("prompt_sent", {
     new_chat: !options.chatId,
@@ -331,14 +341,16 @@ export async function send(options: SendOptions): Promise<string> {
   setState("sending", key, optimistic);
   try {
     await whenOpen();
-    const { chatId } = await client.request("turn.send", {
+    const params = {
       ...(options.chatId ? { chatId: options.chatId } : {}),
       projectId: options.projectId,
       cwd: options.cwd,
       text: options.text,
       ...(options.attachments.length ? { attachments: options.attachments } : {}),
       model: options.model,
-    });
+      ...(documentGeneration ? { documentGeneration } : {}),
+    };
+    const { chatId } = await client.request("turn.send", params);
     if (!options.chatId) {
       awaitingSnapshot.set(chatId, key);
       setActiveChat(options.projectId, chatId);
@@ -365,12 +377,28 @@ export async function deleteChat(projectId: string, chatId: string): Promise<voi
   subscriptions.get(chatId)?.();
   subscriptions.delete(chatId);
   await client.request("chats.delete", { chatId });
+  forgetClearedChats(projectId, [chatId]);
+}
+
+export function forgetClearedChats(projectId: string, chatIds: string[]): void {
+  const removed = new Set(chatIds);
+  historyRefreshes.delete(projectId);
   batch(() => {
-    setState("lists", projectId, (list) => (list ?? []).filter((entry) => entry.id !== chatId));
-    setState("chats", chatId, undefined!);
-    setState("drafts", chatId, undefined!);
+    setState("lists", projectId, (list) => (list ?? []).filter((entry) => !removed.has(entry.id)));
+    for (const chatId of removed) {
+      subscriptions.get(chatId)?.();
+      subscriptions.delete(chatId);
+      queue.delete(chatId);
+      const key = awaitingSnapshot.get(chatId);
+      if (key) setState("sending", key, null);
+      awaitingSnapshot.delete(chatId);
+      setState("chats", chatId, undefined!);
+      setState("drafts", chatId, undefined!);
+      setState("sending", chatId, null);
+    }
+    const active = root.active()[projectId];
+    if (active && removed.has(active)) setActiveChat(projectId, activeChatId(projectId));
   });
-  if (root.active()[projectId] === chatId) setActiveChat(projectId, activeChatId(projectId));
 }
 
 /** The transcript to render for a chat; empty until its snapshot lands. */
@@ -385,11 +413,54 @@ export function summaryOf(projectId: string, chatId: string | null): ChatSummary
 // --- home-view handoff ---------------------------------------------------
 
 export type StartChatOptions = {
-  project: ProjectInfo;
+  project: Pick<ProjectInfo, "id" | "dir">;
   text: string;
   attachments: string[];
   model: ModelRef;
 };
+
+const DASHBOARD_CHAT = "agent-chat:project-handoff";
+
+export function stageDashboardChat({ project, text, attachments, model }: StartChatOptions): string {
+  const id = crypto.randomUUID();
+  window.sessionStorage.setItem(DASHBOARD_CHAT, JSON.stringify({ id, projectId: project.id, cwd: project.dir, text, attachments, model }));
+  return id;
+}
+
+function pendingDashboardChat(id: string) {
+  const raw = window.sessionStorage.getItem(DASHBOARD_CHAT);
+  if (!raw) return;
+  const pending = JSON.parse(raw) as {
+    id: string; projectId: string; cwd: string; text: string; attachments: string[]; model: ModelRef;
+  };
+  if (pending.id !== id) return;
+  window.sessionStorage.removeItem(DASHBOARD_CHAT);
+  return pending;
+}
+
+export function cancelDashboardChat(id: string): void {
+  pendingDashboardChat(id);
+}
+
+export function activateDashboardChat(): void {
+  const editor = editorSession();
+  if (!editor) return;
+  const id = new URLSearchParams(window.location.hash.split("?")[1]).get("chatHandoff");
+  if (!id) return;
+  const project = { id: editor.project.id(), dir: editor.project.dir() };
+  try {
+    const pending = pendingDashboardChat(id);
+    if (!pending || pending.projectId !== project.id || pending.cwd !== project.dir ||
+        typeof pending.text !== "string" || !Array.isArray(pending.attachments) ||
+        !pending.attachments.every((path) => typeof path === "string") ||
+        (pending.model?.harness !== "antigravity" && pending.model?.harness !== "opencode2") ||
+        typeof pending.model.model !== "string") return;
+    // Remove before sending so a reload cannot replay an acknowledged prompt.
+    void startChat({ project, text: pending.text, attachments: pending.attachments, model: pending.model });
+  } catch {
+    toast.error("Could not restore the dashboard prompt");
+  }
+}
 
 /**
  * Starts a chat from the dashboard: sends the first turn, makes the new chat
@@ -425,8 +496,6 @@ export async function startChat(options: StartChatOptions): Promise<void> {
 /** The route a started chat lands on. */
 export const chatRoute = (project: ProjectInfo): string => projectRoute(project.id || project.name);
 
-export { attachmentPaths };
-
 /** Left sidebar width by tab: room for about 50 characters of 12 px text on the Chat tab. */
 export const ASSETS_SIDEBAR_WIDTH = 264;
 export const CHAT_SIDEBAR_WIDTH = 340;
@@ -435,7 +504,9 @@ export const leftSidebarWidth = (): number => (sidebarTab() === "chat" ? CHAT_SI
 
 /** For the empty state: why nothing can be sent right now, or null. */
 export function blockedReason(model: ModelRef | null): string | null {
-  if (state.connection === "unavailable") return "Chat runs in the desktop app.";
+  if (state.connection === "unavailable") {
+    return isTauriDesktop() ? "The local agent host is unavailable." : "Chat runs in the desktop app.";
+  }
   if (state.connection !== "open") return "Connecting to the agent host…";
   if (state.harnesses.length && state.harnesses.every((harness) => harness.status === "checking")) return "Looking for Claude Code, Codex, Antigravity, OpenCode 2, Pi and local models…";
   const selected = state.harnesses.find((agent) => agent.id === model?.harness);

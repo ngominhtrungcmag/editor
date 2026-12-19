@@ -24,13 +24,13 @@
  */
 
 import { CanvasSink } from 'mediabunny';
-import { getAssetFile, getVideoTrack, secondsToFrames } from '@diffusionstudio/runtime';
-import { deriveThumbnail } from '@diffusionstudio/assets';
+import { getAssetFile, getVideoTrack, secondsToFrames } from '@orbital/runtime';
+import { deriveThumbnail } from '@orbital/assets';
 
 import { MAX_CLIP_HEIGHT } from './config';
 
 import type { InputVideoTrack } from 'mediabunny';
-import type { Asset, VideoAsset } from '@diffusionstudio/assets';
+import type { Asset, VideoAsset } from '@orbital/assets';
 
 /** One decoded picture, and where in the source it came from (source frames). */
 export type Frame = {

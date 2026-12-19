@@ -11,7 +11,7 @@ import { parseSubtitles } from './subtitles';
 import { parseTranscriptJson } from './transcript';
 
 import type { Entity, World } from 'koota';
-import type { Asset, Transcript, WordGroup } from '@diffusionstudio/assets';
+import type { Asset, Transcript, WordGroup } from '@orbital/assets';
 
 export type TextRangeOverride = {
 	start: number;

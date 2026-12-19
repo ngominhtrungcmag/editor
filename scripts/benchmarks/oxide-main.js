@@ -47,8 +47,8 @@ async function compareLongWaveform(window, resources) {
     }
   })
   try {
-    const { typescript, rust, peaksIpcMs } = await window.webContents.executeJavaScript(
-      `oxideCompareLongWaveform(${duration}).catch(e => { throw Error(e.stack) })`,
+    const { typescript, rust, peaksIpcMs, wasm } = await window.webContents.executeJavaScript(
+      `oxideCompareLongWaveform(${duration}, ${wav.readUInt32LE(24)}).catch(e => { throw Error(e.stack) })`,
     )
     assert(Number.isFinite(nativeHostMs) && Number.isFinite(peaksIpcMs), 'Rust waveform sampler did not run')
     assert.equal(rust.pngSha256, typescript.pngSha256, 'Long waveform PNG digest differs')
@@ -57,6 +57,42 @@ async function compareLongWaveform(window, resources) {
     assert.deepEqual(nativeSilences, typescript.silences)
     console.log(JSON.stringify({ waveform: 'long', bytes: wav.length, duration, pngSha256: typescript.pngSha256,
       silences: typescript.silences, typescriptMs: typescript.ms, rustMs: rust.ms, nativeHostMs, peaksIpcMs }))
+    if (OXIDE_WAVEFORM_WASM) {
+      const sampleRate = wav.readUInt32LE(24)
+      const frames = (wav.length - 44) / wav.readUInt16LE(32)
+      assert.deepEqual(wasm?.map(({ waveform }) => waveform), ['short', 'long'])
+      for (const { waveform, end, pairs } of wasm) {
+        assert.equal(pairs.length, 7, `${waveform}: expected a warmup and six measured pairs`)
+        for (const [index, { first, typescript, wasm }] of pairs.entries()) {
+          const label = `${waveform} waveform ${index === 0 ? 'warmup' : `pair ${index}`}`
+          assert.equal(first, index % 2 === 0 ? 'wasm' : 'typescript', `${label}: unexpected backend order`)
+          assert([typescript.ms, wasm.ms].every((ms) => Number.isFinite(ms) && ms >= 0), `${label}: invalid timing`)
+          assert(wasm.reducedBlocks > 0, `${label}: Wasm did not reduce PCM blocks`)
+          if (waveform === 'long') {
+            assert(wasm.reducedBlocks > 1, `${label}: expected multiple decoded blocks`)
+            assert.equal(wasm.reducedFrames, frames, `${label}: Wasm did not reduce all PCM frames`)
+          } else {
+            // The decoder yields whole blocks even if the final block crosses the range end.
+            assert(wasm.reducedFrames >= end * sampleRate && wasm.reducedFrames < frames,
+              `${label}: Wasm did not reduce the short PCM range`)
+          }
+          assert.equal(wasm.scanCalls, 1, `${label}: expected one successful Wasm silence scan`)
+          assert(typescript.silences.length > 0, `${label}: expected silence intervals`)
+          assert.equal(wasm.scannedSpans, typescript.silences.length, `${label}: Wasm silence span count differs`)
+          assert.equal(wasm.pngSha256, typescript.pngSha256, `${label}: PNG digest differs`)
+          assert.deepEqual(wasm.silences, typescript.silences, `${label}: silence intervals differ`)
+        }
+        const samples = pairs.slice(1).map(({ first, typescript, wasm }) => ({ first, typescriptMs: typescript.ms, wasmMs: wasm.ms }))
+        const median = (key) => {
+          const sorted = samples.map((sample) => sample[key]).sort((a, b) => a - b)
+          return (sorted[2] + sorted[3]) / 2
+        }
+        const { pngSha256, silences, reducedBlocks, reducedFrames, scanCalls, scannedSpans } = pairs[1].wasm
+        console.log(JSON.stringify({ waveform, backend: 'wasm', end, pngSha256, silences,
+          reducedBlocks, reducedFrames, scanCalls, scannedSpans, samples,
+          medianMs: { typescript: median('typescriptMs'), wasm: median('wasmMs') } }))
+      }
+    }
   } finally {
     resources.delete(origin + '/long-peaks')
     resources.delete(origin + '/long.wav')

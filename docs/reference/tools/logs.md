@@ -5,7 +5,7 @@ Recent console output from the running app (what the devtools console shows: pag
 | | |
 | --- | --- |
 | MCP tool | `logs` |
-| CLI | `diffusion logs [options]` |
+| CLI | `orbital logs [options]` |
 
 ## Input
 

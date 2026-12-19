@@ -4,8 +4,8 @@
 
 import { For, Show, createResource, createSignal, onMount, splitProps } from "solid-js";
 import { Portal } from "solid-js/web";
-import { SAM2_MODELS, downloadSize, sam2Model } from "@diffusionstudio/sam2/models";
-import { useWorld } from "@diffusionstudio/koota-solid";
+import { SAM2_MODELS, downloadSize, sam2Model } from "@orbital/sam2/models";
+import { useWorld } from "@orbital/koota-solid";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Separator } from "@/components/ui/separator";
@@ -36,7 +36,7 @@ import {
 } from "@/engine/object-mask";
 
 import type { JSX } from "solid-js";
-import type { Sam2Model, Sam2ModelId } from "@diffusionstudio/sam2/models";
+import type { Sam2Model, Sam2ModelId } from "@orbital/sam2/models";
 import type { ObjectMaskMode, ObjectMaskModelLoad, ObjectMaskOp, ObjectTrackStatus } from "@/engine/object-mask";
 
 const MODES = [
@@ -152,7 +152,7 @@ function ModelMenu(props: { disabled: boolean }) {
   // Which models are on this machine already, looked at again as loads finish.
   const [cached] = createResource(
     () => objectMaskModelLoad()?.phase ?? "idle",
-    async () => (await import("@diffusionstudio/sam2")).cachedSam2Models(),
+    async () => (await import("@orbital/sam2")).cachedSam2Models(),
   );
   // The row under the pointer (or keyboard), whose hint shows beside it.
   const [hovered, setHovered] = createSignal<{ model: Sam2Model; row: HTMLElement } | null>(null);

@@ -13,7 +13,7 @@
  * through `@/hooks/use-cursor`, which is where the trim cursors live.
  */
 
-import { RenderSurface, Tool, ToolType } from '@diffusionstudio/runtime';
+import { RenderSurface, Tool, ToolType } from '@orbital/runtime';
 
 import { ObjectMaskTool } from '../traits';
 

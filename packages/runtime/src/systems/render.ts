@@ -8,7 +8,7 @@
 // regions are pushed callback-less (see HitRegions); the app's input layer
 // attaches its handlers.
 
-import { DEFAULT_MASK_SMOOTHING } from '@diffusionstudio/assets';
+import { DEFAULT_MASK_SMOOTHING } from '@orbital/assets';
 
 import { store } from '../world/store';
 import { childrenOf } from '../world/children';

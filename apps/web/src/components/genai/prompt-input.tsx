@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/compon
 import { Separator } from "@/components/ui/separator";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { isTauriDesktop } from "@/lib/tauri-desktop";
 import { cx } from "@/lib/cva";
 import {
   For,
@@ -50,7 +51,7 @@ import {
 } from "./config";
 import { byokVoiceDefault, byokVoiceModels, byokVoiceOptions, byokVoiceSubmit, voiceProviders } from "./byok-voice";
 import { byokCloudOptions, byokOption, byokProvidersForMode, byokRequest, byokTarget } from "./byok-models";
-import { byokCatalog } from "@diffusionstudio/dapi";
+import { byokCatalog } from "@orbital/dapi";
 import { createDefaultConfig, fitToModel, outputOf } from "./requests";
 import { toast } from "somoto";
 import { byokOnly } from "@/lib/byok-mode";
@@ -79,8 +80,8 @@ import { hasHost } from "@/agent-chat/connection";
 import { draft, draftKey, setActiveChat, setDraftText, setSidebarTab } from "@/agent-chat/store";
 
 import type { ModelId, Resolution } from "@diffusionstudio/api-contract";
-import type { ByokJobView, ByokProvider } from "@diffusionstudio/dapi";
-import type { AssetCache } from "@diffusionstudio/assets";
+import type { ByokJobView, ByokProvider } from "@orbital/dapi";
+import type { AssetCache } from "@orbital/assets";
 import type { ThumbnailAsset } from "@/components/ui/asset-thumbnail";
 
 
@@ -380,7 +381,7 @@ export function PromptInput(props: PromptInputProps) {
           startFrame: file(effectiveStartFrameId()), endFrame: file(effectiveEndFrameId()),
         };
     const request = [
-      "Verify the editor is open to this chat's project, then create media using these inputs with the Diffusion MCP generate tool or the editor CLI. Poll the job and tell me where the result is saved.",
+      "Verify the editor is open to this chat's project, then create media using these inputs with the Orbital Studio MCP generate tool or the editor CLI. Poll the job and tell me where the result is saved.",
       ...(provider ? ["Use the selected provider. If agent access is disabled, tell me which AI Providers setting to enable."] : []),
       JSON.stringify(input, null, 2),
     ].join("\n\n");
@@ -760,7 +761,7 @@ export function PromptInput(props: PromptInputProps) {
       </Show>
       <Show when={byokRun()}>
         <div class="flex items-center gap-2 px-1 text-xs">
-          <Show when={byokRun() && byok() && byokModel(byok()!).canCancel}>
+          <Show when={byokRun() && byok() && (byokModel(byok()!).canCancel || (isTauriDesktop() && byok() === "apple"))}>
             <Button variant="secondary" onClick={() => byokRun()?.abort()}>
               Cancel
             </Button>

@@ -17,8 +17,8 @@ import {
   verticalConstraintName,
   verticalConstraints,
 } from "./constants";
-import { useTrait } from "@diffusionstudio/koota-solid";
-import { Constraint, ConstraintType } from "@diffusionstudio/runtime";
+import { useTrait } from "@orbital/koota-solid";
+import { Constraint, ConstraintType } from "@orbital/runtime";
 import { useEditor } from "@/engine/hooks";
 
 import type { Entity } from "koota";
