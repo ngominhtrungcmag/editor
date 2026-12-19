@@ -67,7 +67,7 @@ type ProjectChannels = {
   "projects:duplicate-open": [TauriRecentProject, ProjectInfo];
   "projects:recent-from": [{ dir: string }, string | null];
   "projects:relink-complete": [{ dir: string }, null];
-  "projects:switch": [{ dir: string }, null];
+  "projects:switch": [{ dir: string; chatHandoff?: string }, null];
   "projects:switch-cancel": [undefined, null];
   "projects:current": [undefined, ProjectInfo | null];
 };
