@@ -1,5 +1,9 @@
 # Orbital Studio changelog
 
+## 0.216.1-beta.5
+
+- Fixed packaged Electron runtime resources and bundle version metadata.
+
 ## 0.216.1-beta.4
 
 - Added deterministic composition contracts, frame clocks, readiness barriers, render manifests and golden frame hashes.

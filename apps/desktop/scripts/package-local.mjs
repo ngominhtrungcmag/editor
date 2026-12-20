@@ -8,6 +8,7 @@ const repoDir = resolve(desktopDir, "../..");
 const electronApp = join(repoDir, "node_modules/electron/dist/Electron.app");
 const outDir = join(desktopDir, "out");
 const appDir = join(outDir, `Orbital Studio-${process.platform}-${process.arch}`, "Orbital Studio.app");
+const appVersion = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8")).version;
 
 function requirePath(path, label) {
   if (!existsSync(path)) throw new Error(`Missing ${label}: ${path}`);
@@ -56,6 +57,8 @@ let plist = readFileSync(plistPath, "utf8");
 plist = plist.replace(/(<key>CFBundleExecutable<\/key>\s*<string>)[^<]+(<\/string>)/, "$1Orbital Studio$2");
 plist = plist.replace(/(<key>CFBundleName<\/key>\s*<string>)[^<]+(<\/string>)/, "$1Orbital Studio$2");
 plist = plist.replace(/(<key>CFBundleIdentifier<\/key>\s*<string>)[^<]+(<\/string>)/, "$1studio.diffusion.editor$2");
+plist = plist.replace(/(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${appVersion}$2`);
+plist = plist.replace(/(<key>CFBundleVersion<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${appVersion}$2`);
 writeFileSync(plistPath, plist);
 
 const appResources = join(resourcesDir, "app");
