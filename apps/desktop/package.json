@@ -2,7 +2,7 @@
   "name": "@orbital/desktop",
   "private": true,
   "productName": "Orbital Studio",
-  "version": "0.216.1-beta.2",
+  "version": "0.216.1-beta.4",
   "license": "MPL-2.0",
   "repository": {
     "type": "git",

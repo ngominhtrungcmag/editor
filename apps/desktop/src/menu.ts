@@ -2,8 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { app, Menu } from "electron";
+import { app, dialog, Menu } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
+import { formatChangelog } from "./changelog";
+
+export function changelogDialogOptions() {
+  return {
+    type: "info" as const,
+    title: "What's New in Orbital Studio",
+    message: `Orbital Studio ${app.getVersion()}`,
+    detail: formatChangelog(),
+    buttons: ["OK"],
+  };
+}
 
 export function setupAppMenu() {
   // The app submenu is a macOS convention. Elsewhere the same role menus sit
@@ -16,6 +27,12 @@ export function setupAppMenu() {
       label: app.name,
       submenu: [
         { role: "about" },
+        {
+          label: "What's New…",
+          click: () => {
+            void dialog.showMessageBox(changelogDialogOptions());
+          },
+        },
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
