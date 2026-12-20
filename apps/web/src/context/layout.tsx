@@ -2,10 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createContext, useContext, type Accessor, type JSX } from 'solid-js';
+import { createContext, createMemo, useContext, type Accessor, type JSX } from 'solid-js';
 import { assert } from '@/utils';
 import { createStoredSignal } from '@/lib/store';
 import { store } from '@/init';
+import { ASSETS_SIDEBAR_WIDTH, leftSidebarWidth as defaultLeftSidebarWidth } from '@/agent-chat/store';
 
 /** Where the toolbar sits over the canvas: one of six slots it snaps to when dragged, along the top and bottom edges. */
 export const TOOLBAR_SLOTS = ['bottom', 'top', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
@@ -17,6 +18,10 @@ type LayoutContextValue = {
   timelineMinimized: Accessor<boolean>;
   timelineHeight: Accessor<number>;
   setTimelineHeight(height: number): void;
+  leftSidebarWidth: Accessor<number>;
+  setLeftSidebarWidth(width: number): void;
+  inspectorWidth: Accessor<number>;
+  setInspectorWidth(width: number): void;
   toolbarSlot: Accessor<ToolbarSlot>;
   setToolbarSlot(slot: ToolbarSlot): void;
   toggleUI(): void;
@@ -27,6 +32,16 @@ const LayoutContext = createContext<LayoutContextValue>();
 
 export const MIN_TIMELINE_HEIGHT = 120;
 export const DEFAULT_TIMELINE_HEIGHT = 234;
+export const MIN_SIDEBAR_WIDTH = 220;
+export const MAX_SIDEBAR_WIDTH = 520;
+export const MIN_INSPECTOR_WIDTH = 220;
+export const MAX_INSPECTOR_WIDTH = 520;
+
+const validWidth = (fallback: number) => (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, value));
 
 export function LayoutProvider(props: { children: JSX.Element }) {
   const [uiVisible, setUiVisible] = createStoredSignal(
@@ -39,6 +54,12 @@ export function LayoutProvider(props: { children: JSX.Element }) {
   const [timelineMinimized, setTimelineMinimized] = createStoredSignal(
     store.define<boolean>('layout.timelineMinimized', false),
   );
+  const [storedLeftSidebarWidth, setStoredLeftSidebarWidth] = createStoredSignal(
+    store.define<number>('layout.leftSidebarWidth', ASSETS_SIDEBAR_WIDTH, validWidth(ASSETS_SIDEBAR_WIDTH)),
+  );
+  const [storedInspectorWidth, setStoredInspectorWidth] = createStoredSignal(
+    store.define<number>('layout.inspectorWidth', 264, validWidth(264)),
+  );
 
   const [toolbarSlot, setToolbarSlot] = createStoredSignal(
     store.define<ToolbarSlot>('layout.toolbarSlot', 'bottom', (value) =>
@@ -48,6 +69,22 @@ export function LayoutProvider(props: { children: JSX.Element }) {
 
   const toggleUI = () => setUiVisible(!uiVisible());
   const toggleTimeline = () => setTimelineMinimized(!timelineMinimized());
+  const leftSidebarWidth = createMemo(() => clamp(
+    Math.max(defaultLeftSidebarWidth(), storedLeftSidebarWidth()),
+    MIN_SIDEBAR_WIDTH,
+    MAX_SIDEBAR_WIDTH,
+  ));
+  const inspectorWidth = createMemo(() => clamp(
+    storedInspectorWidth(),
+    MIN_INSPECTOR_WIDTH,
+    MAX_INSPECTOR_WIDTH,
+  ));
+  const setLeftSidebarWidth = (width: number) => setStoredLeftSidebarWidth(
+    clamp(width, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
+  );
+  const setInspectorWidth = (width: number) => setStoredInspectorWidth(
+    clamp(width, MIN_INSPECTOR_WIDTH, MAX_INSPECTOR_WIDTH),
+  );
 
   return (
     <LayoutContext.Provider
@@ -56,6 +93,10 @@ export function LayoutProvider(props: { children: JSX.Element }) {
         timelineMinimized,
         timelineHeight,
         setTimelineHeight,
+        leftSidebarWidth,
+        setLeftSidebarWidth,
+        inspectorWidth,
+        setInspectorWidth,
         toolbarSlot,
         setToolbarSlot,
         toggleUI,

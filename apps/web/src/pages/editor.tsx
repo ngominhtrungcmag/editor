@@ -4,11 +4,17 @@
 
 import { Show, createMemo, createSignal, onMount } from "solid-js";
 import { Canvas } from "@/components/canvas";
-import { leftSidebarWidth } from "@/agent-chat";
 import { Timeline, Layers } from "@/components/timeline";
 import { Soundboard, Inspector } from "@/components/sidebar-right";
 import { EditorTitleBar, FloatingProjectHeader, SidebarLeft } from "@/components/sidebar-left";
-import { useLayout, MIN_TIMELINE_HEIGHT } from "@/context/layout";
+import {
+  useLayout,
+  MIN_INSPECTOR_WIDTH,
+  MAX_INSPECTOR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_TIMELINE_HEIGHT,
+} from "@/context/layout";
 import { useEditorApi } from "@/dapi";
 import { RULER_HEIGHT } from "@/engine/timeline";
 import { createEffect, onCleanup, untrack } from 'solid-js';
@@ -33,12 +39,53 @@ import type { Mount } from '@orbital/reconciler';
 import type { EditWriter } from '@/projects/edits';
 
 const MIN_CANVAS_HEIGHT = 200;
-const INSPECTOR_WIDTH = 264;
+const MIN_CANVAS_WIDTH = 240;
+
+type ColumnResizeSide = 'left' | 'right';
+
+function ColumnResizer(props: {
+  side: ColumnResizeSide;
+  active: boolean;
+  onPointerDown: (event: PointerEvent) => void;
+  onStep: (delta: number) => void;
+}) {
+  return (
+    <div class="relative bg-border-strong">
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={props.side === 'left' ? 'Resize left sidebar' : 'Resize inspector'}
+        tabIndex={0}
+        class="absolute inset-y-0 left-1/2 z-20 w-2 -translate-x-1/2 cursor-ew-resize focus-visible:bg-primary/50"
+        classList={{ 'bg-primary': props.active }}
+        onPointerDown={props.onPointerDown}
+        onKeyDown={(event) => {
+          const step = event.shiftKey ? 32 : 8;
+          const direction = props.side === 'left'
+            ? (event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0)
+            : (event.key === 'ArrowLeft' ? 1 : event.key === 'ArrowRight' ? -1 : 0);
+          if (!direction) return;
+          event.preventDefault();
+          props.onStep(direction * step);
+        }}
+      />
+    </div>
+  );
+}
 
 export function EditorPage() {
-  const { uiVisible, timelineMinimized, timelineHeight, setTimelineHeight } = useLayout();
+  const {
+    uiVisible,
+    timelineMinimized,
+    timelineHeight,
+    setTimelineHeight,
+    leftSidebarWidth,
+    setLeftSidebarWidth,
+    inspectorWidth,
+    setInspectorWidth,
+  } = useLayout();
   const { isDesktop, isFullscreen } = useEditorApi();
-  const [resizing, setResizing] = createSignal(false);
+  const [resizing, setResizing] = createSignal<ColumnResizeSide | 'timeline' | null>(null);
   const project = useProject();
   const world = useWorld();
   const engine = useEngineContext();
@@ -215,11 +262,12 @@ export function EditorPage() {
     });
   });
 
-  // The left column follows the sidebar's tab (264 px on Assets, 340 px on
-  // Chat) and animates between the two — except on load, where the stored
-  // tab is read before first paint and the transition only comes on after
-  // the first frame. Toggling `uiVisible` changes the track count, which
-  // Chromium does not interpolate, so that still snaps as before.
+  // The left column follows the sidebar's tab minimum (264 px on Assets, 340
+  // px on Chat), with a persisted drag width taking precedence. It animates
+  // between changes — except on load, where the stored layout is read before
+  // first paint and the transition only comes on after the first frame.
+  // Toggling `uiVisible` changes the track count, which Chromium does not
+  // interpolate, so that still snaps as before.
   const [animateColumns, setAnimateColumns] = createSignal(false);
   onMount(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -232,18 +280,66 @@ export function EditorPage() {
     const height = timelineMinimized() ? RULER_HEIGHT : timelineHeight();
 
     return {
-      'grid-template-columns': `${leftSidebarWidth()}px 1px 1fr 1px ${INSPECTOR_WIDTH}px`,
+      'grid-template-columns': `${leftSidebarWidth()}px 1px 1fr 1px ${inspectorWidth()}px`,
       'grid-template-rows': `1fr 1px ${height}px`,
       ...(animateColumns() ? { transition: 'grid-template-columns 200ms ease-out' } : {}),
     };
   });
 
-  const handleResizeStart = (e: PointerEvent) => {
+  let stopResize: (() => void) | undefined;
+  onCleanup(() => stopResize?.());
+
+  const handleColumnResizeStart = (side: ColumnResizeSide, e: PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    stopResize?.();
+
+    const startX = e.clientX;
+    const startWidth = side === 'left' ? leftSidebarWidth() : inspectorWidth();
+    setResizing(side);
+
+    const handleMove = (ev: PointerEvent) => {
+      const delta = side === 'left' ? ev.clientX - startX : startX - ev.clientX;
+      const next = startWidth + delta;
+      if (side === 'left') {
+        const max = Math.min(
+          MAX_SIDEBAR_WIDTH,
+          Math.max(MIN_SIDEBAR_WIDTH, window.innerWidth - inspectorWidth() - MIN_CANVAS_WIDTH - 2),
+        );
+        setLeftSidebarWidth(Math.min(max, next));
+      } else {
+        const max = Math.min(
+          MAX_INSPECTOR_WIDTH,
+          Math.max(MIN_INSPECTOR_WIDTH, window.innerWidth - leftSidebarWidth() - MIN_CANVAS_WIDTH - 2),
+        );
+        setInspectorWidth(Math.min(max, next));
+      }
+    };
+
+    const handleEnd = () => {
+      setResizing(null);
+      document.removeEventListener('pointermove', handleMove);
+      document.removeEventListener('pointerup', handleEnd);
+      stopResize = undefined;
+    };
+
+    stopResize = handleEnd;
+    document.addEventListener('pointermove', handleMove);
+    document.addEventListener('pointerup', handleEnd);
+  };
+
+  const handleColumnResizeStep = (side: ColumnResizeSide, delta: number) => {
+    if (side === 'left') setLeftSidebarWidth(leftSidebarWidth() + delta);
+    else setInspectorWidth(inspectorWidth() + delta);
+  };
+
+  const handleTimelineResizeStart = (e: PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stopResize?.();
     const startY = e.clientY;
     const startHeight = timelineHeight();
-    setResizing(true);
+    setResizing('timeline');
 
     const handleMove = (ev: PointerEvent) => {
       const deltaY = startY - ev.clientY;
@@ -256,11 +352,13 @@ export function EditorPage() {
     };
 
     const handleEnd = () => {
-      setResizing(false);
+      setResizing(null);
       document.removeEventListener('pointermove', handleMove);
       document.removeEventListener('pointerup', handleEnd);
+      stopResize = undefined;
     };
 
+    stopResize = handleEnd;
     document.addEventListener('pointermove', handleMove);
     document.addEventListener('pointerup', handleEnd);
   };
@@ -275,17 +373,27 @@ export function EditorPage() {
       }}
       style={timelineStyles()}
     >
-      <EditorTitleBar leftWidth={leftSidebarWidth() + 1} controlsWidth={INSPECTOR_WIDTH + 1} />
+      <EditorTitleBar leftWidth={leftSidebarWidth() + 1} controlsWidth={inspectorWidth() + 1} />
       <Show when={isDesktop && !isWindowsDesktop() && !isFullscreen()}>
         <div class="fixed top-0 left-0 right-0 h-10 z-20" style="-webkit-app-region: drag;" />
       </Show>
       <Show when={uiVisible()}>
         <SidebarLeft />
-        <div class="bg-border-strong" />
+        <ColumnResizer
+          side="left"
+          active={resizing() === 'left'}
+          onPointerDown={(event) => handleColumnResizeStart('left', event)}
+          onStep={(delta) => handleColumnResizeStep('left', delta)}
+        />
       </Show>
       <Canvas />
       <Show when={uiVisible()}>
-        <div class="bg-border-strong" />
+        <ColumnResizer
+          side="right"
+          active={resizing() === 'right'}
+          onPointerDown={(event) => handleColumnResizeStart('right', event)}
+          onStep={(delta) => handleColumnResizeStep('right', delta)}
+        />
         <Inspector />
       </Show>
       <Show when={uiVisible()}>
@@ -293,11 +401,11 @@ export function EditorPage() {
           <Show when={!timelineMinimized()}>
             <div
               class="absolute left-0 right-0 -top-px h-0.75 z-10 cursor-ns-resize group"
-              onPointerDown={handleResizeStart}
+              onPointerDown={handleTimelineResizeStart}
             >
               <div
                 class="absolute left-0 right-0 top-px h-px transition-colors group-hover:bg-primary"
-                classList={{ 'bg-primary': resizing() }}
+                classList={{ 'bg-primary': resizing() === 'timeline' }}
               />
             </div>
           </Show>
@@ -305,13 +413,23 @@ export function EditorPage() {
       </Show>
       <Show when={uiVisible()}>
         <Layers />
-        <div class="bg-border-strong" />
+        <ColumnResizer
+          side="left"
+          active={resizing() === 'left'}
+          onPointerDown={(event) => handleColumnResizeStart('left', event)}
+          onStep={(delta) => handleColumnResizeStep('left', delta)}
+        />
       </Show>
       <Show when={uiVisible()}>
         <Timeline />
       </Show>
       <Show when={uiVisible()}>
-        <div class="bg-border-strong" />
+        <ColumnResizer
+          side="right"
+          active={resizing() === 'right'}
+          onPointerDown={(event) => handleColumnResizeStart('right', event)}
+          onStep={(delta) => handleColumnResizeStep('right', delta)}
+        />
         <Show when={!timelineMinimized()}>
           <Soundboard />
         </Show>
