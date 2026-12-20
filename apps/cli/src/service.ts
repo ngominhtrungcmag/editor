@@ -64,6 +64,7 @@ export type OrbitalService = {
     id: string;
     output?: string;
     propsFile?: string;
+    inputProps?: unknown;
     timeout?: string;
     commandName?: string;
   }): Promise<CliEnvelope<ToolOutput<"export"> & { inputProps?: unknown }>>;
@@ -311,6 +312,7 @@ export function createOrbitalService(deps: OrbitalServiceDeps = {}): OrbitalServ
         {
           id: params.id,
           ...(params.output !== undefined ? { path: resolve(cwd, params.output) } : {}),
+          ...(params.inputProps !== undefined ? { inputProps: params.inputProps } : {}),
         },
         {
           timeout: params.timeout,

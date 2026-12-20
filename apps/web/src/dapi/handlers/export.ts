@@ -93,7 +93,7 @@ async function reconcileCodecs(settings: ExportConfig, format: ContainerFormat):
   };
 }
 
-export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
+export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps }, ctx) => {
   const legacy = isLegacyDesktop();
   if (legacy && path !== undefined) {
     throw new DapiError("unsupported", "Legacy DAPI exports use a private temporary directory.");
@@ -145,6 +145,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
   }
 
   const config = { ...settings, format } satisfies ExportSettings;
+  const renderConfig = inputProps === undefined ? config : { ...config, inputProps };
   const metadata = { width: videoEnabled ? width : 0, height: videoEnabled ? height : 0, duration, config };
   if (legacy) {
     // The positioned encoder stream never grows beyond the desktop transfer cap.
@@ -167,7 +168,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
     ctx.signal.throwIfAborted();
     ctx.signal.addEventListener("abort", cancelRender, { once: true });
     try {
-      const result = await renderScene(engine, { scene, target: bounded, config, dir: project.dir(), source: "agent" });
+      const result = await renderScene(engine, { scene, target: bounded, config: renderConfig, dir: project.dir(), source: "agent" });
       if (result.type === "canceled") throw new DapiError("canceled", "Export canceled in the app");
       if (result.type === "error") throw result.error;
       ctx.signal.throwIfAborted();
@@ -183,7 +184,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path }, ctx) => {
     const result = await renderScene(engine, {
       scene,
       target: handle,
-      config: { ...settings, format },
+      config: renderConfig,
       dir: project.dir(),
       source: "agent"
     }

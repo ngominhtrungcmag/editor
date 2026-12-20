@@ -11,6 +11,7 @@ import { version } from "../../../package.json";
 import { MCP_URL, byokDefaultModel, toolByName } from "@orbital/dapi";
 import { APP_NAME, call, isAppDown } from "./cli-client";
 import { CLI_EXIT_CODES, classifyCliError, createErrorEnvelope, createSuccessEnvelope, type CliEnvelope } from "./contract";
+import { ensureBatchOutputDirectory, loadBatchManifest, readBatchProps, type BatchJob } from "./batch";
 import { runProxy } from "./mcp-proxy";
 import { isByokCall, rejectCloudOnly } from "./byok-client";
 import { REGISTRY_SCHEMA_VERSION, addRegistryBlock, searchRegistry } from "./registry";
@@ -212,6 +213,117 @@ program
       commandName: "render",
     });
     emitEnvelope(envelope, opts.json);
+  });
+
+program
+  .command("batch")
+  .alias("produce")
+  .description("Render a JSON batch manifest headlessly, one video at a time, through dapi.")
+  .argument("<manifest>", "JSON file with { project, jobs: [{ id, output, propsFile? | props? }] }")
+  .option("--continue-on-error", "continue rendering later jobs after a failed job")
+  .option("--timeout <ms>", "abort each open or render call if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (manifestPath: string, opts: { continueOnError?: boolean; timeout?: string; json?: boolean }) => {
+    let loaded: { file: string; manifest: { project: string; jobs: BatchJob[] } };
+    try {
+      loaded = loadBatchManifest(manifestPath);
+    } catch (error) {
+      const classified = classifyCliError(error);
+      emitEnvelope(
+        createErrorEnvelope(
+          "batch",
+          classified.status,
+          classified.code,
+          stripAnsi(classified.message),
+          classified.remediation ?? "Fix the batch manifest and retry.",
+        ),
+        opts.json,
+      );
+      return;
+    }
+
+    const opened = await service.open({ path: loaded.manifest.project, background: true, timeout: opts.timeout });
+    if (opened.status !== "ok") {
+      emitEnvelope(
+        {
+          ...opened,
+          command: "batch",
+          error: opened.error
+            ? { ...opened.error, message: `Could not open batch project: ${opened.error.message}` }
+            : opened.error,
+        },
+        opts.json,
+      );
+      return;
+    }
+
+    const jobs: Array<Record<string, unknown>> = [];
+    for (let index = 0; index < loaded.manifest.jobs.length; index++) {
+      const job = loaded.manifest.jobs[index]!;
+      let result;
+      try {
+        ensureBatchOutputDirectory(job.output);
+        const inputProps = job.propsFile === undefined ? job.props : readBatchProps(job.propsFile);
+        result = await service.render({
+          id: job.id,
+          output: job.output,
+          inputProps,
+          timeout: opts.timeout,
+          commandName: "batch",
+        });
+      } catch (error) {
+        const classified = classifyCliError(error);
+        result = createErrorEnvelope(
+          "batch",
+          classified.status,
+          classified.code,
+          stripAnsi(classified.message),
+          classified.remediation ?? "Fix the batch job inputs and retry.",
+        );
+      }
+      if (result.status === "ok") {
+        jobs.push({ index, id: job.id, output: job.output, status: "ok", result: result.data });
+        continue;
+      }
+      jobs.push({
+        index,
+        id: job.id,
+        output: job.output,
+        status: "failed",
+        error: result.error,
+        ...(result.data === undefined ? {} : { result: result.data }),
+      });
+      if (!opts.continueOnError) break;
+    }
+
+    const succeeded = jobs.filter((job) => job.status === "ok").length;
+    const failed = jobs.length - succeeded;
+    const data = {
+      manifest: loaded.file,
+      project: loaded.manifest.project,
+      total: loaded.manifest.jobs.length,
+      attempted: jobs.length,
+      succeeded,
+      failed,
+      jobs,
+    };
+    if (failed === 0) {
+      emitEnvelope(createSuccessEnvelope("batch", data), opts.json);
+      return;
+    }
+    emitEnvelope(
+      {
+        ...createErrorEnvelope(
+          "batch",
+          "render_error",
+          "BATCH_FAILED",
+          `${failed} of ${loaded.manifest.jobs.length} batch job(s) failed.`,
+          "Inspect the failed job errors and retry the batch after fixing the project or output paths.",
+        ),
+        data,
+      },
+      opts.json,
+    );
   });
 
 program

@@ -46,6 +46,10 @@ export const exportScene = defineTool({
       .describe(
         "absolute output file path, ffmpeg-style; its extension picks the container (default: exports/<id>.<format> in the project folder)",
       ),
+    inputProps: z
+      .unknown()
+      .optional()
+      .describe("optional JSON props to apply to this render variant"),
   }),
   output: z.object({
     path: z.string(),
