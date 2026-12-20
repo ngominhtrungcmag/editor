@@ -9,6 +9,8 @@ import {
 	Stage,
 	Root,
 	Project,
+	Composition,
+	Readiness,
 	Mode,
 	Camera,
 	Background,
@@ -33,6 +35,8 @@ import { Tool } from '../traits/interaction';
 export function createRuntimeWorld(projectId: string) {
 	const world = createWorld(
 		Project({ id: projectId }),
+		Composition,
+		Readiness,
 		Mode,
 		Time,
 		FrameRate,

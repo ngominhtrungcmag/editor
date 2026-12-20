@@ -9,11 +9,22 @@ import { Argument, Command } from "commander";
 import { z } from "zod";
 import { version } from "../../../package.json";
 import { MCP_URL, byokDefaultModel, toolByName } from "@orbital/dapi";
-import { APP_NAME, call, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
+import { APP_NAME, call, isAppDown } from "./cli-client";
+import { CLI_EXIT_CODES, classifyCliError, createErrorEnvelope, createSuccessEnvelope, type CliEnvelope } from "./contract";
 import { runProxy } from "./mcp-proxy";
 import { isByokCall, rejectCloudOnly } from "./byok-client";
+import { REGISTRY_SCHEMA_VERSION, addRegistryBlock, searchRegistry } from "./registry";
+import { createOrbitalService, serializePlainJson, stripAnsi } from "./service";
 
 import type { GenericTool, ToolInput, ToolName } from "@orbital/dapi";
+
+export type CliDeps = {
+  call?: typeof call;
+  stdout?: (line: string) => void;
+  stderr?: (line: string) => void;
+  setExitCode?: (code: number) => void;
+  signal?: AbortSignal;
+};
 
 function fail(message: string): never {
   console.error(message);
@@ -95,12 +106,31 @@ function libraryOrDiskPath(ref: string): string {
   return isAbsolute(ref) || ref.startsWith(".") ? resolve(ref) : ref;
 }
 
+export function createCliProgram(deps: CliDeps = {}): Command {
+  const writeOut = deps.stdout ?? ((line: string) => console.log(line));
+  const writeErr = deps.stderr ?? ((line: string) => console.error(line));
+  const setExitCode = deps.setExitCode ?? ((code: number) => { process.exitCode = code; });
+  const service = createOrbitalService({ call: deps.call, signal: deps.signal });
+
+  function emitEnvelope(envelope: CliEnvelope<unknown>, useJson?: boolean): void {
+    setExitCode(envelope.exitCode);
+    if (useJson) {
+      writeOut(serializePlainJson(envelope));
+      return;
+    }
+    if (envelope.status === "ok" || envelope.data !== undefined) {
+      writeOut(serializePlainJson(envelope.data));
+      return;
+    }
+    writeErr(stripAnsi(envelope.error?.message ?? "Command failed"));
+  }
+
 const program = new Command();
 
 program
-  .name("diffusion")
+  .name("orbital")
   .description(
-    `The ${APP_NAME} CLI: understand and edit footage.
+    `The ${APP_NAME} CLI (orbital): understand, inspect, and render compositions.
 Analyze video/audio/images and compose assets.
 Use for any media analysis or video editing task. No ffmpeg needed.`)
   .version(version);
@@ -112,12 +142,11 @@ program
   )
   .argument("[path]", `${field("open", "dir")} (default: none — just launch the app)`)
   .option("-b, --background", "launch or keep the app in the background, without raising a window")
-  .action(async (path: string | undefined, opts: { background?: boolean }) => {
-    const background = opts.background ?? false;
-    const running = background && (await ping().then(() => true, (e) => (isAppDown(e) ? false : appError(e))));
-    const launched = !running && (await launchApp(background));
-    await (launched ? waitForApp() : ping()).catch(appError);
-    if (path !== undefined) await run("open", { dir: resolve(path) });
+  .option("--timeout <ms>", "abort open if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (path: string | undefined, opts: { background?: boolean; timeout?: string; json?: boolean }) => {
+    const envelope = await service.open({ path, background: opts.background, timeout: opts.timeout });
+    emitEnvelope(envelope, opts.json);
   });
 
 program
@@ -131,7 +160,12 @@ program
   .command("context")
   .alias("ctx")
   .description(describe("context"))
-  .action(() => run("context", {}));
+  .option("--timeout <ms>", "abort context if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (opts: { timeout?: string; json?: boolean }) => {
+    const envelope = await service.context({ timeout: opts.timeout });
+    emitEnvelope(envelope, opts.json);
+  });
 
 program
   .command("capture")
@@ -141,26 +175,122 @@ program
   .option("-S, --separate", field("capture", "separate"))
   .option("--per-sheet <n>", field("capture", "perSheet"), numeric)
   .option("-o, --output <dir>", field("capture", "output"))
-  .action((id: string, opts: Omit<ToolInput<"capture">, "id">) =>
-    run("capture", { id, ...opts, output: opts.output && resolve(opts.output) }),
-  );
+  .option("--timeout <ms>", "abort capture if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (id: string, opts: Omit<ToolInput<"capture">, "id"> & { json?: boolean; timeout?: string }) => {
+    const { json: useJson, ...rest } = opts;
+    const envelope = await service.capture({ id, ...rest });
+    emitEnvelope(envelope, useJson);
+  });
 
 program
   .command("export")
   .description(describe("export"))
   .argument("<id>", field("export", "id"))
   .argument("[output]", field("export", "path"))
-  .action((id: string, output: string | undefined) => run("export", { id, path: output && resolve(output) }));
+  .option("--timeout <ms>", "abort export if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (id: string, output: string | undefined, opts: { json?: boolean; timeout?: string }) => {
+    const envelope = await service.render({ id, output, timeout: opts.timeout, commandName: "export" });
+    emitEnvelope(envelope, opts.json);
+  });
+
+program
+  .command("render")
+  .description(`${describe("export")} Supports --json, --timeout, and --props with contract exit codes.`)
+  .argument("<id>", field("export", "id"))
+  .argument("[output]", field("export", "path"))
+  .option("--props <file>", "path to a JSON file containing composition input props")
+  .option("--timeout <ms>", "abort render if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (id: string, output: string | undefined, opts: { props?: string; json?: boolean; timeout?: string }) => {
+    const envelope = await service.render({
+      id,
+      output,
+      propsFile: opts.props,
+      timeout: opts.timeout,
+      commandName: "render",
+    });
+    emitEnvelope(envelope, opts.json);
+  });
 
 program
   .command("check")
-  .description(`${describe("check")} Exits 1 when an error-severity issue is found.`)
+  .description(`${describe("check")} Exits 3 (or 1 in legacy mode) when an error-severity issue is found.`)
   .argument("<id>", field("check", "id"))
-  .action(async (id: string) => {
-    const output = await call("check", { id }).catch(appError);
-    console.log(JSON.stringify(output));
-    if (output.issues.some((issue) => issue.severity === "error")) process.exitCode = 1;
+  .option("--timeout <ms>", "abort check if it does not finish within <ms> milliseconds")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (id: string, opts: { json?: boolean; timeout?: string }) => {
+    const envelope = await service.check({ id, timeout: opts.timeout });
+    emitEnvelope(envelope, opts.json);
   });
+
+program
+  .command("history")
+  .description("Show recent project or git revision history for the workspace.")
+  .option("--dir <path>", "project directory to inspect (default: current directory)")
+  .option("--limit <n>", "maximum number of history entries to return")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(async (opts: { dir?: string; limit?: string; json?: boolean }) => {
+    const envelope = await service.history({ dir: opts.dir, limit: opts.limit });
+    emitEnvelope(envelope, opts.json);
+  });
+
+const registryCmd = program
+  .command("registry")
+  .description("Search and copy source-editable Orbital blocks into a project.");
+
+registryCmd
+  .command("search")
+  .description("Search available standalone Orbital blocks.")
+  .argument("[query]", "optional search query")
+  .option("--category <cat>", "filter blocks by category")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action((query: string | undefined, opts: { category?: string; json?: boolean }) => {
+    const blocks = searchRegistry(query, { category: opts.category });
+    emitEnvelope(
+      createSuccessEnvelope("registry search", {
+        schemaVersion: REGISTRY_SCHEMA_VERSION,
+        blocks,
+      }),
+      opts.json,
+    );
+  });
+
+registryCmd
+  .command("add")
+  .description("Copy a standalone editable block's source files into a project.")
+  .argument("<blockId>", "registry block identifier")
+  .option("--dir <projectDir>", "project directory to copy block source into", ".")
+  .option("--target <relDir>", "relative target directory inside the project", "src/blocks")
+  .option("--overwrite", "overwrite existing files at the target path")
+  .option("--json", "emit versioned CLI JSON envelope output")
+  .action(
+    async (
+      blockId: string,
+      opts: { dir: string; target: string; overwrite?: boolean; json?: boolean },
+    ) => {
+      try {
+        const result = await addRegistryBlock(blockId, opts.dir, {
+          targetDir: opts.target,
+          overwrite: opts.overwrite,
+        });
+        emitEnvelope(createSuccessEnvelope("registry add", result), opts.json);
+      } catch (error) {
+        const classified = classifyCliError(error);
+        emitEnvelope(
+          createErrorEnvelope(
+            "registry add",
+            classified.status,
+            classified.code,
+            stripAnsi(classified.message),
+            classified.remediation ?? "Run `orbital registry search --json` and retry.",
+          ),
+          opts.json,
+        );
+      }
+    },
+  );
 
 program
   .command("probe")
@@ -335,11 +465,27 @@ program
   .option("-l, --limit <n>", field("fonts", "limit"), numeric)
   .action((opts: ToolInput<"fonts">) => run("fonts", opts));
 
-// Explicit argv convention: the packaged wrapper runs this bundle on
-// Electron in ELECTRON_RUN_AS_NODE mode, where commander would otherwise
-// detect Electron and drop the script path from argv.
-// The media commands used to sit under a `media` (`m`) group; drop that word so
-// scripts written against it (older projects' npm scripts) keep working.
-const argv = ["media", "m"].includes(process.argv[2] ?? "") ? process.argv.toSpliced(2, 1) : process.argv;
+  return program;
+}
 
-program.parse(argv, { from: "node" });
+const isVitestEntry = /(?:^|[\\/])vitest\b/i.test(process.argv[1] ?? "");
+const isDirectRun = !isVitestEntry;
+
+if (isDirectRun) {
+  // Explicit argv convention: the packaged wrapper runs this bundle on
+  // Electron in ELECTRON_RUN_AS_NODE mode, where commander would otherwise
+  // detect Electron and drop the script path from argv.
+  // The media commands used to sit under a `media` (`m`) group; drop that word so
+  // scripts written against it (older projects' npm scripts) keep working.
+  const argv = ["media", "m"].includes(process.argv[2] ?? "") ? process.argv.toSpliced(2, 1) : process.argv;
+  const controller = new AbortController();
+  const onSig = () => {
+    process.exitCode = CLI_EXIT_CODES.CANCELLED;
+    controller.abort("signal");
+  };
+  process.on("SIGINT", onSig);
+  process.on("SIGTERM", onSig);
+
+  const program = createCliProgram({ signal: controller.signal });
+  program.parse(argv, { from: "node" });
+}

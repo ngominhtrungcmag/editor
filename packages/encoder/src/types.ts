@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { StreamTargetChunk } from 'mediabunny';
+import type { RenderManifest, RenderStatus } from './manifest';
 
 /** Container format of the output file. */
 export type ContainerFormat = 'mp4' | 'webm' | 'ogg' | 'mov';
@@ -15,6 +16,9 @@ export interface WritableFileTarget {
 export type EncoderProgress = {
 	total: number;
 	progress: number;
+	completed: number;
+	percentage: number;
+	status: RenderStatus;
 	remaining: Date;
 };
 
@@ -22,11 +26,15 @@ export type ExportResult =
 	| {
 		type: 'success';
 		data: Blob | undefined;
+		manifest?: RenderManifest;
 	}
 	| {
 		type: 'canceled';
+		status?: 'cancelled';
+		manifest?: RenderManifest;
 	}
 	| {
 		type: 'error';
 		error: Error;
+		manifest?: RenderManifest;
 	};

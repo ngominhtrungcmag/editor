@@ -7,9 +7,17 @@ import { trait, type Entity, type World } from 'koota';
 import type { FontSource } from '../fonts/types';
 import type { AssetLibrary } from '@orbital/assets';
 import type { Quad } from '../math/aabb';
+import type { CompositionDefinition } from '../contract/composition';
+import type { ReadinessBarrier } from '../readiness/barrier';
 
 
 export const Project = trait({ id: '' });
+
+// Validated CompositionDefinition v1 attached to this world, when bound.
+export const Composition = trait(() => null as CompositionDefinition | null);
+
+// Labeled readiness barrier for font, media, async data, and surface holds.
+export const Readiness = trait(() => null as ReadinessBarrier | null);
 
 // Tag on the single stage entity every runtime world owns.
 export const Stage = trait();

@@ -249,6 +249,74 @@ Orbital trước mắt giữ local Electron renderer, sau đó có thể mở r�
 
 Không đưa remote render vào critical path của desktop beta.
 
+## Feature mapping và source tham khảo
+
+Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng vào Orbital. Mục tiêu là học contract và workflow, sau đó triển khai bằng runtime của Orbital.
+
+| Feature cần học | Source tham khảo | Cách áp dụng cho Orbital | Ưu tiên |
+| --- | --- | --- | --- |
+| Agent production loop | [HyperFrames README](https://github.com/heygen-com/hyperframes#quick-start-for-developers), [HyperFrames skills](https://github.com/heygen-com/hyperframes/tree/main/skills) | Chuẩn hóa `plan → inspect → edit → check → capture → render` trong agent chat, CLI và MCP | P0 |
+| CLI non-interactive | [HyperFrames CLI docs](https://hyperframes.heygen.com/introduction), [HyperFrames CLI skill](https://github.com/heygen-com/hyperframes/tree/main/skills) | Thêm `orbital preview`, `check`, `capture`, `render`, `history` với JSON output và exit code ổn định | P0 |
+| Source project có thể chỉnh từng phần | [HyperFrames README](https://github.com/heygen-com/hyperframes#how-it-works) | Giữ JSX/TSX là source gốc, đảm bảo agent có thể sửa title, caption, clip và transition riêng lẻ | P0 |
+| HTML/CSS/JS adapter | [HyperFrames README](https://github.com/heygen-com/hyperframes#how-it-works) | Tạo `FrameAdapter` cho GSAP, Lottie, Three.js, Anime.js và HTML-in-canvas mà không thay authoring model hiện tại | P1 |
+| Deterministic headless render | [HyperFrames README](https://github.com/heygen-com/hyperframes#why-hyperframes), [Remotion SSR](https://www.remotion.dev/docs/ssr) | Tách render clock khỏi preview clock, tạo frame hash và golden capture cho regression | P0 |
+| Catalog block source-editable | [HyperFrames catalog](https://hyperframes.heygen.com/catalog), [HyperFrames registry](https://github.com/heygen-com/hyperframes/tree/main/registry) | Tạo `packages/catalog`, hỗ trợ `orbital registry search/add`, chép block source vào project | P2 |
+| Camera-oriented design system | [HyperFrames frame.md](https://github.com/heygen-com/hyperframes#frame-md) | Thêm `docs/brand/FRAME.md`, đưa safe area, type scale, motion và caption rules vào agent context | P2 |
+| Reverse video thành project editable | [HyperFrames reverse-any-video skill](https://github.com/heygen-com/hyperframes/tree/main/skills) | Thêm workflow phân tích video, tạo scene/clip/caption skeleton và xác minh bằng frame comparison | P3 |
+| Player nhúng được | [Remotion Player](https://www.remotion.dev/docs/player) | Xây `CompositionPlayer` dùng chung cho canvas, scrubber, thumbnail, capture và preflight | P1 |
+| Composition, Sequence, Track, Marker | [Remotion API overview](https://www.remotion.dev/docs/api) | Chuẩn hóa composition contract, scene timing, track grouping, markers và nested sequence trong runtime | P1 |
+| Input props và dynamic metadata | [Remotion API overview](https://www.remotion.dev/docs/api), [dynamic metadata](https://www.remotion.dev/docs/dynamic-metadata) | Cho phép render nhiều phiên bản bằng `--props`, tính duration/resolution từ input trước render | P1 |
+| Frame-driven animation | [Remotion API overview](https://www.remotion.dev/docs/api), [CSS animation guidance](https://www.remotion.dev/docs/troubleshooting/css-animations) | Dùng frame index và composition time cho animation, chặn timer/CSS animation trong export path | P0 |
+| Async readiness và cancel | [Remotion delayRender](https://www.remotion.dev/docs/delay-render), [Remotion API overview](https://www.remotion.dev/docs/api) | Thêm `hold/release/fail`, timeout, retry, buffering state và cancel render có nguyên nhân | P0 |
+| Asset preload | [Remotion Player best practices](https://www.remotion.dev/docs/player#guide), [Remotion API overview](https://www.remotion.dev/docs/api) | Preload font, image, audio và video trước capture, tránh flicker và frame đen | P1 |
+| Caption primitives | [Remotion captions API](https://www.remotion.dev/docs/api#remotion-captions) | Chuẩn hóa transcript model, SRT/VTT conversion, word timing và animated caption blocks | P1 |
+| Font và text measurement | [Remotion fonts](https://www.remotion.dev/docs/api#remotion-fonts), [layout utils](https://www.remotion.dev/docs/api#remotion-layout-utils) | Preflight font loading, đo text trước render và kiểm tra overflow trên từng resolution | P1 |
+| Motion blur và visual effects | [Remotion motion blur](https://www.remotion.dev/docs/api#remotion-motion-blur), [Remotion effects](https://www.remotion.dev/docs/api#remotion-effects) | Đưa motion blur, LUT, light leak và effect preset vào catalog có golden fixture | P2 |
+| Timeline editor | [Remotion Editor Starter](https://www.remotion.dev/docs/editor-starter), [Remotion Timeline](https://www.remotion.dev/docs/timeline) | Ưu tiên multi-track, zoom, drag/drop, selection, keyboard shortcut, snapping và persistence | P1 |
+| Undo/redo và command history | [Remotion Editor Starter](https://www.remotion.dev/docs/editor-starter) | Cho UI và agent dùng cùng command API, lưu history và tạo sync revision | P1 |
+| Agent skill marketplace | [Remotion Agent Skills](https://www.remotion.dev/docs/agents/skills), [HyperFrames skills](https://github.com/heygen-com/hyperframes/tree/main/skills) | Mở rộng `docs/skills` thành bộ skill Orbital có trigger, tool contract, verification và recovery | P0 |
+| Render progress, frame callback và backpressure | [Remotion renderFrames](https://www.remotion.dev/docs/renderer/render-frames), [Remotion SSR](https://www.remotion.dev/docs/ssr) | Encoder báo progress theo frame, chờ consumer, cancel được và không nuốt lỗi | P1 |
+| Local/CI/distributed render | [HyperFrames render model](https://hyperframes.heygen.com/introduction), [Remotion SSR](https://www.remotion.dev/docs/ssr) | Hoàn thiện local headless trước, sau đó mới mở Docker/CI/remote worker | P3 |
+
+### Các feature nên đưa vào backlog ngay
+
+#### P0
+
+- Composition contract dùng chung cho runtime, player, capture, encoder, CLI và MCP
+- Frame clock và deterministic render test
+- `orbital check`, `orbital capture`, `orbital render` với JSON contract
+- Agent skill `/orbital` và `/orbital-render`
+- Readiness barrier cho font, media, async data và WebGPU surface
+
+#### P1
+
+- `CompositionPlayer`
+- Multi-track timeline với zoom, selection, marker và snapping
+- Input props và dynamic metadata
+- Caption model và font preflight
+- Undo/redo command log
+- Render progress, cancel và retry
+
+#### P2
+
+- Source-editable component registry
+- `FRAME.md` và design tokens cho video
+- Lower thirds, captions, title cards, transitions, charts và LUT presets
+- Agent skills `/orbital-registry`, `/orbital-captions` và `/orbital-debug-render`
+
+#### P3
+
+- Reverse-video workflow
+- Local headless render worker
+- Docker/CI render
+- Optional remote render backend
+
+### Những thứ chỉ lấy ý tưởng
+
+- HyperFrames dùng HTML-native authoring. Orbital giữ JSX vì cần Solid graph, ECS và write-back.
+- Remotion dùng React component model. Orbital giữ reconciler hiện tại và chỉ mượn composition/player/timing contract.
+- Remotion Editor Starter và Timeline có license riêng. Orbital tự viết implementation dựa trên feature behavior và không chép source.
+
 ## AI agent skills và cách làm việc
 
 ### Bộ skill chính

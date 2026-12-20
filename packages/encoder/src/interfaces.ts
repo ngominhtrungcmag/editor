@@ -3,7 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { VideoCodec, AudioCodec } from 'mediabunny';
+import type { CompositionDefinition, CompositionMetadataResolver } from '@orbital/runtime';
 import type { ContainerFormat, EncoderProgress, WritableFileTarget } from './types';
+import type { RenderManifest } from './manifest';
 
 export interface AudioConfig {
 	/**
@@ -111,12 +113,44 @@ export interface EncoderConfig {
 	/**
 	 * Defines the progress callback
 	 */
-	onProgress?: (progress: EncoderProgress) => void;
+	onProgress?: (progress: EncoderProgress) => void | Promise<void>;
+
+	/**
+	 * Optional callback invoked with the final RenderManifest (on completed, cancelled, or failed).
+	 */
+	onManifest?: (manifest: RenderManifest) => void | Promise<void>;
 
 	/**
 	 * Metadata comment tag written into the container (e.g. an app version).
 	 */
 	comment?: string;
+
+	/**
+	 * Optional validated CompositionDefinition v1 binding resolution, FPS,
+	 * duration, and assets for this export.
+	 */
+	composition?: CompositionDefinition;
+
+	/**
+	 * Optional input props override applied before metadata resolution and render.
+	 */
+	inputProps?: unknown;
+
+	/**
+	 * Optional dynamic metadata resolver executed with effective input props
+	 * before asset warmup and render.
+	 */
+	resolveMetadata?: CompositionMetadataResolver;
+
+	/**
+	 * Optional timeout (ms) for readiness barriers / asset resolution.
+	 */
+	readinessTimeoutMs?: number;
+
+	/**
+	 * Optional AbortSignal to cancel readiness waits and export.
+	 */
+	signal?: AbortSignal;
 }
 
 export interface ImageEncoderConfig {
@@ -125,4 +159,20 @@ export interface ImageEncoderConfig {
 
 	/** Target output height in px (default: the node's native size). */
 	resolution?: number;
+
+	/**
+	 * Optional validated CompositionDefinition v1 binding resolution, FPS,
+	 * duration, and assets for this image capture.
+	 */
+	composition?: CompositionDefinition;
+
+	/**
+	 * Optional timeout (ms) for readiness barriers / asset resolution.
+	 */
+	readinessTimeoutMs?: number;
+
+	/**
+	 * Optional AbortSignal to cancel readiness waits and image capture.
+	 */
+	signal?: AbortSignal;
 }

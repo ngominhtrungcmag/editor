@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from '@/context/auth';
 import { CommandsProvider } from '@/context/commands';
 import { CommandPalette, ReloadWindowCommand } from '@/components/commands';
 import { PersistRoute } from '@/lib/persist-route';
+import { canAccessLocalEditor } from '@/lib/local-mode';
 import { useColorMode } from "@kobalte/core";
 import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
@@ -30,13 +31,8 @@ function AuthGate(props: { children: JSX.Element }) {
   const auth = useAuth();
 
   return (
-    <Show when={!auth.isLoading()}>
-      <Show when={auth.isAuthenticated()}>
-        {props.children}
-      </Show>
-      <Show when={!auth.isAuthenticated()}>
-        <LoginPage />
-      </Show>
+    <Show when={!auth.isLoading() && canAccessLocalEditor()}>
+      {props.children}
     </Show>
   );
 }
@@ -127,6 +123,7 @@ function App() {
         </ColorModeProvider>
       )}
     >
+      <Route path="/login" component={LoginPage} />
       <Route path="/auth/callback" component={AuthCallbackPage} />
       <Route path="/" component={DashboardRoute} />
       <Route path="/projects/*ref" component={() => <AuthGate><ProjectPage /></AuthGate>} />

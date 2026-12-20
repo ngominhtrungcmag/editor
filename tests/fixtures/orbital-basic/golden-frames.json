@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "compositionId": "OrbitalBasic",
+  "fps": 30,
+  "inputProps": {
+    "title": "Orbital Basic Fixture",
+    "subtitle": "Deterministic frame-driven sample",
+    "accent": "#6E56CF",
+    "durationInFrames": 90
+  },
+  "frames": [
+    {
+      "frameIndex": 0,
+      "width": 160,
+      "height": 90,
+      "pixelHash": "f341e862838b86596a80e008f4c38976d7d3484faae3112205d9ea2c4db85550",
+      "inputHash": "7f4d8b0072cc22ac2251c079cf5e9c87f9670026c197d62af81f51482802332b",
+      "frameHash": "76608b7016974da5e2f629a42ba01e3031e179aff719e92de195c2782d9d091d"
+    },
+    {
+      "frameIndex": 45,
+      "width": 160,
+      "height": 90,
+      "pixelHash": "7cf3492459648bd82e3b167b26a1b6cf12653660dfeefed3613186ca338e4844",
+      "inputHash": "f6e6c9573bd1d985f908ef60a71e565ccad77505a052261d413de9318542c4fc",
+      "frameHash": "87420f9d5d5a906047772a06c2b82e3dee36ed50dcf0ec72f6b7b9064844bf64"
+    }
+  ]
+}

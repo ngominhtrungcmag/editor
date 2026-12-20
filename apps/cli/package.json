@@ -4,6 +4,7 @@
   "version": "0.216.1-beta.2",
   "license": "MPL-2.0",
   "bin": {
+    "orbital": "./dist/index.js",
     "diffusion": "./dist/index.js",
     "dapi": "./dist/index.js"
   },

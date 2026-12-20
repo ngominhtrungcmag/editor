@@ -1,0 +1,12 @@
+version: 1
+folders:
+  - images
+assets:
+  - id: badge-svg-v1
+    path: images/badge.svg
+    source: assets/badge.svg
+    type: IMAGE
+    mimeType: image/svg+xml
+    width: 128
+    height: 128
+    createdAt: "2026-12-20T00:00:00.000Z"

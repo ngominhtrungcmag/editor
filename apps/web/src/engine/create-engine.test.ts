@@ -31,6 +31,7 @@ it('routes mounted macOS Legacy history once and preserves text and project-swit
 	vi.stubGlobal('HTMLInputElement', class {});
 	vi.stubGlobal('HTMLTextAreaElement', class {});
 	vi.stubGlobal('HTMLElement', class {});
+	vi.stubGlobal('HTMLCanvasElement', class {});
 	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 
 	const { installLegacyDesktop } = await import('@/lib/desktop');
@@ -85,4 +86,124 @@ it('routes mounted macOS Legacy history once and preserves text and project-swit
 	menu('redo');
 	expect(document.execCommand).toHaveBeenLastCalledWith('redo');
 	expect(redo).toHaveBeenCalledTimes(2);
+});
+
+it('sets, reads, and validates CompositionDefinition on Engine', async () => {
+	vi.stubGlobal('window', new EventTarget());
+	vi.stubGlobal('document', { activeElement: null, fonts: new EventTarget() });
+	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+	vi.stubGlobal('DOMMatrix', class {});
+	vi.stubGlobal('DOMRect', class {});
+	vi.stubGlobal('Path2D', class {});
+	vi.stubGlobal('HTMLInputElement', class {});
+	vi.stubGlobal('HTMLTextAreaElement', class {});
+	vi.stubGlobal('HTMLElement', class {});
+	vi.stubGlobal('HTMLCanvasElement', class {});
+	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+
+	const { createEngine } = await import('./create-engine');
+	const { FrameRate, createCompositionDefinition } = await import('@orbital/runtime');
+	const engine = createEngine('composition-test', { audioContext: {} as AudioContext });
+
+	try {
+		expect(engine.getComposition()).toBeNull();
+
+		const valid = createCompositionDefinition({
+			id: 'PreviewScene',
+			width: 1920,
+			height: 1080,
+			fps: 24,
+			durationInFrames: 240,
+			inputProps: { title: 'Preview' },
+			assets: { version: 1, folders: [], assets: [] },
+		});
+
+		expect(engine.setComposition(valid)).toEqual(valid);
+		expect(engine.getComposition()).toEqual(valid);
+		expect(engine.world.get(FrameRate)?.value).toBe(24);
+
+		expect(() =>
+			engine.setComposition({
+				version: 1,
+				id: '',
+				width: -10,
+				height: 1080,
+				fps: 24,
+				durationInFrames: 10,
+				inputProps: {},
+				assets: { version: 1, folders: [], assets: [] },
+			}),
+		).toThrow(/INVALID_ID/);
+		expect(engine.getComposition()).toEqual(valid);
+	} finally {
+		engine.dispose();
+	}
+});
+
+it('reports buffering diagnostics and holds the last frame instead of rendering a black frame', async () => {
+	let rafCallback: ((ts: number) => void) | undefined;
+	vi.stubGlobal('window', new EventTarget());
+	vi.stubGlobal('document', { activeElement: null, fonts: new EventTarget(), visibilityState: 'visible' });
+	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+	vi.stubGlobal('DOMMatrix', class {});
+	vi.stubGlobal('DOMRect', class {});
+	vi.stubGlobal('Path2D', class {});
+	vi.stubGlobal('HTMLInputElement', class {});
+	vi.stubGlobal('HTMLTextAreaElement', class {});
+	vi.stubGlobal('HTMLElement', class {});
+	vi.stubGlobal('HTMLCanvasElement', class {});
+	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+	vi.stubGlobal('requestAnimationFrame', (cb: (ts: number) => void) => {
+		rafCallback = cb;
+		return 1;
+	});
+	vi.stubGlobal('cancelAnimationFrame', () => {});
+
+	const { createEngine } = await import('./create-engine');
+	const { holdRender } = await import('@orbital/runtime');
+	const engine = createEngine('buffering-test', { audioContext: {} as AudioContext });
+
+	const clearRect = vi.fn();
+	const fillRect = vi.fn();
+	const canvas = Object.assign(new EventTarget(), {
+		width: 1280,
+		height: 720,
+		parentElement: null,
+		getContext: () => ({
+			setTransform: () => {},
+			clearRect,
+			fillRect,
+			save: () => {},
+			restore: () => {},
+			fillStyle: '#000',
+		}),
+	}) as unknown as HTMLCanvasElement;
+
+	try {
+		engine.mount(canvas);
+		const hold = holdRender(engine.world, 'Decoding video', 'media');
+
+		const bufferingDiag = engine.getReadinessDiagnostics();
+		expect(bufferingDiag.state).toBe('buffering');
+		expect(bufferingDiag.isBuffering).toBe(true);
+		expect(bufferingDiag.items[0]).toMatchObject({
+			barrier: 'Decoding video',
+			category: 'media',
+			status: 'pending',
+		});
+
+		engine.start();
+		rafCallback?.(16);
+		expect(clearRect).not.toHaveBeenCalled();
+		expect(fillRect).not.toHaveBeenCalled();
+
+		hold.release();
+		expect(engine.getReadinessDiagnostics().state).toBe('ready');
+
+		rafCallback?.(32);
+		expect(clearRect).toHaveBeenCalledOnce();
+		expect(fillRect).toHaveBeenCalledOnce();
+	} finally {
+		engine.dispose();
+	}
 });

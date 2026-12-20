@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "composition": {
+    "version": 1,
+    "id": "OrbitalBasic",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "durationInFrames": 90,
+    "inputProps": {
+      "title": "Orbital Basic Fixture",
+      "subtitle": "Deterministic frame-driven sample",
+      "accent": "#6E56CF",
+      "durationInFrames": 90
+    },
+    "assets": {
+      "version": 1,
+      "folders": ["images"],
+      "assets": [
+        {
+          "id": "badge-svg-v1",
+          "path": "images/badge.svg",
+          "source": "assets/badge.svg",
+          "type": "IMAGE",
+          "mimeType": "image/svg+xml",
+          "width": 128,
+          "height": 128,
+          "createdAt": "2026-12-20T00:00:00.000Z"
+        }
+      ]
+    },
+    "fonts": [
+      {
+        "family": "Inter",
+        "weight": 400,
+        "style": "normal",
+        "required": true
+      }
+    ],
+    "error": null
+  },
+  "props": {
+    "title": "Orbital Basic Fixture",
+    "subtitle": "Deterministic frame-driven sample",
+    "accent": "#6E56CF",
+    "durationInFrames": 90
+  },
+  "assets": {
+    "version": 1,
+    "folders": ["images"],
+    "assets": [
+      {
+        "id": "badge-svg-v1",
+        "path": "images/badge.svg",
+        "source": "assets/badge.svg",
+        "type": "IMAGE",
+        "mimeType": "image/svg+xml",
+        "width": 128,
+        "height": 128,
+        "createdAt": "2026-12-20T00:00:00.000Z"
+      }
+    ]
+  },
+  "output": {
+    "format": "png",
+    "resolution": {
+      "width": 1280,
+      "height": 720
+    },
+    "fps": 30,
+    "capturedFrames": [0, 30, 60],
+    "path": "output/orbital-basic-0f.png",
+    "status": "succeeded"
+  },
+  "errors": []
+}

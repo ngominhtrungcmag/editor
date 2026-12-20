@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-  AdjustmentLayer, Audio, Cache, Caption, Computed, FrameRate, Geometry,
-  Group, Hidden, Opacity, PaintType, Scene, Sequential, Source,
-  SourceError, Workarea, framesToSeconds, getIntrinsicPaint, getParentEntity,
-  isClipPath, isMaskContainer, isText,
+  AdjustmentLayer, Audio, Cache, Caption, Composition, Computed, Fonts, FrameRate,
+  Geometry, Group, Hidden, Opacity, PaintType, Scene, Sequential, Source,
+  SourceError, Workarea, collectWorldReadinessDiagnostics, framesToSeconds,
+  getIntrinsicPaint, getParentEntity, isClipPath, isMaskContainer, isText,
 } from "@orbital/runtime";
 
 import { resolveNode } from "../lib/nodes";
@@ -207,6 +207,48 @@ export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
     }
   }
   issues.push(...state.issues);
+
+  const readiness = collectWorldReadinessDiagnostics(world);
+  const seenSourceErrors = new Set(
+    state.issues
+      .filter((issue) => issue.code === "source-error" && issue.node)
+      .map((issue) => issue.node!),
+  );
+  for (const item of readiness.items) {
+    if (item.status === "failed" && !item.barrier && item.node && seenSourceErrors.has(item.node)) {
+      continue;
+    }
+    const tags = [
+      `status=${item.status}`,
+      ...(item.barrier ? [`barrier="${item.barrier}"`] : []),
+      ...(item.asset ? [`asset="${item.asset}"`] : []),
+    ].join(" ");
+    issues.push({
+      code: "source-error",
+      severity: item.status === "pending" ? "warning" : "error",
+      ...(item.node ? { node: item.node } : {}),
+      message: `[${tags}] ${item.message} — ${item.remediation}`,
+    });
+  }
+
+  const boundComposition = world.get(Composition);
+  if (boundComposition?.fonts?.length) {
+    const registeredFamilies = new Set(
+      (world.get(Fonts)?.list ?? []).map((font) => font.family.trim().toLowerCase()),
+    );
+    for (const font of boundComposition.fonts) {
+      if (font.required === false) continue;
+      if (!registeredFamilies.has(font.family.trim().toLowerCase())) {
+        issues.push({
+          code: "source-error",
+          severity: "error",
+          message:
+            `[status=missing font="${font.family}"] Required font "${font.family}" is not registered in the world — ` +
+            "Ensure the required font family is installed or registered in the project before rendering.",
+        });
+      }
+    }
+  }
 
   return {
     stats: {

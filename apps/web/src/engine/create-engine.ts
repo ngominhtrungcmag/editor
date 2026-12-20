@@ -2,7 +2,29 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { assetSystem, renderSystem, transformSystem, playbackSystem, motionSystem, AudioEngine, createRuntimeWorld, Geometry, Mode, RenderSurface, Time, ChildOf, syncInteractiveState } from '@orbital/runtime';
+import {
+	assetSystem,
+	AudioEngine,
+	ChildOf,
+	childrenOf,
+	collectWorldReadinessDiagnostics,
+	Composition,
+	createCompositionPlayer,
+	createRuntimeWorld,
+	extractCompositionDefinition,
+	Geometry,
+	getActiveEntity,
+	isScene,
+	Mode,
+	motionSystem,
+	playbackSystem,
+	RenderSurface,
+	renderSystem,
+	Root,
+	syncInteractiveState,
+	Time,
+	transformSystem,
+} from '@orbital/runtime';
 import { hudSystem } from './hud';
 import { createSignal, type Accessor, type Setter } from 'solid-js';
 import { AssetSelection, DrawTool, GradientTool, Hud, Keys, MODIFIER_KEYS, ObjectMaskTool, PathEditor, Pointer, PointerEvents, ProjectConfig, SnapLines } from './traits';
@@ -13,7 +35,7 @@ import { pasteInto, shortcutSystem } from './input/shortcuts';
 import { pastedMedia } from '@/lib/clipboard';
 import { isNativeWindowShortcut } from '@/projects/pending';
 
-import type { RuntimeWorld } from '@orbital/runtime';
+import type { CompositionDefinition, CompositionPlayer, RuntimeWorld, WorldReadinessDiagnostics } from '@orbital/runtime';
 import type { CanvasPointerEvent, PointerEventType } from '@orbital/runtime';
 
 function isEditable(target: EventTarget | null): boolean {
@@ -31,6 +53,7 @@ export interface EngineOptions {
 
 class Engine {
 	readonly world: RuntimeWorld;
+	public readonly player: CompositionPlayer;
 
 	private canvas: HTMLCanvasElement | null = null;
 	private rafId: number | null = null;
@@ -42,6 +65,7 @@ class Engine {
 
 	private unsubscribe: (() => void)[] = [];
 	private interactiveDirty = true;
+	private lastReadinessKey = '';
 
 	public running: Accessor<boolean>;
 	private setRunning: Setter<boolean>;
@@ -77,6 +101,7 @@ class Engine {
 		this.ownsAudioContext = options.audioContext === undefined;
 		this.audioContext = options.audioContext ?? new AudioContext({ latencyHint: 'playback' });
 		this.world.set(AudioEngine, { context: this.audioContext });
+		this.player = createCompositionPlayer({ world: this.world });
 	}
 
 	private readonly onClick = (event: MouseEvent) => {
@@ -244,9 +269,39 @@ class Engine {
 		playbackSystem(this.world);
 		motionSystem(this.world);
 		transformSystem(this.world);
-		renderSystem(this.world);
-		hudSystem(this.world);
+		const diagnostics = collectWorldReadinessDiagnostics(this.world);
+		const readinessKey = `${diagnostics.state}:${diagnostics.pendingBarriers.length}:${diagnostics.failedBarriers.length}:${diagnostics.items.length}`;
+		if (readinessKey !== this.lastReadinessKey) {
+			this.lastReadinessKey = readinessKey;
+			this.player.refreshReadiness();
+		}
+		// Hold the last valid frame instead of rendering a black frame while buffering.
+		if (!diagnostics.isBuffering) {
+			renderSystem(this.world);
+			hudSystem(this.world);
+		}
 		timelineSystem(this.world);
+	}
+
+	public getReadinessDiagnostics(): WorldReadinessDiagnostics {
+		return collectWorldReadinessDiagnostics(this.world);
+	}
+
+	public setComposition<TProps = unknown>(definition: CompositionDefinition<TProps>): CompositionDefinition<TProps> {
+		return this.player.setComposition(definition) as CompositionDefinition<TProps>;
+	}
+
+	public getComposition(): CompositionDefinition | null {
+		const bound = this.world.get(Composition);
+		if (bound) return bound;
+
+		const root = this.world.get(Root);
+		const scene = getActiveEntity(this.world)
+			?? (root ? childrenOf(this.world, root).find(isScene) ?? null : null);
+		if (!scene) return null;
+
+		const extracted = extractCompositionDefinition(this.world, scene);
+		return extracted.ok ? extracted.value : null;
 	}
 
 	public start(): void {
@@ -323,6 +378,7 @@ class Engine {
 		this.unsubscribe.forEach(unsubscribe => unsubscribe());
 		this.unsubscribe.length = 0;
 		this.world.get(PointerEvents)?.queue.splice(0);
+		this.player.dispose();
 		this.world.destroy();
 	}
 

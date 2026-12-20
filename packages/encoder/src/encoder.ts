@@ -12,22 +12,28 @@ import {
 import {
 	setActive,
 	assert, store, isScene,
+	applyFrameClockToWorld, applyCompositionToWorld, assertCompositionDefinition,
+	awaitWorldReadiness, createFrameClock, isReadinessCancelledError, resolveDynamicMetadata, resolveWorldComposition,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
 	AudioBus, AudioBusHandle,
-	Geometry, Paint, Workarea, Playback,
+	Composition, Geometry, Paint, Workarea, Playback,
 	AudioPlayback, Computed,
 	Position, Offset, Rotation, Scale, Skew,
-	Time, FrameRate, RenderSurface, AudioEngine, Root,
+	Readiness, RenderSurface, AudioEngine, Root,
 	FramePromises,
 	childrenOf,
 } from '@orbital/runtime';
 
+import type { WaitUntilReadyOptions } from '@orbital/runtime';
+
 import { TargetBuffer } from './buffer';
 import { createOutputFormat } from './format';
-import { computeOutputSize, createRenderEventDetail } from './utils';
+import { createProgressEvent, createProgressQueue, createRenderManifest } from './manifest';
+import { computeOutputSize } from './utils';
 
 import type { Entity, World } from 'koota';
 import type { EncoderConfig } from './interfaces';
+import type { RenderManifestError, RenderStatus } from './manifest';
 import type { ExportResult } from './types';
 
 /**
@@ -64,12 +70,47 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const computed = store(world, Computed);
 	const playback = store(world, Playback);
 
-	await warmupAssets(world);
+	// Block invalid composition contracts before warming up assets or opening decoders.
+	if (config.composition !== undefined) {
+		applyCompositionToWorld(world, config.composition);
+	} else if (world.get(Composition) != null) {
+		assertCompositionDefinition(world.get(Composition));
+	}
 
-	const frameRate = world.get(FrameRate)?.value ?? 30;
-	const sceneWidth = computed.width[sceneId]!;
-	const sceneHeight = computed.height[sceneId]!;
-	const sceneEnd = computed.end[sceneId]!;
+	let activeComposition = config.composition;
+	if (config.inputProps !== undefined || config.resolveMetadata !== undefined) {
+		const baseComposition = resolveWorldComposition(world, scene, activeComposition);
+		activeComposition = await resolveDynamicMetadata(baseComposition, {
+			inputProps: config.inputProps,
+			resolveMetadata: config.resolveMetadata,
+		});
+		applyCompositionToWorld(world, activeComposition);
+	}
+
+	const abortController = new AbortController();
+	let cleanupSignal: (() => void) | undefined;
+	if (config.signal) {
+		if (config.signal.aborted) {
+			abortController.abort(config.signal.reason);
+		} else {
+			const onAbort = () => abortController.abort(config.signal?.reason);
+			config.signal.addEventListener('abort', onAbort, { once: true });
+			cleanupSignal = () => config.signal?.removeEventListener('abort', onAbort);
+		}
+	}
+
+	const readinessOptions: WaitUntilReadyOptions = {
+		timeoutMs: config.readinessTimeoutMs,
+		signal: abortController.signal,
+	};
+
+	await warmupAssets(world, readinessOptions);
+
+	const composition = resolveWorldComposition(world, scene, activeComposition);
+	const frameRate = composition.fps;
+	const sceneWidth = composition.width;
+	const sceneHeight = composition.height;
+	const sceneEnd = composition.durationInFrames;
 
 	// Honor the scene's Workarea trait: render only the frames between
 	// Workarea.start and Workarea.end instead of the full scene duration.
@@ -80,8 +121,13 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		: sceneEnd;
 
 	const totalFrames = workareaEnd - workareaStart;
-	const playheadStartSeconds = workareaStart / frameRate;
-	const duration = totalFrames / frameRate;
+	const clock = createFrameClock({
+		fps: frameRate,
+		durationInFrames: totalFrames,
+		workareaStartFrame: workareaStart,
+	});
+	const playheadStartSeconds = clock.sample(0).timelineTimeSeconds;
+	const duration = totalFrames * clock.frameDurationSeconds;
 
 	// Before the two below read them: ogg is an audio container, so asking for
 	// one is asking for the audio alone — and with `videoEnabled` derived
@@ -102,7 +148,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const containerFormat = config.format ?? 'mp4';
 	const resolution = config.video?.resolution ?? 1080;
 	const { scale, width, height } = computeOutputSize(sceneWidth, sceneHeight, resolution);
-	const frameDuration = 1 / frameRate;
+	const frameDuration = clock.frameDurationSeconds;
 
 	// Fail before anything is written: mediabunny would reject the config on
 	// the first frame anyway, with a message in codec strings; this one names
@@ -240,16 +286,46 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		sampleIndex += sampleCount;
 	};
 
-	const emitProgress = createThrottledCallback(config.onProgress, 1000 / 3); // 3 times per second
+	const progressQueue = createProgressQueue(config.onProgress);
 
-	let canceled = false;
-	const cancel = () => (canceled = true);
+	const buildAndEmitManifest = async (
+		status: RenderStatus,
+		framesRendered: number,
+		sizeBytes: number | null,
+		errors: RenderManifestError[] = [],
+	) => {
+		const manifest = createRenderManifest({
+			composition,
+			output: {
+				format: containerFormat,
+				codec: videoEnabled ? videoCodec : audioEnabled ? audioCodec : null,
+				width,
+				height,
+				fps: frameRate,
+				framesRendered,
+				status,
+				path: null,
+				sizeBytes,
+			},
+			errors,
+		});
+		await config.onManifest?.(manifest);
+		return manifest;
+	};
+
+	let canceled = abortController.signal.aborted;
+	const cancel = () => {
+		canceled = true;
+		abortController.abort();
+	};
 
 	const render = async (): Promise<ExportResult> => {
+		let completedFrames = 0;
+		const start = performance.now();
+		const startTime = start;
+
 		try {
 			await output.start();
-			const start = performance.now();
-			const startTime = start;
 
 			let audioRenderingDone = false;
 			let audioRenderingCompleted: Promise<AudioBuffer> | null = null;
@@ -261,26 +337,24 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			let lastAudioSampleCount = 0;
 
 			for (let frame = 0; frame < totalFrames; frame++) {
-				if (canceled) {
+				if (canceled || abortController.signal.aborted) {
 					await output.cancel();
 					Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
-					return { type: 'canceled' };
+					progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'cancelled', startTime));
+					await progressQueue.flush();
+					const manifest = await buildAndEmitManifest('cancelled', completedFrames, null);
+					return { type: 'canceled', status: 'cancelled', manifest };
 				}
 
-				const timestamp = frame * frameDuration;
-				const playheadSeconds = playheadStartSeconds + timestamp;
-
 				// advancePlayhead is a no-op in offline mode; the encoder owns the
-				// playhead and writes both seconds + frames before each tick.
-				computed.localTimeInSeconds[sceneId] = playheadSeconds;
-				computed.localTime[sceneId] = Math.round(playheadSeconds * frameRate);
-				const time = world.get(Time)!;
-				world.set(Time, { delta: frameDuration * 1000, now: time.now + frameDuration * 1000 });
+				// playhead and applies the canonical frame clock before each tick.
+				const sample = applyFrameClockToWorld(world, sceneId, frame, workareaStart);
+				const timestamp = sample.compositionTimeSeconds;
 
 				{
 					assetSystem(world);
 					playbackSystem(world);
-					await resolverSystem(world);
+					await resolverSystem(world, readinessOptions);
 					motionSystem(world);
 					// May be changed by a system
 					normalizeSceneTransform(world, sceneId);
@@ -309,7 +383,8 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 					lastAudioSampleCount = totalAudioSampleCount;
 				}
 
-				emitProgress(createRenderEventDetail(frame, totalFrames, startTime));
+				completedFrames = frame + 1;
+				progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'running', startTime));
 			}
 
 			console.info(
@@ -337,15 +412,38 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 			console.info('Export complete');
 
+			progressQueue.push(createProgressEvent(totalFrames, totalFrames, 'completed', startTime));
+			await progressQueue.flush();
+			const data = await buffer.close(containerFormat);
+			const manifest = await buildAndEmitManifest('completed', completedFrames, data?.size ?? null);
+
 			return {
 				type: 'success',
-				data: await buffer.close(containerFormat),
+				data,
+				manifest,
 			};
 		} catch (e) {
+			if (canceled || abortController.signal.aborted || isReadinessCancelledError(e)) {
+				await output.cancel().catch(() => {});
+				Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
+				progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'cancelled', startTime));
+				await progressQueue.flush();
+				const manifest = await buildAndEmitManifest('cancelled', completedFrames, null);
+				return { type: 'canceled', status: 'cancelled', manifest };
+			}
+			const error = e instanceof Error ? e : new Error('Unknown error');
+			progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'failed', startTime));
+			await progressQueue.flush();
+			const manifest = await buildAndEmitManifest('failed', completedFrames, null, [
+				{ code: error.name || 'RENDER_ERROR', message: error.message },
+			]);
 			return {
 				type: 'error',
-				error: e instanceof Error ? e : new Error('Unknown error'),
+				error,
+				manifest,
 			};
+		} finally {
+			cleanupSignal?.();
 		}
 	};
 
@@ -370,20 +468,6 @@ async function loadAudioWorklet(worklet: AudioWorklet): Promise<void> {
 	} finally {
 		URL.revokeObjectURL(url);
 	}
-}
-
-function createThrottledCallback<T>(callback: ((value: T) => void) | undefined, intervalMs: number): (value: T) => void {
-	let lastCalledAt = -Infinity;
-
-	return (value: T) => {
-		const now = performance.now();
-		if (now - lastCalledAt < intervalMs) {
-			return;
-		}
-
-		lastCalledAt = now;
-		callback?.(value);
-	};
 }
 
 export function normalizeSceneTransform(world: World, sceneId: number): void {
@@ -419,19 +503,23 @@ export function normalizeSceneTransform(world: World, sceneId: number): void {
  * a transcript that waits for the scene's own sources to land). Bounded, so
  * a source that keeps re-requesting cannot hold an export open forever.
  */
-export async function warmupAssets(world: World): Promise<void> {
+export async function warmupAssets(
+	world: World,
+	options?: WaitUntilReadyOptions,
+): Promise<void> {
 	for (let pass = 0; pass < 16; pass++) {
 		assetSystem(world);
-		if (!world.get(FramePromises)?.list?.length) return;
-		await resolverSystem(world);
+		const hasPromises = Boolean(world.get(FramePromises)?.list?.length);
+		const hasPendingBarriers = Boolean(world.get(Readiness)?.hasPending());
+		if (!hasPromises && !hasPendingBarriers) return;
+		await resolverSystem(world, options);
 	}
 }
 
-export async function resolverSystem(world: World) {
-	const promises = world.get(FramePromises)?.list;
-	if (promises?.length) {
-		await Promise.all(promises.filter(promise => promise !== null));
-		world.set(FramePromises, { list: [] });
-	}
+export async function resolverSystem(
+	world: World,
+	options?: WaitUntilReadyOptions,
+) {
+	await awaitWorldReadiness(world, options);
 }
 

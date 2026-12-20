@@ -22,16 +22,17 @@
 
 import { mount } from '@orbital/reconciler';
 import {
-	FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
+	Composition, FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
 	RenderSurface, Root, Source,
-	createRuntimeWorld, disposeDecoders, getParentNode, removeChild, resetCamera,
-	childrenOf,
+	applyCompositionToWorld, assertCompositionDefinition, childrenOf,
+	createRuntimeWorld, disposeDecoders, extractCompositionDefinition,
+	getParentNode, removeChild, resetCamera,
 } from '@orbital/runtime';
 
 import { loadProjectBundle } from '@/lib/db';
 import { compileProject, isDesktop, isLegacyDesktop } from '@/projects';
 
-import type { RuntimeMode } from '@orbital/runtime';
+import type { CompositionDefinition, RuntimeMode } from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 export interface CaptureOptions {
@@ -41,6 +42,8 @@ export interface CaptureOptions {
 	mode?: RuntimeMode;
 	/** The project's folder, to compile it fresh; the remembered bundle otherwise. */
 	dir?: string;
+	/** Optional validated composition contract v1 for this capture. */
+	composition?: CompositionDefinition;
 }
 
 /**
@@ -69,6 +72,8 @@ export interface Capture {
 	world: World;
 	/** The node in it — the stage's only child. */
 	node: Entity;
+	/** Validated CompositionDefinition v1 bound to or derived from the capture world. */
+	composition: CompositionDefinition | null;
 	/** Drops the render, the canvas, the decoders it opened, and the world. */
 	dispose(): void;
 }
@@ -82,6 +87,11 @@ export interface Capture {
  * nothing for that stamp.
  */
 export async function createCapture(source: World, node: Entity, options: CaptureOptions = {}): Promise<Capture> {
+	// Validate any provided composition contract immediately so invalid contracts
+	// are rejected before compiling, mounting, or allocating render surfaces.
+	const rawContract = options.composition ?? source.get(Composition) ?? null;
+	const validatedContract = rawContract !== null ? assertCompositionDefinition(rawContract) : null;
+
 	const code = await bundleFor(source, options.dir);
 
 	// The stamp, not the entity: the two worlds hand out ids of their own, and
@@ -92,7 +102,7 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	}
 
 	const mode = options.mode ?? 'offline-video';
-	const frameRate = options.frameRate ?? source.get(FrameRate)?.value ?? 30;
+	const frameRate = options.frameRate ?? validatedContract?.fps ?? source.get(FrameRate)?.value ?? 30;
 
 	// Created before the world is filled: the DOM-backed paints (`<html>`,
 	// `<htmlPaint>`) attach their layout roots to it as their element is made.
@@ -124,6 +134,9 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	world.set(Library, source.get(Library) ?? null);
 	world.set(Fonts, { list: [...(source.get(Fonts)?.list ?? [])] });
 	world.set(RenderSurface, { canvas, ctx: canvas.getContext('2d'), resolution: 1 });
+	if (validatedContract) {
+		applyCompositionToWorld(world, validatedContract);
+	}
 	world.set(FrameRate, { value: frameRate });
 	// The barrier offline capture awaits: the systems push decoder and source
 	// readiness here and the encoder drains it before sampling a frame.
@@ -177,5 +190,10 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	// encode draws with is the plain one.
 	resetCamera(world);
 
-	return { world, node: rendered, dispose: dispose(mounted) };
+	const composition = validatedContract ?? (() => {
+		const extracted = extractCompositionDefinition(world, rendered);
+		return extracted.ok ? extracted.value : null;
+	})();
+
+	return { world, node: rendered, composition, dispose: dispose(mounted) };
 }

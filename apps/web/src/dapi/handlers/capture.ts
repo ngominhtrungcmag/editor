@@ -4,6 +4,7 @@
 
 import { createImageEncoder, decodePng } from "@orbital/encoder";
 import { TIME_FPS } from "@orbital/jsx";
+import { FrameRate, secondsToFrameIndex } from "@orbital/runtime";
 import { DapiError } from "@orbital/dapi";
 import { createCapture } from "@/engine/capture";
 import { requireScene } from "../lib/scene";
@@ -29,7 +30,8 @@ export const capture: ToolHandler<"capture"> = async ({ id, times, separate, per
 
   // Positions arrive in seconds and the encoder samples frame numbers;
   // none given means the export's first frame (the workarea's start).
-  const shots = times && times.length > 0 ? times.map((t) => Math.round(t * TIME_FPS)) : [0];
+  const fps = world.get(FrameRate)?.value ?? TIME_FPS;
+  const shots = times && times.length > 0 ? times.map((t) => secondsToFrameIndex(t, fps)) : [0];
 
   // The project re-rendered into a world of its own, reduced to this scene:
   // the same arrangement an export runs against, and the encoder's to draw.

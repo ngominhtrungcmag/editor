@@ -9,7 +9,19 @@
  * controller itself never paints.
  */
 
-import { AdjustmentLayer, Geometry, Group, getSelection, getTimelineView } from '@orbital/runtime';
+import {
+	AdjustmentLayer,
+	Geometry,
+	Group,
+	Playback,
+	applyFrameClockToWorld,
+	getSelection,
+	getTimelineView,
+	store,
+	type CompositionPlayer,
+	type FrameClockSample,
+	type PlayerState,
+} from '@orbital/runtime';
 import { Or } from 'koota';
 
 import { assert, clamp } from '@/utils';
@@ -42,7 +54,7 @@ import type { Entity, World } from 'koota';
 
 export type TimelineController = ReturnType<typeof createTimelineController>;
 
-export function createTimelineController(world: World) {
+export function createTimelineController(world: World, player?: CompositionPlayer) {
 	const surface = world.get(TimelineSurface)!;
 
 	const pointer = createPointer({
@@ -242,6 +254,52 @@ export function createTimelineController(world: World) {
 		surface.minimized = minimized;
 	};
 
+	const seekToFrame = (frameIndex: number): FrameClockSample | null => {
+		if (player) return player.seek(frameIndex);
+		const scene = getTimelineScene(world);
+		if (scene === null) return null;
+		return applyFrameClockToWorld(world, scene.id(), Math.max(0, Math.round(frameIndex)));
+	};
+
+	const scrubToClientX = (clientX: number): FrameClockSample | null =>
+		seekToFrame(clientToFrame(clientX));
+
+	const play = (): void => {
+		if (player) {
+			player.play();
+			return;
+		}
+		const scene = getTimelineScene(world);
+		if (scene !== null && scene.has(Playback)) {
+			store(world, Playback).playing[scene.id()] = true;
+		}
+	};
+
+	const pause = (): void => {
+		if (player) {
+			player.pause();
+			return;
+		}
+		const scene = getTimelineScene(world);
+		if (scene !== null && scene.has(Playback)) {
+			store(world, Playback).playing[scene.id()] = false;
+		}
+	};
+
+	const togglePlay = (): void => {
+		if (player) {
+			player.togglePlay();
+			return;
+		}
+		const scene = getTimelineScene(world);
+		if (scene !== null && scene.has(Playback)) {
+			const playback = store(world, Playback);
+			playback.playing[scene.id()] = !playback.playing[scene.id()];
+		}
+	};
+
+	const getPlayerState = (): PlayerState | null => player?.getState() ?? null;
+
 	const attachCanvas = (): void => {
 		const canvas = document.getElementById('timeline-canvas') as HTMLCanvasElement | null;
 		assert(canvas, 'Timeline canvas must be defined');
@@ -314,6 +372,12 @@ export function createTimelineController(world: World) {
 		clientToTime,
 		nodesAt,
 		setMinimized,
+		seekToFrame,
+		scrubToClientX,
+		play,
+		pause,
+		togglePlay,
+		getPlayerState,
 	};
 }
 

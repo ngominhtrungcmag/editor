@@ -24,6 +24,7 @@ import {
 import { getMaskContainers, getParentNode } from '../queries/hierarchy';
 import { isNodeEntity } from '../queries/predicates';
 import { getIntrinsicPaint, getSourceWindow } from '../utils/time';
+import { frameIndexToSeconds, secondsToFrameIndex } from '../clock';
 import { clamp } from '../math/common';
 import { getTransitionWindow } from '../utils/transition';
 import {
@@ -68,14 +69,14 @@ function advancePlayhead(world: World, entity: Entity): void {
 		const hasWorkarea = entity.has(Workarea);
 		const workarea = store(world, Workarea);
 		const duration = computed.duration[eid]!;
-		const durationSeconds = duration / fps;
+		const durationSeconds = frameIndexToSeconds(duration, fps);
 
 		const maxSeconds = hasWorkarea
-			? (workarea.end[eid] ?? duration) / fps
+			? frameIndexToSeconds(workarea.end[eid] ?? duration, fps)
 			: durationSeconds;
 
 		const minSeconds = hasWorkarea
-			? (workarea.start[eid] ?? 0) / fps
+			? frameIndexToSeconds(workarea.start[eid] ?? 0, fps)
 			: 0;
 
 		if (time >= maxSeconds) {
@@ -96,7 +97,7 @@ function advancePlayhead(world: World, entity: Entity): void {
 		}
 
 		computed.localTimeInSeconds[eid] = clamp(time, minSeconds, maxSeconds);
-		computed.localTime[eid] = Math.round(computed.localTimeInSeconds[eid]! * fps);
+		computed.localTime[eid] = secondsToFrameIndex(computed.localTimeInSeconds[eid]!, fps);
 	}
 
 	// Handle audio play/stop transitions

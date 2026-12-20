@@ -9,19 +9,27 @@ import { capture } from "./capture";
 
 import type { ToolContext } from "../handler";
 
-const { createImageEncoder, decodePng, createCapture } = vi.hoisted(() => ({
-  createImageEncoder: vi.fn(),
-  decodePng: vi.fn(),
-  createCapture: vi.fn(),
-}));
+const { createImageEncoder, decodePng, createCapture } = vi.hoisted(() => {
+  vi.stubGlobal("DOMMatrix", class {});
+  return {
+    createImageEncoder: vi.fn(),
+    decodePng: vi.fn(),
+    createCapture: vi.fn(),
+  };
+});
 vi.mock("@orbital/encoder", async (importOriginal) => ({
   ...await importOriginal<typeof import("@orbital/encoder")>(),
   createImageEncoder,
   decodePng,
 }));
-vi.mock("@orbital/runtime", () => ({
-  stampTimestampLabel: (ctx: { fillText(label: string): void }, _height: number, label: string) => ctx.fillText(label),
-}));
+vi.mock("@orbital/runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@orbital/runtime")>();
+  return {
+    FrameRate: actual.FrameRate,
+    secondsToFrameIndex: actual.secondsToFrameIndex,
+    stampTimestampLabel: (ctx: { fillText(label: string): void }, _height: number, label: string) => ctx.fillText(label),
+  };
+});
 vi.mock("@/engine/capture", () => ({ createCapture }));
 vi.mock("../lib/scene", () => ({ requireScene: () => ({}) }));
 
@@ -67,9 +75,10 @@ function bitmap(frame: number) {
   return image;
 }
 
+const worldStub = { get: () => undefined };
 const ctx = {
-  requireSession: () => ({ world: {}, project: { dir: () => "/project" } }),
-} as ToolContext;
+  requireSession: () => ({ world: worldStub, project: { dir: () => "/project" } }),
+} as unknown as ToolContext;
 const times = [6, 0, 3, 0, 3, 2].map((frame) => frame / TIME_FPS);
 
 beforeEach(() => {
@@ -165,5 +174,23 @@ describe("capture contact sheets", () => {
     expect(bitmaps).toHaveLength(5);
     for (const image of bitmaps) expect(image.close).toHaveBeenCalledOnce();
     expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("uses the world FrameRate instead of hardcoded 30 FPS when mapping capture times", async () => {
+    const ctx60 = {
+      requireSession: () => ({
+        world: { get: () => ({ value: 60 }) },
+        project: { dir: () => "/project" },
+      }),
+    } as unknown as ToolContext;
+
+    render.mockResolvedValueOnce({
+      type: "success",
+      data: [30, 90].map((frame) => ({ png: Uint8Array.of(frame), timecode: `${frame}f` })),
+    });
+
+    const result = await capture({ id: "scene", times: [0.5, 1.5], separate: true }, ctx60);
+    expect(createImageEncoder).toHaveBeenCalledWith({}, { frames: [30, 90], resolution: 720 });
+    expect(result.map(({ png }) => png[0])).toEqual([30, 90]);
   });
 });

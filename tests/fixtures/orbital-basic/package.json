@@ -1,0 +1,21 @@
+{
+  "name": "orbital-basic-fixture",
+  "projectId": "orbital-basic-v1",
+  "displayName": "Orbital Basic Fixture",
+  "main": "index.tsx",
+  "scripts": {
+    "open": "diffusion open .",
+    "context": "diffusion context",
+    "capture": "diffusion capture",
+    "probe": "diffusion probe",
+    "transcribe": "diffusion transcribe",
+    "grab": "diffusion grab",
+    "filmstrip": "diffusion filmstrip",
+    "waveform": "diffusion waveform",
+    "listen": "diffusion listen",
+    "fonts": "diffusion fonts",
+    "logs": "diffusion logs",
+    "screenshot": "diffusion screenshot",
+    "report": "diffusion report"
+  }
+}

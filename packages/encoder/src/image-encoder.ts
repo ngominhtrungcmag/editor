@@ -3,13 +3,18 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-	setActive, framesToSeconds, formatTimecode, assert, store,
+	setActive, formatTimecode, assert, store,
+	applyFrameClockToWorld, applyCompositionToWorld, assertCompositionDefinition,
+	isReadinessCancelledError, resolveWorldComposition,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
-	Silent, Workarea, Playback, Computed,
-	Time, FrameRate, RenderSurface, AudioEngine,
+	Composition, Silent, Workarea, Playback,
+	RenderSurface, AudioEngine,
 } from '@orbital/runtime';
 
+import type { WaitUntilReadyOptions } from '@orbital/runtime';
+
 import { captureScene, normalizeSceneTransform, resolverSystem, warmupAssets } from './encoder';
+import { hashPngBytes } from './frame-hash';
 import { scaleSize } from './utils';
 import { encodePng } from './png';
 
@@ -17,7 +22,7 @@ import type { World } from 'koota';
 import type { ImageEncoderConfig } from './interfaces';
 
 /** One capture: the PNG bytes plus the timecode of the frame rendered, e.g. `01s15f`. */
-export type CapturedImage = { png: Uint8Array; timecode: string };
+export type CapturedImage = { png: Uint8Array; timecode: string; hash?: string };
 
 type FrameRenderResult =
 	| { type: 'success' }
@@ -47,6 +52,13 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	const scene = captureScene(world);
 	const sceneId = scene.id();
 
+	// Block invalid composition contracts before warming up assets or rendering frames.
+	if (config.composition !== undefined) {
+		applyCompositionToWorld(world, config.composition);
+	} else if (world.get(Composition) != null) {
+		assertCompositionDefinition(world.get(Composition));
+	}
+
 	const canvas = world.get(RenderSurface)?.canvas;
 	assert(canvas instanceof HTMLCanvasElement, 'The capture world has no canvas to draw into');
 
@@ -60,20 +72,36 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	// its scene during the warmup below asks exactly that question.
 	world.add(Silent);
 
-	await warmupAssets(world);
+	const abortController = new AbortController();
+	let cleanupSignal: (() => void) | undefined;
+	if (config.signal) {
+		if (config.signal.aborted) {
+			abortController.abort(config.signal.reason);
+		} else {
+			const onAbort = () => abortController.abort(config.signal?.reason);
+			config.signal.addEventListener('abort', onAbort, { once: true });
+			cleanupSignal = () => config.signal?.removeEventListener('abort', onAbort);
+		}
+	}
 
-	const computed = store(world, Computed);
+	const readinessOptions: WaitUntilReadyOptions = {
+		timeoutMs: config.readinessTimeoutMs,
+		signal: abortController.signal,
+	};
+
+	await warmupAssets(world, readinessOptions);
+
 	const playback = store(world, Playback);
 
-	const frameRate = world.get(FrameRate)?.value ?? 30;
-	const sceneWidth = computed.width[sceneId]!;
-	const sceneHeight = computed.height[sceneId]!;
-	const sceneEnd = computed.end[sceneId]!;
+	const composition = resolveWorldComposition(world, scene, config.composition);
+	const frameRate = composition.fps;
+	const sceneWidth = composition.width;
+	const sceneHeight = composition.height;
+	const sceneEnd = composition.durationInFrames;
 
 	// Frame 0 is the export's frame 0: the workarea's first frame.
 	const workarea = scene.get(Workarea);
 	const workareaStart = workarea ? Math.max(0, Math.min(sceneEnd, workarea.start)) : 0;
-	const playheadStartSeconds = framesToSeconds(workareaStart, frameRate);
 
 	setActive(world, scene);
 	playback.playing[sceneId] = true;
@@ -96,48 +124,49 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 
 	resize(config.resolution);
 
-	let canceled = false;
-	const cancel = () => (canceled = true);
+	let canceled = abortController.signal.aborted;
+	const cancel = () => {
+		canceled = true;
+		abortController.abort();
+	};
 
 	/** The sink must consume or copy the canvas before it resolves. */
 	const renderFrames = async (
 		sink: (frame: number, canvas: HTMLCanvasElement, timecode: string) => Promise<void>,
 	): Promise<FrameRenderResult> => {
 		try {
-			const frameDuration = 1 / frameRate;
-
 			for (const frame of order) {
-				if (canceled) {
-					return { type: 'canceled' };
+				if (canceled || abortController.signal.aborted) {
+					return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
 				}
 
-				const playheadSeconds = playheadStartSeconds + frame * frameDuration;
-
-				// The export's tick, verbatim: the encoder owns the playhead and
-				// writes both seconds + frames before each systems pass.
-				computed.localTimeInSeconds[sceneId] = playheadSeconds;
-				computed.localTime[sceneId] = Math.round(playheadSeconds * frameRate);
-				const time = world.get(Time)!;
-				world.set(Time, { delta: frameDuration * 1000, now: time.now + frameDuration * 1000 });
+				// The export's tick, verbatim: apply the canonical frame clock
+				// before each systems pass so there is no accumulation drift.
+				const sample = applyFrameClockToWorld(world, sceneId, frame, workareaStart);
 
 				assetSystem(world);
 				playbackSystem(world);
-				await resolverSystem(world);
+				await resolverSystem(world, readinessOptions);
 				motionSystem(world);
 				// May be changed by a system
 				normalizeSceneTransform(world, sceneId);
 				transformSystem(world);
 				renderSystem(world);
 
-				await sink(frame, canvas, formatTimecode(playheadSeconds, frameRate));
+				await sink(frame, canvas, formatTimecode(sample.timelineTimeSeconds, frameRate));
 			}
 
 			return { type: 'success' };
 		} catch (e) {
+			if (canceled || abortController.signal.aborted || isReadinessCancelledError(e)) {
+				return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
+			}
 			return {
 				type: 'error',
 				error: e instanceof Error ? e : new Error('Unknown error'),
 			};
+		} finally {
+			cleanupSignal?.();
 		}
 		// The world, its canvas and its decoders are the caller's to release.
 	};
@@ -145,7 +174,8 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	const render = async (): Promise<ImageExportResult> => {
 		const images = new Map<number, CapturedImage>();
 		const result = await renderFrames(async (frame, canvas, timecode) => {
-			images.set(frame, { png: await encodePng(canvas), timecode });
+			const png = await encodePng(canvas);
+			images.set(frame, { png, timecode, hash: hashPngBytes(png) });
 		});
 		if (result.type !== 'success') return result;
 		return { type: 'success', data: config.frames.map((frame) => images.get(frame)!) };
@@ -157,6 +187,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		cancel,
 		resize,
 		bounds: { width: sceneWidth, height: sceneHeight },
+		composition,
 	};
 }
 

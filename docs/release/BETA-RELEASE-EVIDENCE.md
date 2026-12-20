@@ -1,0 +1,65 @@
+# Orbital Studio Beta Release Evidence (`0.216.1-beta.2`)
+
+- **Date**: `2026-12-20`
+- **Product / Package**: `Orbital Studio` (`@orbital/desktop`)
+- **Version**: `0.216.1-beta.2`
+- **Beta Gate Verdict**: **`HOLD`** — Core runtime, encoder, CLI, web local-only mode, desktop vaults/sync, and headless packaged smoke tests pass, but beta release remains `HOLD` until production code signing/notarization, interactive packaged GUI QA (preview/capture/render), and live GitHub Releases updater verification are completed.
+
+## 1. OS, Package & Artifact Matrix
+
+| Target | Arch | Package Artifact | Signing Status | Verification Status | Evidence |
+|---|---|---|---|---|---|
+| macOS (`darwin`) | `arm64` | `apps/desktop/out/Orbital Studio-darwin-arm64/Orbital Studio.app` (cleaned after capture) | `HOLD` (`SKIP_SIGN=1` unsigned local build) | Headless smoke **PASS**; interactive GUI QA **`HOLD`** | [S10-01-PACKAGED-SMOKE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-01-PACKAGED-SMOKE.md), [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
+| macOS (`darwin`) | `x64` | `Orbital Studio-darwin-x64` / DMG | `HOLD` (not built locally) | `HOLD` | [forge.config.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/forge.config.ts) |
+| Windows (`win32`) | `x64` | `Orbital Studio.exe` / Squirrel Setup | `HOLD` (fail-closed without Trusted Signing env) | Squirrel unit tests **PASS**; installer **`HOLD`** | [squirrel.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/squirrel.test.ts), [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
+
+## 2. Sprint 0–10 Acceptance Checklist
+
+| Task | Scope | Status | Evidence |
+|---|---|---|---|
+| `S0-01` | Owner module audit & baseline | `PASS` | [ORBITAL-ELECTRON-BASELINE.md](file:///Users/ngominhtrung/sources/github/editor/docs/ORBITAL-ELECTRON-BASELINE.md) |
+| `S0-02` | Composition contract v1 | `PASS` | [composition.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/composition.ts), [composition.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/composition.test.ts) |
+| `S0-03` | `orbital-basic` fixture & smoke tests | `PASS` | [tests/fixtures/orbital-basic/](file:///Users/ngominhtrung/sources/github/editor/tests/fixtures/orbital-basic/), [fixture.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/fixture.test.ts), [fixture-smoke.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/fixture-smoke.test.ts) |
+| `S1-01` | Canonical frame clock | `PASS` | [frame-clock.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/clock/frame-clock.ts), [frame-clock.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/clock/frame-clock.test.ts) |
+| `S1-02` | World `Composition` trait & encoder wiring | `PASS` | [world.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/world.ts), [world.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/world.test.ts) |
+| `S1-03` | Deterministic render verification | `PASS` | [deterministic-render.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/deterministic-render.test.ts) |
+| `S2-01` | `ReadinessBarrier` & `Readiness` trait | `PASS` | [barrier.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/readiness/barrier.ts), [barrier.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/readiness/barrier.test.ts) |
+| `S2-02` | Timeout, retry & cancellation | `PASS` | [lifecycle.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/readiness/lifecycle.ts), [lifecycle.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/readiness/lifecycle.test.ts) |
+| `S2-03` | Buffering guard & readiness diagnostics | `PASS` | [diagnostics.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/readiness/diagnostics.ts), [diagnostics.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/readiness/diagnostics.test.ts) |
+| `S3-01` | Frame SHA-256 hash & golden capture | `PASS` | [frame-hash.ts](file:///Users/ngominhtrung/sources/github/editor/packages/encoder/src/frame-hash.ts), [frame-hash.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/encoder/src/frame-hash.test.ts) |
+| `S3-02` | Progress FIFO queue & `RenderManifest` v1 | `PASS` | [manifest.ts](file:///Users/ngominhtrung/sources/github/editor/packages/encoder/src/manifest.ts), [manifest.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/encoder/src/manifest.test.ts) |
+| `S3-03` | CLI contract (`--json`, `--timeout`, exit codes) | `PASS` | [contract.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/contract.ts), [contract.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/contract.test.ts) |
+| `S4-01` | `CompositionPlayer` core state/controls | `PASS` | [composition-player.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/player/composition-player.ts), [composition-player.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/player/composition-player.test.ts) |
+| `S4-02` | Canvas & scrubber player integration | `PASS` | [player-canvas-scrubber.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/web/src/engine/player-canvas-scrubber.test.ts) |
+| `S4-03` | Thumbnail, filmstrip & preflight services | `PASS` | [services.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/player/services.ts), [services.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/player/services.test.ts) |
+| `S5-01` | `TimelineState` v1 model & serialize/restore | `PASS` | [state.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/timeline/state.ts), [state.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/timeline/state.test.ts) |
+| `S5-02` | Timeline command API & undo/redo | `PASS` | [commands.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/timeline/commands.ts), [commands.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/timeline/commands.test.ts) |
+| `S5-03` | Input props, dynamic metadata & CLI `--props` | `PASS` | [props.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/props.ts), [props.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/contract/props.test.ts) |
+| `S6-01` | `orbital` CLI bin, shared service & `history` | `PASS` | [service.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/service.ts), [service.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/service.test.ts) |
+| `S6-02` | Project context snapshot & 7-stage render loop | `PASS` | [production-loop.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/production-loop.ts), [production-loop.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/production-loop.test.ts) |
+| `S6-03` | P0 agent skills (`/orbital*`) | `PASS` | [docs/skills/](file:///Users/ngominhtrung/sources/github/editor/docs/skills/), [skills.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/skills.test.ts) |
+| `S7-01` | Source-editable registry (`search` / `add`) | `PASS` | [registry.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/registry.ts), [registry.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/registry.test.ts) |
+| `S7-02` | `FRAME.md` & design token validator | `PASS` | [FRAME.md](file:///Users/ngominhtrung/sources/github/editor/docs/brand/FRAME.md), [design-tokens.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/design-tokens.ts), [design-tokens.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/design-tokens.test.ts) |
+| `S8-01` | P2 catalog blocks (5 categories) | `PASS` | [catalog-blocks.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/catalog-blocks.ts), [catalog-blocks.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/catalog-blocks.test.ts) |
+| `S8-02` | Caption transcript model & font/overflow preflight | `PASS` | [captions/model.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/captions/model.ts), [captions.test.ts](file:///Users/ngominhtrung/sources/github/editor/packages/runtime/src/captions/captions.test.ts) |
+| `S8-03` | Catalog visual regression & strict thresholds | `PASS` | [catalog-regression.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/catalog-regression.ts), [catalog-regression.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/cli/src/catalog-regression.test.ts) |
+| `S9-01` | Local-only mode & `safeStorage` OAuth vault | `PASS` | [local-mode.ts](file:///Users/ngominhtrung/sources/github/editor/apps/web/src/lib/local-mode.ts), [oauth-vault.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/credentials/oauth-vault.ts) |
+| `S9-02` | Credential-safe settings & project sync payloads | `PASS` | [payload.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/payload.ts), [payload.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/payload.test.ts) |
+| `S9-03` | Offline sync queue & explicit conflict policies | `PASS` | [offline-queue.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/offline-queue.ts), [offline-queue.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/offline-queue.test.ts) |
+| `S10-01` | Packaged macOS headless smoke test | `PASS` / `HOLD` (GUI) | [S10-01-PACKAGED-SMOKE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-01-PACKAGED-SMOKE.md) |
+| `S10-02` | Signing/updater audit & clean/upgrade profile tests | `PASS` / `HOLD` (Signing & live feed) | [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
+| `S10-03` | Beta release evidence & checklist | `PASS` (`HOLD` verdict) | `docs/release/BETA-RELEASE-EVIDENCE.md` |
+
+## 3. Updater, Signing & Notarization Status
+
+- **Signing & Notarization (`HOLD`)**: `apps/desktop/forge.config.ts` enables `osxSign` / `osxNotarize` and fail-closed `windowsSign`, but local packaging ran with `SKIP_SIGN=1`. `codesign --verify --deep --strict` reported an unsigned local `.app` (`code has no resources but signature indicates they must be present`). Release CI must supply Apple Developer ID & Windows Trusted Signing credentials before shipping.
+- **Updater & Upgrade (`PASS` local / `HOLD` live feed)**: `handleSquirrelEvent()` and `update-electron-app` are wired in `apps/desktop/src/main.ts`, `userData` preserves `<appData>/Diffusion Studio`, and `squirrel.test.ts` + `upgrade-profile.test.ts` pass. Live GitHub Releases auto-update polling remains `HOLD` until a signed release is published.
+
+## 4. Known Limitations & Post-Beta Deferrals
+
+- **Node 26 packager stall**: Node `v26.15.1` stalled inside `@electron/packager` `extract-zip`; Node `v24.24.0` completed packaging cleanly in ~1s.
+- **Interactive GUI QA (`HOLD`)**: Live packaged Electron window preview, timeline scrubbing, capture, and WebCodecs video export require an unlocked desktop GUI session and remain `HOLD`.
+- **Pre-existing test notes**:
+  - `apps/web/src/engine/create-engine.test.ts`: pre-existing `Legacy history` test fails because `installLegacyDesktop` is a no-op in `src/lib/desktop.ts`.
+  - `packages/runtime/src/media/track-cache.test.ts`: 1 pre-existing skipped test.
+- **Post-beta deferrals** (explicitly excluded from V1 beta): reverse video to editable project, Docker/CI render, remote render backend, large media sync, and full marketplace.

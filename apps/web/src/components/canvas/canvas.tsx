@@ -16,6 +16,7 @@ import { DesktopAppBanner } from "./desktop-app-banner";
 import { toast } from "somoto"
 import { SceneInitOverlay } from "./scene-init-overlay";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
+import { ContextualSelectionBar } from "./contextual-selection-bar";
 
 import type { Asset } from "@orbital/assets";
 
@@ -125,6 +126,7 @@ export function Canvas() {
         on:dragover={handleDragOver}
       >
         <Toolbar />
+        <ContextualSelectionBar />
         <CanvasCommands />
         <DesktopAppBanner />
         <NodeContextMenu class="size-full" pick={(event) => nodesAt(world, event)}>
