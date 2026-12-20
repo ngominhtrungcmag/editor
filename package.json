@@ -10,10 +10,10 @@
   ],
   "scripts": {
     "dev": "npm run dev:desktop",
-    "dev:web_v1": "npm run dev --workspace=@diffusionstudio/web",
+    "dev:web_v1": "npm run dev --workspace=@orbital/web",
     "dev:desktop": "node scripts/dev-desktop.mjs",
-    "build": "npm run build --workspace=@diffusionstudio/web",
-    "build:web_v1": "npm run build --workspace=@diffusionstudio/web",
+    "build": "npm run build --workspace=@orbital/web",
+    "build:web_v1": "npm run build --workspace=@orbital/web",
     "build:desktop": "npm run build --workspace=@orbital/desktop",
     "package:desktop": "npm run package --workspace=@orbital/desktop",
     "make": "npm run make --workspace=@orbital/desktop",
