@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, renameSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, renameSync, writeFileSync, lstatSync, readdirSync, readlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,7 +25,24 @@ if (process.platform !== "darwin") {
 requirePath(electronApp, "installed Electron.app");
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(dirname(appDir), { recursive: true });
-cpSync(electronApp, appDir, { recursive: true });
+// Electron's macOS bundle contains framework symlinks. Dereference them so a
+// package never points back to this checkout's node_modules.
+execFileSync("/bin/cp", ["-R", "-L", electronApp, appDir], { stdio: "inherit" });
+
+function assertNoAbsoluteSymlinks(root) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) {
+      const target = readlinkSync(path);
+      if (target.startsWith("/")) throw new Error(`Packaged bundle contains absolute symlink: ${path}`);
+      continue;
+    }
+    if (stat.isDirectory()) assertNoAbsoluteSymlinks(path);
+  }
+}
+
+assertNoAbsoluteSymlinks(appDir);
 
 const contentsDir = join(appDir, "Contents");
 const macOsDir = join(contentsDir, "MacOS");

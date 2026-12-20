@@ -88,8 +88,9 @@ const WINDOWS_OVERLAY_COLORS = {
 const squirrelLaunch = handleSquirrelEvent();
 
 app.setName("Orbital Studio");
-// Keep the existing profile path so rebranding preserves local data.
-const userData = join(app.getPath("appData"), "Diffusion Studio");
+// Keep the existing profile path so rebranding preserves local data. Tests and
+// packaged smoke runs may override it to avoid colliding with an installed app.
+const userData = process.env.ORBITAL_USER_DATA_DIR ?? join(app.getPath("appData"), "Diffusion Studio");
 mkdirSync(userData, { recursive: true });
 app.setPath("userData", userData);
 app.commandLine.appendSwitch("enable-blink-features", "CanvasDrawElement");
@@ -335,6 +336,15 @@ function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow(options);
 
   captureConsole(mainWindow);
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+    console.error(`[renderer] did-fail-load ${errorCode} ${errorDescription} ${validatedURL}`);
+  });
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    console.error(`[renderer] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`);
+  });
+  mainWindow.webContents.on("unresponsive", () => {
+    console.error("[renderer] unresponsive");
+  });
 
   applyCornerRadius(MACOS_CORNER_RADIUS);
   applyBackdrop();

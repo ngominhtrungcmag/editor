@@ -33,6 +33,7 @@ async function launchCleanProfileSmoke(executablePath) {
     env: {
       ...process.env,
       HOME: profileDir,
+      ORBITAL_USER_DATA_DIR: profileDir,
       ELECTRON_DISABLE_SECURITY_WARNINGS: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -61,7 +62,7 @@ async function launchCleanProfileSmoke(executablePath) {
     });
 
   try {
-    const initial = await waitForExit(3500);
+    const initial = await waitForExit(5000);
     if (initial.exited && initial.code !== 0) {
       throw new Error(
         `Clean-profile launch exited prematurely with code=${initial.code} signal=${initial.signal}: ${stderr.trim()}`,
@@ -79,7 +80,7 @@ async function launchCleanProfileSmoke(executablePath) {
 
     return {
       ok: true,
-      stayedAliveMs: initial.exited ? 0 : 3500,
+      stayedAliveMs: initial.exited ? 0 : 5000,
       cleanExit: true,
       stdoutBytes: stdout.length,
       stderrBytes: stderr.length,
