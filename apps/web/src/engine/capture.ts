@@ -150,7 +150,10 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	// readiness here and the encoder drains it before sampling a frame.
 	world.set(FramePromises, { list: [] });
 
+	let disposed = false;
 	const dispose = (mounted?: { dispose(): void }) => () => {
+		if (disposed) return;
+		disposed = true;
 		mounted?.dispose();
 		canvas.remove();
 		// Release the decoder file handles and caches, then the world slot

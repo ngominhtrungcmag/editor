@@ -7,12 +7,22 @@ import { ipcMain } from "electron";
 import { DAPI_WIRE, DapiError } from "@orbital/dapi";
 
 import type { BrowserWindow } from "electron";
-import type { DapiCall, DapiCancel, DapiReply } from "@orbital/dapi";
+import type { DapiCall, DapiCancel, DapiProgress, DapiReply } from "@orbital/dapi";
 
 type InFlight = {
   resolve(data: unknown): void;
   reject(error: Error): void;
+  timer?: ReturnType<typeof setTimeout>;
+  startedAt: number;
+  lastPhase: string;
 };
+
+// Capture runs in the editor renderer, so its watchdog must live in main.
+// Progress events only name the phase for diagnostics. Keep a hard deadline
+// that cannot be extended by renderer heartbeats, and let the caller
+// timeout remain the outer limit when configured by the host.
+const CAPTURE_HARD_DEADLINE_MS = Number(process.env.ORBITAL_CAPTURE_HARD_DEADLINE_MS ?? 4 * 60 * 1000);
+const CAPTURE_CANCEL_GRACE_MS = 2_000;
 
 /** Where renderer calls find their window. */
 export type RendererHost = {
@@ -51,9 +61,13 @@ export class RendererCalls {
     ipcMain.on(DAPI_WIRE.REPLY, (_event, reply: DapiReply) => {
       const call = this.inFlight.get(reply.id);
       if (!call) return;
-      this.inFlight.delete(reply.id);
+      call.lastPhase = "reply";
       if (reply.ok) call.resolve(reply.data);
-      else call.reject(reply.error.code ? new DapiError(reply.error.code, reply.error.message) : new Error(reply.error.message));
+      else call.reject(reply.error.code ? new DapiError(reply.error.code, reply.error.message, { details: reply.error.details }) : new Error(reply.error.message));
+    });
+    ipcMain.on(DAPI_WIRE.PROGRESS, (_event, progress: DapiProgress) => {
+      const call = this.inFlight.get(progress.id);
+      if (call && typeof progress.phase === "string" && progress.phase.length <= 64) call.lastPhase = progress.phase;
     });
   }
 
@@ -105,22 +119,44 @@ export class RendererCalls {
   private send(window: BrowserWindow, tool: string, args: unknown, signal: AbortSignal): Promise<unknown> {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
-      const onAbort = () => {
+      let settled = false;
+      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (graceTimer) clearTimeout(graceTimer);
+        const call = this.inFlight.get(id);
+        if (call?.timer) clearTimeout(call.timer);
         this.inFlight.delete(id);
+        signal.removeEventListener("abort", onAbort);
+        fn();
+      };
+      const onAbort = () => {
+        call.lastPhase = "cancel";
         if (!window.isDestroyed()) window.webContents.send(DAPI_WIRE.CANCEL, { id } satisfies DapiCancel);
-        reject(new DapiError("canceled", "The call was canceled."));
+        finish(() => reject(new DapiError("canceled", "The call was canceled.")));
       };
       signal.addEventListener("abort", onAbort, { once: true });
-      this.inFlight.set(id, {
-        resolve: (data) => {
-          signal.removeEventListener("abort", onAbort);
-          resolve(data);
-        },
-        reject: (error) => {
-          signal.removeEventListener("abort", onAbort);
-          reject(error);
-        },
-      });
+      const call: InFlight = {
+        resolve: (data) => finish(() => resolve(data)),
+        reject: (error) => finish(() => reject(error)),
+        startedAt: Date.now(),
+        lastPhase: "dispatch",
+      };
+      if (tool === "capture" && Number.isFinite(CAPTURE_HARD_DEADLINE_MS) && CAPTURE_HARD_DEADLINE_MS > 0) {
+        call.timer = setTimeout(() => {
+          const timeout = new DapiError(
+            "capture-timeout",
+            "Capture timed out in the renderer watchdog",
+            { details: { phase: call.lastPhase, elapsedMs: Date.now() - call.startedAt, retryable: true } },
+          );
+          // The renderer answers our own cancel with "canceled"; the caller must see the timeout.
+          call.reject = () => finish(() => reject(timeout));
+          if (!window.isDestroyed()) window.webContents.send(DAPI_WIRE.CANCEL, { id } satisfies DapiCancel);
+          graceTimer = setTimeout(() => call.reject(timeout), CAPTURE_CANCEL_GRACE_MS);
+        }, CAPTURE_HARD_DEADLINE_MS);
+      }
+      this.inFlight.set(id, call);
       window.webContents.send(DAPI_WIRE.CALL, { id, tool, args } satisfies DapiCall);
     });
   }
@@ -130,17 +166,29 @@ export class RendererCalls {
     this.tracked.add(window);
     const fail = (why: string) => () => this.failAll(why);
     window.webContents.on("did-start-loading", fail("The app reloaded before replying"));
-    window.webContents.on("render-process-gone", fail("The app's renderer crashed"));
+    window.webContents.on("render-process-gone", (_event, details) => {
+      const reason = details?.reason ?? "unknown";
+      const exitCode = details?.exitCode ?? "unknown";
+      this.failAll((call) => new DapiError(
+        "renderer-crashed",
+        `The app's renderer exited (${reason}, exitCode=${exitCode})`,
+        { details: { phase: call.lastPhase, reason, exitCode, elapsedMs: Date.now() - call.startedAt, retryable: true } },
+      ));
+    });
     window.on("closed", () => {
       this.ready = null;
       this.failAll("The app window closed before replying");
     });
   }
 
-  private failAll(message: string): void {
+  private failAll(message: string | Error | ((call: InFlight) => Error)): void {
     const calls = [...this.inFlight.values()];
-    this.inFlight.clear();
-    for (const call of calls) call.reject(new Error(message));
+    for (const call of calls) {
+      const error = typeof message === "function"
+        ? message(call)
+        : typeof message === "string" ? new Error(message) : message;
+      call.reject(error);
+    }
   }
 
 }

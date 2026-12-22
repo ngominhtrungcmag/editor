@@ -28,6 +28,7 @@ vi.mock("@orbital/runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@orbital/runtime")>();
   return {
     FrameRate: actual.FrameRate,
+    Source: actual.Source,
     Workarea: actual.Workarea,
     secondsToFrameIndex: actual.secondsToFrameIndex,
     stampTimestampLabel: (ctx: { fillText(label: string): void }, _height: number, label: string) => ctx.fillText(label),
@@ -78,7 +79,7 @@ function bitmap(frame: number) {
   return image;
 }
 
-const worldStub = { get: () => undefined };
+const worldStub = { get: () => undefined, query: () => ({ length: 0 }) };
 const ctx = {
   requireSession: () => ({ world: worldStub, project: { dir: () => "/project" } }),
 } as unknown as ToolContext;
@@ -140,22 +141,79 @@ describe("capture contact sheets", () => {
   it("uses standalone PNGs for separate captures", async () => {
     const result = await capture({ id: "scene", times, separate: true }, ctx);
     expect(result.map(({ png }) => png[0])).toEqual([6, 0, 3, 0, 3, 2]);
-    expect(createImageEncoder).toHaveBeenCalledWith({}, { frames: [6, 0, 3, 0, 3, 2], resolution: 720 });
+    expect(createImageEncoder).toHaveBeenCalledWith({}, expect.objectContaining({ frames: [6, 0, 3, 0, 3, 2], resolution: 720, readinessTimeoutMs: expect.any(Number) }));
     expect(resize).not.toHaveBeenCalled();
     expect(renderFrames).not.toHaveBeenCalled();
     expect(encoded).toHaveLength(0);
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("splits high-node captures into bounded batches while preserving request order", async () => {
+    createCapture.mockResolvedValueOnce({
+      world: { get: () => undefined, query: () => ({ length: 90_000 }) },
+      dispose,
+    });
+    await capture({ id: "scene", times: [0, 1, 2, 3, 4, 5].map((frame) => frame / TIME_FPS), separate: true }, ctx);
+    expect(renderFrames).toHaveBeenCalledTimes(3);
+    expect(renderFrames.mock.calls[0]![1]).toEqual([0, 1]);
+    expect(renderFrames.mock.calls[1]![1]).toEqual([2, 3]);
+    expect(renderFrames.mock.calls[2]![1]).toEqual([4, 5]);
+  });
+
+  it("uses the high-node boundary and preserves duplicate frame requests", async () => {
+    createCapture.mockResolvedValueOnce({
+      world: { get: () => undefined, query: () => ({ length: 60_000 }) },
+      dispose,
+    });
+    renderFrames.mockImplementation(async (sink, frames: number[]) => {
+      const canvas = { frame: 0 };
+      for (const frame of [...new Set(frames)].sort((a, b) => a - b)) {
+        canvas.frame = frame;
+        await sink(frame, canvas, `${frame}f`);
+      }
+      return { type: "success" };
+    });
+
+    const result = await capture({ id: "scene", times: [2, 0, 2, 1].map((frame) => frame / TIME_FPS), separate: true }, ctx);
+
+    expect(renderFrames.mock.calls.map(([, frames]) => frames)).toEqual([[2, 0], [1]]);
+    expect(result.map(({ png }) => png[0])).toEqual([2, 0, 2, 1]);
+  });
+
+  it("reports the failed batch with a smaller-capture remediation", async () => {
+    createCapture.mockResolvedValueOnce({
+      world: { get: () => undefined, query: () => ({ length: 90_000 }) },
+      dispose,
+    });
+    renderFrames.mockImplementationOnce(async () => ({ type: "error", error: new Error("renderer pressure") }));
+    await expect(capture({ id: "scene", times: [0, 1, 2, 3, 4, 5].map((frame) => frame / TIME_FPS), separate: true }, ctx))
+      .rejects.toThrow("Capture failed for positions [0f, 1f]");
+  });
+
   it("passes an explicit fast capture resolution to the encoder", async () => {
     await capture({ id: "scene", times, separate: true, resolution: 360 }, ctx);
-    expect(createImageEncoder).toHaveBeenCalledWith({}, { frames: [6, 0, 3, 0, 3, 2], resolution: 360 });
+    expect(createImageEncoder).toHaveBeenCalledWith({}, expect.objectContaining({ frames: [6, 0, 3, 0, 3, 2], resolution: 360, readinessTimeoutMs: expect.any(Number) }));
   });
 
   it("samples representative positions across the workarea when requested", async () => {
-    createCapture.mockResolvedValueOnce({ world: { get: () => ({ start: 0, end: 120 }) }, dispose });
+    createCapture.mockResolvedValueOnce({
+      node: { get: () => ({ start: 0, end: 120 }) },
+      world: { get: () => undefined },
+      dispose,
+    });
     await capture({ id: "scene", sampleCount: 3, separate: true }, ctx);
-    expect(createImageEncoder).toHaveBeenCalledWith(expect.anything(), { frames: [0, 60, 120], resolution: 720 });
+    expect(createImageEncoder).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ frames: [0, 60, 120], resolution: 720, readinessTimeoutMs: expect.any(Number) }));
+  });
+
+  it("samples the composition duration when the capture node has no Workarea", async () => {
+    createCapture.mockResolvedValueOnce({
+      node: { get: () => undefined },
+      world: { get: () => undefined },
+      composition: { durationInFrames: 240 },
+      dispose,
+    });
+    await capture({ id: "scene", sampleCount: 3, separate: true }, ctx);
+    expect(createImageEncoder).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ frames: [0, 120, 240] }));
   });
 
   it("uses PNGs when the snapshot budget would be exceeded", async () => {
@@ -205,7 +263,7 @@ describe("capture contact sheets", () => {
     });
 
     const result = await capture({ id: "scene", times: [0.5, 1.5], separate: true }, ctx60);
-    expect(createImageEncoder).toHaveBeenCalledWith({}, { frames: [30, 90], resolution: 720 });
+    expect(createImageEncoder).toHaveBeenCalledWith({}, expect.objectContaining({ frames: [30, 90], resolution: 720, readinessTimeoutMs: expect.any(Number) }));
     expect(result.map(({ png }) => png[0])).toEqual([30, 90]);
   });
 });

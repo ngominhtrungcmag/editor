@@ -18,6 +18,8 @@ export type ToolContext = {
   requireSession(): EditorSession;
   /** Fires when the caller cancels or goes away before the reply. */
   signal: AbortSignal;
+  /** Best-effort phase telemetry for the main-process watchdog. */
+  reportPhase?(phase: string): void;
   /** What only the app shell can do: navigate. */
   app: {
     openProject(dir: string): Promise<ToolResult<"open">>;

@@ -25,15 +25,25 @@ export type DapiErrorCode =
   /** The platform or an external binary (gh, osascript) cannot do it. */
   | "unsupported"
   /** The caller or the app canceled the operation. */
-  | "canceled";
+  | "canceled"
+  /** A capture failed after starting its render pipeline. */
+  | "capture-failed"
+  /** A capture exceeded its bounded deadline. */
+  | "capture-timeout"
+  /** The renderer or GPU process exited while capturing. */
+  | "renderer-crashed";
+
+export type DapiErrorDetails = Record<string, unknown>;
 
 export class DapiError extends Error {
   readonly code: DapiErrorCode;
+  readonly details?: DapiErrorDetails;
 
-  constructor(code: DapiErrorCode, message: string, options?: { cause?: unknown }) {
+  constructor(code: DapiErrorCode, message: string, options?: { cause?: unknown; details?: DapiErrorDetails }) {
     super(message, options);
     this.name = "DapiError";
     this.code = code;
+    this.details = options?.details;
   }
 }
 

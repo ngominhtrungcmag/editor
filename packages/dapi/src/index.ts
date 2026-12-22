@@ -15,7 +15,7 @@ export { Time, NonNegativeTime, TIME_FORMS } from "./time";
 export type { TimeInput } from "./time";
 
 export { DapiError, isDapiError } from "./errors";
-export type { DapiErrorCode } from "./errors";
+export type { DapiErrorCode, DapiErrorDetails } from "./errors";
 
 export { MAX_FRAMES_PER_SHEET, Bytes } from "./schemas";
 
@@ -23,7 +23,7 @@ export { MCP_HOST, MCP_PORT, MCP_BETA_PORT, MCP_PATH, MCP_URL, mcpUrl } from "./
 export { JSON_SCHEMA_DIALECT, toolJsonSchemas } from "./json-schema";
 export type { ToolJsonSchemas } from "./json-schema";
 export { DAPI_WIRE } from "./ipc";
-export type { DapiCall, DapiCancel, DapiReply } from "./ipc";
+export type { DapiCall, DapiCancel, DapiProgress, DapiReply } from "./ipc";
 export { FRAME_CAP } from "./tools/grab";
 export { ISSUE_LOG_TAIL } from "./tools/report";
 export { LOG_TAIL, LOG_MESSAGE_MAX } from "./tools/logs";

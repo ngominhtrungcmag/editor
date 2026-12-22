@@ -181,4 +181,7 @@ export interface ImageEncoderConfig {
 	 * Optional AbortSignal to cancel readiness waits and image capture.
 	 */
 	signal?: AbortSignal;
+
+	/** Best-effort phase telemetry for capture watchdog diagnostics. */
+	onPhase?: (phase: string) => void;
 }

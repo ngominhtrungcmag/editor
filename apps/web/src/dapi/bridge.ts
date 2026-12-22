@@ -7,7 +7,7 @@ import { isLegacyDesktop, legacyProjectRequest } from "@/lib/desktop";
 import { LEGACY_MEDIA_BYTES } from "./lib/transfer-limit";
 import { trackLegacyOperation, withLegacyProjectSwitch } from "@/projects/pending";
 
-import type { ByokImportRequest, DapiCall, DapiCancel, DapiReply } from "@orbital/dapi";
+import type { ByokImportRequest, DapiCall, DapiCancel, DapiProgress, DapiReply } from "@orbital/dapi";
 import type { Handlers, InternalHandlers, ServedToolName, ToolContext } from "./handler";
 
 const MEDIA_TOOLS = new Set(["capture", "grab", "filmstrip", "waveform", "export", "generate", "job", "transcribe", "listen"]);
@@ -94,7 +94,10 @@ class ToolBridge {
         // Every handler takes its own parsed args; the map's union type cannot
         // express that pairing, so the call site widens.
         const run = handler as (args: unknown, ctx: ToolContext) => Promise<unknown>;
-        const context = this.context(controller.signal);
+        const context = {
+          ...this.context(controller.signal),
+          reportPhase: (phase: string) => window.desktop?.send(DAPI_WIRE.PROGRESS, { id: call.id, phase } satisfies DapiProgress),
+        };
         const data = legacy && call.tool === "export"
           ? await trackLegacyOperation(() => run(call.args, context))
           : await run(call.args, context);
@@ -106,7 +109,9 @@ class ToolBridge {
       const message = isLegacyDesktop() && new TextEncoder().encode(raw).length > 1024
         ? "The tool failed."
         : raw;
-      reply = { id: call.id, ok: false, error: isDapiError(error) ? { code: error.code, message } : { message } };
+      reply = { id: call.id, ok: false, error: isDapiError(error)
+        ? { code: error.code, message, ...(error.details ? { details: error.details } : {}) }
+        : { message } };
     } finally {
       this.inFlight.delete(call.id);
     }

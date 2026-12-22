@@ -89,7 +89,16 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		signal: abortController.signal,
 	};
 
-	await warmupAssets(world, readinessOptions);
+	try {
+		config.onPhase?.('warmup');
+		await warmupAssets(world, readinessOptions);
+	} catch (error) {
+		// Construction can fail before an encoder is returned to the caller.
+		// Remove the bridge listener here so an aborted capture never retains it.
+		cleanupSignal?.();
+		cleanupSignal = undefined;
+		throw error;
+	}
 
 	const playback = store(world, Playback);
 
@@ -125,21 +134,34 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	resize(config.resolution);
 
 	let canceled = abortController.signal.aborted;
+	let disposed = false;
+	const dispose = () => {
+		if (disposed) return;
+		disposed = true;
+		canceled = true;
+		config.onPhase?.('dispose');
+		if (!abortController.signal.aborted) abortController.abort();
+		cleanupSignal?.();
+		cleanupSignal = undefined;
+	};
 	const cancel = () => {
 		canceled = true;
-		abortController.abort();
+		if (!abortController.signal.aborted) abortController.abort();
 	};
 
 	/** The sink must consume or copy the canvas before it resolves. */
 	const renderFrames = async (
 		sink: (frame: number, canvas: HTMLCanvasElement, timecode: string) => Promise<void>,
+		frames: number[] = order,
 	): Promise<FrameRenderResult> => {
 		try {
-			for (const frame of order) {
+			if (disposed) return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
+			for (const frame of [...new Set(frames)].sort((a, b) => a - b)) {
 				if (canceled || abortController.signal.aborted) {
 					return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
 				}
 
+				config.onPhase?.('frame');
 				// The export's tick, verbatim: apply the canonical frame clock
 				// before each systems pass so there is no accumulation drift.
 				const sample = applyFrameClockToWorld(world, sceneId, frame, workareaStart);
@@ -147,13 +169,20 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 				assetSystem(world);
 				playbackSystem(world);
 				await resolverSystem(world, readinessOptions);
+				if (canceled || abortController.signal.aborted || disposed) {
+					return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
+				}
 				motionSystem(world);
 				// May be changed by a system
 				normalizeSceneTransform(world, sceneId);
 				transformSystem(world);
 				renderSystem(world);
 
+				config.onPhase?.('encode');
 				await sink(frame, canvas, formatTimecode(sample.timelineTimeSeconds, frameRate));
+				if (canceled || abortController.signal.aborted || disposed) {
+					return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
+				}
 			}
 
 			return { type: 'success' };
@@ -165,8 +194,6 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 				type: 'error',
 				error: e instanceof Error ? e : new Error('Unknown error'),
 			};
-		} finally {
-			cleanupSignal?.();
 		}
 		// The world, its canvas and its decoders are the caller's to release.
 	};
@@ -176,6 +203,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		const result = await renderFrames(async (frame, canvas, timecode) => {
 			const format = config.format ?? 'png';
 			const png = format === 'png' ? await encodePng(canvas) : await encodeImage(canvas, format, config.quality);
+			if (canceled || abortController.signal.aborted || disposed) return;
 			images.set(frame, { png, timecode, hash: hashPngBytes(png), ...(format === 'png' ? {} : { format }) });
 		});
 		if (result.type !== 'success') return result;
@@ -186,6 +214,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		render,
 		renderFrames,
 		cancel,
+		dispose,
 		resize,
 		bounds: { width: sceneWidth, height: sceneHeight },
 		composition,

@@ -119,6 +119,9 @@ it('propagates valid composition contract to the capture world and returned Capt
 		expect(capture.world.get(FrameRate)?.value).toBe(60);
 	} finally {
 		capture.dispose();
+		// A cancellation path and its owner can both attempt cleanup. The capture
+		// world must release its mounted tree and decoders only once.
+		expect(() => capture.dispose()).not.toThrow();
 		sourceWorld.destroy();
 	}
 });
