@@ -11,6 +11,7 @@ import { formatDuration } from "@/utils/formatters";
 import { getAssetFile } from "@orbital/runtime";
 import { derivePeaks, assetName } from "@orbital/assets";
 import { useLibrary } from "@/engine/library";
+import { parseTranscriptText } from "./transcript-text";
 
 import type { Asset } from '@orbital/assets';
 
@@ -59,6 +60,12 @@ export function AssetInfoPreview(props: { asset: Asset }) {
   const isAudio = createMemo(() => props.asset.type === 'AUDIO');
   const isTranscript = createMemo(() => props.asset.type === 'TRANSCRIPT');
   const canPlay = createMemo(() => isVideo() || isAudio());
+
+  const [transcript] = createResource(
+    () => isTranscript() ? keyOf(props.asset) : null,
+    // Reading a failed resource throws in render; an unreadable file shows as empty.
+    () => getAssetFile(props.asset).then((file) => file.text()).then(parseTranscriptText).catch(() => []),
+  );
 
   const showProgress = createMemo(() => canPlay());
 
@@ -203,6 +210,33 @@ export function AssetInfoPreview(props: { asset: Asset }) {
       <Show when={showProgress()} fallback={<div class="h-3" />}>
         <div class="h-11 flex items-center">
           <ProgressSlider class="w-full" value={progress()} minValue={0} maxValue={100} onChange={setProgress} />
+        </div>
+      </Show>
+      <Show when={isTranscript()}>
+        <div class="border-t border-border pt-3">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-xs font-medium text-foreground">Transcript</span>
+            <Show when={transcript.loading}>
+              <span class="text-xxs text-muted-foreground">Loading…</span>
+            </Show>
+          </div>
+          <Show when={transcript()?.length} fallback={<Show when={!transcript.loading}><p class="text-xs text-muted-foreground">No transcript text found.</p></Show>}>
+            <div class="max-h-64 space-y-2 overflow-y-auto rounded-md bg-muted/40 p-2">
+              <For each={transcript()}>
+                {(line) => (
+                  <div class="text-xs leading-5 text-foreground">
+                    <span class="mr-2 font-mono text-xxs text-muted-foreground">
+                      {line.start == null ? '—' : formatDuration(line.start)}
+                    </span>
+                    <Show when={line.speaker}>
+                      <span class="mr-1 font-medium text-muted-foreground">{line.speaker}:</span>
+                    </Show>
+                    <span>{line.text}</span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
       </Show>
     </div>
