@@ -3,7 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { expect, it } from 'vitest';
-import { Animation, Cache, ChildOf, Computed, Geometry, Keyframe, KeyframeTrack, Playback, Position, Root, Tickers, Time } from '../traits';
+import { AnimationType } from '../constants';
+import { Animation, AudioBusHandle, Cache, ChildOf, Computed, Culled, Geometry, Keyframe, KeyframeTrack, Playback, Position, Root, Tickers, Time } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
 import { motionSystem } from './motion';
 import { playbackSystem } from './playback';
@@ -28,6 +29,23 @@ it('samples fractional keyframes and exact endpoints in either direction, skippi
 		shape.set(Position, { x: 123.5 });
 		motionSystem(world);
 		expect(shape.get(Computed)?.positionX).toBe(123.5);
+	} finally {
+		world.destroy();
+	}
+});
+
+it('keeps fading the volume of an audible clip while it is off-canvas', () => {
+	const world = createRuntimeWorld('motion-culled-gain');
+	try {
+		const clip = world.spawn(Computed({ start: 0, end: 90 }), Cache, Geometry, AudioBusHandle);
+		world.spawn(Animation({ type: AnimationType.GAIN, duration: 10 }), ChildOf(clip));
+		motionSystem(world);
+		expect(clip.get(Computed)?.volume).toBe(-Infinity);
+
+		clip.add(Culled);
+		clip.set(Computed, { localTime: 30 });
+		motionSystem(world);
+		expect(clip.get(Computed)?.volume).toBe(0);
 	} finally {
 		world.destroy();
 	}

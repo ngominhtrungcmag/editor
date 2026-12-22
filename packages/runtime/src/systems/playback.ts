@@ -527,7 +527,8 @@ export function playbackSystem(world: World): void {
 
 	if (soloed) {
 		for (const entity of world.query(AudioBusHandle)) {
-			if (!soloed.has(entity)) {
+			// Soloing a group or a scene keeps what is inside it audible.
+			if (!soloed.has(entity) && !collectAncestors(entity).some(a => a.has(Soloed))) {
 				entity.get(AudioBusHandle)?.mute();
 			}
 		}

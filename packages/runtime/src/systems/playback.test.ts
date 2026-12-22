@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { expect, it, vi } from 'vitest';
-import { AssetId, Audio, AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, FramePromises, Geometry, Library, Mode, Playback, Root, Time } from '../traits';
+import { AssetId, Audio, AudioBusHandle, AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, FramePromises, Geometry, Group, Library, Mode, Playback, Root, Soloed, Time } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
 import { store } from '../world/store';
-import { playbackSystem } from './playback';
+import { playbackSystem, resolveAudioBus } from './playback';
 
 import { AudioDecoder } from '../media/audio';
 import type { AssetLibrary } from '@diffusionstudio/assets';
@@ -106,6 +106,27 @@ it('warms realtime audio up before its clip and resets it once the playhead leav
 	} finally {
 		init.mockRestore();
 		reset.mockRestore();
+		world.destroy();
+	}
+});
+
+it('keeps clips inside a soloed group audible and silences the rest', () => {
+	const world = createRuntimeWorld('solo-group');
+	try {
+		world.set(AudioEngine, { context: {
+			createGain: () => ({ gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }),
+		} as unknown as AudioContext });
+		const scene = world.spawn(Geometry, ChildOf(world.get(Root)!), Computed);
+		const sfx = world.spawn(Group, Soloed, ChildOf(scene), Computed);
+		const clip = world.spawn(Geometry, ChildOf(sfx), Computed);
+		const voice = world.spawn(Geometry, ChildOf(scene), Computed);
+		resolveAudioBus(world, clip);
+		resolveAudioBus(world, voice);
+
+		playbackSystem(world);
+		const gain = (entity: typeof clip) => entity.get(AudioBusHandle)!.getGain().gain.value;
+		expect([scene, sfx, clip, voice].map(gain)).toEqual([1, 1, 1, 0]);
+	} finally {
 		world.destroy();
 	}
 });

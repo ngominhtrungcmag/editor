@@ -7,7 +7,7 @@ import { cubicBezier, steps, spring } from 'animejs';
 
 import { store } from '../world/store';
 import {
-	Geometry, Group, AdjustmentLayer, Hidden, Culled,
+	Geometry, Group, AdjustmentLayer, Hidden, Culled, AudioBusHandle,
 	Computed, Cache, Animation, KeyframeTrack, Keyframe, Chars,
 	UniformScale, Position, Offset, Rotation, Scale, Skew, Size, Opacity,
 	Color, Blur, Volume, Effect, StrokeStyle, StrokeDash, CornerRadius, MixedCornerRadius,
@@ -220,8 +220,11 @@ export function motionSystem(world: World): void {
 	const worldProps = getPropertyPaths(world);
 
 	for (const entity of world.query(
-		Or(Geometry, Group, AdjustmentLayer), Not(Hidden), Not(Culled),
+		Or(Geometry, Group, AdjustmentLayer), Not(Hidden),
 	)) {
+		// Off-canvas nodes still sound, so a fade has to keep driving their volume.
+		if (entity.has(Culled) && !entity.has(AudioBusHandle)) continue;
+
 		const eid = entity.id();
 
 		if (computed.visibility[eid] === 0) continue;
