@@ -14,7 +14,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 let userData = "";
 
 vi.mock("electron", () => ({
-  app: { isPackaged: false, getPath: (name: string) => (name === "userData" ? userData : tmpdir()) },
+  app: {
+    isPackaged: false,
+    getVersion: () => "0.216.4-beta.1",
+    getPath: (name: string) => (name === "userData" ? userData : tmpdir()),
+  },
   dialog: {},
   shell: {},
   ipcMain: { on: () => { } },
