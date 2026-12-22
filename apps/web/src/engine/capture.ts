@@ -26,13 +26,21 @@ import {
 	RenderSurface, Root, Source,
 	applyCompositionToWorld, assertCompositionDefinition, childrenOf,
 	createRuntimeWorld, disposeDecoders, extractCompositionDefinition,
-	getParentNode, removeChild, resetCamera,
+	getParentNode, removeChild, renderCompositionFilmstrip, renderCompositionThumbnail,
+	resetCamera,
 } from '@orbital/runtime';
 
 import { loadProjectBundle } from '@/lib/db';
 import { compileProject, isDesktop, isLegacyDesktop } from '@/projects';
 
-import type { CompositionDefinition, RuntimeMode } from '@orbital/runtime';
+import type {
+	CompositionDefinition,
+	CompositionPlayer,
+	FilmstripResult,
+	FrameClockSample,
+	RuntimeMode,
+	ThumbnailResult,
+} from '@orbital/runtime';
 import type { Entity, World } from 'koota';
 
 export interface CaptureOptions {
@@ -196,4 +204,42 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	})();
 
 	return { world, node: rendered, composition, dispose: dispose(mounted) };
+}
+
+export interface CaptureThumbnailOptions<T = FrameClockSample> {
+	frameIndex: number;
+	renderFrame?: (sample: FrameClockSample, composition: CompositionDefinition) => Promise<T> | T;
+}
+
+/**
+ * Captures a single composition thumbnail by seeking through the shared
+ * `CompositionPlayer` so thumbnail generation never creates a separate render clock.
+ */
+export async function captureCompositionThumbnail<T = FrameClockSample>(
+	player: CompositionPlayer,
+	options: CaptureThumbnailOptions<T>,
+): Promise<ThumbnailResult<T>> {
+	return renderCompositionThumbnail(player, {
+		frameIndex: options.frameIndex,
+		renderFrame: options.renderFrame ?? ((sample) => sample as unknown as T),
+	});
+}
+
+export interface CaptureFilmstripOptions<T = FrameClockSample> {
+	frames: number[];
+	renderFrame?: (sample: FrameClockSample, composition: CompositionDefinition) => Promise<T> | T;
+}
+
+/**
+ * Captures a composition filmstrip by delegating frame seeks through the shared
+ * `CompositionPlayer` without creating a separate render clock.
+ */
+export async function captureCompositionFilmstrip<T = FrameClockSample>(
+	player: CompositionPlayer,
+	options: CaptureFilmstripOptions<T>,
+): Promise<FilmstripResult<T>> {
+	return renderCompositionFilmstrip(player, {
+		frames: options.frames,
+		renderFrame: options.renderFrame ?? ((sample) => sample as unknown as T),
+	});
 }

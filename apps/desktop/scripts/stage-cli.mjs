@@ -33,6 +33,7 @@ cpSync(join(cliDir, "dist", "index.js"), join(stageDir, "dapi.js"));
 // mode, so users need no separate Node install. It resolves symlinks first
 // because both Homebrew and the in-app installer link it into PATH.
 const all = process.argv.includes("--all");
+const appExecutable = process.env.ORBITAL_CHANNEL === "stable" ? "Orbital Studio" : "Orbital Studio Beta";
 
 const wrapper = `#!/bin/sh
 SELF="$0"
@@ -45,7 +46,7 @@ while [ -L "$SELF" ]; do
 done
 DIR="$(cd "$(dirname "$SELF")" && pwd)"
 export DIFFUSION_APP_PATH="$(cd "$DIR/../../../.." && pwd)"
-ELECTRON_RUN_AS_NODE=1 exec "$DIR/../../../MacOS/Orbital Studio" "$DIR/../dapi.js" "$@"
+ELECTRON_RUN_AS_NODE=1 exec "$DIR/../../../MacOS/${appExecutable}" "$DIR/../dapi.js" "$@"
 `;
 
 if (all || process.platform !== "win32") {
@@ -58,7 +59,7 @@ const cmdWrapper = [
   "@echo off",
   "setlocal",
   'set "ELECTRON_RUN_AS_NODE=1"',
-  '"%~dp0..\\..\\..\\Orbital Studio.exe" "%~dp0..\\dapi.js" %*',
+  `"%~dp0..\\..\\..\\${appExecutable}.exe" "%~dp0..\\dapi.js" %*`,
   "",
 ].join("\r\n");
 

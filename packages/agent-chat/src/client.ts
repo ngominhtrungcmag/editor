@@ -104,8 +104,13 @@ export class AgentChatClient {
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    this.socket?.close();
+    const socket = this.socket;
     this.socket = null;
+    // Do this synchronously instead of waiting for WebSocket#onclose. A caller
+    // can close a client while a request carries a large prompt or attachment,
+    // and the stale socket's close event is intentionally ignored below.
+    this.failPending(new AgentChatError("disconnected", "Agent host disconnected"));
+    socket?.close();
     this.setState("closed");
   }
 
@@ -147,7 +152,14 @@ export class AgentChatClient {
           reject(error);
         },
       });
-      socket.send(JSON.stringify(message));
+      try {
+        socket.send(JSON.stringify(message));
+      } catch (error) {
+        if (this.pending.delete(id)) {
+          clearTimeout(timer);
+          reject(error instanceof Error ? error : new AgentChatError("disconnected", "Agent host is not connected"));
+        }
+      }
     });
   }
 

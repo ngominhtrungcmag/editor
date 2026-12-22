@@ -15,7 +15,9 @@ import { transcribe } from "./transcribe";
 import { filmstrip } from "./filmstrip";
 import { waveform } from "./waveform";
 import { listen } from "./listen";
+import { semanticListen } from "./semantic-listen";
 import { generate, job } from "./generate";
+import { timelineEvent } from "./timeline-event";
 
 import { byokImport, byokTarget } from "./byok";
 
@@ -30,6 +32,7 @@ export const handlers: Handlers & InternalHandlers = {
   capture,
   check,
   export: exportScene,
+  timeline_event: timelineEvent,
   fonts,
   screenshot,
   probe,
@@ -38,6 +41,7 @@ export const handlers: Handlers & InternalHandlers = {
   filmstrip,
   waveform,
   listen,
+  semantic_listen: semanticListen,
   generate,
   job,
 };

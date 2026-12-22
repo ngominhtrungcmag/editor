@@ -11,3 +11,5 @@ export * from './surface';
 export * from './text-motion';
 export * from './time';
 export * from './transition';
+export * from './motion';
+export * from './random';

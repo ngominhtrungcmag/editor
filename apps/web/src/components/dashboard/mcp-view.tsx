@@ -23,6 +23,7 @@ import { byokOnly } from "@/lib/byok-mode";
 import { copyLegacyMcpConfiguration, invokeLegacyMain, isLegacyDesktop, legacyCutoverBuild } from "@/lib/desktop";
 import type { McpApplyResult, McpStatus } from "@desktop-host/main-channels";
 import { isDesktop } from "@/projects";
+import { DashboardChatAgentsSection } from "./agents-view";
 
 import {
   DashboardDividedStack,
@@ -156,7 +157,7 @@ function DashboardAgentsSection() {
 
   return (
     <DashboardTitledSection
-      title="Agents"
+      title="MCP connections"
       description="Connect to Orbital Studio’s MCP server to create and edit videos with your agents."
       action={
         <Button variant="link" class="h-4" disabled={connectable().length === 0} onClick={enableAll}>
@@ -361,6 +362,7 @@ export function DashboardMcpView(props: { localOnly?: boolean }) {
         }
       >
         <Show when={!props.localOnly}>
+          <DashboardChatAgentsSection />
           <DashboardAgentsSection />
         </Show>
         <DashboardMcpServerSection />

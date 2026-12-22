@@ -11,7 +11,7 @@ import { MAIN_CHANNELS } from "./main-channels";
 
 import type { IpcMainEvent } from "electron";
 
-const { AI_SOURCE_GET, AI_SOURCE_SET, AI_SOURCE_CHANGED } = MAIN_CHANNELS;
+const { AI_SOURCE_GET, AI_SOURCE_SET, AI_SOURCE_CHANGED, LOCAL_SPEECH_GET, LOCAL_SPEECH_SET, LOCAL_SPEECH_CHANGED } = MAIN_CHANNELS;
 const appUrl = "file:///Applications/Diffusion%20Studio.app/web/index.html";
 let dir: string;
 let file: string;
@@ -27,6 +27,9 @@ describe("AiSourceStore", () => {
     expect(new AiSourceStore(file).get()).toBe("cloud");
     await new AiSourceStore(file).set("byok");
     expect(new AiSourceStore(file).get()).toBe("byok");
+    await new AiSourceStore(file).set("voicestudio-local");
+    expect(new AiSourceStore(file).get()).toBe("byok");
+    expect(new AiSourceStore(file).getLocalSpeechEnabled()).toBe(true);
     await writeFile(file, "{not json");
     expect(new AiSourceStore(file).get()).toBe("cloud");
     await writeFile(file, JSON.stringify({ source: "other" }));
@@ -60,9 +63,20 @@ describe("AI source IPC", () => {
     await expect(call(AI_SOURCE_SET, { source: "x" })).rejects.toThrow("Invalid");
   });
 
+  it("toggles local speech independently from the application source", async () => {
+    const { call, store, emit, window } = setup();
+    await expect(call(AI_SOURCE_SET, { source: "byok" })).resolves.toBe("byok");
+    await expect(call(LOCAL_SPEECH_GET, undefined)).resolves.toBe(false);
+    await expect(call(LOCAL_SPEECH_SET, true)).resolves.toBe(true);
+    expect(store.get()).toBe("byok");
+    expect(store.getLocalSpeechEnabled()).toBe(true);
+    expect(emit).toHaveBeenCalledWith(window, AI_SOURCE_CHANGED, "byok");
+    expect(emit).toHaveBeenCalledWith(window, LOCAL_SPEECH_CHANGED, true);
+  });
+
   it("refuses untrusted senders and frames", async () => {
     const { call, store, emit } = setup();
-    for (const channel of [AI_SOURCE_GET, AI_SOURCE_SET]) {
+    for (const channel of [AI_SOURCE_GET, AI_SOURCE_SET, LOCAL_SPEECH_GET, LOCAL_SPEECH_SET]) {
       await expect(call(channel, { source: "byok" }, { url: "https://evil.test/" })).rejects.toThrow("Untrusted");
       await expect(call(channel, { source: "byok" }, { url: appUrl }, {})).rejects.toThrow("Untrusted");
     }

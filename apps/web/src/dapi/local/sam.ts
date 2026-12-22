@@ -5,7 +5,6 @@
 import { CanvasSink } from "mediabunny";
 import { MASK_EXTENSION, traceMask } from "@orbital/assets";
 import { DapiError, WEAK_IOU } from "@orbital/dapi";
-import { encodePng } from "@orbital/encoder";
 import { FrameRate, formatTimecode, getLibrary, getVideoTrack } from "@orbital/runtime";
 import { downloadSize, sam2Model } from "@orbital/sam2/models";
 
@@ -285,7 +284,7 @@ async function previewImage(
   drawGrid(ctx, canvas.width, canvas.height);
   drawPrompts(ctx, args, canvas.width, canvas.height, scale);
   drawGridLabels(ctx, canvas.width, canvas.height, scale);
-  return encodePng(canvas);
+  return (await import("@orbital/encoder")).encodePng(canvas);
 }
 
 /** Tracked frames spread over the span, each with its mask, on one sheet labelled with their source timecodes. */
@@ -297,7 +296,7 @@ async function contactSheet(video: InputVideoTrack, segments: FootageSegments, a
 
   const width = Math.min(SHEET_FRAME_WIDTH, await video.getDisplayWidth());
   const height = Math.round((width * (await video.getDisplayHeight())) / (await video.getDisplayWidth()));
-  const sheets = new SheetCollector(picks.length, { width, height }, SHEET_FRAMES);
+  const sheets = await SheetCollector.create(picks.length, { width, height }, SHEET_FRAMES);
   const sink = new CanvasSink(video, { width });
 
   let k = 0;

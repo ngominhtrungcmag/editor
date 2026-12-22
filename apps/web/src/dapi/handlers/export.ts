@@ -2,8 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { canEncodeVideo } from "mediabunny";
-import { computeOutputSize } from "@orbital/encoder";
 import { Computed, FrameRate, Workarea } from "@orbital/runtime";
 import { isAbsoluteSource } from "@orbital/assets";
 import { DapiError } from "@orbital/dapi";
@@ -93,7 +91,7 @@ async function reconcileCodecs(settings: ExportConfig, format: ContainerFormat):
   };
 }
 
-export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps }, ctx) => {
+export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps, preset, startFrame, endFrame, noAudio }, ctx) => {
   const legacy = isLegacyDesktop();
   if (legacy && path !== undefined) {
     throw new DapiError("unsupported", "Legacy DAPI exports use a private temporary directory.");
@@ -107,7 +105,16 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps 
   // template, the way ⌘E does. `template` is only the preset's label.
   const base = world.get(ProjectConfigTrait)?.exportOf(scene) ?? getDefaultExportTemplate();
   const format = resolveFormat(path, { format: base.format, video: base.video, audio: base.audio });
-  const settings = await reconcileCodecs({ format, video: base.video, audio: base.audio }, format);
+  const presetSettings = preset === "preview"
+    ? { video: { resolution: 540, fps: 15, bitrate: 2_000_000 }, audio: { enabled: false } }
+    : preset === "draft"
+      ? { video: { resolution: 720, fps: 24, bitrate: 4_000_000 }, audio: { bitrate: 96_000 } }
+      : {};
+  const settings = await reconcileCodecs({
+    format,
+    video: { ...base.video, ...presetSettings.video },
+    audio: { ...base.audio, ...presetSettings.audio, ...(noAudio ? { enabled: false } : {}) },
+  }, format);
   const key = sceneConfigKey(scene) ?? id;
   const target = path ?? `${project.dir()}/exports/${key.replace(/[^\w.-]+/g, "-")}.${format}`;
 
@@ -115,12 +122,14 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps 
   // is known right away (same precheck the UI export runs).
   const videoEnabled = format !== "ogg" && settings.video?.enabled !== false;
   const computed = scene.get(Computed);
+  const { computeOutputSize } = await import("@orbital/encoder");
   const { width, height } = computeOutputSize(
     computed?.width || 1920,
     computed?.height || 1080,
     settings.video?.resolution ?? 1080,
   );
   if (videoEnabled) {
+    const { canEncodeVideo } = await import("mediabunny");
     const codec = settings.video?.codec ?? "avc";
     const encodable = await canEncodeVideo(codec, { width, height, bitrate: settings.video?.bitrate ?? 10e6 });
     if (!encodable) {
@@ -133,7 +142,14 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps 
   }
 
   const workarea = scene.get(Workarea);
-  const frames = workarea ? workarea.end - workarea.start : computed?.duration ?? 0;
+  const sourceStart = workarea ? workarea.start : 0;
+  const sourceEnd = workarea ? workarea.end : computed?.duration ?? 0;
+  const rangeStart = startFrame ?? sourceStart;
+  const rangeEnd = endFrame ?? sourceEnd;
+  if (rangeStart < sourceStart || rangeEnd <= rangeStart || rangeEnd > sourceEnd) {
+    throw new DapiError("invalid-input", `Render frame range ${rangeStart}..${rangeEnd} is outside ${sourceStart}..${sourceEnd}.`);
+  }
+  const frames = rangeEnd - rangeStart;
   const duration = frames / (world.get(FrameRate)?.value || 30);
 
   // renderScene owns the one render slot (it stops the live engine and
@@ -168,7 +184,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps 
     ctx.signal.throwIfAborted();
     ctx.signal.addEventListener("abort", cancelRender, { once: true });
     try {
-      const result = await renderScene(engine, { scene, target: bounded, config: renderConfig, dir: project.dir(), source: "agent" });
+      const result = await renderScene(engine, { scene, target: bounded, config: renderConfig, dir: project.dir(), source: "agent", startFrame: rangeStart, endFrame: rangeEnd });
       if (result.type === "canceled") throw new DapiError("canceled", "Export canceled in the app");
       if (result.type === "error") throw result.error;
       ctx.signal.throwIfAborted();
@@ -186,7 +202,9 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps 
       target: handle,
       config: renderConfig,
       dir: project.dir(),
-      source: "agent"
+      source: "agent",
+      startFrame: rangeStart,
+      endFrame: rangeEnd,
     }
     );
     if (result.type === "canceled") {

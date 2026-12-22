@@ -4,7 +4,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_HOST, MCP_PATH, MCP_PORT, DapiError, LOCAL_MODEL_IDS, isByokJobId, isLocalJobId, isByokProvider, isDapiError, tools } from "@orbital/dapi";
-import { BYOK_REFUSES_CLOUD, CLOUD_REFUSES_BYOK } from "../ai-source";
+import { BYOK_REFUSES_CLOUD, CLOUD_REFUSES_BYOK, LOCAL_REFUSES_OTHER } from "../ai-source";
 import { supportsByokSocket } from "@orbital/dapi/byok-socket";
 import { credentialVault } from "../credentials";
 import { deliver } from "../ai-providers/deliver";
@@ -38,8 +38,8 @@ const BYOK_TCP_REFUSED =
   "BYOK is served only on the private macOS or Linux socket: use the diffusion CLI or 'diffusion mcp'. The local TCP endpoint never runs BYOK.";
 
 function isByokRequest(tool: string, args: unknown): boolean {
-  const { provider, id, byok } = args as { byok?: boolean; provider?: unknown; id?: unknown };
-  return (tool === "logs" && byok === true) || (tool === "generate" && provider !== undefined) || (tool === "job" && isByokJobId(id));
+  const { provider, id, byok, source } = args as { byok?: boolean; provider?: unknown; id?: unknown; source?: unknown };
+  return (tool === "logs" && byok === true) || (tool === "generate" && provider !== undefined) || (tool === "job" && isByokJobId(id)) || (tool === "semantic_listen" && source === "byok");
 }
 
 /**
@@ -52,13 +52,20 @@ function refuseByokMode(source: AiSource, tool: string, args: unknown, transport
     if (byokRequest && transport === "socket") throw new DapiError("unsupported", CLOUD_REFUSES_BYOK);
     return;
   }
-  if (byokRequest) return; // the TCP rule is runByok's
+  if (source === "byok" && byokRequest) return; // the TCP rule is runByok's
+  if (source === "voicestudio-local") {
+    if (byokRequest) throw new DapiError("unsupported", LOCAL_REFUSES_OTHER);
+    // Embedded ASR and semantic_listen are local capabilities. They must
+    // reach the renderer even though they are not Cloud jobs.
+    if (tool === "transcribe" || tool === "semantic_listen") return;
+    if (tool === "listen") throw new DapiError("unsupported", LOCAL_REFUSES_OTHER);
+  }
   if (tool === "transcribe" && transcribeOk) return; // on-device Apple, enabled: never reaches the Cloud
   const { model, id } = args as { model?: unknown; id?: unknown };
   // On-device models never reach the Cloud, so they stay available.
   const local =
     (tool === "generate" && (LOCAL_MODEL_IDS as readonly unknown[]).includes(model)) || (tool === "job" && typeof id === "string" && isLocalJobId(id));
-  if (!local && ["generate", "job", "transcribe", "listen"].includes(tool)) throw new DapiError("unsupported", BYOK_REFUSES_CLOUD);
+  if (!local && ["generate", "job", "transcribe", "listen", "semantic_listen"].includes(tool)) throw new DapiError("unsupported", BYOK_REFUSES_CLOUD);
 }
 
 export type DapiServerDeps = {
@@ -82,6 +89,8 @@ export type DapiServerDeps = {
   byokTranscribe?(): Promise<boolean>;
   /** Test-only override for the per-user runtime directory the socket lives under. */
   socketRoot?: string;
+  /** Channel-specific MCP port. Stable defaults to 3274, beta uses 3275. */
+  mcpPort?: number;
 };
 
 /**
@@ -108,16 +117,17 @@ export class DapiServer {
         throw new Error(`Main-process tool "${tool.name}" has no handler`);
       }
     }
+    const port = deps.mcpPort ?? MCP_PORT;
     this.http = new DapiHttpServer({
       host: MCP_HOST,
-      port: MCP_PORT,
+      port,
       path: MCP_PATH,
       createSession: () => this.createSession("tcp"),
     });
     // Same handler and Host allow-list; the socket's clients send the loopback Host.
     this.socketHttp = new DapiHttpServer({
       host: MCP_HOST,
-      port: MCP_PORT,
+      port,
       path: MCP_PATH,
       createSession: () => this.createSession("socket"),
     });

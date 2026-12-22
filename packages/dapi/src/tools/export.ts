@@ -7,6 +7,7 @@ import { defineTool } from "../tool";
 import { SceneId } from "../schemas";
 
 export const ExportFormat = z.enum(["mp4", "webm", "ogg", "mov"]);
+export const RenderPreset = z.enum(["preview", "draft", "final"]);
 
 // The settings shape mirrors the scene's `diffusion.export.<id>` entry in the
 // project's package.json (see the web app's engine/project-config). Codecs
@@ -40,6 +41,10 @@ export const exportScene = defineTool({
     "Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from the scene's `diffusion.export.<id>` entry in the project's package.json (the entry the app's export panel writes); a scene without one exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.",
   input: z.object({
     id: SceneId,
+    preset: RenderPreset.optional().describe("render speed preset: preview is fastest, draft is review quality, final preserves the project export settings"),
+    startFrame: z.number().int().min(0).optional().describe("optional inclusive start frame for a partial render"),
+    endFrame: z.number().int().min(1).optional().describe("optional exclusive end frame for a partial render"),
+    noAudio: z.boolean().optional().describe("disable audio for a faster visual-only render"),
     path: z
       .string()
       .optional()
@@ -50,6 +55,10 @@ export const exportScene = defineTool({
       .unknown()
       .optional()
       .describe("optional JSON props to apply to this render variant"),
+  }).superRefine((value, ctx) => {
+    if (value.startFrame !== undefined && value.endFrame !== undefined && value.endFrame <= value.startFrame) {
+      ctx.addIssue({ code: "custom", path: ["endFrame"], message: "endFrame must be greater than startFrame" });
+    }
   }),
   output: z.object({
     path: z.string(),

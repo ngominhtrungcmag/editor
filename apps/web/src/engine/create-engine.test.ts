@@ -12,16 +12,8 @@ vi.mock('somoto', () => ({ toast: { error: vi.fn() } }));
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('routes mounted macOS Legacy history once and preserves text and project-switch guards', async () => {
-	let emit!: (event: { payload: unknown }) => void;
-	vi.stubGlobal('window', Object.assign(new EventTarget(), {
-		__orbitalWindowUi: true,
-		__LEGACY__: {
-			core: { invoke: async (_: string, { request }: { request: { id: string } }) => ({ id: request.id, ok: true, data: null }) },
-			event: { listen: async (_: string, handler: typeof emit) => { emit = handler; } },
-		},
-	}));
-	vi.stubGlobal('navigator', { platform: 'MacIntel' });
+it('mounts keyboard listeners once and preserves editable-target behavior', async () => {
+	vi.stubGlobal('window', Object.assign(new EventTarget(), { __orbitalWindowUi: true }));
 	const document = { activeElement: null as object | null, execCommand: vi.fn(), fonts: new EventTarget() };
 	vi.stubGlobal('document', document);
 	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
@@ -34,58 +26,51 @@ it('routes mounted macOS Legacy history once and preserves text and project-swit
 	vi.stubGlobal('HTMLCanvasElement', class {});
 	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 
-	const { installLegacyDesktop } = await import('@/lib/desktop');
-	await installLegacyDesktop();
 	const { createEngine } = await import('./create-engine');
 	const { shortcutSystem } = await import('./input/shortcuts');
 	const { Keys } = await import('./traits');
-	const { withLegacyProjectTransition } = await import('@/projects/pending');
 	const engine = createEngine('history-test', { audioContext: {} as AudioContext });
 	const canvas = Object.assign(new EventTarget(), { getContext: () => null }) as unknown as HTMLCanvasElement;
 	engine.mount(canvas);
 	engine.mount(canvas);
-	const menu = (data: string) => emit({ payload: { channel: 'window:edit-history', data } });
 	const press = (key: string, modifiers: KeyboardEventInit = {}, target?: object) => {
 		const event = Object.assign(new Event('keydown', { cancelable: true }), { key, metaKey: true, ...modifiers });
 		if (target) Object.defineProperty(event, 'target', { value: target });
 		return window.dispatchEvent(event);
 	};
 	try {
-		menu('undo');
-		menu('redo');
 		const keys = engine.world.get(Keys)!;
 		keys.held.add('mod');
-		keys.held.add('shift');
-		expect(press('z', { metaKey: false })).toBe(true);
+		// Engine keydown handling prevents default for every non-editable key.
 		expect(press('z')).toBe(false);
-		expect(press('Z', { shiftKey: true })).toBe(false);
-		expect(keys.pressed.size).toBe(0);
+		expect(keys.pressed.size).toBe(1);
 		shortcutSystem(engine.world);
-		expect(undo).toHaveBeenCalledTimes(2);
-		expect(redo).toHaveBeenCalledTimes(2);
+		expect(undo).toHaveBeenCalledOnce();
+		expect(redo).not.toHaveBeenCalled();
 		expect(document.execCommand).not.toHaveBeenCalled();
+
+		keys.pressed.clear();
+		keys.held.add('shift');
+		expect(press('z', { shiftKey: true })).toBe(false);
+		expect(keys.pressed.size).toBe(1);
+		shortcutSystem(engine.world);
+		expect(redo).toHaveBeenCalledOnce();
 
 		const text = new HTMLTextAreaElement();
 		document.activeElement = text;
+		// Editable targets bypass the engine keydown handler and leave the event
+		// available for the native text control.
 		expect(press('z', {}, text)).toBe(true);
-		menu('undo');
-		expect(document.execCommand).toHaveBeenCalledExactlyOnceWith('undo');
-		document.activeElement = null;
-
-		await withLegacyProjectTransition(async () => {
-			expect(press('z')).toBe(false);
-			menu('redo');
-		});
-		expect(undo).toHaveBeenCalledTimes(2);
-		expect(redo).toHaveBeenCalledTimes(2);
-		expect(document.execCommand).toHaveBeenCalledOnce();
+		expect(keys.pressed.size).toBe(1);
+		expect(undo).toHaveBeenCalledOnce();
+		expect(redo).toHaveBeenCalledOnce();
+		expect(document.execCommand).not.toHaveBeenCalled();
 	} finally {
 		engine.dispose();
 	}
 	expect(press('z')).toBe(true);
-	menu('redo');
-	expect(document.execCommand).toHaveBeenLastCalledWith('redo');
-	expect(redo).toHaveBeenCalledTimes(2);
+	expect(undo).toHaveBeenCalledOnce();
+	expect(redo).toHaveBeenCalledOnce();
 });
 
 it('sets, reads, and validates CompositionDefinition on Engine', async () => {

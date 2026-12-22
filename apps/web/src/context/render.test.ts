@@ -16,6 +16,7 @@ vi.mock("@orbital/encoder", () => ({ createEncoder: vi.fn() }));
 vi.mock("@orbital/runtime", () => ({ Computed: {}, FrameRate: {}, Workarea: {} }));
 vi.mock("@/engine/capture", () => ({ createCapture: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.stubGlobal("APP_VERSION", "test");
 
 it("cancels while capture is pending and releases the renderer for the next export", async () => {
   const pending = Promise.withResolvers<Capture>();

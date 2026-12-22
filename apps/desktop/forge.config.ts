@@ -14,25 +14,30 @@ import { dirname, join } from 'node:path';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import type { MakerSquirrelConfig } from '@electron-forge/maker-squirrel';
 
-const { version } = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8'));
+const { version: packageVersion } = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8'));
+const channel = process.env.ORBITAL_CHANNEL === 'stable' ? 'stable' : 'beta';
+const version = process.env.ORBITAL_VERSION ?? (channel === 'stable' ? packageVersion.replace(/-.+$/, '') : packageVersion);
+const productName = channel === 'stable' ? 'Orbital Studio' : 'Orbital Studio Beta';
+const bundleId = channel === 'stable' ? 'studio.diffusion.editor' : 'studio.diffusion.editor.beta';
+const iconBase = channel === 'stable' ? './assets/icon' : './assets/icon-beta';
 
 
 const sign = windowsSign();
 
 const config: ForgeConfig = {
   packagerConfig: {
-    name: 'Orbital Studio',
-    appBundleId: 'studio.diffusion.editor',
+    name: productName,
+    appBundleId: bundleId,
     appCategoryType: 'public.app-category.video',
     appVersion: version,
-    icon: './assets/icon',
+    icon: iconBase,
     win32metadata: {
       CompanyName: 'Orbital Studio',
-      ProductName: 'Orbital Studio',
-      FileDescription: 'Orbital Studio',
+      ProductName: productName,
+      FileDescription: productName,
       'application-manifest': join(__dirname, 'assets', 'app.manifest'),
     },
-    protocols: [{ name: 'Orbital Studio', schemes: ['diffusion'] }],
+    protocols: [{ name: productName, schemes: [channel === 'stable' ? 'diffusion' : 'diffusion-beta'] }],
     prune: false,
     ignore: (path) =>
       path !== '' &&
@@ -44,7 +49,9 @@ const config: ForgeConfig = {
     // Staged by scripts/stage-{cli,runtime,docs}.mjs; end up at
     // Contents/Resources/{cli,runtime,docs}.
     // The Apple AI helper is built only on macOS (scripts/build-apple-ai.mjs).
-    extraResource: ['./cli', './runtime', './docs', ...(process.platform === 'darwin' ? ['./dist/apple-ai'] : [])],
+    // The ASR helper is resolved from `process.resourcesPath/tools/asr` by the
+    // main process, so preserve the tools parent and its dylib runtime folder.
+    extraResource: ['./cli', './runtime', './docs', ...(process.platform === 'darwin' ? ['./dist/apple-ai'] : []), ...(existsSync('./dist/tools') ? ['./dist/tools'] : [])],
     osxSign: process.env.SKIP_SIGN ? undefined : {},
     osxNotarize:
       process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID
@@ -59,19 +66,19 @@ const config: ForgeConfig = {
   makers: [
     new MakerZIP({}, ['darwin']),
     new MakerSquirrel({
-      name: 'OrbitalStudio',
+      name: channel === 'stable' ? 'OrbitalStudio' : 'OrbitalStudioBeta',
       authors: 'Orbital Studio',
       description: 'The professional video editor built for agents',
-      exe: 'Orbital Studio.exe',
-      setupExe: `Orbital-Studio-${process.arch}-Setup.exe`,
-      setupIcon: './assets/icon.ico',
+      exe: `${productName}.exe`,
+      setupExe: `${productName.replaceAll(' ', '-')}-${process.arch}-Setup.exe`,
+      setupIcon: channel === 'stable' ? './assets/icon.ico' : './assets/icon-beta.ico',
       loadingGif: './assets/install-spinner.gif',
       noMsi: true,
       windowsSign: sign,
     }),
     new MakerDMG({
-      name: `Orbital-Studio-${process.arch}`,
-      icon: './assets/icon.icns',
+      name: `${productName.replaceAll(' ', '-')}-${process.arch}`,
+      icon: channel === 'stable' ? './assets/icon.icns' : './assets/icon-beta.icns',
       // Dark, on-brand window; @2x sibling is picked up automatically for retina.
       background: './assets/dmg-background.png',
       iconSize: 120,

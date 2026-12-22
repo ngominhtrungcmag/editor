@@ -45,6 +45,11 @@ export class FrameCache {
     this.tiles = [];
   }
 
+  /** Pixel count of the backing atlas, used by the shared media budget. */
+  public get allocatedPixels() {
+    return this.atlas.width * this.atlas.height;
+  }
+
   private resizeCaches(frame: Frame) {
     const rotation = this.rotation;
     const [width, height] = getDisplaySize(frame);
@@ -105,10 +110,26 @@ export class FrameCache {
     ctx.drawImage(frame, -displayWidth / 2, -displayHeight / 2, displayWidth, displayHeight);
   }
 
-  private evictTiles() {
-    if (this.tiles.length < this.config.count) return;
+  private evictTiles(nextFrameIndex: number) {
+    if (this.tiles.length >= this.config.count) {
+      this.tiles = this.tiles.filter(t => t.frameIndex >= this.leftFrameIndex && t.frameIndex <= this.rightFrameIndex);
+    }
 
-    this.tiles = this.tiles.filter(t => t.frameIndex >= this.leftFrameIndex && t.frameIndex <= this.rightFrameIndex);
+    // A full cache can still be entirely inside the active window. Keep the
+    // nearest frames and free one tile before inserting, otherwise insertTile
+    // would allocate a tile index outside the atlas backing store.
+    if (this.tiles.length >= this.config.count) {
+      let farthest = 0;
+      let distance = -1;
+      for (let i = 0; i < this.tiles.length; i++) {
+        const candidateDistance = Math.abs(this.tiles[i].frameIndex - nextFrameIndex);
+        if (candidateDistance > distance) {
+          distance = candidateDistance;
+          farthest = i;
+        }
+      }
+      this.tiles.splice(farthest, 1);
+    }
   }
 
   private insertTile(frameIndex: number) {
@@ -154,7 +175,7 @@ export class FrameCache {
   public insert(frame: VideoFrame | ImageBitmap, index: number) {
     if (this.has(index)) return;
 
-    this.evictTiles();
+    this.evictTiles(index);
     this.resizeCaches(frame);
     this.drawRotated(frame);
     this.insertTile(index);

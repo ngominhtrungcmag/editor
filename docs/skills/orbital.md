@@ -27,8 +27,8 @@ Run all CLI commands with `--json` so output is terminal-independent plain JSON:
 1. `orbital open [projectDir] --background --json` — launch or attach to Orbital and open the project folder.
 2. `orbital context --json` — inspect active project, entry source, assets, `FRAME.md`, and revision.
 3. `orbital check <sceneId> --json [--timeout <ms>]` — run preflight diagnostics on composition contract, assets, fonts, and readiness.
-4. `orbital capture <sceneId> -t <times...> --json [--timeout <ms>]` — capture deterministic PNG frames / contact sheets with SHA-256 hashes.
-5. `orbital render <sceneId> [output] --json [--props <file>] [--timeout <ms>]` — encode final video/audio and emit `RenderManifest` v1 (only when requested).
+4. `orbital capture <sceneId> -t <times...> --resolution 360|540|720|1080 --json [--timeout <ms>]` — capture deterministic PNG frames / contact sheets with SHA-256 hashes.
+5. `orbital render <sceneId> [output] --preset preview|draft|final --start-frame <n> --end-frame <n> --json [--props <file>] [--timeout <ms>]` — use a fast review render, a short range render, or encode final video/audio (only when requested).
 6. `orbital history --dir <projectDir> --limit <n> --json` — inspect project or git revision history.
 
 CLI exit codes:
@@ -80,3 +80,11 @@ Every CLI invocation returns `CliEnvelope` v1 (`schemaVersion: 1`), and the full
 
 - Before running final `orbital render` / overwriting an existing output video when the user only asked for an edit or preview.
 - Before running cloud or paid generation tools (`generate` without `--provider` local BYOK) or modifying files outside the project folder.
+
+## Fast production path
+
+For agent-driven iteration, use `check -> capture --resolution 360 -> inspect` first. Use `render --preset preview` only when a short encoded video is needed. Use `render --preset draft` after timing and audio changes are stable. Run the default render or `--preset final` once for the deliverable.
+
+For a single beat, add `--start-frame` and `--end-frame` rather than encoding the entire scene. Keep the range half-open and within the workarea.
+
+Keep batch work bounded. Capture representative frames instead of every frame, render one scene at a time, and record the selected preset and resolution in the agent handoff. The final render remains the quality authority.

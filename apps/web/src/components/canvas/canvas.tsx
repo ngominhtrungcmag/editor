@@ -45,10 +45,14 @@ export function Canvas() {
    * reads where the canvas was; the effect runs after, and reads where it is
    * now. The grid snaps rather than animates, so the new place is final.
    */
-  let before!: DOMRect;
+  // The first layout toggle can run before the deferred measurement has been
+  // established. Keep the camera adjustment optional in that case so hiding
+  // the editor chrome cannot throw and take down the renderer.
+  let before: DOMRect | undefined;
   createComputed(on(uiVisible, () => (before = container.getBoundingClientRect()), { defer: true }));
   createEffect(on(uiVisible, () => {
     const after = container.getBoundingClientRect();
+    if (!before) return;
     const dx = after.left - before.left;
     const dy = after.top - before.top;
     if (dx || dy) panBy(world, dx, dy);

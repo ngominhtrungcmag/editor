@@ -3,14 +3,18 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-  AdjustmentLayer, Audio, Cache, Caption, Composition, Computed, Fonts, FrameRate,
-  Geometry, Group, Hidden, Opacity, PaintType, Scene, Sequential, Source,
-  SourceError, Workarea, collectWorldReadinessDiagnostics, framesToSeconds,
-  getIntrinsicPaint, getParentEntity, isClipPath, isMaskContainer, isText,
+  AdjustmentLayer, Audio, CAPTION_PRESET_STYLES, CLASSIC_PRESET_WIDTH, Cache,
+  Caption, CaptionDecoderHandle, CaptionType, Chars, Composition, Computed, Fonts,
+  FrameRate, Geometry, Group, Hidden, Opacity, PaintType, Scene, Sequential,
+  Source, SourceError, TextStyle, Workarea, collectWorldReadinessDiagnostics,
+  createTranscriptModel, framesToSeconds, getIntrinsicPaint, getParentEntity,
+  isClipPath, isMaskContainer, isText, runCaptionAndFontPreflight,
+  runCompositionPreflight,
 } from "@orbital/runtime";
 
 import { resolveNode } from "../lib/nodes";
 
+import type { CaptionCue, PreflightReport } from "@orbital/runtime";
 import type { CheckIssue } from "@orbital/dapi";
 import type { Entity } from "koota";
 import type { ToolHandler } from "../handler";
@@ -53,6 +57,7 @@ type WalkState = {
   depth: number;
   issues: CheckIssue[];
   coverage: Interval[];
+  captionNodes: Entity[];
   /** Frames→seconds on the checked node's own clock (capture --time's). */
   rel: (frames: number) => number;
 };
@@ -69,6 +74,8 @@ function visit(entity: Entity, window: Interval | null, depth: number, state: Wa
   const kind = kindOf(entity);
   state.byKind[kind] = (state.byKind[kind] ?? 0) + 1;
   if (depth > state.depth) state.depth = depth;
+
+  if (entity.has(Caption)) state.captionNodes.push(entity);
 
   const stamp = entity.get(Source)?.value;
   const failure = entity.get(SourceError);
@@ -158,8 +165,27 @@ function findGaps(window: Interval, coverage: Interval[]): Interval[] {
   return gaps.filter((gap) => gap.end - gap.start >= 1);
 }
 
+function buildCaptionCues(entity: Entity): CaptionCue[] {
+  const decoder = entity.get(CaptionDecoderHandle);
+  if (decoder && decoder.groups.length > 0) {
+    return decoder.groups.map((group, index) => ({
+      id: `cue-${index + 1}`,
+      startMs: Math.round((group[0]?.start ?? 0) * 1000),
+      endMs: Math.round((group.at(-1)?.end ?? 0) * 1000),
+      text: group.map((word) => word.text).join(" "),
+    }));
+  }
+
+  const chars = entity.get(Chars)?.value;
+  if (chars && chars.length > 0) {
+    return [{ id: "cue-1", startMs: 0, endMs: 1000, text: chars }];
+  }
+
+  return [];
+}
+
 export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
-  const { world } = ctx.requireSession();
+  const { world, engine } = ctx.requireSession();
   const target = resolveNode(world, id);
   const fps = world.get(FrameRate)?.value ?? 30;
 
@@ -177,7 +203,7 @@ export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
   }
 
   const rel = (frames: number) => Math.round(framesToSeconds(frames - computed.start, fps) * 1000) / 1000;
-  const state: WalkState = { nodes: 0, byKind: {}, depth: 0, issues: [], coverage: [], rel };
+  const state: WalkState = { nodes: 0, byKind: {}, depth: 0, issues: [], coverage: [], captionNodes: [], rel };
   visit(target, window, 0, state);
 
   const issues: CheckIssue[] = [];
@@ -208,13 +234,19 @@ export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
   }
   issues.push(...state.issues);
 
-  const readiness = collectWorldReadinessDiagnostics(world);
+  const preflight: PreflightReport | null =
+    engine?.player && (world.get(Composition) || engine.player.getState().composition)
+      ? runCompositionPreflight(engine.player, world)
+      : null;
+  const readiness = preflight ? preflight.diagnostics : collectWorldReadinessDiagnostics(world);
   const seenSourceErrors = new Set(
     state.issues
       .filter((issue) => issue.code === "source-error" && issue.node)
       .map((issue) => issue.node!),
   );
+  const seenReadinessMessages = new Set<string>();
   for (const item of readiness.items) {
+    seenReadinessMessages.add(item.message);
     if (item.status === "failed" && !item.barrier && item.node && seenSourceErrors.has(item.node)) {
       continue;
     }
@@ -231,20 +263,55 @@ export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
     });
   }
 
-  const boundComposition = world.get(Composition);
-  if (boundComposition?.fonts?.length) {
-    const registeredFamilies = new Set(
-      (world.get(Fonts)?.list ?? []).map((font) => font.family.trim().toLowerCase()),
-    );
-    for (const font of boundComposition.fonts) {
-      if (font.required === false) continue;
-      if (!registeredFamilies.has(font.family.trim().toLowerCase())) {
+  if (preflight) {
+    for (const item of preflight.issues) {
+      if (seenReadinessMessages.has(item.message)) continue;
+      const tags = [
+        `preflight=${item.code}`,
+        ...(item.font ? [`font="${item.font}"`] : []),
+        ...(item.asset ? [`asset="${item.asset}"`] : []),
+        ...(item.barrier ? [`barrier="${item.barrier}"`] : []),
+      ].join(" ");
+      issues.push({
+        code: "source-error",
+        severity: item.severity,
+        message: `[${tags}] ${item.message} — ${item.remediation}`,
+      });
+    }
+  }
+
+  if (state.captionNodes.length > 0) {
+    const loadedFontFamilies = (world.get(Fonts)?.list ?? []).map((font) => font.family);
+    for (const captionNode of state.captionNodes) {
+      const stamp = captionNode.get(Source)?.value;
+      const captionType = captionNode.get(Caption)?.type ?? CaptionType.CLASSIC;
+      const presetStyle = CAPTION_PRESET_STYLES[captionType];
+      const textStyle = captionNode.get(TextStyle);
+      const fontFamily = textStyle?.fontFamily ?? presetStyle?.fontFamily;
+      const fontSizePx = textStyle?.fontSize ?? presetStyle?.fontSize ?? 48;
+      const computedWidth = captionNode.get(Computed)?.width;
+      const maxWidthPx = computedWidth && computedWidth > 0 ? computedWidth : CLASSIC_PRESET_WIDTH;
+      const transcript = createTranscriptModel(buildCaptionCues(captionNode));
+
+      const captionPreflight = runCaptionAndFontPreflight({
+        transcript,
+        requiredFonts: fontFamily ? [{ family: fontFamily, required: true }] : [],
+        loadedFontFamilies,
+        maxWidthPx,
+        fontSizePx,
+      });
+
+      for (const issue of captionPreflight.issues) {
+        const tags = [
+          `preflight=${issue.code}`,
+          ...(issue.fontFamily ? [`font="${issue.fontFamily}"`] : []),
+          ...(issue.cueId ? [`cue="${issue.cueId}"`] : []),
+        ].join(" ");
         issues.push({
           code: "source-error",
-          severity: "error",
-          message:
-            `[status=missing font="${font.family}"] Required font "${font.family}" is not registered in the world — ` +
-            "Ensure the required font family is installed or registered in the project before rendering.",
+          severity: issue.severity,
+          ...(stamp ? { node: stamp } : {}),
+          message: `[${tags}] ${issue.message} — ${issue.remediation}`,
         });
       }
     }

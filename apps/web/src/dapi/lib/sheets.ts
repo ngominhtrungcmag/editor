@@ -2,10 +2,24 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { composeSheet, planSheet, planSheetSizes, sheetTimecode } from "@orbital/encoder";
-
 import type { SheetPlan } from "@orbital/encoder";
 import type { TimecodedImage } from "@orbital/dapi";
+
+type SheetEncoder = Pick<
+  typeof import("@orbital/encoder"),
+  "composeSheet" | "planSheet" | "planSheetSizes" | "sheetTimecode"
+>;
+
+let sheetEncoderPromise: Promise<SheetEncoder> | undefined;
+
+function loadSheetEncoder(): Promise<SheetEncoder> {
+  return sheetEncoderPromise ??= import("@orbital/encoder").then(({ composeSheet, planSheet, planSheetSizes, sheetTimecode }) => ({
+    composeSheet,
+    planSheet,
+    planSheetSizes,
+    sheetTimecode,
+  }));
+}
 
 export type SheetFrame = {
   /** Where the frame sits, in the caller's clock; orders cells within a sheet's label. */
@@ -35,11 +49,13 @@ export class SheetCollector {
   private readonly missing: number[];
   private readonly frames: Array<SheetFrame | undefined>;
   private readonly sheets: Array<TimecodedImage | undefined>;
+  private readonly encoder: SheetEncoder;
 
-  constructor(total: number, source: { width: number; height: number }, perSheet?: number) {
-    const sizes = planSheetSizes(total, perSheet);
+  private constructor(total: number, source: { width: number; height: number }, perSheet: number | undefined, encoder: SheetEncoder) {
+    this.encoder = encoder;
+    const sizes = encoder.planSheetSizes(total, perSheet);
     this.sizes = sizes;
-    this.plans = sizes.map((size) => planSheet(size, source));
+    this.plans = sizes.map((size) => encoder.planSheet(size, source));
     this.cellWidth = Math.max(...this.plans.map((plan) => plan.cellWidth));
     this.cellHeight = Math.max(...this.plans.map((plan) => plan.cellHeight));
     for (const [sheet, size] of sizes.entries()) {
@@ -49,6 +65,11 @@ export class SheetCollector {
     this.missing = [...sizes];
     this.frames = new Array(total);
     this.sheets = new Array(sizes.length).fill(undefined);
+  }
+
+  /** Loads the optional contact-sheet encoder only when a sheet is requested. */
+  static async create(total: number, source: { width: number; height: number }, perSheet?: number): Promise<SheetCollector> {
+    return new SheetCollector(total, source, perSheet, await loadSheetEncoder());
   }
 
   /**
@@ -66,8 +87,8 @@ export class SheetCollector {
     const cells = this.frames.slice(from, to).filter((f): f is SheetFrame => f !== undefined);
     try {
       this.sheets[sheet] = {
-        timecode: sheetTimecode(cells),
-        png: await composeSheet(
+        timecode: this.encoder.sheetTimecode(cells),
+        png: await this.encoder.composeSheet(
           cells.map((cell) => ({ image: cell.image, label: cell.timecode })),
           this.plans[sheet]!,
         ),

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { app, BrowserWindow, nativeImage, session, shell } from "electron";
+import { app, BrowserWindow, nativeImage, net, safeStorage, session, shell } from "electron";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync } from "node:fs";
@@ -21,10 +21,14 @@ import { setupAppMenu } from "./menu";
 import { clipboardPaths } from "./clipboard";
 import { credentialVault } from "./credentials";
 import { registerCredentialIpc } from "./credentials/ipc";
+import { OAuthTokenVault } from "./credentials/oauth-vault";
+import { createOfflineSyncQueue } from "./sync/offline-queue";
+import { registerSyncAndAuthIpc } from "./sync/ipc";
 import { AiSourceStore, registerAiSourceIpc } from "./ai-source";
 import { createByokGateway } from "./ai-providers";
 import { FalRecovery } from "./ai-providers/fal-recovery";
 import { AppleAi, registerAppleAiIpc } from "./apple-ai";
+import { LocalSpeechService, registerLocalAsrIpc } from "./local-asr";
 import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { AppTray } from "./tray";
@@ -65,11 +69,11 @@ import {
 import type { DeepLinkChannel } from "./main-channels";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
+import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 
 const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
 const WINDOW_IDLE_MS = 10 * 60 * 1000;
-const AUTH_PROTOCOL = "diffusion";
 const MACOS_CORNER_RADIUS = 18;
 const MACOS_BACKDROP = { blur: 80, red: 0.07, green: 0.07, blue: 0.07, alpha: 0.9 };
 // Window Controls Overlay on Windows: as tall as the renderer's `h-10` drag
@@ -87,10 +91,15 @@ const WINDOWS_OVERLAY_COLORS = {
 // checks for updates on a launch that is about to end.
 const squirrelLaunch = handleSquirrelEvent();
 
-app.setName("Orbital Studio");
-// Keep the existing profile path so rebranding preserves local data. Tests and
-// packaged smoke runs may override it to avoid colliding with an installed app.
-const userData = process.env.ORBITAL_USER_DATA_DIR ?? join(app.getPath("appData"), "Diffusion Studio");
+const channel = channelFromVersion(app.getVersion());
+const isBeta = channel === "beta";
+const AUTH_PROTOCOL = protocolForChannel(channel);
+const productName = isBeta ? "Orbital Studio Beta" : "Orbital Studio";
+app.setName(productName);
+// Stable and beta must never share credentials, settings, updater state, or
+// project indexes. Tests and packaged smoke runs may still override this path.
+const defaultUserDataName = isBeta ? "Orbital Studio Beta" : "Orbital Studio";
+const userData = process.env.ORBITAL_USER_DATA_DIR ?? join(app.getPath("appData"), defaultUserDataName);
 mkdirSync(userData, { recursive: true });
 app.setPath("userData", userData);
 app.commandLine.appendSwitch("enable-blink-features", "CanvasDrawElement");
@@ -191,6 +200,15 @@ function docsDir(): string | null {
 // files are imported by the renderer, into the project the job was bound to.
 const appleAi = new AppleAi({ helper: app.isPackaged ? join(process.resourcesPath, "apple-ai") : join(app.getAppPath(), "dist", "apple-ai") });
 const appleEnabled = async () => (await credentialVault().getCredential("apple", "desktop")) !== null;
+const localAsr = new LocalSpeechService({
+  helper: process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
+    ? join(process.resourcesPath, "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")
+    : join(app.getAppPath(), "dist", "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")),
+  model: process.env.ORBITAL_ASR_MODEL ?? join(app.getPath("userData"), "models", "whisper", "ggml-base.bin"),
+  device: process.env.ORBITAL_ASR_DEVICE === "metal" || process.env.ORBITAL_ASR_DEVICE === "vulkan" || process.env.ORBITAL_ASR_DEVICE === "cpu"
+    ? process.env.ORBITAL_ASR_DEVICE
+    : "unknown",
+});
 const byok = createByokGateway({
   importOutputs: (request) => dapi.callRenderer("byok_import", request) as Promise<ByokImportedFile[]>,
   recovery: new FalRecovery(join(app.getPath("userData"), "fal-recovery")),
@@ -203,6 +221,7 @@ const aiSource = new AiSourceStore(join(app.getPath("userData"), "ai-source.json
 
 const dapi = new DapiServer({
   version: app.getVersion(),
+  mcpPort: mcpPortForChannel(channel),
   logs: () => logBuffer,
   docsDir: docsDir(),
   window: {
@@ -246,7 +265,7 @@ function isHiddenLaunch(argv: string[]): boolean {
   return argv.includes("--hidden");
 }
 
-// diffusion://auth/callback → auth, diffusion://checkout/callback → checkout.
+// The channel-specific protocol's auth and checkout hosts route separately.
 function deepLinkChannel(url: string): DeepLinkChannel | null {
   let host: string;
   try {
@@ -448,7 +467,23 @@ if (squirrelLaunch) {
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
   registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => mainWindow ?? null, appUrl);
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
+  registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
+  const oauthVault = new OAuthTokenVault(join(app.getPath("userData"), "oauth-session.json"), safeStorage);
+  const syncQueue = createOfflineSyncQueue({
+    isOnline: () => net.isOnline(),
+    transport: async () => ({
+      ok: false,
+      kind: "transient",
+      message: "Cloud sync transport is not configured",
+    }),
+  });
+  registerSyncAndAuthIpc(mainBridge, {
+    oauthVault,
+    syncQueue,
+    getContents: trustedContents,
+    appUrl,
+  });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, () => pickFolder(mainWindow));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir }) => getProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }) => initProject(mainWindow, dir));
@@ -564,7 +599,12 @@ if (squirrelLaunch) {
       if (!devIcon.isEmpty()) app.dock?.setIcon(devIcon);
     }
 
-    setupAppMenu();
+    setupAppMenu(() => {
+      void windows.show().then(() => {
+        const window = windows.current();
+        if (window) mainBridge.emit(window, MAIN_CHANNELS.APP_SETTINGS, undefined);
+      });
+    });
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(true));
     session.defaultSession.setPermissionCheckHandler(() => true);
     session.defaultSession.setDevicePermissionHandler(() => true);

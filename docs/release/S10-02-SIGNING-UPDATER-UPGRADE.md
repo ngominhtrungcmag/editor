@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-20
 - **OS / Arch**: `darwin` / `arm64`
-- **Package Version**: `@orbital/desktop@0.216.1-beta.2`
+- **Package Version**: `@orbital/desktop@0.216.1-beta.5`
 
 ## 1. Signing & Notarization Audit
 
@@ -24,7 +24,7 @@
   - `app.setPath("userData", join(app.getPath("appData"), "Diffusion Studio"))` preserves existing user profiles across the `Diffusion Studio` -> `Orbital Studio` rebrand.
 - **Updater / Squirrel Tests**:
   - `npm --prefix apps/desktop exec -- vitest run src/squirrel.test.ts src/upgrade-profile.test.ts` — **PASS** (`squirrel.test.ts`: `3/3` tests).
-  - **Live GitHub Releases feed**: `HOLD` until a signed release artifact is published to GitHub Releases.
+  - **Live GitHub Releases feed**: `HOLD` (`BLOCKED`) until a signed release artifact is published to GitHub Releases (clean-profile launch of `0.216.1-beta.5` queried `https://update.electronjs.org/ngominhtrungcmag/editor/darwin-arm64/0.216.1-beta.5` and returned `SQRLUpdaterErrorDomain` code `5` as expected without a published release).
 
 ## 3. Clean-Profile & Upgrade Tests
 

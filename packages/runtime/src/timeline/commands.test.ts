@@ -365,4 +365,87 @@ describe('Timeline command API and undo/redo (S5-02)', () => {
     expect(manager.undo().ok).toBe(false);
     expect(manager.getState().tracks.map((t) => t.id)).toEqual(['t1']);
   });
+
+  it('creates, updates, moves, and removes named timing events with transcript anchors', () => {
+    const manager = createTimelineCommandManager(createTimelineState({ durationInFrames: 30 }));
+
+    const added = manager.execute({
+      type: 'add-event',
+      event: {
+        id: 'hook',
+        frame: 30,
+        label: 'Hook',
+        kind: 'event',
+        source: 'transcript',
+        durationInFrames: 15,
+        anchor: { cueId: 'cue-2', wordIndex: 4 },
+      },
+    }, 'agent');
+    expect(added.ok).toBe(true);
+    if (added.ok) {
+      expect(added.state.markers[0]).toMatchObject({
+        id: 'hook',
+        kind: 'event',
+        source: 'transcript',
+        anchor: { cueId: 'cue-2', wordIndex: 4 },
+      });
+      expect(added.state.durationInFrames).toBe(45);
+    }
+
+    const updated = manager.execute({
+      type: 'update-marker',
+      markerId: 'hook',
+      patch: { label: 'Reveal', anchor: { cueId: 'cue-3' } },
+    });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) expect(updated.state.markers[0]).toMatchObject({ label: 'Reveal', anchor: { cueId: 'cue-3' } });
+
+    const moved = manager.execute({ type: 'move-marker', markerId: 'hook', frame: 60 });
+    expect(moved.ok).toBe(true);
+    if (moved.ok) {
+      expect(moved.state.markers[0]?.frame).toBe(60);
+      expect(moved.state.durationInFrames).toBe(75);
+    }
+
+    const removed = manager.execute({ type: 'remove-marker', markerId: 'hook' });
+    expect(removed.ok).toBe(true);
+    if (removed.ok) expect(removed.state.markers).toEqual([]);
+  });
+
+  it('rejects invalid named events without mutating state', () => {
+    const manager = createTimelineCommandManager(createTimelineState());
+    const result = manager.execute({
+      type: 'add-event',
+      event: { id: 'bad', frame: -1, label: '', kind: 'event', anchor: { wordIndex: -1 } },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('INVALID_MARKER');
+    expect(manager.getRevision()).toBe(0);
+    expect(manager.getState().markers).toEqual([]);
+  });
+});
+
+it('does not create revisions or history entries for repeated timeline values', () => {
+  const manager = createTimelineCommandManager(createTimelineState({
+    tracks: [{ id: 'track', name: 'Track', kind: 'video', order: 0 }],
+    items: [{
+      id: 'clip', trackId: 'track', type: 'video', name: 'Clip',
+      timing: { startFrame: 10, durationInFrames: 20 },
+    }],
+    selection: { itemIds: ['clip'], trackIds: ['track'], markerIds: [] },
+  }));
+
+  const initialRevision = manager.getRevision();
+  const moved = manager.execute({ type: 'move-item', itemId: 'clip', trackId: 'track', startFrame: 10 });
+  expect(moved.ok).toBe(true);
+  expect(manager.getRevision()).toBe(initialRevision);
+  expect(manager.canUndo()).toBe(false);
+
+  const selected = manager.execute({
+    type: 'set-selection',
+    selection: { itemIds: ['clip'], trackIds: ['track'], markerIds: [] },
+  });
+  expect(selected.ok).toBe(true);
+  expect(manager.getRevision()).toBe(initialRevision);
+  expect(manager.canUndo()).toBe(false);
 });

@@ -29,7 +29,7 @@ import { clamp } from '../math/common';
 import { getTransitionWindow } from '../utils/transition';
 import {
 	resolveAudioDecoder, resolveCaptionDecoder, resolveImageDecoder,
-	resolveShaderHost, resolveVideoDecoder,
+	resolveShaderHost, resolveVideoDecoder, constrainPreviewSize,
 } from '../media';
 import { whenHtmlReady } from '../media/html';
 import { AudioBus } from '../media/audio-bus';
@@ -138,17 +138,16 @@ function forwardVideoDecoder(world: World, scene: Entity, entity: Entity, fill: 
 	const end = computed.end[eid]!;
 	const hasCache = world.get(Mode)?.value === 'realtime';
 	const warmupDecoder = globalFrame >= start - WARMUP_FRAMES && globalFrame < end + WARMUP_FRAMES && hasCache;
+	if (computed.visibility[eid] !== 1 && !warmupDecoder) return;
 
 	const source = getSourceWindow(entity);
 
 	const decoder = resolveVideoDecoder(world, fill);
 	if (!decoder) return;
 
-	if (computed.visibility[eid] === 1 || warmupDecoder) {
-		const seekFrame = clamp(localFrame, source.in, source.out);
-		const seekPromise = decoder.seekTo(seekFrame, fps);
-		framePromises(world)?.push(seekPromise ?? null);
-	}
+	const seekFrame = clamp(localFrame, source.in, source.out);
+	const seekPromise = decoder.seekTo(seekFrame, fps);
+	framePromises(world)?.push(seekPromise ?? null);
 }
 
 function forwardCaptionDecoder(world: World, _scene: Entity, entity: Entity): void {
@@ -240,8 +239,14 @@ function forwardHtmlHost(world: World, scene: Entity, entity: Entity, fill: Enti
 	framePromises(world)?.push(whenHtmlReady(root, computed.localTimeInSeconds[scene.id()] ?? 0));
 }
 
-function forwardImageDecoder(world: World, _scene: Entity, _entity: Entity, fill: Entity): void {
-	const resolvedDecoder = resolveImageDecoder(world, fill);
+function forwardImageDecoder(world: World, _scene: Entity, entity: Entity, fill: Entity): void {
+	const computed = store(world, Computed);
+	const width = computed.width[entity.id()];
+	const height = computed.height[entity.id()];
+	const size = world.get(Mode)?.value === 'realtime'
+		? constrainPreviewSize(width, height)
+		: { width, height };
+	const resolvedDecoder = resolveImageDecoder(world, fill, size.width, size.height);
 	if (!resolvedDecoder) return;
 
 	const { decoder, initPromise } = resolvedDecoder;

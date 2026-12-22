@@ -2,9 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The app-wide AI source: Diffusion Studio Cloud or the user's own keys. A
-// billing boundary, so it lives in main, apart from the credential vault:
-// saved keys never change it.
+// The app-wide AI source is the billing choice between Diffusion Studio Cloud
+// and the user's own keys. Local speech is an independent capability toggle.
 
 import { readFileSync } from "node:fs";
 import { writeFileAtomic } from "./atomic";
@@ -18,28 +17,51 @@ import type { mainBridge } from "./main-manager";
 export const BYOK_REFUSES_CLOUD =
   "AI source is BYOK (your own keys), so Diffusion Studio Cloud is off. Use --provider <id>, or switch to Cloud in Settings > AI source.";
 export const CLOUD_REFUSES_BYOK = "AI source is Diffusion Studio Cloud. Switch to BYOK in Settings > AI source to use your own keys.";
+export const LOCAL_REFUSES_OTHER = "AI source is VoiceStudio local. Switch to BYOK or Cloud in Settings > AI source to use another provider.";
 
 export class AiSourceStore {
-  private value: AiSource;
+  private value: Exclude<AiSource, "voicestudio-local">;
+  private localSpeechEnabled: boolean;
   private readonly path: string;
 
   constructor(path: string) {
     this.path = path;
     try {
-      const saved = (JSON.parse(readFileSync(path, "utf8")) as { source?: unknown }).source;
-      this.value = saved === "byok" ? "byok" : "cloud";
+      const saved = JSON.parse(readFileSync(path, "utf8")) as { source?: unknown; localSpeechEnabled?: unknown };
+      this.value = saved.source === "byok" ? "byok" : "cloud";
+      // Migrate the previous radio-option representation to the independent toggle.
+      this.localSpeechEnabled = saved.localSpeechEnabled === true || saved.source === "voicestudio-local";
     } catch {
       this.value = "cloud"; // missing or corrupt: the default
+      this.localSpeechEnabled = false;
     }
   }
 
-  get(): AiSource {
+  get(): Exclude<AiSource, "voicestudio-local"> {
     return this.value;
   }
 
   async set(source: AiSource): Promise<void> {
-    await writeFileAtomic(this.path, JSON.stringify({ source }));
+    if (source === "voicestudio-local") {
+      this.localSpeechEnabled = true;
+      source = this.value;
+    }
+    if (source !== "cloud" && source !== "byok") throw new Error("Invalid AI source");
     this.value = source;
+    await this.persist();
+  }
+
+  getLocalSpeechEnabled(): boolean {
+    return this.localSpeechEnabled;
+  }
+
+  async setLocalSpeechEnabled(enabled: boolean): Promise<void> {
+    this.localSpeechEnabled = enabled;
+    await this.persist();
+  }
+
+  private async persist(): Promise<void> {
+    await writeFileAtomic(this.path, JSON.stringify({ source: this.value, localSpeechEnabled: this.localSpeechEnabled }));
   }
 }
 
@@ -68,5 +90,17 @@ export function registerAiSourceIpc(
     await store.set(source);
     bridge.emit(getWindow(), MAIN_CHANNELS.AI_SOURCE_CHANGED, source);
     return source;
+  });
+  bridge.handle(MAIN_CHANNELS.LOCAL_SPEECH_GET, (request, event) => {
+    authorize(event);
+    if (request !== undefined) throw new Error("Invalid local speech request");
+    return store.getLocalSpeechEnabled();
+  });
+  bridge.handle(MAIN_CHANNELS.LOCAL_SPEECH_SET, async (request, event) => {
+    authorize(event);
+    if (typeof request !== "boolean") throw new Error("Invalid local speech request");
+    await store.setLocalSpeechEnabled(request);
+    bridge.emit(getWindow(), MAIN_CHANNELS.LOCAL_SPEECH_CHANGED, request);
+    return request;
   });
 }

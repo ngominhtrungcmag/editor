@@ -39,6 +39,8 @@ import {
   currentModel,
   mergeAttachments,
   pickAttachments,
+  releaseAttachmentPreview,
+  releaseAttachmentPreviews,
   setStoredEffort,
   setStoredModel,
   startChat,
@@ -217,6 +219,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
       // On failure the text survives as the project's draft (see startChat).
       await start(project);
       setPrompt("");
+      releaseAttachmentPreviews(attachments());
       setAttachments([]);
       setTarget({ kind: "new" });
       refetchProjects();
@@ -231,8 +234,14 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
   };
 
   const removeAttachment = (key: string) => {
-    setAttachments((current) => current.filter((entry) => entry.key !== key));
+    setAttachments((current) => {
+      const removed = current.find((entry) => entry.key === key);
+      if (removed) releaseAttachmentPreview(removed);
+      return current.filter((entry) => entry.key !== key);
+    });
   };
+
+  onCleanup(() => releaseAttachmentPreviews(attachments()));
 
   // Enter sends, shift+enter breaks the line — and the dashboard's global
   // shortcuts have no business reading what is typed here.
@@ -402,7 +411,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
                 />
               </div>
 
-              <div class="flex min-h-4 items-center justify-between">
+              <div class="flex min-h-4 items-center justify-between gap-1">
                 <Button
                   variant="ghost"
                   size="icon-square"

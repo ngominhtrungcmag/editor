@@ -35,7 +35,7 @@ import { isLegacyDesktop } from "@/lib/desktop";
 import { projectRoute } from "@/hooks/use-project-route";
 import type { ProjectInfo } from "@/projects";
 
-import { attachmentFromPath, type Attachment } from "./attachments";
+import { attachmentFromPath, releaseAttachmentPreviews, type Attachment } from "./attachments";
 import { client, hasHost } from "./connection";
 import { atEffort, rememberEffort, withRememberedEffort, type EffortMemory } from "./effort";
 
@@ -301,11 +301,27 @@ export function setDraftText(key: string, text: string): void {
 }
 
 export function setDraftAttachments(key: string, attachments: Attachment[]): void {
+  const previous = draft(key).attachments;
   setState("drafts", key, { ...draft(key), attachments });
+  releaseUnretainedPreviews(previous);
 }
 
 export function clearDraft(key: string): void {
+  const previous = draft(key).attachments;
   setState("drafts", key, EMPTY_DRAFT);
+  releaseUnretainedPreviews(previous);
+}
+
+/** A preview can be carried to another draft key, so only revoke unreferenced URLs. */
+function releaseUnretainedPreviews(previous: Attachment[]): void {
+  if (previous.length === 0) return;
+  const retained = new Set<string>();
+  for (const entry of Object.values(state.drafts)) {
+    for (const attachment of entry.attachments) {
+      if (attachment.preview) retained.add(attachment.preview);
+    }
+  }
+  releaseAttachmentPreviews(previous.filter((attachment) => !attachment.preview || !retained.has(attachment.preview)));
 }
 
 // --- actions ------------------------------------------------------------
@@ -382,6 +398,7 @@ export async function deleteChat(projectId: string, chatId: string): Promise<voi
 
 export function forgetClearedChats(projectId: string, chatIds: string[]): void {
   const removed = new Set(chatIds);
+  const removedDraftAttachments = [...removed].flatMap((chatId) => draft(chatId).attachments);
   historyRefreshes.delete(projectId);
   batch(() => {
     setState("lists", projectId, (list) => (list ?? []).filter((entry) => !removed.has(entry.id)));
@@ -399,6 +416,7 @@ export function forgetClearedChats(projectId: string, chatIds: string[]): void {
     const active = root.active()[projectId];
     if (active && removed.has(active)) setActiveChat(projectId, activeChatId(projectId));
   });
+  releaseUnretainedPreviews(removedDraftAttachments);
 }
 
 /** The transcript to render for a chat; empty until its snapshot lands. */

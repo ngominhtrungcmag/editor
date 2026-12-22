@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { emptyTranscript, isPersistedEvent, reduce, reduceAll } from "../src/reduce";
+import { emptyTranscript, isPersistedEvent, ITEM_IMAGE_DATA_MAX, ITEM_TEXT_MAX, reduce, reduceAll } from "../src/reduce";
 import { titleFor } from "../src/protocol";
 
 import type { ChatEvent, Item } from "../src/protocol";
@@ -78,6 +78,20 @@ describe("reduce", () => {
     expect(isPersistedEvent({ type: "item.delta", itemId: "a", text: "x" })).toBe(false);
     expect(isPersistedEvent({ type: "item.started", item: user })).toBe(false);
     expect(isPersistedEvent({ type: "request.opened", request: { id: "q", type: "question", questions: [] } })).toBe(false);
+  });
+
+  it("bounds streamed text and aggregate tool images", () => {
+    const huge = "x".repeat(ITEM_TEXT_MAX + 100);
+    let state = reduce(emptyTranscript(), { type: "item.started", item: { id: "a", kind: "assistant", text: "" } });
+    state = reduce(state, { type: "item.delta", itemId: "a", text: huge });
+    expect(state.items[0]!.kind === "assistant" && state.items[0]!.text).toHaveLength(ITEM_TEXT_MAX);
+
+    const image = { mediaType: "image/png", data: "i".repeat(ITEM_IMAGE_DATA_MAX / 2) };
+    state = reduce(state, { type: "item.completed", item: { id: "t1", kind: "tool", name: "capture", title: "capture", images: [image, image], status: "done" } });
+    const second = { ...image, data: "j".repeat(ITEM_IMAGE_DATA_MAX / 2) };
+    state = reduce(state, { type: "item.completed", item: { id: "t2", kind: "tool", name: "capture", title: "capture", images: [second], status: "done" } });
+    const retained = state.items.flatMap((item) => item.kind === "tool" ? item.images ?? [] : []).reduce((sum, entry) => sum + entry.data.length, 0);
+    expect(retained).toBeLessThanOrEqual(ITEM_IMAGE_DATA_MAX);
   });
 });
 

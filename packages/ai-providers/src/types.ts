@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { CatalogModel, ProviderId, providerCatalog } from "./catalog.js";
+import type { AiJobMetadata } from "./source.js";
 
 type ModelOf<P extends ProviderId> = (typeof providerCatalog)[P]["models"][number]["id"];
 
@@ -42,7 +43,10 @@ export interface GeneratedMedia {
 }
 
 export type ProviderJob = ProviderJobRef &
-  ({ status: "queued" | "running" } | { status: "completed"; outputs: GeneratedMedia[] });
+  ({ status: "queued" | "running" } | { status: "completed"; outputs: GeneratedMedia[] }) & {
+    /** Optional redacted source metadata. Credentials never belong here. */
+    metadata?: AiJobMetadata;
+  };
 
 export type CancelResult = "cancelled" | "cancellation-requested" | "already-completed" | "unavailable";
 export type CredentialValidation = "valid" | "invalid" | "unavailable";

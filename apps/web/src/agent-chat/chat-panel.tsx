@@ -117,7 +117,10 @@ export function ChatPanel() {
     const { text, attachments } = current();
     if (!ref || (!text.trim() && attachments.length === 0)) return;
     const sendKey = key();
-    clearDraft(sendKey);
+    // Keep attachment previews alive until the request succeeds. A failed send
+    // restores the same draft objects so the user can retry without re-picking
+    // the files.
+    setDraftText(sendKey, "");
     setSendCount((count) => count + 1);
     send({
       projectId: project.id(),
@@ -126,6 +129,8 @@ export function ChatPanel() {
       text,
       attachments: attachmentPaths(attachments),
       model: ref,
+    }).then(() => {
+      setDraftAttachments(sendKey, []);
     }).catch((error: Error) => {
       // Nothing typed is lost: the draft comes back with the error.
       setDraftText(sendKey, text);

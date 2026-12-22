@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
@@ -13,10 +14,29 @@ const BatchJob = z
     output: z.string().trim().min(1, "output path is required"),
     propsFile: z.string().trim().min(1).optional(),
     props: z.unknown().optional(),
+    preset: z.enum(["preview", "draft", "final"]).optional(),
+    startFrame: z.number().int().min(0).optional(),
+    endFrame: z.number().int().min(1).optional(),
+    noAudio: z.boolean().optional(),
   })
   .superRefine((job, ctx) => {
     if (job.propsFile !== undefined && job.props !== undefined) {
-      ctx.addIssue({ code: "custom", message: "use either propsFile or props, not both", path: ["propsFile"] });
+      ctx.addIssue({
+        code: "custom",
+        message: "use either propsFile or props, not both",
+        path: ["propsFile"],
+      });
+    }
+    if (
+      job.startFrame !== undefined &&
+      job.endFrame !== undefined &&
+      job.endFrame <= job.startFrame
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "endFrame must be greater than startFrame",
+        path: ["endFrame"],
+      });
     }
   });
 
@@ -68,7 +88,10 @@ function existingDirectory(path: string, field: string): void {
 }
 
 /** Loads and resolves a batch manifest relative to the manifest file. */
-export function loadBatchManifest(filePath: string, cwd = process.cwd()): { file: string; manifest: BatchManifest } {
+export function loadBatchManifest(
+  filePath: string,
+  cwd = process.cwd(),
+): { file: string; manifest: BatchManifest } {
   const file = resolve(cwd, filePath);
   if (!existsSync(file)) {
     throw new CliInputError(
@@ -92,7 +115,9 @@ export function loadBatchManifest(filePath: string, cwd = process.cwd()): { file
   const jobs = parsed.data.jobs.map((job) => ({
     ...job,
     output: resolve(base, job.output),
-    ...(job.propsFile === undefined ? {} : { propsFile: resolve(base, job.propsFile) }),
+    ...(job.propsFile === undefined
+      ? {}
+      : { propsFile: resolve(base, job.propsFile) }),
   }));
   return { file, manifest: { project, jobs } };
 }
@@ -119,5 +144,27 @@ export function ensureBatchOutputDirectory(filePath: string): void {
       "BATCH_OUTPUT_DIRECTORY_ERROR",
       "Choose an output path in a writable directory and retry.",
     );
+  }
+}
+
+/** Collects reproducibility metadata for a completed batch output. Missing files are tolerated for mocked/remote renderers. */
+export function inspectBatchOutput(
+  filePath: string,
+  startedAt: number,
+): {
+  bytes?: number;
+  sha256?: string;
+  durationMs: number;
+} {
+  const durationMs = Math.max(0, Date.now() - startedAt);
+  try {
+    const info = statSync(filePath);
+    if (!info.isFile()) return { durationMs };
+    const hash = createHash("sha256")
+      .update(readFileSync(filePath))
+      .digest("hex");
+    return { bytes: info.size, sha256: hash, durationMs };
+  } catch {
+    return { durationMs };
   }
 }

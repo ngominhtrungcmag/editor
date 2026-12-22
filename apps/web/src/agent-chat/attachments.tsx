@@ -32,6 +32,17 @@ export type Attachment = {
   preview?: string;
 };
 
+/** Releases the native blob backing an image attachment preview. */
+export function releaseAttachmentPreview(attachment: Attachment): void {
+  if (attachment.preview && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    URL.revokeObjectURL(attachment.preview);
+  }
+}
+
+export function releaseAttachmentPreviews(attachments: Attachment[]): void {
+  for (const attachment of attachments) releaseAttachmentPreview(attachment);
+}
+
 /** The paths worth sending: attachments the shell could locate. */
 export const attachmentPaths = (attachments: Attachment[]): string[] =>
   attachments.flatMap((entry) => (entry.path ? [entry.path] : []));
@@ -136,7 +147,14 @@ export async function pickAttachments(): Promise<Attachment[]> {
 /** The same file dropped twice is one attachment, not two tiles. */
 export function mergeAttachments(current: Attachment[], dropped: Attachment[]): Attachment[] {
   const known = new Set(current.map((entry) => entry.key));
-  return [...current, ...dropped.filter((entry) => !known.has(entry.key))];
+  const added = dropped.filter((entry) => !known.has(entry.key));
+  // fileAttachment creates the preview before we know whether the key is a
+  // duplicate. Do not leave a blob URL alive for a tile that is discarded.
+  releaseAttachmentPreviews(dropped.filter((entry) => {
+    const existing = current.find((item) => item.key === entry.key);
+    return existing !== entry && existing?.preview !== entry.preview;
+  }));
+  return [...current, ...added];
 }
 
 /**

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Switch, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
 
-import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceSection } from "./shared";
+import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
 const commands: Record<Exclude<HarnessId, "local">, string> = {
   claude: "claude",
@@ -30,7 +30,7 @@ function description(agent: HarnessInfo) {
   return ["Chat", "CLI", agent.version, agent.detail ?? (agent.status === "ready" ? "Ready" : agent.status)].filter(Boolean).join(" · ");
 }
 
-export function DashboardAgentsView() {
+export function DashboardChatAgentsSection() {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   onMount(ensureConnected);
@@ -55,10 +55,10 @@ export function DashboardAgentsView() {
   }
 
   return (
-    <DashboardScrollView>
+    <DashboardSurfaceSection title="Chat agents">
       <DashboardInfoActionRow
-        title="Agents"
-        description="Choose which agents can start turns in chat. Existing chats stay available. Manage external connections in MCP & CLI."
+        title="Chat agents"
+        description="Choose which agents can start turns in chat. Existing chats stay available."
         action={
           <Button variant="secondary" disabled={busy() || chatState.connection !== "open" || checking()}
             onClick={() => void update(() => client.request("harnesses.list", { refresh: "force" }))}>
@@ -104,6 +104,6 @@ export function DashboardAgentsView() {
           </Show>
         )}
       </For>
-    </DashboardScrollView>
+    </DashboardSurfaceSection>
   );
 }

@@ -16,7 +16,7 @@ export function changelogDialogOptions() {
   };
 }
 
-export function setupAppMenu() {
+export function setupAppMenu(openSettings: () => void) {
   // The app submenu is a macOS convention. Elsewhere the same role menus sit
   // behind Alt (the window hides the bar) and exist for their accelerators:
   // reload, devtools, zoom, quit.
@@ -33,6 +33,11 @@ export function setupAppMenu() {
             void dialog.showMessageBox(changelogDialogOptions());
           },
         },
+        {
+          label: "Settings…",
+          accelerator: "CommandOrControl+,",
+          click: openSettings,
+        },
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
@@ -42,6 +47,12 @@ export function setupAppMenu() {
         { type: "separator" },
         { role: "quit" },
       ],
+    });
+  } else {
+    template.push({
+      label: "Settings…",
+      accelerator: "CommandOrControl+,",
+      click: openSettings,
     });
   }
 

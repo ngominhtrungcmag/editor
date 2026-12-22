@@ -26,7 +26,7 @@ let temp: string;
 let server: DapiServer;
 let render: ReturnType<typeof vi.fn>;
 let gateway: ByokGateway;
-let source: "cloud" | "byok" = "cloud";
+let source: "cloud" | "byok" | "voicestudio-local" = "cloud";
 let fetcher: ReturnType<typeof vi.fn<FetchLike>>;
 
 beforeEach(async () => {
@@ -70,6 +70,18 @@ async function tcpClient(): Promise<Client> {
 }
 
 describe("BYOK on the local TCP endpoint", () => {
+  it("reports the configured channel-specific MCP URL", () => {
+    const beta = new DapiServer({
+      version: "0",
+      logs: () => [],
+      docsDir: null,
+      window: { hold: () => () => {} } as never,
+      byok: gateway,
+      mcpPort: 3275,
+    });
+    expect(beta.url).toBe("http://127.0.0.1:3275/mcp");
+  });
+
   it("refuses generate and job with no gateway or renderer call, while Cloud tools still forward", async () => {
     const submit = vi.spyOn(gateway, "submit");
     const poll = vi.spyOn(gateway, "job");
@@ -202,6 +214,15 @@ describe("AI source refusal matrix", () => {
     expect(render.mock.calls.map(([tool]) => tool)).toEqual(["generate", "job"]);
     const result = await client.callTool({ name: "generate", arguments: speech });
     expect(JSON.stringify(result.content)).toContain("never runs BYOK");
+  });
+
+  it("embedded local source allows transcription and semantic_listen without Cloud", async () => {
+    source = "voicestudio-local";
+    const client = await session("tcp");
+    await client.callTool({ name: "transcribe", arguments: { path: "/tmp/a.wav" } });
+    await client.callTool({ name: "semantic_listen", arguments: { path: "/tmp/a.wav", question: "What is said?", provider: "local-llm" } });
+    expect(render.mock.calls.map(([tool]) => tool)).toEqual(["transcribe", "semantic_listen"]);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("Cloud mode refuses BYOK on the socket and still forwards Cloud calls", async () => {

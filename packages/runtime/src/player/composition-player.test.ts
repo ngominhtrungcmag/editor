@@ -8,7 +8,7 @@ import { createFrameClockSample } from '../clock';
 import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from '../constants';
 import { createCompositionDefinition } from '../contract';
 import { holdRender } from '../readiness';
-import { Camera, ChildOf, Computed, Playback, Root, Scene } from '../traits';
+import { Camera, ChildOf, Composition, Computed, Playback, Root, Scene } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
 import { store } from '../world/store';
 import { createCompositionPlayer, type PlayerState } from './composition-player';
@@ -39,6 +39,69 @@ function makePlayerWorld(fps = 30, durationInFrames = 90) {
 }
 
 describe('CompositionPlayer', () => {
+  it('supports embeddable input-prop variants without mutating the source definition', () => {
+    const { world, scene, composition } = makePlayerWorld(30, 90);
+    const original = composition.inputProps;
+    const onInputPropsChange = vi.fn();
+    const player = createCompositionPlayer({
+      world,
+      scene,
+      composition,
+      inputProps: { title: 'Preview variant', accent: '#6E56CF' },
+      onInputPropsChange,
+    });
+
+    expect(composition.inputProps).toBe(original);
+    expect(player.getInputProps()).toEqual({ title: 'Preview variant', accent: '#6E56CF' });
+    expect(player.getState().composition?.inputProps).toEqual({
+      title: 'Preview variant',
+      accent: '#6E56CF',
+    });
+
+    const observed: PlayerState[] = [];
+    player.subscribe((state) => observed.push(state));
+    const updated = player.setInputProps({ title: 'Second variant' });
+
+    expect(updated.inputProps).toEqual({ title: 'Second variant' });
+    expect(player.getInputProps()).toEqual({ title: 'Second variant' });
+    expect(composition.inputProps).toBe(original);
+    expect(observed.at(-1)?.composition?.inputProps).toEqual({ title: 'Second variant' });
+    expect(onInputPropsChange).toHaveBeenCalledWith(
+      { title: 'Second variant' },
+      expect.objectContaining({ inputProps: { title: 'Second variant' } }),
+    );
+  });
+
+  it('replaces props with null and remounts using the bound composition snapshot', () => {
+    const { world, scene, composition } = makePlayerWorld();
+    const onInputPropsChange = vi.fn();
+    const player = createCompositionPlayer({ world, scene, composition, onInputPropsChange });
+
+    const next = player.setInputProps(null);
+
+    expect(next.inputProps).toBeNull();
+    expect(player.getInputProps()).toBeNull();
+    expect(composition.inputProps).toEqual({ title: 'Test' });
+    expect(onInputPropsChange).toHaveBeenCalledWith(null, expect.objectContaining({ inputProps: null }));
+  });
+
+  it('rejects input-prop changes before a composition is available', () => {
+    const world = track(createRuntimeWorld('player-no-composition'));
+    const player = createCompositionPlayer({ world });
+
+    expect(() => player.setInputProps({ title: 'Missing' })).toThrow(/before a composition is loaded/);
+  });
+
+  it('applies input props to an already bound composition when no explicit definition is supplied', () => {
+    const { world, scene, composition } = makePlayerWorld();
+    world.set(Composition, composition);
+
+    const player = createCompositionPlayer({ world, scene, inputProps: { title: 'Bound variant' } });
+
+    expect(player.getInputProps()).toEqual({ title: 'Bound variant' });
+    expect(world.get(Composition)).toMatchObject({ inputProps: { title: 'Bound variant' } });
+  });
+
   it('seeks with bounds clamping and matches the canonical export clock', () => {
     const { world, scene, composition } = makePlayerWorld(24, 120);
     const player = createCompositionPlayer({
@@ -112,6 +175,24 @@ describe('CompositionPlayer', () => {
     expect(store(world, Playback).playing[scene.id()]).toBe(false);
     player.selectNode('rect-3');
     expect(afterDisposeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('sanitizes non-finite seek, time, viewport, and zoom inputs', () => {
+    const { world, scene, composition } = makePlayerWorld(30, 90);
+    const player = createCompositionPlayer({
+      world,
+      scene,
+      composition,
+      initialViewport: { zoom: Number.NaN, panX: Number.POSITIVE_INFINITY, panY: Number.NEGATIVE_INFINITY },
+    });
+
+    const initialViewport = player.getState().viewport;
+    expect(initialViewport.zoom).toBe(1);
+    expect(Number.isFinite(initialViewport.panX)).toBe(true);
+    expect(Number.isFinite(initialViewport.panY)).toBe(true);
+    expect(player.seek(Number.NaN).frameIndex).toBe(0);
+    expect(player.seekTime(Number.POSITIVE_INFINITY).frameIndex).toBe(0);
+    expect(player.setViewport({ panX: Number.NaN, panY: Number.POSITIVE_INFINITY })).toEqual(initialViewport);
   });
 
   it('reflects buffering and failed barriers via refreshReadiness', () => {

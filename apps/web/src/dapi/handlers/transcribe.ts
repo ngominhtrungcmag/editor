@@ -5,6 +5,7 @@
 import { APPLE_OFF, appleCan, appleTranscribe } from "@/lib/apple-ai";
 import { isLegacyDesktop } from "@/lib/desktop";
 import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
+import { localTranscribe } from "@/lib/local-asr";
 import { DapiError } from "@orbital/dapi";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { sha256, uploadFile } from "@/lib/uploads";
@@ -22,15 +23,29 @@ const transcripts = new Map<string, Promise<Transcript>>();
 const appleTranscripts = new Map<string, Transcript>();
 const pendingAppleTranscripts = new Map<string, Promise<Transcript>>();
 const MAX_APPLE_TRANSCRIPTS = 16;
+const localTranscripts = new Map<string, Transcript>();
+const pendingLocalTranscripts = new Map<string, Promise<Transcript>>();
+const MAX_LOCAL_TRANSCRIPTS = 16;
+
+async function useLocalTranscription(): Promise<boolean> {
+  try {
+    const mode = await import("@/lib/byok-mode");
+    return typeof mode.localOnly === "function" && mode.localOnly();
+  } catch {
+    return false;
+  }
+}
 
 /** Transcribes the asset's audio; the main process writes the transcript to its file. */
 export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
   const apple = byokOnly();
+  const local = await useLocalTranscription();
   if (apple && isLegacyDesktop()) throw new DapiError("unsupported", "Apple transcription is available from the editor. Legacy private agents do not have Apple access.");
   if (apple && !appleCan("transcribe")) throw new DapiError("unsupported", `${CLOUD_OFF} ${APPLE_OFF}`);
+  if (local && isLegacyDesktop()) throw new DapiError("unsupported", "Embedded local transcription is available from the Electron editor.");
   const asset = await resolveAsset(ctx, path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
-  if (!apple) await requireSignIn();
+  if (!apple && !local) await requireSignIn();
 
   const audio = await audioFile(asset);
   checkLegacyAudio(audio);
@@ -53,6 +68,30 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
       pendingAppleTranscripts.set(key, transcript);
     }
     return { segments: await transcript };
+  }
+  if (local) {
+    const locale = globalThis.navigator?.language;
+    const key = JSON.stringify([audioHash, audio.type, locale]);
+    const cached = localTranscripts.get(key);
+    if (cached) return { segments: cached };
+
+    let transcript = pendingLocalTranscripts.get(key);
+    if (!transcript) {
+      transcript = localTranscribe(audio, { language: locale, signal: ctx.signal })
+        .then((segments) => {
+          localTranscripts.set(key, segments);
+          const oldest = localTranscripts.keys().next();
+          if (localTranscripts.size > MAX_LOCAL_TRANSCRIPTS && !oldest.done) localTranscripts.delete(oldest.value);
+          return segments;
+        })
+        .finally(() => pendingLocalTranscripts.delete(key));
+      pendingLocalTranscripts.set(key, transcript);
+    }
+    const segments = await transcript;
+    if (!segments.some((segment) => segment.words.length > 0 || segment.text.trim())) {
+      throw new Error("No speech detected: the local ASR returned an empty transcript.");
+    }
+    return { segments };
   }
   let transcript = transcripts.get(audioHash);
   if (!transcript) {

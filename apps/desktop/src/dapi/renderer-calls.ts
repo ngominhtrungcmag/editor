@@ -34,6 +34,11 @@ export class RendererCalls {
   private readonly host: RendererHost;
   private readonly inFlight = new Map<string, InFlight>();
   private readonly tracked = new WeakSet<BrowserWindow>();
+  // Renderer tools share one editor world and several of them allocate large
+  // canvases, decoders, and capture worlds. MCP clients may issue tool calls
+  // in parallel, so keep the calls themselves serialized to prevent those
+  // allocations from multiplying in the renderer.
+  private queue: Promise<void> = Promise.resolve();
   // Settles once the current window has loaded, and reopened the project
   // when it was created for a call. Every call waits on it.
   private ready: Promise<BrowserWindow> | null = null;
@@ -53,11 +58,18 @@ export class RendererCalls {
   }
 
   async call(tool: string, args: unknown, signal: AbortSignal): Promise<unknown> {
-    const window = await this.window(tool);
-    if (window.isDestroyed()) {
-      throw new Error("The app window closed before replying");
-    }
-    return this.send(window, tool, args, signal);
+    const run = this.queue.then(async () => {
+      if (signal.aborted) throw new DapiError("canceled", "The call was canceled.");
+      const window = await this.window(tool);
+      if (window.isDestroyed()) {
+        throw new Error("The app window closed before replying");
+      }
+      return this.send(window, tool, args, signal);
+    });
+    // Keep the queue usable after either a successful or failed call. The
+    // caller still receives the original result or error from `run`.
+    this.queue = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   // The window to answer on. One created here is tracked, and gets the last

@@ -16,13 +16,13 @@ import type { WaitUntilReadyOptions } from '@orbital/runtime';
 import { captureScene, normalizeSceneTransform, resolverSystem, warmupAssets } from './encoder';
 import { hashPngBytes } from './frame-hash';
 import { scaleSize } from './utils';
-import { encodePng } from './png';
+import { encodeImage, encodePng } from './png';
 
 import type { World } from 'koota';
 import type { ImageEncoderConfig } from './interfaces';
 
 /** One capture: the PNG bytes plus the timecode of the frame rendered, e.g. `01s15f`. */
-export type CapturedImage = { png: Uint8Array; timecode: string; hash?: string };
+export type CapturedImage = { png: Uint8Array; timecode: string; hash?: string; format?: 'png' | 'jpeg' | 'webp' };
 
 type FrameRenderResult =
 	| { type: 'success' }
@@ -174,8 +174,9 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	const render = async (): Promise<ImageExportResult> => {
 		const images = new Map<number, CapturedImage>();
 		const result = await renderFrames(async (frame, canvas, timecode) => {
-			const png = await encodePng(canvas);
-			images.set(frame, { png, timecode, hash: hashPngBytes(png) });
+			const format = config.format ?? 'png';
+			const png = format === 'png' ? await encodePng(canvas) : await encodeImage(canvas, format, config.quality);
+			images.set(frame, { png, timecode, hash: hashPngBytes(png), ...(format === 'png' ? {} : { format }) });
 		});
 		if (result.type !== 'success') return result;
 		return { type: 'success', data: config.frames.map((frame) => images.get(frame)!) };

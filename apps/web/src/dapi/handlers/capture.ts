@@ -2,9 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createImageEncoder, decodePng } from "@orbital/encoder";
 import { TIME_FPS } from "@orbital/jsx";
-import { FrameRate, secondsToFrameIndex } from "@orbital/runtime";
+import { FrameRate, Workarea, secondsToFrameIndex } from "@orbital/runtime";
 import { DapiError } from "@orbital/dapi";
 import { createCapture } from "@/engine/capture";
 import { requireScene } from "../lib/scene";
@@ -24,20 +23,31 @@ function captureResult<T extends { type: "success" }>(
   return result;
 }
 
-export const capture: ToolHandler<"capture"> = async ({ id, times, separate, perSheet }, ctx) => {
+export const capture: ToolHandler<"capture"> = async ({ id, times, sampleCount, separate, perSheet, resolution, format, quality }, ctx) => {
   const { world, project } = ctx.requireSession();
   const scene = requireScene(world, id, "capture");
 
   // Positions arrive in seconds and the encoder samples frame numbers;
   // none given means the export's first frame (the workarea's start).
   const fps = world.get(FrameRate)?.value ?? TIME_FPS;
-  const shots = times && times.length > 0 ? times.map((t) => secondsToFrameIndex(t, fps)) : [0];
+  // Capture is an explicit, comparatively rare command. Keep the encoder and
+  // PNG decoder out of the dashboard/editor startup graph.
+  const { createImageEncoder, decodeImage, decodePng, encodeImage, encodePng } = await import("@orbital/encoder");
 
   // The project re-rendered into a world of its own, reduced to this scene:
   // the same arrangement an export runs against, and the encoder's to draw.
   const target = await createCapture(world, scene, { dir: project.dir() });
+  const captureResolution = resolution ?? 720;
   try {
-    const encoder = await createImageEncoder(target.world, { frames: shots, resolution: 720 });
+    // A count without explicit positions gives agents a cheap representative
+    // contact sheet without first having to inspect the scene duration. Keep
+    // the samples on frame boundaries and include both ends of the workarea.
+    const workarea = typeof target.world.get === "function" ? target.world.get(Workarea) : undefined;
+    const end = workarea?.end ?? 0;
+    const shots = sampleCount !== undefined
+      ? Array.from({ length: sampleCount }, (_, index) => Math.round((end * index) / (sampleCount - 1)))
+      : times && times.length > 0 ? times.map((t) => secondsToFrameIndex(t, fps)) : [0];
+    const encoder = await createImageEncoder(target.world, { frames: shots, resolution: captureResolution, ...(format ? { format, quality } : {}) });
     if (separate) return captureResult(await encoder.render()).data;
 
     // Sheets render at their cell size instead of the flat 720p: with a few
@@ -45,8 +55,12 @@ export const capture: ToolHandler<"capture"> = async ({ id, times, separate, per
     // scene is drawn, not decoded, so a small one is worth rendering past
     // its own size; beyond SHEET_CAPTURE_HEIGHT that only costs tokens.
     const aspect = encoder.bounds.width / encoder.bounds.height;
-    const height = Math.max(encoder.bounds.height, SHEET_CAPTURE_HEIGHT);
-    const sheets = new SheetCollector(shots.length, { width: height * aspect, height }, perSheet);
+    // Preserve the historical 1080px sheet default, while allowing agents to
+    // request a smaller review sheet when speed and transfer size matter more.
+    const height = resolution === undefined
+      ? Math.max(encoder.bounds.height, SHEET_CAPTURE_HEIGHT)
+      : Math.min(encoder.bounds.height, captureResolution);
+    const sheets = await SheetCollector.create(shots.length, { width: height * aspect, height }, perSheet);
     const size = encoder.resize(sheets.cellHeight);
     try {
       // With arbitrary request order, every sheet can be waiting on a later frame.
@@ -63,10 +77,25 @@ export const capture: ToolHandler<"capture"> = async ({ id, times, separate, per
           }
         }));
       } else {
-        const { data } = captureResult(await encoder.render());
-        for (const [index, { timecode, png }] of data.entries()) {
-          await sheets.add(index, { at: shots[index]!, timecode, image: await decodePng(png) });
+        // Keep the PNG and decoded bitmap for one frame only. Calling
+        // `encoder.render()` here would retain every encoded PNG until the
+        // contact sheets finished composing.
+        const slots = new Map<number, number[]>();
+        for (const [index, frame] of shots.entries()) {
+          const indexes = slots.get(frame);
+          if (indexes) indexes.push(index);
+          else slots.set(frame, [index]);
         }
+        captureResult(await encoder.renderFrames(async (frame, canvas, timecode) => {
+          const indexes = slots.get(frame) ?? [];
+          if (indexes.length === 0) return;
+          const png = format && format !== "png" ? await encodeImage(canvas, format, quality) : await encodePng(canvas);
+          for (const index of indexes) {
+            // Re-decode repeated requested frames so SheetCollector owns and
+            // closes one bitmap per cell without sharing close state.
+            await sheets.add(index, { at: frame, timecode, image: format && format !== "png" ? await decodeImage(png, format) : await decodePng(png) });
+          }
+        }));
       }
       return sheets.result();
     } finally {

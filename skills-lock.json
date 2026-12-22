@@ -1,0 +1,14 @@
+{
+  "skills": {
+    "orbital-editor": {
+      "commit": "7e2959c51cdac749429f4beddcebc435cdc9064b",
+      "computedHash": "b57a371b157cc56397b596e4cc15eb6015617de5fe5d1b8352a7bb43b84d5783",
+      "installMode": "copy",
+      "skillName": "editor",
+      "skillPath": "skills/editor/SKILL.md",
+      "source": "diffusionstudio/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

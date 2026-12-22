@@ -7,8 +7,6 @@ import { randomInt } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { IndentationText, Project, SyntaxKind } from "ts-morph";
-
 import { ID_ATTR, INSPECT_TAG, formatSource, isCompositionTag, isLoopTag, parseSource } from "@orbital/jsx";
 
 import { writeFileAtomic } from "./atomic";
@@ -25,6 +23,23 @@ import type {
   Node,
   SourceFile,
 } from "ts-morph";
+
+type TsMorphModule = typeof import("ts-morph");
+
+// ts-morph is only needed for explicit source-edit operations. Keep its
+// parser and compiler tables out of the main-process startup path.
+let syntaxKind: TsMorphModule["SyntaxKind"];
+let indentationText: TsMorphModule["IndentationText"];
+let tsMorph: TsMorphModule | undefined;
+
+async function loadTsMorph(): Promise<TsMorphModule> {
+  if (tsMorph) return tsMorph;
+  const module = await import("ts-morph");
+  tsMorph = module;
+  syntaxKind ??= module.SyntaxKind;
+  indentationText ??= module.IndentationText;
+  return module;
+}
 
 export type * from "./edit-types";
 import type {
@@ -63,8 +78,8 @@ function tags(sourceFile: SourceFile): JsxTag[] {
 function tagsIn(node: Node): JsxTag[] {
   const found: JsxTag[] = [];
   const visit = (candidate: Node): void => {
-    if (candidate.isKind(SyntaxKind.JsxSelfClosingElement)) found.push(candidate);
-    else if (candidate.isKind(SyntaxKind.JsxElement)) found.push(candidate.getOpeningElement());
+    if (candidate.isKind(syntaxKind.JsxSelfClosingElement)) found.push(candidate);
+    else if (candidate.isKind(syntaxKind.JsxElement)) found.push(candidate.getOpeningElement());
   };
   visit(node);
   node.forEachDescendant(visit);
@@ -74,10 +89,10 @@ function tagsIn(node: Node): JsxTag[] {
 const tagName = (tag: JsxTag): string => tag.getTagNameNode().getText();
 
 const attributeOf = (tag: JsxTag, name: string): JsxAttribute | undefined =>
-  tag.getAttribute(name)?.asKind(SyntaxKind.JsxAttribute);
+  tag.getAttribute(name)?.asKind(syntaxKind.JsxAttribute);
 
 const idOf = (tag: JsxTag): string | undefined =>
-  attributeOf(tag, ID_ATTR)?.getInitializer()?.asKind(SyntaxKind.StringLiteral)?.getLiteralValue();
+  attributeOf(tag, ID_ATTR)?.getInitializer()?.asKind(syntaxKind.StringLiteral)?.getLiteralValue();
 
 /**
  * Ids live in text, which can be copied, so two elements can end up claiming
@@ -193,7 +208,7 @@ function setText(sourceFile: SourceFile, tag: JsxTag, text: string): void {
   const element = elementOf(tag);
   const content = text ? jsxText(text) : "";
 
-  if (element.isKind(SyntaxKind.JsxSelfClosingElement)) {
+  if (element.isKind(syntaxKind.JsxSelfClosingElement)) {
     const opening = element.getText().replace(/\s*\/>$/, ">");
     sourceFile.replaceText([element.getStart(), element.getEnd()], `${opening}${content}</${tagName(tag)}>`);
     return;
@@ -218,13 +233,18 @@ function setText(sourceFile: SourceFile, tag: JsxTag, text: string): void {
  * in it) says nothing.
  */
 function isSaid(child: Node): boolean {
-  if (child.isKind(SyntaxKind.JsxText)) return !child.containsOnlyTriviaWhiteSpaces();
-  const expression = child.asKind(SyntaxKind.JsxExpression)?.getExpression();
+  if (child.isKind(syntaxKind.JsxText)) return !child.containsOnlyTriviaWhiteSpaces();
+  const expression = child.asKind(syntaxKind.JsxExpression)?.getExpression();
   if (!expression) return false;
-  return !JSX_KINDS.some((kind) => expression.isKind(kind) || expression.getFirstDescendantByKind(kind));
+  return !(
+    expression.isKind(syntaxKind.JsxElement)
+    || expression.isKind(syntaxKind.JsxSelfClosingElement)
+    || expression.isKind(syntaxKind.JsxFragment)
+    || expression.getFirstDescendantByKind(syntaxKind.JsxElement)
+    || expression.getFirstDescendantByKind(syntaxKind.JsxSelfClosingElement)
+    || expression.getFirstDescendantByKind(syntaxKind.JsxFragment)
+  );
 }
-
-const JSX_KINDS = [SyntaxKind.JsxElement, SyntaxKind.JsxSelfClosingElement, SyntaxKind.JsxFragment] as const;
 
 /**
  * Where a part of what an element says is spelled. For text, that is without
@@ -232,7 +252,7 @@ const JSX_KINDS = [SyntaxKind.JsxElement, SyntaxKind.JsxSelfClosingElement, Synt
  * file's, not the text's.
  */
 function saidRange(child: Node): [number, number] {
-  if (!child.isKind(SyntaxKind.JsxText)) return [child.getStart(), child.getEnd()];
+  if (!child.isKind(syntaxKind.JsxText)) return [child.getStart(), child.getEnd()];
   const raw = child.getFullText();
   const leading = /^[ \t]*\n\s*/.exec(raw)?.[0].length ?? 0;
   const trailing = /\s*\n[ \t]*$/.exec(raw)?.[0].length ?? 0;
@@ -250,19 +270,19 @@ function saidRange(child: Node): [number, number] {
  */
 function matchIndentation(sourceFile: SourceFile): void {
   const lead = /^([ \t]+)\S/m.exec(sourceFile.getFullText())?.[1] ?? "";
-  const indentationText = lead.startsWith("\t")
-    ? IndentationText.Tab
+  const indentText = lead.startsWith("\t")
+    ? indentationText.Tab
     : lead.length >= 8
-      ? IndentationText.EightSpaces
+      ? indentationText.EightSpaces
       : lead.length >= 4
-        ? IndentationText.FourSpaces
-        : IndentationText.TwoSpaces;
-  sourceFile.getProject().manipulationSettings.set({ indentationText });
+        ? indentationText.FourSpaces
+        : indentationText.TwoSpaces;
+  sourceFile.getProject().manipulationSettings.set({ indentationText: indentText });
 }
 
 /** The whole element a tag opens — the tag itself when it is self-closing. */
 const elementOf = (tag: JsxTag): JsxElement | JsxSelfClosingElement =>
-  tag.isKind(SyntaxKind.JsxOpeningElement) ? tag.getParentIfKindOrThrow(SyntaxKind.JsxElement) : tag;
+  tag.isKind(syntaxKind.JsxOpeningElement) ? tag.getParentIfKindOrThrow(syntaxKind.JsxElement) : tag;
 
 // ---------------------------------------------------------------------------
 // Loops
@@ -271,7 +291,7 @@ type JsxBody = JsxElement | JsxSelfClosingElement | JsxFragment;
 type LoopCallback = ArrowFunction | FunctionExpression;
 
 const isLoopElement = (node: Node): node is JsxElement =>
-  node.isKind(SyntaxKind.JsxElement) && isLoopTag(tagName(node.getOpeningElement()));
+  node.isKind(syntaxKind.JsxElement) && isLoopTag(tagName(node.getOpeningElement()));
 
 /**
  * The nearest `<For>`/`<Index>` an element sits in the body of, if any. An
@@ -284,7 +304,7 @@ const loopOf = (element: Node): JsxElement | undefined => element.getAncestors()
 const inLoop = (tag: JsxTag): boolean => loopOf(elementOf(tag)) !== undefined;
 
 const isBlankText = (node: Node): boolean =>
-  node.isKind(SyntaxKind.JsxText) && node.containsOnlyTriviaWhiteSpaces();
+  node.isKind(syntaxKind.JsxText) && node.containsOnlyTriviaWhiteSpaces();
 
 /**
  * What a loop renders per item: the JSX its callback returns, when the
@@ -296,22 +316,22 @@ function loopBody(loop: JsxElement): { callback: LoopCallback; body: JsxBody } |
   const children = loop.getJsxChildren().filter((child) => !isBlankText(child));
   if (children.length !== 1) return undefined;
 
-  const expression = children[0]!.asKind(SyntaxKind.JsxExpression)?.getExpression();
-  const callback = expression?.asKind(SyntaxKind.ArrowFunction) ?? expression?.asKind(SyntaxKind.FunctionExpression);
+  const expression = children[0]!.asKind(syntaxKind.JsxExpression)?.getExpression();
+  const callback = expression?.asKind(syntaxKind.ArrowFunction) ?? expression?.asKind(syntaxKind.FunctionExpression);
   if (!callback) return undefined;
 
   let returned: Node | undefined = callback.getBody();
-  if (returned.isKind(SyntaxKind.Block)) {
+  if (returned.isKind(syntaxKind.Block)) {
     const statements = returned.getStatements();
     if (statements.length !== 1) return undefined;
-    returned = statements[0]!.asKind(SyntaxKind.ReturnStatement)?.getExpression();
+    returned = statements[0]!.asKind(syntaxKind.ReturnStatement)?.getExpression();
   }
-  while (returned?.isKind(SyntaxKind.ParenthesizedExpression)) returned = returned.getExpression();
+  while (returned?.isKind(syntaxKind.ParenthesizedExpression)) returned = returned.getExpression();
 
   const body =
-    returned?.asKind(SyntaxKind.JsxElement) ??
-    returned?.asKind(SyntaxKind.JsxSelfClosingElement) ??
-    returned?.asKind(SyntaxKind.JsxFragment);
+    returned?.asKind(syntaxKind.JsxElement) ??
+    returned?.asKind(syntaxKind.JsxSelfClosingElement) ??
+    returned?.asKind(syntaxKind.JsxFragment);
   return body === undefined ? undefined : { callback, body };
 }
 
@@ -324,8 +344,8 @@ function boundNames(callback: LoopCallback): Set<string> {
   const names = new Set<string>();
   for (const parameter of callback.getParameters()) {
     const name = parameter.getNameNode();
-    if (name.isKind(SyntaxKind.Identifier)) names.add(name.getText());
-    for (const identifier of name.getDescendantsOfKind(SyntaxKind.Identifier)) names.add(identifier.getText());
+    if (name.isKind(syntaxKind.Identifier)) names.add(name.getText());
+    for (const identifier of name.getDescendantsOfKind(syntaxKind.Identifier)) names.add(identifier.getText());
   }
   return names;
 }
@@ -334,8 +354,8 @@ function boundNames(callback: LoopCallback): Set<string> {
 function mentions(attribute: JsxAttribute, names: Set<string>): boolean {
   const initializer = attribute.getInitializer();
   if (!initializer) return false;
-  if (initializer.isKind(SyntaxKind.Identifier) && names.has(initializer.getText())) return true;
-  return initializer.getDescendantsOfKind(SyntaxKind.Identifier).some((identifier) => names.has(identifier.getText()));
+  if (initializer.isKind(syntaxKind.Identifier) && names.has(initializer.getText())) return true;
+  return initializer.getDescendantsOfKind(syntaxKind.Identifier).some((identifier) => names.has(identifier.getText()));
 }
 
 const isTextTag = (tag: JsxTag): boolean => {
@@ -357,7 +377,7 @@ function insertChild(sourceFile: SourceFile, parent: JsxTag, child: string, befo
   const childIndent = element.getChildIndentationText();
 
   // A self-closing parent is opened up around the child.
-  if (element.isKind(SyntaxKind.JsxSelfClosingElement)) {
+  if (element.isKind(syntaxKind.JsxSelfClosingElement)) {
     const opening = element.getText().replace(/\s*\/>$/, ">");
     sourceFile.replaceText(
       [element.getStart(), element.getEnd()],
@@ -417,29 +437,29 @@ function reindent(text: string, from: string, to: string): string {
 /** Whether an expression is a value rather than a way of computing one. */
 function isLiteral(node: Node): boolean {
   if (
-    node.isKind(SyntaxKind.StringLiteral) ||
-    node.isKind(SyntaxKind.NumericLiteral) ||
-    node.isKind(SyntaxKind.TrueKeyword) ||
-    node.isKind(SyntaxKind.FalseKeyword) ||
-    node.isKind(SyntaxKind.NullKeyword)
+    node.isKind(syntaxKind.StringLiteral) ||
+    node.isKind(syntaxKind.NumericLiteral) ||
+    node.isKind(syntaxKind.TrueKeyword) ||
+    node.isKind(syntaxKind.FalseKeyword) ||
+    node.isKind(syntaxKind.NullKeyword)
   ) {
     return true;
   }
 
-  if (node.isKind(SyntaxKind.PrefixUnaryExpression)) {
+  if (node.isKind(syntaxKind.PrefixUnaryExpression)) {
     const operator = node.getOperatorToken();
-    const signed = operator === SyntaxKind.MinusToken || operator === SyntaxKind.PlusToken;
+    const signed = operator === syntaxKind.MinusToken || operator === syntaxKind.PlusToken;
     return signed && isLiteral(node.getOperand());
   }
 
-  if (node.isKind(SyntaxKind.ArrayLiteralExpression)) {
+  if (node.isKind(syntaxKind.ArrayLiteralExpression)) {
     return node.getElements().every(isLiteral);
   }
 
-  if (node.isKind(SyntaxKind.ObjectLiteralExpression)) {
+  if (node.isKind(syntaxKind.ObjectLiteralExpression)) {
     return node.getProperties().every((property) => {
-      const assignment = property.asKind(SyntaxKind.PropertyAssignment);
-      if (!assignment || assignment.getNameNode().isKind(SyntaxKind.ComputedPropertyName)) return false;
+      const assignment = property.asKind(syntaxKind.PropertyAssignment);
+      if (!assignment || assignment.getNameNode().isKind(syntaxKind.ComputedPropertyName)) return false;
 
       const initializer = assignment.getInitializer();
       return initializer !== undefined && isLiteral(initializer);
@@ -512,7 +532,7 @@ function locate(
 class SourceWriter {
   // Nothing here asks a question about types, so the standard library is never
   // loaded: parsing it costs more than everything else this class does.
-  private readonly project = new Project({
+  private readonly project = new (tsMorph!.Project)({
     useInMemoryFileSystem: true,
     skipLoadingLibFiles: true,
   });
@@ -1002,9 +1022,9 @@ class SourceWriter {
 
     // The body's top-level elements: the copies are their text.
     const roots: (JsxElement | JsxSelfClosingElement)[] = [];
-    for (const child of shape.body.isKind(SyntaxKind.JsxFragment) ? shape.body.getJsxChildren() : [shape.body]) {
+    for (const child of shape.body.isKind(syntaxKind.JsxFragment) ? shape.body.getJsxChildren() : [shape.body]) {
       if (isBlankText(child)) continue;
-      if (child.isKind(SyntaxKind.JsxElement) || child.isKind(SyntaxKind.JsxSelfClosingElement)) roots.push(child);
+      if (child.isKind(syntaxKind.JsxElement) || child.isKind(syntaxKind.JsxSelfClosingElement)) roots.push(child);
       else return false;
     }
     if (!roots.length) return false;
@@ -1021,7 +1041,7 @@ class SourceWriter {
       bodyIds.push(id);
 
       for (const attribute of bodyTag.getAttributes()) {
-        if (!attribute.isKind(SyntaxKind.JsxAttribute)) continue;
+        if (!attribute.isKind(syntaxKind.JsxAttribute)) continue;
         const name = attribute.getNameNode().getText();
         if (name === ID_ATTR) continue;
         if (iterations.every((iteration) => name in iteration.get(id)!.props)) continue;
@@ -1029,13 +1049,13 @@ class SourceWriter {
       }
 
       const element = elementOf(bodyTag);
-      if (element.isKind(SyntaxKind.JsxSelfClosingElement)) continue;
+      if (element.isKind(syntaxKind.JsxSelfClosingElement)) continue;
       const text = isTextTag(bodyTag);
       for (const child of element.getJsxChildren()) {
         if (isBlankText(child)) continue;
-        if (child.isKind(SyntaxKind.JsxText) || child.isKind(SyntaxKind.JsxExpression)) {
+        if (child.isKind(syntaxKind.JsxText) || child.isKind(syntaxKind.JsxExpression)) {
           if (!text) return false;
-        } else if (child.isKind(SyntaxKind.JsxElement) || child.isKind(SyntaxKind.JsxSelfClosingElement)) {
+        } else if (child.isKind(syntaxKind.JsxElement) || child.isKind(syntaxKind.JsxSelfClosingElement)) {
           if (text) return false;
         } else {
           return false;
@@ -1090,16 +1110,16 @@ class SourceWriter {
         };
 
         // The spreads are what the recorded props stand in for.
-        for (let spread = found().getAttributes().find((a) => a.isKind(SyntaxKind.JsxSpreadAttribute)); spread; ) {
+        for (let spread = found().getAttributes().find((a) => a.isKind(syntaxKind.JsxSpreadAttribute)); spread; ) {
           spread.remove();
-          spread = found().getAttributes().find((a) => a.isKind(SyntaxKind.JsxSpreadAttribute));
+          spread = found().getAttributes().find((a) => a.isKind(syntaxKind.JsxSpreadAttribute));
         }
         for (const [name, value] of Object.entries(record.props)) {
           setProp(found(), name, value);
         }
 
         const element = elementOf(found());
-        if (element.isKind(SyntaxKind.JsxElement) && isTextTag(element.getOpeningElement())) {
+        if (element.isKind(syntaxKind.JsxElement) && isTextTag(element.getOpeningElement())) {
           const content = record.text ? jsxText(record.text) : "";
           sourceFile.replaceText([element.getOpeningElement().getEnd(), element.getClosingElement().getStart()], content);
         }
@@ -1112,10 +1132,11 @@ class SourceWriter {
 
 /** Stamps every source file of the project. Writes nothing to a fully named project. */
 export async function stampProject(context: SourceContext): Promise<void> {
+  await loadTsMorph();
   await new SourceWriter(context).stampProject(await sourceFiles(context.dir));
 }
 
 /** Writes values the editor arrived at back into the JSX that produced them. */
 export function applyEdits(context: SourceContext, edits: SourceEdit[]): Promise<WriteResult> {
-  return new SourceWriter(context).applyEdits(edits);
+  return loadTsMorph().then(() => new SourceWriter(context).applyEdits(edits));
 }

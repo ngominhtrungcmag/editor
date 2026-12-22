@@ -12,7 +12,8 @@ import { app } from "electron";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { MCP_URL } from "@orbital/dapi";
+import { MCP_URL, mcpUrl } from "@orbital/dapi";
+import { channelFromVersion, mcpPortForChannel } from "./channel";
 import { shimPath } from "./cli-windows";
 import {
   AGENT_TARGETS,
@@ -47,17 +48,23 @@ export function dapiBinary(): string | null {
   return existsSync(command) ? command : null;
 }
 
+export function mcpUrlForCurrentApp(): string {
+  return mcpUrl(mcpPortForChannel(channelFromVersion(app.getVersion())));
+}
+
 function spec(): McpServerSpec {
   const binary = dapiBinary();
+  const url = mcpUrlForCurrentApp();
+  const proxyArgs = url === MCP_URL ? ["mcp"] : ["mcp", "--url", url];
   if (!binary) {
-    return { url: MCP_URL, command: "", args: [] };
+    return { url, command: "", args: [] };
   }
   // A `.cmd` only runs through a shell, and the agents spawn without one.
   if (process.platform === "win32") {
-    return { url: MCP_URL, command: "cmd", args: ["/c", binary, "mcp"] };
+    return { url, command: "cmd", args: ["/c", binary, ...proxyArgs] };
   }
 
-  return { url: MCP_URL, command: binary, args: ["mcp"] };
+  return { url, command: binary, args: proxyArgs };
 }
 
 function resolvePath(location: AgentPath): string {

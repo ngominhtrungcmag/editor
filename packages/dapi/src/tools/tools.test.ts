@@ -10,11 +10,13 @@ import { logs } from "./logs";
 import { filmstrip } from "./filmstrip";
 import { grab } from "./grab";
 import { listen } from "./listen";
+import { semanticListen } from "./semantic-listen";
 import { transcribe } from "./transcribe";
 import { generate, generatedPath, job } from "./generate";
 import { MODEL_IDS } from "@diffusionstudio/api-contract";
 import { LOCAL_MODEL_IDS, isLocalJobId, isLocalModel, samRequest } from "../local";
 import { toolJsonSchemas } from "../json-schema";
+import { timelineEvent } from "./timeline-event";
 
 /** The messages of a failed parse, keyed by the path they point at. */
 function issues(result: { success: boolean; error?: { issues: Array<{ path: PropertyKey[]; message: string }> } }) {
@@ -76,8 +78,31 @@ describe("capture", () => {
     expect(capture.input.safeParse({ id: "intro", times: ["-2f"] }).success).toBe(false);
   });
 
+  it("accepts only supported agent capture resolutions", () => {
+    expect(capture.input.parse({ id: "intro", resolution: 360 }).resolution).toBe(360);
+    expect(capture.input.safeParse({ id: "intro", resolution: 480 }).success).toBe(false);
+  });
+
+  it("accepts bounded automatic representative sampling", () => {
+    expect(capture.input.parse({ id: "intro", sampleCount: 8 }).sampleCount).toBe(8);
+    expect(capture.input.safeParse({ id: "intro", sampleCount: 1 }).success).toBe(false);
+    expect(capture.input.safeParse({ id: "intro", times: [0], sampleCount: 8 }).success).toBe(false);
+  });
+
   it("shares the sheet rule with grab", () => {
     expect(issues(capture.input.safeParse({ id: "intro", separate: true, perSheet: 2 }))).toHaveProperty("perSheet");
+  });
+});
+
+describe("export presets", () => {
+  it("accepts explicit preview, draft, and final presets", () => {
+    expect(exportScene.input.safeParse({ id: "intro", preset: "preview" }).success).toBe(true);
+    expect(exportScene.input.safeParse({ id: "intro", preset: "draft" }).success).toBe(true);
+    expect(exportScene.input.safeParse({ id: "intro", preset: "final" }).success).toBe(true);
+    expect(exportScene.input.safeParse({ id: "intro", preset: "fast" }).success).toBe(false);
+    expect(exportScene.input.safeParse({ id: "intro", startFrame: 0, endFrame: 30 }).success).toBe(true);
+    expect(exportScene.input.safeParse({ id: "intro", startFrame: 30, endFrame: 30 }).success).toBe(false);
+    expect(exportScene.input.safeParse({ id: "intro", startFrame: -1, endFrame: 30 }).success).toBe(false);
   });
 });
 
@@ -89,6 +114,52 @@ describe("filmstrip and listen", () => {
   });
 });
 
+describe("semantic_listen", () => {
+  it("requires an explicit local or BYOK source and returns timestamped evidence", () => {
+    expect(semanticListen.input.safeParse({
+      path: "/c.mp4",
+      question: "What happens?",
+      source: "voicestudio-local",
+      provider: "voicestudio",
+    }).success).toBe(true);
+    expect(semanticListen.input.safeParse({
+      path: "/c.mp4",
+      question: "What happens?",
+      source: "orbital-cloud",
+      provider: "orbital-cloud",
+    }).success).toBe(false);
+    expect(semanticListen.output.safeParse({
+      answer: "A greeting",
+      evidence: [{ startMs: 0, endMs: 1_250, quote: "Hello" }],
+      evidenceStatus: "present",
+      transcript: { version: 1, cues: [{ id: "cue-1", startMs: 0, endMs: 1_250, text: "Hello" }] },
+    }).success).toBe(true);
+  });
+
+  it("rejects malformed evidence while requiring a non-empty question", () => {
+    const base = {
+      evidenceStatus: "present" as const,
+      transcript: { version: 1 as const, cues: [] },
+    };
+    expect(semanticListen.input.safeParse({
+      path: "/c.mp4",
+      question: "",
+      source: "voicestudio-local",
+      provider: "voicestudio",
+    }).success).toBe(false);
+    expect(semanticListen.output.safeParse({
+      ...base,
+      answer: "Answer",
+      evidence: [{ startMs: -1, endMs: 10 }],
+    }).success).toBe(false);
+    expect(semanticListen.output.safeParse({
+      ...base,
+      answer: "Answer",
+      evidence: [{ startMs: "10", endMs: 5 }],
+    }).success).toBe(false);
+  });
+});
+
 describe("logs and export", () => {
   it("validate the small things the CLI used to check by hand", () => {
     expect(logs.input.safeParse({ tail: 0 }).success).toBe(false);
@@ -97,6 +168,28 @@ describe("logs and export", () => {
     expect(logs.input.safeParse({ contains: "" }).success).toBe(false);
     expect(logs.input.safeParse({ since: 1700000000000, contains: "export" }).success).toBe(true);
     expect(exportScene.input.safeParse({ id: "" }).success).toBe(false);
+  });
+});
+
+describe("timeline_event", () => {
+  it("parses add, update, move, and remove event operations", () => {
+    expect(timelineEvent.input.safeParse({
+      operation: "add",
+      id: "hook",
+      frame: 30,
+      label: "Hook",
+      source: "transcript",
+      anchor: { cueId: "cue-1", wordIndex: 2 },
+    }).success).toBe(true);
+    expect(timelineEvent.input.safeParse({ operation: "update", id: "hook", label: "Reveal" }).success).toBe(true);
+    expect(timelineEvent.input.safeParse({ operation: "move", id: "hook", frame: 60 }).success).toBe(true);
+    expect(timelineEvent.input.safeParse({ operation: "remove", id: "hook" }).success).toBe(true);
+  });
+
+  it("rejects empty updates and invalid event timing", () => {
+    expect(timelineEvent.input.safeParse({ operation: "update", id: "hook" }).success).toBe(false);
+    expect(timelineEvent.input.safeParse({ operation: "add", id: "hook", frame: -1, label: "Hook" }).success).toBe(false);
+    expect(timelineEvent.input.safeParse({ operation: "move", id: "hook", frame: 1.5 }).success).toBe(false);
   });
 });
 

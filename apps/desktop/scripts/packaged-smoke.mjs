@@ -9,10 +9,12 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = resolve(desktopDir, "..", "..");
 const outDir = join(desktopDir, "out");
+const productName = process.env.ORBITAL_CHANNEL === "stable" ? "Orbital Studio" : "Orbital Studio Beta";
 
 function findPackagedApp() {
-  const preferred = join(outDir, `Orbital Studio-${process.platform}-${process.arch}`, "Orbital Studio.app");
+  const preferred = join(outDir, `${productName}-${process.platform}-${process.arch}`, `${productName}.app`);
   if (existsSync(preferred)) return preferred;
 
   if (!existsSync(outDir)) {
@@ -20,7 +22,7 @@ function findPackagedApp() {
   }
 
   for (const entry of readdirSync(outDir)) {
-    const candidate = join(outDir, entry, "Orbital Studio.app");
+    const candidate = join(outDir, entry, `${productName}.app`);
     if (existsSync(candidate)) return candidate;
   }
 
@@ -97,7 +99,7 @@ async function launchCleanProfileSmoke(executablePath) {
 async function main() {
   const appPath = findPackagedApp();
   const requiredArtifacts = [
-    { rel: "Contents/MacOS/Orbital Studio", type: "file" },
+    { rel: `Contents/MacOS/${productName}`, type: "file" },
     { rel: "Contents/Resources/app/dist/main.js", type: "file" },
     { rel: "Contents/Resources/app/dist/preload.js", type: "file" },
     { rel: "Contents/Resources/app/dist/agent-host.mjs", type: "file" },
@@ -109,6 +111,8 @@ async function main() {
     { rel: "Contents/Resources/docs/skills/editor.md", type: "file" },
     { rel: "Contents/Resources/docs/brand/FRAME.md", type: "file" },
   ];
+  const asrHelper = join(appPath, "Contents/Resources/tools/asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli");
+  if (existsSync(asrHelper)) requiredArtifacts.push({ rel: `Contents/Resources/tools/asr/${process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"}`, type: "file" });
 
   const artifactResults = requiredArtifacts.map((item) => {
     const fullPath = join(appPath, item.rel);
@@ -129,30 +133,46 @@ async function main() {
     encoding: "utf8",
     timeout: 15000,
   });
-  for (const cmd of ["orbital", "open", "context", "check", "capture", "render", "history", "registry"]) {
+  for (const cmd of ["orbital", "open", "context", "check", "capture", "render", "history", "registry", "tokens"]) {
     if (!helpOutput.includes(cmd)) {
       throw new Error(`Packaged CLI --help output missing "${cmd}".`);
     }
   }
 
-  const registryRaw = execFileSync(cliBin, ["registry", "search", "--json"], {
-    encoding: "utf8",
-    timeout: 15000,
-  }).trim();
-  if (/\x1b\[/.test(registryRaw)) {
-    throw new Error("Packaged CLI JSON output contains ANSI escape sequences.");
-  }
-  const registryEnvelope = JSON.parse(registryRaw);
-  if (
-    registryEnvelope.schemaVersion !== 1
-    || registryEnvelope.status !== "ok"
-    || !Array.isArray(registryEnvelope.data?.blocks)
-    || registryEnvelope.data.blocks.length !== 5
-  ) {
-    throw new Error(`Unexpected packaged CLI registry search output: ${registryRaw}`);
+  function runCliJson(args, label) {
+    const raw = execFileSync(cliBin, args, {
+      encoding: "utf8",
+      timeout: 15000,
+    }).trim();
+    if (/\x1b\[/.test(raw)) {
+      throw new Error(`Packaged CLI ${label} JSON output contains ANSI escape sequences.`);
+    }
+    const envelope = JSON.parse(raw);
+    if (envelope.schemaVersion !== 1 || envelope.status !== "ok") {
+      throw new Error(`Unexpected packaged CLI ${label} output: ${raw}`);
+    }
+    return envelope;
   }
 
-  const cleanProfileLaunch = await launchCleanProfileSmoke(join(appPath, "Contents/MacOS/Orbital Studio"));
+  const registryEnvelope = runCliJson(["registry", "search", "--json"], "registry search");
+  if (!Array.isArray(registryEnvelope.data?.blocks) || registryEnvelope.data.blocks.length !== 5) {
+    throw new Error(`Unexpected packaged CLI registry search block count: ${JSON.stringify(registryEnvelope)}`);
+  }
+
+  const registryVerifyEnvelope = runCliJson(["registry", "verify", "--json"], "registry verify");
+  if (registryVerifyEnvelope.data?.passed !== true) {
+    throw new Error(`Unexpected packaged CLI registry verify output: ${JSON.stringify(registryVerifyEnvelope)}`);
+  }
+
+  const tokensValidateEnvelope = runCliJson(["tokens", "validate", "--json"], "tokens validate");
+  if (tokensValidateEnvelope.data?.ok !== true) {
+    throw new Error(`Unexpected packaged CLI tokens validate output: ${JSON.stringify(tokensValidateEnvelope)}`);
+  }
+
+  const contextFixtureDir = join(repoRoot, "tests/fixtures/orbital-basic");
+  const contextEnvelope = runCliJson(["context", "--dir", contextFixtureDir, "--json"], "context");
+
+  const cleanProfileLaunch = await launchCleanProfileSmoke(join(appPath, `Contents/MacOS/${productName}`));
 
   const report = {
     passed: true,
@@ -160,8 +180,16 @@ async function main() {
     arch: process.arch,
     appPath,
     artifacts: artifactResults,
-    cliHelp: { ok: true, commandsVerified: ["orbital", "open", "context", "check", "capture", "render", "history", "registry"] },
+    cliHelp: { ok: true, commandsVerified: ["orbital", "open", "context", "check", "capture", "render", "history", "registry", "tokens"] },
     cliRegistrySearch: { ok: true, schemaVersion: registryEnvelope.schemaVersion, blockCount: registryEnvelope.data.blocks.length },
+    cliRegistryVerify: { ok: true, schemaVersion: registryVerifyEnvelope.schemaVersion, status: registryVerifyEnvelope.status, passed: registryVerifyEnvelope.data.passed },
+    cliTokensValidate: { ok: true, schemaVersion: tokensValidateEnvelope.schemaVersion, status: tokensValidateEnvelope.status, okField: tokensValidateEnvelope.data.ok },
+    cliContext: {
+      ok: true,
+      schemaVersion: contextEnvelope.schemaVersion,
+      status: contextEnvelope.status,
+      fixtureDir: contextFixtureDir,
+    },
     cleanProfileLaunch,
   };
 
