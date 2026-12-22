@@ -15,6 +15,8 @@ import type { ModelRef } from "@orbital/agent-chat";
 
 import { AttachmentTile, DropOverlay, createDropZone, createPasteHandler, mergeAttachments, pickAttachments, type Attachment } from "./attachments";
 import { EffortPicker, ModelPicker } from "./model-picker";
+import { VideoSkillPicker } from "./video-skill-picker";
+import type { VideoSkillSelection } from "./video-skills";
 
 const MAX_HEIGHT_PX = 160;
 
@@ -32,6 +34,8 @@ type ComposerProps = {
   model: ModelRef | null;
   onModel(ref: ModelRef): void;
   onEffort(effort: string | undefined): void;
+  videoSkill: VideoSkillSelection;
+  onVideoSkill(skill: VideoSkillSelection): void;
   onSend(): void;
   onStop(): void;
 };
@@ -130,6 +134,7 @@ export function Composer(props: ComposerProps) {
           <Icon name="plus-add" />
         </Button>
         <div class="flex min-w-0 items-center gap-1.5">
+          <VideoSkillPicker value={props.videoSkill} onChange={props.onVideoSkill} />
           <ModelPicker value={props.model} onSelect={props.onModel} class="min-w-0" />
           <EffortPicker value={props.model} onSelect={props.onEffort} />
           <Show

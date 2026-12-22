@@ -24,6 +24,7 @@ import { fonts } from "./tools/fonts";
 import { report } from "./tools/report";
 import { appWindow } from "./tools/window";
 import { timelineEvent } from "./tools/timeline-event";
+import { videoSkill } from "./tools/video-skill";
 
 /**
  * Every tool, in the order a listing shows them: the project loop first
@@ -37,6 +38,7 @@ export const catalog = [
   check,
   exportScene,
   timelineEvent,
+  videoSkill,
   probe,
   grab,
   transcribe,

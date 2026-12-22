@@ -70,6 +70,7 @@ import type { DeepLinkChannel } from "./main-channels";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
+import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
 
 const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
@@ -159,6 +160,7 @@ const openWrites = new Map<string, { handle: FileHandle; path: string; temp: str
 
 let mainWindow: BrowserWindow | null = null;
 let lastProject: string | null = null;
+let memoryMonitor: MemoryMonitor | null = null;
 
 const windows = new WindowHost({
   create: createWindow,
@@ -353,15 +355,18 @@ function createWindow(): BrowserWindow {
   }
 
   mainWindow = new BrowserWindow(options);
+  memoryMonitor?.sample("window-created");
 
   captureConsole(mainWindow);
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
     console.error(`[renderer] did-fail-load ${errorCode} ${errorDescription} ${validatedURL}`);
   });
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    memoryMonitor?.sample(`renderer-gone:${details.reason}`);
     console.error(`[renderer] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`);
   });
   mainWindow.webContents.on("unresponsive", () => {
+    memoryMonitor?.sample("renderer-unresponsive");
     console.error("[renderer] unresponsive");
   });
 
@@ -387,6 +392,7 @@ function createWindow(): BrowserWindow {
     mainBridge.emit(mainWindow, MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE, { fullscreen: false });
   });
   mainWindow.on("closed", () => {
+    memoryMonitor?.sample("window-closed");
     mainWindow = null;
     unwatchAll();
   });
@@ -627,6 +633,10 @@ if (squirrelLaunch) {
     refreshCliShim();
     healMcpRegistrations();
     startAnalytics(windows);
+    memoryMonitor = startMemoryMonitor(() => ({
+      windowVisible: windows.visible(),
+      rendererPid: mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getOSProcessId() : null,
+    }));
     tray.start();
 
     // Opened by a person (Finder, Dock, Start menu): show the editor
@@ -636,6 +646,8 @@ if (squirrelLaunch) {
   });
 
   app.on("before-quit", () => {
+    memoryMonitor?.stop();
+    memoryMonitor = null;
     byok.stopRecovery();
     unwatchAll();
     stopAgentChat();

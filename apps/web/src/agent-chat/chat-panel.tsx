@@ -46,6 +46,8 @@ import {
   transcriptOf,
 } from "./store";
 import { Transcript } from "./transcript";
+import { videoSkillPrompt } from "./video-skills";
+import { setVideoSkillFor, videoSkillFor } from "./video-skill-state";
 
 /** The chat (or draft key) the last model or effort pick was made in; elsewhere a chat shows its own. */
 const [pickedIn, setPickedIn] = createSignal<string | null>(null);
@@ -126,7 +128,7 @@ export function ChatPanel() {
       projectId: project.id(),
       cwd: project.dir(),
       chatId: chatId(),
-      text,
+      text: `${videoSkillPrompt(videoSkillFor(project.id()))}${text}`,
       attachments: attachmentPaths(attachments),
       model: ref,
     }).then(() => {
@@ -194,6 +196,8 @@ export function ChatPanel() {
         model={model()}
         onModel={handleModel}
         onEffort={handleEffort}
+        videoSkill={videoSkillFor(project.id())}
+        onVideoSkill={(selection) => setVideoSkillFor(project.id(), selection)}
         onSend={handleSend}
         onStop={handleStop}
       />

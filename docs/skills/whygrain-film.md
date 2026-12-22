@@ -23,6 +23,15 @@ Repo Studio: `<whygrain-studio>`. Mọi đường dẫn dưới đây tính từ
 - Orbital không mở thư mục Documents (iCloud): làm trên bản review ở `/tmp/whygrain-<ep>-review` và rsync sang.
 - Snapshot trước mỗi bước lớn: `tar czf cache/v1-backup/<ep>-<nhãn>-<ngày>.tgz whygrain …` (file episode thường untracked, git không giữ hộ).
 
+## Audio workflow (bắt buộc trước khi nghiệm thu)
+
+- Kiểm tra audio thật trước khi sửa JSX. Dùng `ffprobe` cho WAV/MP3 để xác nhận file có audio track, thời lượng, sample rate và channels. File có trong `audio/` hoặc `audio/LICENSES.csv` chưa có nghĩa là file đã được gắn vào timeline.
+- Đếm và đọc tất cả `<audio>` trong `whygrain/<ep>/Episode.tsx`. Lời đọc, nhạc nền và SFX phải có node riêng, `src` tương đối với thư mục project và `muted={false}`. `volume={0}` là 0 dB (unity), không phải tắt tiếng. Dùng giá trị âm để hạ gain.
+- SFX phải được gắn tại các mốc storyboard hoặc điểm chuyển cảnh có lý do dựng phim. Có thể dùng `room_texture` cho nền không gian theo từng nhóm cảnh, `soft_whoosh` cho cut/match cut và `quiet_release` cho nhịp kết. Không ghi “SFX đã có” trong production log nếu source không có node `<audio>` tương ứng.
+- Khi lặp nhạc nền, độ dài source là giới hạn thực tế. Không đặt đoạn timeline dài hơn source tự nhiên rồi chờ nó tự lặp. Dùng các đoạn liên tiếp có biên trùng nhau (`0→64`, `64→128`, …) hoặc tạo một asset dài hơn. Giữ volume nhất quán giữa các đoạn, chỉ đổi mức khi có chủ ý và ghi rõ lý do.
+- Không sửa tay `scenes/*.tsx` được sinh bởi generator chỉ để thêm audio. Audio master nên nằm trong `Episode.tsx` hoặc module audio EP-local, để lần sinh scene sau không làm mất lớp âm thanh.
+- Nghiệm thu audio gồm ba lớp. Kiểm tra source bằng `ffprobe`, kiểm tra cấu trúc bằng `diffusion check`, rồi nghe hoặc capture tại đầu tập, một điểm giữa, các điểm chuyển cảnh và đoạn kết. Nếu Orbital chưa chạy, ghi rõ `APP_NOT_RUNNING` và giữ gate audio ở trạng thái HOLD.
+
 ## Quy trình
 
 ### 0. Điều kiện trước khi dựng (dừng nếu không đạt)
