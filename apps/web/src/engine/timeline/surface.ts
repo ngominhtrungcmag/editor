@@ -26,6 +26,11 @@ import { COLORS } from './constants';
 
 import type { CursorType } from '@/hooks/use-cursor';
 import type { TimelinePointer } from './pointer';
+import type {
+	TimelineCommandInput,
+	TimelineCommandResult,
+	TimelineState,
+} from '@orbital/runtime';
 
 /** The drag rectangle, in CSS pixels of the timeline canvas. */
 export type Marquee = {
@@ -49,6 +54,12 @@ export type TimelineSurfaceState = {
 	/** Where the edge being dragged snapped this frame, in timeline pixels. */
 	snapX: number | null;
 	colors: typeof COLORS;
+	/** Optional project timeline state supplied by the owning Engine. */
+	timelineState?: () => TimelineState;
+	/** Executes a timeline command through the owning Engine's history manager. */
+	executeTimelineCommand?: (command: TimelineCommandInput) => TimelineCommandResult;
+	/** A named marker currently being dragged, kept outside serialized state. */
+	markerDrag: { id: string; frame: number } | null;
 };
 
 export function createTimelineSurface(): TimelineSurfaceState {
@@ -62,6 +73,7 @@ export function createTimelineSurface(): TimelineSurfaceState {
 		marquee: null,
 		snapX: null,
 		colors: COLORS,
+		markerDrag: null,
 	};
 }
 

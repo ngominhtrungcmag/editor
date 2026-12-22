@@ -48,6 +48,43 @@ Login là tùy chọn và chỉ phục vụ identity, project sync và settings 
 - Output của CLI là JSON ổn định, có exit code và lỗi có thể khắc phục.
 - Agent luôn có cách kiểm tra cấu trúc, xem frame và xác nhận render.
 
+### AI source, VoiceStudio và BYOK
+
+Orbital dùng ba nguồn AI có thể chọn theo capability.
+
+```text
+VoiceStudio local → speech, transcription, captions, voice clone, dubbing
+BYOK             → provider API do người dùng cấu hình
+Orbital Cloud    → fallback tùy chọn, có credit và phải được bật rõ ràng
+```
+
+- VoiceStudio được phát hiện qua `http://127.0.0.1:3900/health`, `/mcp` và
+  `/.well-known/voicestudio-speech`.
+- VoiceStudio hiện có MCP `transcribe` và `generate_speech`, ASR batch/streaming,
+  partial transcript, word timestamps, TTS, clone voice, design voice và
+  `start_dub_prep`.
+- MCP VoiceStudio chưa có native `semantic_listen`. Semantic listen là capability
+  kết hợp `transcribe` với LLM local hoặc LLM BYOK, sau đó trả về answer và các
+  evidence timestamps.
+- Auto captions dùng transcript của VoiceStudio khi nguồn local được chọn.
+- Dubbing đầy đủ cần adapter cho các bước transcribe, translate, generate, sync,
+  QC và export. MCP hiện mới expose bước ingest và job status, còn HTTP API đã có
+  các route `/dub/*` tương ứng.
+- BYOK không gửi request qua Orbital Cloud. Key chỉ lưu trong keychain của hệ
+  điều hành và không xuất hiện trong source, log, argv hoặc sync payload.
+- Nếu VoiceStudio hoặc BYOK lỗi, agent không tự chuyển sang provider có phí.
+  Agent phải báo nguồn, model, dữ liệu sẽ gửi đi và yêu cầu chọn fallback.
+- Nguồn local và BYOK không dùng Orbital credit. `estimate` chỉ áp dụng cho
+  Orbital Cloud.
+
+Capability không có trong VoiceStudio hiện tại như tạo ảnh, tạo video, tạo nhạc,
+sound effect, xóa nền và upscale tiếp tục dùng BYOK hoặc provider Cloud tùy chọn.
+
+VoiceStudio đang chạy được trên MPS, nhưng model OmniVoice hiện báo license
+`CC-BY-NC` và commercial outputs chưa được xác nhận. Đây là HOLD pháp lý trước
+khi dùng model này làm mặc định cho bản thương mại. Diarization pyannote cũng
+chưa được cài model, còn LLM engine của VoiceStudio hiện đang tắt.
+
 ## Điểm nên học từ HyperFrames
 
 HyperFrames kết hợp editor cho người dùng, CLI, agent skills, browser preview và rendering core trong cùng một workflow. README của dự án mô tả HTML/CSS/JavaScript có thể render thành MP4 deterministic, chạy local hoặc qua coding agent, đồng thời hỗ trợ catalog block và design system dành cho camera. [HyperFrames README](https://github.com/heygen-com/hyperframes)
@@ -249,6 +286,93 @@ Orbital trước mắt giữ local Electron renderer, sau đó có thể mở r�
 
 Không đưa remote render vào critical path của desktop beta.
 
+## Điểm nên học từ Revideo
+
+Revideo là rendering engine code-first với headless render API, browser player,
+dynamic variables, frame-accurate media/audio và parallel rendering. Orbital đã
+có nhiều nền tảng tương ứng, nên chỉ lấy các workflow phù hợp với runtime ECS
+và source JSX hiện tại. [Revideo README](https://github.com/midrender/revideo),
+[Revideo rendering guide](https://midrender.com/revideo/docs/guide/rendering-videos)
+
+### Trạng thái triển khai
+
+| Hạng mục | Trạng thái | Ghi chú |
+| --- | --- | --- |
+| Named time events contract và command API | **DONE** | Runtime model, validation, undo/history và DAPI đã có |
+| Named events hiển thị/kéo trên timeline canvas | **DONE** | Timeline canvas đọc canonical TimelineState, hỗ trợ kéo marker và commit `move-marker` qua command history |
+| Player dynamic input props | **DONE** | `getInputProps`, `setInputProps` và copy-on-write đã có |
+| Host remount sau khi đổi input props | **PARTIAL** | Runtime gọi callback, nhưng host chưa có source-project remount hook nên vẫn HOLD |
+| Seek-safe motion helpers | **DONE** | `lerp`, cubic easing và `sampleMotionSequence` |
+| Seeded randomness | **DONE** | `SeededRandom` và các factory/helper đã export |
+| Generator DSL kiểu Revideo | **PENDING** | Chờ benchmark và use case trước khi mở rộng runtime |
+| Intra-scene parallel rendering | **PENDING** | Đã có bounded chunk planner và coverage validation; vẫn cần benchmark chunk, audio seam và memory/GPU trước khi chạy worker thật |
+| Remote render endpoint/serverless | **PENDING** | Không đưa vào critical path của desktop beta |
+
+### 1. Named time events
+
+Revideo có `waitUntil()` để animation dừng tại một event có tên. Event xuất hiện
+trên editor timeline và có thể kéo để chỉnh timing, thay vì hard-code thời gian
+trong source. [Revideo Time Events](https://midrender.com/revideo/docs/animations/time-events)
+
+Orbital đã triển khai contract tương ứng:
+
+- `TimelineEvent` với `kind`, `source`, `anchor` và `durationInFrames`
+- commands `add-event`, `update-marker`, `move-marker`
+- DAPI `timeline_event` cho agent add/update/move/remove
+- anchor tới transcript cue, screenplay scene và word index
+- undo/history và validation dùng chung timeline command manager
+
+**Trạng thái: PARTIAL.** Phần còn lại là nối `TimelineState` vào timeline canvas
+để event hiện như marker kéo được. Việc này giữ ở backlog vì state manager hiện
+chưa thuộc ownership của timeline render loop.
+
+### 2. Player nhúng và dynamic input props
+
+Revideo dùng cùng project cho editor, browser preview và render cuối, đồng thời
+cho phép truyền variables để tạo preview nhiều phiên bản. [Revideo Player](https://midrender.com/revideo/docs/guide/building-webapps/using-the-player),
+[Parameterized Videos](https://midrender.com/revideo/docs/guide/parameterized-video)
+
+Orbital đã bổ sung vào `CompositionPlayer`:
+
+- `inputProps` override khi tạo player
+- `getInputProps()` và `setInputProps()`
+- copy-on-write để không mutate composition gốc
+- `onInputPropsChange` callback để host remount source project
+
+**Trạng thái: PARTIAL.** Host vẫn phải thực hiện remount JSX để thay đổi hình ảnh thực tế. Runtime giữ
+API canvas-neutral và không kéo Solid hoặc Electron vào contract.
+
+### 3. Motion helpers và deterministic randomness
+
+Revideo có signals, tween chaining, easing, spring và seeded random cho scene
+procedural. [Revideo Signals](https://midrender.com/revideo/docs/animations/signals),
+[Revideo Tweening](https://midrender.com/revideo/docs/animations/tweening)
+
+**Trạng thái: DONE cho helper nền tảng.** Orbital đã bổ sung các helper thuần và
+seek-safe trong `@orbital/runtime`:
+
+- `SeededRandom`, `createSeededRandom`, `hashSeed`
+- `lerp`, cubic easing và `sampleMotionSequence`
+- export qua `@orbital/runtime/utils`
+
+Không thay runtime ECS hoặc keyframe model. Generator DSL đầy đủ kiểu Revideo
+chỉ được xem xét sau khi có benchmark và use case rõ ràng.
+
+### 4. Parallel và remote rendering
+
+Revideo hỗ trợ worker rendering, partial video và render endpoint cho serverless.
+Orbital hiện có batch concurrency và partial frame range, nhưng một export trong
+app vẫn chạy tuần tự để bảo vệ GPU, audio mix và memory.
+
+**Trạng thái: PENDING.** Backlog P2/P3:
+
+- benchmark intra-scene chunk rendering
+- ghép chunk với audio timeline duy nhất
+- frame hash ở seam giữa các chunk
+- chỉ sau đó mới mở worker process hoặc render endpoint
+
+Không đưa remote rendering vào critical path của desktop beta.
+
 ## Feature mapping và source tham khảo
 
 Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng vào Orbital. Mục tiêu là học contract và workflow, sau đó triển khai bằng runtime của Orbital.
@@ -264,6 +388,9 @@ Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng
 | Camera-oriented design system | [HyperFrames frame.md](https://github.com/heygen-com/hyperframes#frame-md) | Thêm `docs/brand/FRAME.md`, đưa safe area, type scale, motion và caption rules vào agent context | P2 |
 | Reverse video thành project editable | [HyperFrames reverse-any-video skill](https://github.com/heygen-com/hyperframes/tree/main/skills) | Thêm workflow phân tích video, tạo scene/clip/caption skeleton và xác minh bằng frame comparison | P3 |
 | Player nhúng được | [Remotion Player](https://www.remotion.dev/docs/player) | Xây `CompositionPlayer` dùng chung cho canvas, scrubber, thumbnail, capture và preflight | P1 |
+| Named time events | [Revideo Time Events](https://midrender.com/revideo/docs/animations/time-events) | Dùng `TimelineEvent` và `timeline_event` để neo animation vào transcript/screenplay cue thay cho hard-code thời gian | P0 — core đã xong, UI canvas còn HOLD |
+| Dynamic player variants | [Revideo Player](https://midrender.com/revideo/docs/guide/building-webapps/using-the-player), [Parameterized Videos](https://midrender.com/revideo/docs/guide/parameterized-video) | Expose `inputProps`, `getInputProps`, `setInputProps` và host remount callback trên `CompositionPlayer` | P1 — core đã xong |
+| Seek-safe motion helpers | [Revideo Signals](https://midrender.com/revideo/docs/animations/signals), [Revideo Tweening](https://midrender.com/revideo/docs/animations/tweening) | Thêm easing, motion sequence và seeded RNG thuần, không thay ECS/keyframe runtime | P1 — đã xong |
 | Composition, Sequence, Track, Marker | [Remotion API overview](https://www.remotion.dev/docs/api) | Chuẩn hóa composition contract, scene timing, track grouping, markers và nested sequence trong runtime | P1 |
 | Input props và dynamic metadata | [Remotion API overview](https://www.remotion.dev/docs/api), [dynamic metadata](https://www.remotion.dev/docs/dynamic-metadata) | Cho phép render nhiều phiên bản bằng `--props`, tính duration/resolution từ input trước render | P1 |
 | Frame-driven animation | [Remotion API overview](https://www.remotion.dev/docs/api), [CSS animation guidance](https://www.remotion.dev/docs/troubleshooting/css-animations) | Dùng frame index và composition time cho animation, chặn timer/CSS animation trong export path | P0 |
@@ -277,6 +404,7 @@ Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng
 | Agent skill marketplace | [Remotion Agent Skills](https://www.remotion.dev/docs/agents/skills), [HyperFrames skills](https://github.com/heygen-com/hyperframes/tree/main/skills) | Mở rộng `docs/skills` thành bộ skill Orbital có trigger, tool contract, verification và recovery | P0 |
 | Render progress, frame callback và backpressure | [Remotion renderFrames](https://www.remotion.dev/docs/renderer/render-frames), [Remotion SSR](https://www.remotion.dev/docs/ssr) | Encoder báo progress theo frame, chờ consumer, cancel được và không nuốt lỗi | P1 |
 | Local/CI/distributed render | [HyperFrames render model](https://hyperframes.heygen.com/introduction), [Remotion SSR](https://www.remotion.dev/docs/ssr) | Hoàn thiện local headless trước, sau đó mới mở Docker/CI/remote worker | P3 |
+| Parallel/partial render | [Revideo rendering guide](https://midrender.com/revideo/docs/guide/rendering-videos) | Dùng bounded chunks, ghép video/audio và kiểm tra seam bằng frame hash sau benchmark | P2 |
 
 ### Các feature nên đưa vào backlog ngay
 
@@ -287,6 +415,8 @@ Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng
 - `orbital check`, `orbital capture`, `orbital render` với JSON contract
 - Agent skill `/orbital` và `/orbital-render`
 - Readiness barrier cho font, media, async data và WebGPU surface
+- AI source contract cho VoiceStudio local, BYOK và Orbital Cloud
+- Transcript schema có segment, word timestamps, speaker và evidence timestamps
 
 #### P1
 
@@ -296,6 +426,9 @@ Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng
 - Caption model và font preflight
 - Undo/redo command log
 - Render progress, cancel và retry
+- VoiceStudio adapter cho transcribe, auto captions và TTS
+- Semantic listen composed từ VoiceStudio transcript và LLM local/BYOK
+- Dubbing adapter với job polling, translation, timing fit, QC và export
 
 #### P2
 
@@ -310,6 +443,20 @@ Bảng này ghi rõ feature nên học, source cần đọc và cách áp dụng
 - Local headless render worker
 - Docker/CI render
 - Optional remote render backend
+
+#### Trạng thái các mục Revideo
+
+- [x] Timeline event contract, commands, validation, history và DAPI
+- [x] Timeline canvas render/drag cho named events
+- [x] `CompositionPlayer` dynamic `inputProps` API
+- [~] Host remount realtime sau khi đổi `inputProps`
+- [x] Seek-safe motion helpers
+- [x] Seeded randomness helpers
+- [ ] Generator/tween DSL đầy đủ kiểu Revideo
+- [ ] Intra-scene parallel rendering (chunk planner đã có, worker/audio seam vẫn HOLD)
+- [ ] Remote render endpoint/serverless
+
+`[~]` nghĩa là contract đã có nhưng integration ở host còn thiếu.
 
 ### Những thứ chỉ lấy ý tưởng
 
@@ -429,12 +576,17 @@ Phạm vi:
 - selection và keyboard shortcuts
 - undo/redo command log
 - input props
+- named time events gắn transcript/screenplay
+- player variant API cho preview nhiều input props
+- seek-safe motion helpers và seeded randomness cho procedural blocks
 
 Acceptance:
 
 - thao tác từ UI và agent tạo cùng command result
 - mọi edit quan trọng có thể undo/redo
 - timeline state có thể serialize và restore
+- named event có thể được agent tạo, sửa, di chuyển và xóa qua DAPI
+- host remount được composition sau khi input props thay đổi
 
 ### M3 — Agent workflow và CLI
 
@@ -499,6 +651,27 @@ Phạm vi:
 - upgrade test
 - artifact name và repository URL thống nhất
 
+### M7 — Screenplay Studio
+
+Phạm vi:
+
+- screenplay contract v1 trong `packages/screenplay`
+- Fountain source và `script.meta.json`
+- Script Editor với scene heading, action, character, dialogue, parenthetical,
+  transition và note
+- scene outline, search, filter và scene metadata
+- Script Reader, presentation mode và teleprompter
+- liên kết scene với timeline marker, composition và transcript
+- CLI/agent workflow cho check, scenes, show và export
+
+Acceptance:
+
+- Người dùng tạo, mở, sửa và lưu screenplay trong project local-only.
+- Script source vẫn editable và round-trip Fountain không mất nội dung.
+- Scene selection đồng bộ giữa Script Editor, canvas và timeline.
+- Reader và presentation mode không sửa source ngoài explicit edit command.
+- Dialogue có thể chuyển thành transcript/caption mà không làm thay đổi screenplay.
+
 ## Acceptance cuối cùng
 
 Orbital được xem là beta sẵn sàng khi:
@@ -511,6 +684,8 @@ Orbital được xem là beta sẵn sàng khi:
 - Async asset lỗi có diagnostics rõ.
 - Catalog component không khóa source.
 - Render có cancel, retry và progress.
+- Người dùng có thể viết, chỉnh sửa, tìm scene và trình chiếu screenplay.
+- Screenplay có thể liên kết với scene, timeline, transcript và composition.
 - Package cài mới và update được trên các OS đã công bố.
 
 ## Ghi chú license

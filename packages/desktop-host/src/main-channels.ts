@@ -89,18 +89,30 @@ export const MAIN_CHANNELS = {
   APPLE_AI_STATUS: "apple-ai:status",
   APPLE_REMOVE_BACKGROUND: "apple-ai:remove-background",
   APPLE_TRANSCRIBE: "apple-ai:transcribe",
+  LOCAL_ASR_STATUS: "local-asr:status",
+  LOCAL_ASR_TRANSCRIBE: "local-asr:transcribe",
+  LOCAL_ASR_CANCEL: "local-asr:cancel",
   BYOK_GENERATE: "byok:generate",
   BYOK_JOB: "byok:job",
   BYOK_DIAGNOSTICS: "byok:diagnostics",
   BYOK_JOBS: "byok:jobs",
   BYOK_AGENT_STATUS: "byok:agent-status",
+  OAUTH_STATUS: "oauth:status",
+  OAUTH_CLEAR: "oauth:clear",
+  SYNC_QUEUE_SNAPSHOT: "sync:queue-snapshot",
+  SYNC_QUEUE_RESOLVE_CONFLICT: "sync:queue-resolve-conflict",
+  SYNC_ENQUEUE_PROJECT: "sync:enqueue-project",
 
   // Main→Renderer events
+  APP_SETTINGS: "app:settings",
   AUTH_CALLBACK: "auth:callback",
   CHECKOUT_CALLBACK: "checkout:callback",
   AI_SOURCE_GET: "ai-source:get",
   AI_SOURCE_SET: "ai-source:set",
   AI_SOURCE_CHANGED: "ai-source:changed",
+  LOCAL_SPEECH_GET: "local-speech:get",
+  LOCAL_SPEECH_SET: "local-speech:set",
+  LOCAL_SPEECH_CHANGED: "local-speech:changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
 } as const;
@@ -150,6 +162,80 @@ export type CredentialStatus = {
   storageAvailable: boolean;
   providers: CredentialSummary[];
   allowLocalAgents: Record<CredentialProvider, boolean>;
+};
+
+export type OAuthSessionStatus = {
+  authenticated: boolean;
+  storageAvailable: boolean;
+  accountId?: string;
+  email?: string;
+  scope?: string;
+  expiresAt?: number;
+  hasRefreshToken: boolean;
+};
+
+export type SyncConflictResolution = "keep-local" | "keep-remote" | "fork-copy";
+
+export type SyncQueueItemStatus =
+  | "queued"
+  | "syncing"
+  | "synced"
+  | "retry_scheduled"
+  | "conflict"
+  | "failed";
+
+export type SyncConflictPolicy = "manual" | SyncConflictResolution;
+
+export type SyncConflictRecord = {
+  itemId: string;
+  projectId?: string;
+  localRevision: number;
+  remoteRevision: number;
+  conflictingPaths: string[];
+  policy: SyncConflictPolicy;
+  resolved: boolean;
+};
+
+export type SyncQueueItemView = {
+  id: string;
+  kind: "settings" | "project";
+  projectId?: string;
+  payload: unknown;
+  status: SyncQueueItemStatus;
+  attempts: number;
+  maxRetries: number;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+  conflict?: SyncConflictRecord;
+  resolvedPolicy?: SyncConflictResolution;
+};
+
+export type SyncQueueSnapshot = {
+  online: boolean;
+  items: SyncQueueItemView[];
+  conflicts: SyncConflictRecord[];
+  pendingCount: number;
+};
+
+export type SyncProjectFileInput = {
+  relativePath: string;
+  content?: string;
+  sizeBytes: number;
+};
+
+export type SyncEnqueueProjectRequest = {
+  projectId: string;
+  displayName?: string;
+  baseRevision: number;
+  revision?: number;
+  files: SyncProjectFileInput[];
+  settings?: Record<string, unknown>;
+};
+
+export type SyncEnqueueProjectResponse = {
+  entry: SyncQueueItemView;
+  snapshot: SyncQueueSnapshot;
 };
 
 /** The stable id an agent is addressed by over IPC and in the UI. */
@@ -226,8 +312,8 @@ export type CliUninstallResult =
   | { status: "cancelled" }
   | { status: "error"; error: string };
 
-/** Where AI runs: Diffusion Studio Cloud, or the user's own provider keys. App-wide; they never mix. */
-export type AiSource = "cloud" | "byok";
+/** Where AI runs. The legacy `cloud` value remains stable for persisted settings and IPC clients. */
+export type AiSource = "cloud" | "byok" | "voicestudio-local";
 
 export type MainChannel = (typeof MAIN_CHANNELS)[keyof typeof MAIN_CHANNELS];
 
@@ -235,6 +321,44 @@ export type MainChannel = (typeof MAIN_CHANNELS)[keyof typeof MAIN_CHANNELS];
 // one of these by its host, so auth and checkout never consume each other's.
 export type DeepLinkChannel =
   typeof MAIN_CHANNELS.AUTH_CALLBACK | typeof MAIN_CHANNELS.CHECKOUT_CALLBACK;
+
+export type LocalAsrDevice = "cpu" | "metal" | "vulkan" | "unknown";
+export type LocalAsrStatus = {
+  available: boolean;
+  engine: "whisper.cpp";
+  helper: string | null;
+  model: string | null;
+  device: LocalAsrDevice;
+  reason?: string;
+};
+export type LocalAsrTranscribeRequest = {
+  bytes: Uint8Array;
+  mediaType: string;
+  language?: string;
+  diarize?: boolean;
+  requestId?: string;
+};
+export type LocalAsrWord = {
+  text: string;
+  startMs: number;
+  endMs: number;
+  confidence?: number;
+};
+export type LocalAsrCue = {
+  id: string;
+  startMs: number;
+  endMs: number;
+  text: string;
+  speaker?: string;
+  words?: LocalAsrWord[];
+};
+export type LocalAsrTranscribeResponse = {
+  transcript: { version: 1; language?: string; cues: LocalAsrCue[] };
+  wordTiming: "complete" | "missing";
+  engine: "whisper.cpp";
+  model: string | null;
+  device: LocalAsrDevice;
+};
 
 export type MainRequestMap = {
   [MAIN_CHANNELS.APP_OPEN_EXTERNAL]: {
@@ -244,6 +368,8 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.AI_SOURCE_GET]: { request: void; response: AiSource };
   /** Rejects while a BYOK job is queued or running. */
   [MAIN_CHANNELS.AI_SOURCE_SET]: { request: { source: AiSource }; response: AiSource };
+  [MAIN_CHANNELS.LOCAL_SPEECH_GET]: { request: void; response: boolean };
+  [MAIN_CHANNELS.LOCAL_SPEECH_SET]: { request: boolean; response: boolean };
   [MAIN_CHANNELS.CREDENTIALS_STATUS]: { request: void; response: CredentialStatus };
   /** On-device Apple AI: `supported` is false off macOS or without the helper; each flag is what this Mac's OS offers. */
   [MAIN_CHANNELS.APPLE_AI_STATUS]: {
@@ -265,6 +391,19 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.APPLE_TRANSCRIBE]: {
     request: { bytes: Uint8Array; mediaType: string; locale?: string };
     response: { locale: string; segments: { start: number; end: number; text: string }[] };
+  };
+  /** Embedded local ASR. The helper and model are owned by the Electron main process. */
+  [MAIN_CHANNELS.LOCAL_ASR_STATUS]: {
+    request: void;
+    response: LocalAsrStatus;
+  };
+  [MAIN_CHANNELS.LOCAL_ASR_TRANSCRIBE]: {
+    request: LocalAsrTranscribeRequest;
+    response: LocalAsrTranscribeResponse;
+  };
+  [MAIN_CHANNELS.LOCAL_ASR_CANCEL]: {
+    request: { requestId: string };
+    response: void;
   };
   [MAIN_CHANNELS.CREDENTIALS_SAVE]: {
     request: { provider: CredentialProvider; key: string };
@@ -478,6 +617,17 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.CLI_STATUS]: { request: void; response: CliStatus };
   [MAIN_CHANNELS.CLI_INSTALL]: { request: void; response: CliInstallResult };
   [MAIN_CHANNELS.CLI_UNINSTALL]: { request: void; response: CliUninstallResult };
+  [MAIN_CHANNELS.OAUTH_STATUS]: { request: void; response: OAuthSessionStatus };
+  [MAIN_CHANNELS.OAUTH_CLEAR]: { request: void; response: OAuthSessionStatus };
+  [MAIN_CHANNELS.SYNC_QUEUE_SNAPSHOT]: { request: void; response: SyncQueueSnapshot };
+  [MAIN_CHANNELS.SYNC_QUEUE_RESOLVE_CONFLICT]: {
+    request: { entryId: string; resolution: SyncConflictResolution };
+    response: SyncQueueItemView;
+  };
+  [MAIN_CHANNELS.SYNC_ENQUEUE_PROJECT]: {
+    request: SyncEnqueueProjectRequest;
+    response: SyncEnqueueProjectResponse;
+  };
 };
 
 export type FsEntry = {
@@ -492,9 +642,11 @@ export type FsStat = { size: number; mtime: number };
 export type MainRequestChannel = keyof MainRequestMap;
 
 export type MainEventMap = {
+  [MAIN_CHANNELS.APP_SETTINGS]: undefined;
   [MAIN_CHANNELS.AUTH_CALLBACK]: { url: string };
   [MAIN_CHANNELS.CHECKOUT_CALLBACK]: { url: string };
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
+  [MAIN_CHANNELS.LOCAL_SPEECH_CHANGED]: boolean;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };

@@ -157,6 +157,12 @@ export interface ImageEncoderConfig {
 	/** Frames to capture, relative to the node's first visible frame. */
 	frames: number[];
 
+	/** Image container for agent captures. PNG is lossless and the default. */
+	format?: 'png' | 'jpeg' | 'webp';
+
+	/** Lossy quality from 0 to 1 for JPEG/WebP captures. */
+	quality?: number;
+
 	/** Target output height in px (default: the node's native size). */
 	resolution?: number;
 

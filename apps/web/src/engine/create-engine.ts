@@ -11,15 +11,20 @@ import {
 	Composition,
 	createCompositionPlayer,
 	createRuntimeWorld,
+	clearVideoTrackCache,
+	createTimelineCommandManager,
+	createTimelineState,
 	extractCompositionDefinition,
 	Geometry,
 	getActiveEntity,
 	isScene,
+	isWorldBuffering,
 	Mode,
 	motionSystem,
 	playbackSystem,
 	RenderSurface,
 	renderSystem,
+	clearRenderLayerPool,
 	Root,
 	syncInteractiveState,
 	Time,
@@ -35,12 +40,31 @@ import { pasteInto, shortcutSystem } from './input/shortcuts';
 import { pastedMedia } from '@/lib/clipboard';
 import { isNativeWindowShortcut } from '@/projects/pending';
 
-import type { CompositionDefinition, CompositionPlayer, RuntimeWorld, WorldReadinessDiagnostics } from '@orbital/runtime';
+import type {
+	CommandOrigin,
+	CompositionDefinition,
+	CompositionPlayer,
+	RuntimeWorld,
+	TimelineCommandInput,
+	TimelineCommandListener,
+	TimelineCommandManager,
+	TimelineCommandResult,
+	TimelineState,
+	TimelineTimebase,
+	WorldReadinessDiagnostics,
+} from '@orbital/runtime';
 import type { CanvasPointerEvent, PointerEventType } from '@orbital/runtime';
 
 function isEditable(target: EventTarget | null): boolean {
 	return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
 		|| (target instanceof HTMLElement && target.isContentEditable);
+}
+
+function toTimelineTimebase(fps: number): TimelineTimebase {
+	if (!Number.isFinite(fps) || fps <= 0) return { fpsNum: 30, fpsDen: 1 };
+	if (Number.isInteger(fps)) return { fpsNum: fps, fpsDen: 1 };
+	const scale = 1000;
+	return { fpsNum: Math.max(1, Math.round(fps * scale)), fpsDen: scale };
 }
 
 export interface EngineOptions {
@@ -54,6 +78,24 @@ export interface EngineOptions {
 class Engine {
 	readonly world: RuntimeWorld;
 	public readonly player: CompositionPlayer;
+	private _timelineCommands: TimelineCommandManager;
+	private readonly timelineListeners = new Set<TimelineCommandListener>();
+	public readonly timelineCommands: TimelineCommandManager = {
+		getState: () => this._timelineCommands.getState(),
+		getRevision: () => this._timelineCommands.getRevision(),
+		execute: (command, origin) => this._timelineCommands.execute(command, origin),
+		undo: (origin) => this._timelineCommands.undo(origin),
+		redo: (origin) => this._timelineCommands.redo(origin),
+		canUndo: () => this._timelineCommands.canUndo(),
+		canRedo: () => this._timelineCommands.canRedo(),
+		getHistory: () => this._timelineCommands.getHistory(),
+		subscribe: (listener) => {
+			this.timelineListeners.add(listener);
+			return () => {
+				this.timelineListeners.delete(listener);
+			};
+		},
+	};
 
 	private canvas: HTMLCanvasElement | null = null;
 	private rafId: number | null = null;
@@ -66,6 +108,9 @@ class Engine {
 	private unsubscribe: (() => void)[] = [];
 	private interactiveDirty = true;
 	private lastReadinessKey = '';
+	private readinessDiagnostics: WorldReadinessDiagnostics | null = null;
+	private readinessDiagnosticsAt = -Infinity;
+	private static readonly READINESS_REFRESH_MS = 125;
 
 	public running: Accessor<boolean>;
 	private setRunning: Setter<boolean>;
@@ -102,6 +147,30 @@ class Engine {
 		this.audioContext = options.audioContext ?? new AudioContext({ latencyHint: 'playback' });
 		this.world.set(AudioEngine, { context: this.audioContext });
 		this.player = createCompositionPlayer({ world: this.world });
+		this._timelineCommands = this.createTimelineManager(this.getComposition());
+		// The canvas renderer reads the canonical command state through the
+		// surface. Keeping these callbacks here avoids a second marker store and
+		// ensures UI drags use the same undo/redo history as DAPI edits.
+		const timelineSurface = this.world.get(TimelineSurface);
+		if (timelineSurface) {
+			timelineSurface.timelineState = () => this._timelineCommands.getState();
+			timelineSurface.executeTimelineCommand = (command) => this._timelineCommands.execute(command, 'ui');
+		}
+	}
+
+	private createTimelineManager(composition: CompositionDefinition | null): TimelineCommandManager {
+		const manager = createTimelineCommandManager(
+			createTimelineState({
+				timebase: composition ? toTimelineTimebase(composition.fps) : { fpsNum: 30, fpsDen: 1 },
+				durationInFrames: composition?.durationInFrames ?? 0,
+			}),
+		);
+		manager.subscribe((event) => {
+			for (const listener of this.timelineListeners) {
+				listener(event);
+			}
+		});
+		return manager;
 	}
 
 	private readonly onClick = (event: MouseEvent) => {
@@ -269,7 +338,7 @@ class Engine {
 		playbackSystem(this.world);
 		motionSystem(this.world);
 		transformSystem(this.world);
-		const diagnostics = collectWorldReadinessDiagnostics(this.world);
+		const diagnostics = this.getFrameReadinessDiagnostics();
 		const readinessKey = `${diagnostics.state}:${diagnostics.pendingBarriers.length}:${diagnostics.failedBarriers.length}:${diagnostics.items.length}`;
 		if (readinessKey !== this.lastReadinessKey) {
 			this.lastReadinessKey = readinessKey;
@@ -284,11 +353,54 @@ class Engine {
 	}
 
 	public getReadinessDiagnostics(): WorldReadinessDiagnostics {
-		return collectWorldReadinessDiagnostics(this.world);
+		const diagnostics = collectWorldReadinessDiagnostics(this.world);
+		this.readinessDiagnostics = diagnostics;
+		this.readinessDiagnosticsAt = performance.now();
+		return diagnostics;
+	}
+
+	/**
+	 * The complete diagnostic walk allocates arrays and scans source entities.
+	 * Keep it off the hot path while retaining an immediate refresh when the
+	 * cheap buffering predicate changes.
+	 */
+	private getFrameReadinessDiagnostics(): WorldReadinessDiagnostics {
+		const now = performance.now();
+		const buffering = isWorldBuffering(this.world);
+		const cached = this.readinessDiagnostics;
+		if (
+			cached === null
+			|| cached.isBuffering !== buffering
+			|| now - this.readinessDiagnosticsAt >= Engine.READINESS_REFRESH_MS
+		) {
+			this.readinessDiagnostics = collectWorldReadinessDiagnostics(this.world);
+			this.readinessDiagnosticsAt = now;
+		}
+		return this.readinessDiagnostics!;
 	}
 
 	public setComposition<TProps = unknown>(definition: CompositionDefinition<TProps>): CompositionDefinition<TProps> {
-		return this.player.setComposition(definition) as CompositionDefinition<TProps>;
+		const next = this.player.setComposition(definition) as CompositionDefinition<TProps>;
+		if (this._timelineCommands.getRevision() === 0) {
+			this._timelineCommands = this.createTimelineManager(next);
+		}
+		return next;
+	}
+
+	public getTimelineState(): TimelineState {
+		return this.timelineCommands.getState();
+	}
+
+	public executeTimelineCommand(command: TimelineCommandInput, origin?: CommandOrigin): TimelineCommandResult {
+		return this.timelineCommands.execute(command, origin);
+	}
+
+	public undoTimeline(origin?: CommandOrigin): TimelineCommandResult {
+		return this.timelineCommands.undo(origin);
+	}
+
+	public redoTimeline(origin?: CommandOrigin): TimelineCommandResult {
+		return this.timelineCommands.redo(origin);
 	}
 
 	public getComposition(): CompositionDefinition | null {
@@ -372,11 +484,14 @@ class Engine {
 		// files, and are held outside the world: they go with the engine.
 		clearPeaks();
 		clearMedia();
+		clearVideoTrackCache();
 		clearObjectTracks();
+		clearRenderLayerPool();
 
 		this.unsubscribeEventListeners();
 		this.unsubscribe.forEach(unsubscribe => unsubscribe());
 		this.unsubscribe.length = 0;
+		this.timelineListeners.clear();
 		this.world.get(PointerEvents)?.queue.splice(0);
 		this.player.dispose();
 		this.world.destroy();

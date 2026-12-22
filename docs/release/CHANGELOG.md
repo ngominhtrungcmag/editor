@@ -1,5 +1,23 @@
 # Orbital Studio changelog
 
+## 0.216.4-beta.1
+
+- Development baseline for the next Beta feature cycle.
+
+## 0.216.3
+
+- Promoted the tested Beta feature set to the Stable macOS application.
+- Included local Whisper speech-to-text, VoiceStudio tooling, semantic listen,
+  source selection, offline sync IPC, media cache budgets, and headless DAPI
+  batch rendering.
+
+## 0.216.2-beta.2
+
+- Added embedded local Whisper speech-to-text and VoiceStudio tooling.
+- Added semantic listen, source selection, and local AI routing through DAPI.
+- Added offline project sync IPC and media cache budget controls.
+- Added headless DAPI batch rendering and expanded packaged CLI coverage.
+
 ## 0.216.1-beta.5
 
 - Fixed packaged Electron runtime resources and bundle version metadata.

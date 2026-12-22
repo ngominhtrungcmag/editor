@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mode = vi.hoisted(() => ({ byok: false, apple: false }));
-vi.mock("@/lib/byok-mode", () => ({ byokOnly: () => mode.byok, CLOUD_OFF: "cloud is off" }));
+const mode = vi.hoisted(() => ({ byok: false, apple: false, local: false }));
+vi.mock("@/lib/byok-mode", () => ({ byokOnly: () => mode.byok, localOnly: () => mode.local, CLOUD_OFF: "cloud is off" }));
 const appleTranscribe = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/apple-ai", () => ({ appleCan: () => mode.apple, appleTranscribe, APPLE_OFF: "Enable Apple in Settings > AI Providers." }));
+const localTranscribe = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/local-asr", () => ({ localTranscribe }));
 const runJob = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/jobs", () => ({ runJob, jobFailure: vi.fn() }));
 const sha256 = vi.hoisted(() => vi.fn<(audio: Blob) => Promise<string>>());
@@ -26,6 +28,7 @@ beforeEach(async () => {
   ({ transcribe } = await import("./transcribe"));
   mode.byok = false;
   mode.apple = false;
+  mode.local = false;
   sha256.mockImplementation((audio: Blob) => audio.text());
   audioFile.mockResolvedValue(new Blob(["a"]));
   vi.stubGlobal("navigator", { language: "en-US" });
@@ -135,5 +138,14 @@ describe("transcribe routing by AI source", () => {
     await run().catch(() => {});
     expect(requireSignIn).toHaveBeenCalled();
     expect(appleTranscribe).not.toHaveBeenCalled();
+  });
+
+  it("local source uses the embedded ASR bridge without sign-in or Cloud", async () => {
+    mode.local = true;
+    localTranscribe.mockResolvedValue(segments);
+    await expect(run()).resolves.toEqual({ segments });
+    expect(localTranscribe).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(requireSignIn).not.toHaveBeenCalled();
+    expect(runJob).not.toHaveBeenCalled();
   });
 });

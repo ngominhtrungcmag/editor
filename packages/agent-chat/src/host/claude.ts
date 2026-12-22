@@ -14,6 +14,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { HARNESS_LABELS } from "../protocol";
 import { compareVersions, parseVersion, resolveBinary, resolveClaudeExecutable, runOnce } from "./env";
 import { QuestionBox, collectResult, newItemId, summarizeInput, toolTitle, truncateDetail } from "./harness";
+import { ITEM_TEXT_MAX } from "../reduce";
 
 import type {
   CanUseTool,
@@ -441,8 +442,12 @@ class ClaudeSession implements HarnessSession {
           if (!id) return;
           const delta = event.delta.type === "text_delta" ? event.delta.text : event.delta.type === "thinking_delta" ? event.delta.thinking : null;
           if (delta === null || delta === "") return;
-          turn.streamed.set(id, (turn.streamed.get(id) ?? "") + delta);
-          turn.emit({ type: "item.delta", itemId: id, text: delta });
+          const previous = turn.streamed.get(id) ?? "";
+          const room = ITEM_TEXT_MAX - previous.length;
+          if (room <= 0) return;
+          const piece = delta.slice(0, room);
+          turn.streamed.set(id, previous + piece);
+          if (piece) turn.emit({ type: "item.delta", itemId: id, text: piece });
         }
         return;
       }

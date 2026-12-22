@@ -40,4 +40,9 @@ out/
 skills-lock.json
 .agents
 .claude
+!skills-lock.json
+!.agents/
+!.agents/skills/
+!.agents/skills/orbital-editor/
+!.agents/skills/orbital-editor/**
 /scripts/benchmarks/.run-*/

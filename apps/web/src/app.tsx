@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Router, HashRouter, Route, useLocation } from '@solidjs/router';
+import { Router, HashRouter, Route, useLocation, useNavigate } from '@solidjs/router';
 import { ColorModeProvider } from '@kobalte/core';
-import { Show, createEffect, createMemo, type JSX } from 'solid-js';
+import { Show, createEffect, createMemo, onCleanup, type JSX } from 'solid-js';
 import { Toaster } from "@/components/ui/sonner";
 
 import { AuthProvider, useAuth } from '@/context/auth';
@@ -73,6 +73,20 @@ function TitleBarColorMode() {
   return null;
 }
 
+function AppMenuNavigation() {
+  const navigate = useNavigate();
+
+  createEffect(() => {
+    if (!window.desktop) return;
+    const unsubscribe = mainBridge.handle(MAIN_CHANNELS.APP_SETTINGS, () => {
+      void navigate('/?dashboard=settings');
+    });
+    onCleanup(unsubscribe);
+  });
+
+  return null;
+}
+
 function ReportRendering() {
   const rendering = createMemo(() => renderOverlay() !== null);
   let reported = Promise.resolve();
@@ -108,6 +122,7 @@ function App() {
           <AuthProvider>
             <CommandsProvider>
               {props.children}
+              <AppMenuNavigation />
               <CommandPalette />
               <ReloadWindowCommand />
               <BootSplash />

@@ -8,6 +8,17 @@ export { sniffImage } from "./validation.js";
 export { validateFalJob } from "./fal.js";
 export { imageOutput, MAX_MEDIA_BYTES, mp3Output, mp4Output, wavOutput } from "./media.js";
 export { createProviderRegistry, type ProviderRegistryOptions } from "./registry.js";
+export {
+  AI_SOURCE_IDS,
+  AiSourceRoutingError,
+  assertAiSourceRoute,
+  assertNoCloudFallback,
+  createAiJobMetadata,
+  isAiSourceId,
+  type AiCostType,
+  type AiJobMetadata,
+  type AiSourceId,
+} from "./source.js";
 export type {
   CancelResult,
   CredentialValidation,
@@ -19,3 +30,12 @@ export type {
   ProviderJobRef,
   ProviderRequestOptions,
 } from "./types.js";
+export {
+  listProviderOptions,
+  ProviderSelectionError,
+  resolveProviderSelection,
+  selectionMetadata,
+  type AiCapability,
+  type ProviderOption,
+  type ProviderSelection,
+} from "./source-selection.js";

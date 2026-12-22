@@ -5,13 +5,21 @@
 import { execFile, spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_URL } from "@orbital/dapi";
+import { MCP_URL, mcpUrl } from "@orbital/dapi";
 import { byokSocketPath, connectSocket, isByokCall, rejectCloudOnly, socketExists, waitForSocket } from "./byok-client";
 import { version } from "../../../package.json";
 
 import type { ToolInput, ToolName, ToolOutput } from "@orbital/dapi";
 
 export const APP_NAME = "Diffusion Studio";
+
+/** Allows a channel-specific packaged CLI to target its isolated MCP port. */
+export function configuredMcpUrl(): string {
+  const raw = process.env.ORBITAL_MCP_PORT?.trim();
+  if (!raw) return MCP_URL;
+  const port = Number(raw);
+  return Number.isInteger(port) && port > 0 && port <= 65_535 ? mcpUrl(port) : MCP_URL;
+}
 
 // Renders, media analysis and file transfers outlive the 60s default.
 const TIMEOUTS: Record<string, number> = {
@@ -71,7 +79,7 @@ export async function ping(): Promise<void> {
 // request's fetch is refused, see `isAppDown`.
 async function connect(): Promise<Client> {
   const client = new Client({ name: "diffusion", version });
-  await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(configuredMcpUrl())));
   return client;
 }
 

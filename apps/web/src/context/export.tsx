@@ -4,9 +4,7 @@
 
 import { createContext, useContext, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
-import { canEncodeVideo } from "mediabunny";
 import { useWorld } from "@orbital/koota-solid";
-import { computeOutputSize, createImageEncoder } from "@orbital/encoder";
 import { Computed, Workarea, getActiveEntity, store } from "@orbital/runtime";
 import { assert, isInputTarget } from "@/utils";
 import { useEngineContext } from "@/engine";
@@ -84,6 +82,10 @@ export function ExportProvider(props: { children: JSX.Element }) {
     // picked and the render machinery spun up.
     const videoEnabled = format !== "ogg" && config.video?.enabled !== false;
     if (videoEnabled) {
+      const [{ canEncodeVideo }, { computeOutputSize }] = await Promise.all([
+        import("mediabunny"),
+        import("@orbital/encoder"),
+      ]);
       const computed = scene.get(Computed);
       const codec = config.video?.codec ?? "avc";
       const { width, height } = computeOutputSize(
@@ -129,6 +131,10 @@ export function ExportProvider(props: { children: JSX.Element }) {
 
   const exportFrame: ExportContextValue["exportFrame"] = async (scene, resolution) => {
     if (!scene?.isAlive()) return;
+
+    // Frame export is uncommon during editing and pulls in the image encoder
+    // and PNG implementation. Defer both until this command is used.
+    const { computeOutputSize, createImageEncoder } = await import("@orbital/encoder");
 
     // The frame under the playhead, counted the way the image encoder counts:
     // from the export's first frame, the work area's start.

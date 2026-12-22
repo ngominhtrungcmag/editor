@@ -55,6 +55,18 @@ export type CompositionPlayerOptions = {
   world: World;
   scene?: Entity;
   composition?: CompositionDefinition;
+  /**
+   * Optional input props override for an embeddable player variant. The
+   * override is copied into the bound composition and never mutates the
+   * caller's definition.
+   */
+  inputProps?: unknown;
+  /**
+   * Host hook for remounting a source project after input props change. The
+   * runtime updates the composition contract and invokes this callback, but
+   * deliberately does not depend on a DOM, Solid, or Electron host.
+   */
+  onInputPropsChange?: (inputProps: unknown, composition: CompositionDefinition) => void;
   workareaStartFrame?: number;
   initialViewport?: Partial<ViewportState>;
 };
@@ -63,6 +75,10 @@ export interface CompositionPlayer {
   getState(): PlayerState;
   subscribe(listener: PlayerListener): () => void;
   setComposition(composition: CompositionDefinition): CompositionDefinition;
+  /** Returns the input props used by the current composition variant. */
+  getInputProps(): unknown;
+  /** Updates the current composition variant without mutating the old definition. */
+  setInputProps(inputProps: unknown): CompositionDefinition;
   seek(frameIndex: number): FrameClockSample;
   seekTime(seconds: number): FrameClockSample;
   step(deltaFrames?: number): FrameClockSample;
@@ -89,7 +105,13 @@ export function createCompositionPlayer(options: CompositionPlayerOptions): Comp
   const listeners = new Set<PlayerListener>();
 
   if (options.composition !== undefined) {
-    applyCompositionToWorld(world, options.composition);
+    const composition = options.inputProps === undefined
+      ? options.composition
+      : { ...options.composition, inputProps: options.inputProps };
+    applyCompositionToWorld(world, composition);
+  } else if (options.inputProps !== undefined) {
+    const bound = world.get(Composition);
+    if (bound) applyCompositionToWorld(world, { ...bound, inputProps: options.inputProps });
   }
 
   const stageCamera = world.get(Root)?.get(Camera);
@@ -208,6 +230,16 @@ export function createCompositionPlayer(options: CompositionPlayerOptions): Comp
     return valid;
   };
 
+  const getInputProps = (): unknown => resolveComposition()?.inputProps;
+
+  const setInputProps = (inputProps: unknown): CompositionDefinition => {
+    const current = resolveComposition();
+    if (!current) throw new Error('Cannot set input props before a composition is loaded.');
+    const next = setComposition({ ...current, inputProps });
+    options.onInputPropsChange?.(next.inputProps, next);
+    return next;
+  };
+
   const seek = (frameIndex: number): FrameClockSample => {
     const clamped = clampFrame(frameIndex);
     currentFrame = clamped;
@@ -309,6 +341,8 @@ export function createCompositionPlayer(options: CompositionPlayerOptions): Comp
     getState,
     subscribe,
     setComposition,
+    getInputProps,
+    setInputProps,
     seek,
     seekTime,
     step,

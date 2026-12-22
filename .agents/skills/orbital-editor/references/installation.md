@@ -1,0 +1,110 @@
+# Installation
+
+`orbital` ships bundled inside the Orbital Studio desktop app (as does its `dapi` alias),
+so installing the app is what puts the CLI within reach. On Windows, skip to
+[Windows](#windows). On macOS, check the cases in this order.
+
+## macOS: app already installed, orbital not linked (default case)
+
+Most users have installed the app manually from the `.dmg` without setting up
+the CLI. If `orbital` is not on the PATH, check for the app first:
+
+```sh
+ls "/Applications/Orbital Studio.app"
+```
+
+If it exists, link the bundled CLI instead of installing anything. Either way
+works:
+
+- **Settings:** the app's **CLI** section → **Install** (shows the macOS
+  admin prompt, links into `/usr/local/bin`).
+- **Terminal:**
+
+  ```sh
+  sudo ln -sf "/Applications/Orbital Studio.app/Contents/Resources/cli/bin/dapi" /usr/local/bin/orbital
+  sudo ln -sf "/Applications/Orbital Studio.app/Contents/Resources/cli/bin/dapi" /usr/local/bin/dapi
+  ```
+
+## macOS: nothing installed, Homebrew (recommended)
+
+```sh
+brew install --cask diffusionstudio/tap/editor
+```
+
+The cask installs the app and links `orbital` (and `dapi`) automatically.
+Requires macOS 11+ on Apple silicon.
+
+## Windows
+
+The Windows build (x64) is distributed through the Microsoft Store and
+installs with `winget`. It needs no administrator.
+
+### App already installed, diffusion not on PATH
+
+The installer always writes the `orbital.cmd` and `dapi.cmd` shims, but
+does not put them on PATH. Check for them first (PowerShell):
+
+```powershell
+Test-Path "$env:LOCALAPPDATA\OrbitalStudio\bin\diffusion.cmd"
+```
+
+If they exist, add the folder to PATH from the app's **Settings** → **CLI**
+section → **Install** (no admin prompt). Terminals opened afterwards find
+`orbital`; in a shell that is already running, add it for this session:
+
+```powershell
+$env:Path += ";$env:LOCALAPPDATA\OrbitalStudio\bin"
+```
+
+### Nothing installed: Microsoft Store (winget)
+
+Install the app from the Microsoft Store (PowerShell):
+
+```powershell
+winget install --id XP9CW1WHRX3693 --source msstore --exact --accept-source-agreements --accept-package-agreements
+```
+
+Then put `orbital` on PATH as in the case above. The Store keeps the app
+updated from then on. Users who prefer to click through can get it from
+[diffusion.studio](https://www.diffusion.studio/download).
+
+## From source (any platform, full codebase access)
+
+Only if you need the full codebase to read and modify, or a Linux setup:
+clone the repo and run the app locally. Requires Node 20+ and npm.
+
+```sh
+git clone https://github.com/diffusionstudio/editor.git
+cd editor
+npm install
+
+cp apps/web/.env.example apps/web/.env   # required: the app won't run without it
+
+npm run dev:desktop    # editor as a desktop app (Electron): builds the CLI, starts the web server, launches the app
+```
+
+Then put `orbital` (and its `dapi` alias) on your PATH from the built CLI:
+
+```sh
+npm run link --workspace=@diffusionstudio/cli
+```
+
+`npm run dev:desktop` rebuilds the CLI on every start, so the linked
+`orbital` always drives the locally running app with the latest code.
+
+## Optional: connect the MCP server
+
+The skills only need `orbital`. For MCP, the app registers its server with
+supported agents during setup; otherwise connect it manually:
+
+- Agents that speak Streamable HTTP: `http://127.0.0.1:3274/mcp` (the app
+  must be running).
+- Agents that only speak stdio (Claude Desktop): run `orbital mcp`, which
+  also launches the app in the background.
+
+## Verify
+
+Whichever path you took: `orbital --help` should print the command list,
+and `orbital open --background` launches the app without raising a window.
+The docs are then at `Orbital Studio.app/Contents/Resources/docs` on macOS,
+or `%LOCALAPPDATA%\OrbitalStudio\app-<version>\resources\docs` on Windows.

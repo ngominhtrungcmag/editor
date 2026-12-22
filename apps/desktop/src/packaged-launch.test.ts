@@ -4,14 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+const productName = process.env.ORBITAL_CHANNEL === "stable" ? "Orbital Studio" : "Orbital Studio Beta";
 const appExecutable = join(
   process.cwd(),
   "out",
-  `Orbital Studio-${process.platform}-${process.arch}`,
-  "Orbital Studio.app",
+  `${productName}-${process.platform}-${process.arch}`,
+  `${productName}.app`,
   "Contents",
   "MacOS",
-  "Orbital Studio",
+  productName,
 );
 
 describe("packaged application launch", () => {

@@ -15,6 +15,7 @@ export type ToolbarSlot = (typeof TOOLBAR_SLOTS)[number];
 
 type LayoutContextValue = {
   uiVisible: Accessor<boolean>;
+  inspectorVisible: Accessor<boolean>;
   timelineMinimized: Accessor<boolean>;
   timelineHeight: Accessor<number>;
   setTimelineHeight(height: number): void;
@@ -25,6 +26,7 @@ type LayoutContextValue = {
   toolbarSlot: Accessor<ToolbarSlot>;
   setToolbarSlot(slot: ToolbarSlot): void;
   toggleUI(): void;
+  toggleInspector(): void;
   toggleTimeline(): void;
 };
 
@@ -47,6 +49,7 @@ export function LayoutProvider(props: { children: JSX.Element }) {
   const [uiVisible, setUiVisible] = createStoredSignal(
     store.define<boolean>('layout.uiVisible', true),
   );
+  const [inspectorVisible, setInspectorVisible] = createStoredSignal(store.define<boolean>('layout.inspectorVisible', true));
 
   const [timelineHeight, setTimelineHeight] = createStoredSignal(
     store.define<number>('layout.timelineHeight', DEFAULT_TIMELINE_HEIGHT),
@@ -67,7 +70,11 @@ export function LayoutProvider(props: { children: JSX.Element }) {
     ),
   );
 
-  const toggleUI = () => setUiVisible(!uiVisible());
+  const toggleUI = () => {
+    const next = !uiVisible();
+    setUiVisible(next);
+    setInspectorVisible(next);
+  };
   const toggleTimeline = () => setTimelineMinimized(!timelineMinimized());
   const leftSidebarWidth = createMemo(() => clamp(
     Math.max(defaultLeftSidebarWidth(), storedLeftSidebarWidth()),
@@ -90,6 +97,7 @@ export function LayoutProvider(props: { children: JSX.Element }) {
     <LayoutContext.Provider
       value={{
         uiVisible,
+        inspectorVisible,
         timelineMinimized,
         timelineHeight,
         setTimelineHeight,
@@ -100,6 +108,7 @@ export function LayoutProvider(props: { children: JSX.Element }) {
         toolbarSlot,
         setToolbarSlot,
         toggleUI,
+        toggleInspector: () => setInspectorVisible(!inspectorVisible()),
         toggleTimeline,
       }}>
       {props.children}

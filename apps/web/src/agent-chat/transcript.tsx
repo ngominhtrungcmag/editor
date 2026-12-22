@@ -45,7 +45,7 @@ export function Transcript(props: TranscriptProps) {
   createEffect(on([() => props.chatKey, () => props.items.length > 0], pin));
 
   return (
-    <div ref={setScrollEl} class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+    <div ref={setScrollEl} class="agent-chat-transcript min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
       <div class="flex flex-col gap-2 px-4 pb-2 pt-4">
         <For each={props.items}>
           {(item) => <ChatItem item={item} />}

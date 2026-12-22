@@ -7,6 +7,11 @@
    the transcript's running indicator. Both settle on plain text for anyone
    who asked the system for less motion. */
 
+.agent-chat-transcript,
+.agent-chat-transcript * {
+  user-select: text;
+}
+
 .agent-shimmer {
   color: transparent;
   background-image: linear-gradient(

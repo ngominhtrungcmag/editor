@@ -65,6 +65,10 @@ export type OrbitalService = {
     output?: string;
     propsFile?: string;
     inputProps?: unknown;
+    preset?: "preview" | "draft" | "final";
+    startFrame?: number;
+    endFrame?: number;
+    noAudio?: boolean;
     timeout?: string;
     commandName?: string;
   }): Promise<CliEnvelope<ToolOutput<"export"> & { inputProps?: unknown }>>;
@@ -313,6 +317,10 @@ export function createOrbitalService(deps: OrbitalServiceDeps = {}): OrbitalServ
           id: params.id,
           ...(params.output !== undefined ? { path: resolve(cwd, params.output) } : {}),
           ...(params.inputProps !== undefined ? { inputProps: params.inputProps } : {}),
+          ...(params.preset !== undefined ? { preset: params.preset } : {}),
+          ...(params.startFrame !== undefined ? { startFrame: params.startFrame } : {}),
+          ...(params.endFrame !== undefined ? { endFrame: params.endFrame } : {}),
+          ...(params.noAudio !== undefined ? { noAudio: params.noAudio } : {}),
         },
         {
           timeout: params.timeout,

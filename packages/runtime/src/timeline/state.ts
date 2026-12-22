@@ -80,7 +80,26 @@ export type TimelineMarker = {
   label: string;
   color?: string;
   durationInFrames?: number;
+  /** A plain marker is a navigation point. Events are named timing anchors. */
+  kind?: TimelineMarkerKind;
+  /** Where the marker came from, useful when agents reconcile edits. */
+  source?: TimelineMarkerSource;
+  /** Optional link back to a transcript, screenplay scene, or other source cue. */
+  anchor?: TimelineMarkerAnchor;
 };
+
+export type TimelineMarkerKind = 'marker' | 'event';
+
+export type TimelineMarkerSource = 'manual' | 'agent' | 'transcript' | 'screenplay';
+
+export type TimelineMarkerAnchor = {
+  cueId?: string;
+  sceneId?: string;
+  wordIndex?: number;
+};
+
+/** A named timeline event that can be used as an animation timing anchor. */
+export type TimelineEvent = TimelineMarker & { kind: 'event' };
 
 export type TimelineSelection = {
   itemIds: string[];
@@ -105,6 +124,7 @@ export type TimelineDiagnosticCode =
   | 'INVALID_SELECTION_REF'
   | 'ITEM_OVERLAP'
   | 'INVALID_TIMING'
+  | 'INVALID_MARKER'
   | 'DUPLICATE_ID'
   | 'INVALID_TIMEBASE';
 
@@ -155,7 +175,10 @@ export function createTimelineState(input: Partial<TimelineState> = {}): Timelin
         : {}),
       ...(item.props ? { props: { ...item.props } } : {}),
     })),
-    markers: (input.markers ?? []).map((marker) => ({ ...marker })),
+    markers: (input.markers ?? []).map((marker) => ({
+      ...marker,
+      ...(marker.anchor ? { anchor: { ...marker.anchor } } : {}),
+    })),
     selection: {
       itemIds: [...(input.selection?.itemIds ?? [])],
       trackIds: [...(input.selection?.trackIds ?? [])],
@@ -308,6 +331,14 @@ export function validateTimelineState(
 
   const markerIds = new Set<string>();
   for (const marker of state.markers) {
+    if (typeof marker.id !== 'string' || marker.id.trim().length === 0) {
+      diagnostics.push({
+        code: 'DUPLICATE_ID',
+        severity: 'error',
+        message: 'Marker id must be a non-empty string',
+        remediation: 'Give every marker a unique non-empty id.',
+      });
+    }
     if (markerIds.has(marker.id)) {
       diagnostics.push({
         code: 'DUPLICATE_ID',
@@ -317,6 +348,57 @@ export function validateTimelineState(
       });
     } else {
       markerIds.add(marker.id);
+    }
+
+    if (typeof marker.label !== 'string' || marker.label.trim().length === 0) {
+      diagnostics.push({
+        code: 'INVALID_MARKER',
+        severity: 'error',
+        message: `Marker "${marker.id}" must have a non-empty label`,
+        remediation: 'Provide a readable label for the marker or event.',
+      });
+    }
+
+    if (marker.kind !== undefined && marker.kind !== 'marker' && marker.kind !== 'event') {
+      diagnostics.push({
+        code: 'INVALID_MARKER',
+        severity: 'error',
+        message: `Marker "${marker.id}" has an invalid kind`,
+        remediation: 'Use kind "marker" or "event".',
+      });
+    }
+
+    if (
+      marker.source !== undefined
+      && !['manual', 'agent', 'transcript', 'screenplay'].includes(marker.source)
+    ) {
+      diagnostics.push({
+        code: 'INVALID_MARKER',
+        severity: 'error',
+        message: `Marker "${marker.id}" has an invalid source`,
+        remediation: 'Use manual, agent, transcript, or screenplay as the marker source.',
+      });
+    }
+
+    if (marker.anchor !== undefined) {
+      if (!isPlainObject(marker.anchor)) {
+        diagnostics.push({
+          code: 'INVALID_MARKER',
+          severity: 'error',
+          message: `Marker "${marker.id}" has an invalid anchor`,
+          remediation: 'Use an anchor object with optional cueId, sceneId, and wordIndex.',
+        });
+      } else if (
+        marker.anchor.wordIndex !== undefined
+        && (!Number.isSafeInteger(marker.anchor.wordIndex) || marker.anchor.wordIndex < 0)
+      ) {
+        diagnostics.push({
+          code: 'INVALID_MARKER',
+          severity: 'error',
+          message: `Marker "${marker.id}" has an invalid anchor wordIndex`,
+          remediation: 'Use a non-negative integer wordIndex.',
+        });
+      }
     }
 
     if (

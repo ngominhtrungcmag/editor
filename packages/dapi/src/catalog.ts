@@ -18,10 +18,12 @@ import { transcribe } from "./tools/transcribe";
 import { filmstrip } from "./tools/filmstrip";
 import { waveform } from "./tools/waveform";
 import { listen } from "./tools/listen";
+import { semanticListen } from "./tools/semantic-listen";
 import { generate, job } from "./tools/generate";
 import { fonts } from "./tools/fonts";
 import { report } from "./tools/report";
 import { appWindow } from "./tools/window";
+import { timelineEvent } from "./tools/timeline-event";
 
 /**
  * Every tool, in the order a listing shows them: the project loop first
@@ -34,12 +36,14 @@ export const catalog = [
   capture,
   check,
   exportScene,
+  timelineEvent,
   probe,
   grab,
   transcribe,
   filmstrip,
   waveform,
   listen,
+  semanticListen,
   generate,
   job,
   logs,

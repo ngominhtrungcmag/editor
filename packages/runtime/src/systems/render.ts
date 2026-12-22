@@ -48,7 +48,7 @@ import {
 	strokeRadialGradient,
 } from './gradients';
 import {
-	MaskDecoder, resolveImageDecoder, resolveVideoDecoder,
+	MaskDecoder, resolveImageDecoder, resolveVideoDecoder, constrainPreviewSize,
 	resolveCaptionDecoder, resolveShaderHost, resolveWaveformPeaks,
 } from '../media';
 
@@ -346,8 +346,9 @@ function renderHtmlFill(world: World, entity: Entity, source: Entity): void {
 /** The frame `source`'s decoder has for a box of `w` by `h`, and whether the decoder gave up. */
 function resolveMediaFrame(world: World, source: Entity, kind: MediaKind, w: number, h: number): { frame: MediaFrame | null; failed: boolean } {
 	if (kind === 'IMAGE') {
-		const decoder = resolveImageDecoder(world, source)?.decoder;
-		return { frame: decoder?.getBitmap(w, h) ?? null, failed: decoder?.failed ?? false };
+		const size = world.get(Mode)?.value === 'realtime' ? constrainPreviewSize(w, h) : { width: w, height: h };
+		const decoder = resolveImageDecoder(world, source, size.width, size.height)?.decoder;
+		return { frame: decoder?.getBitmap(size.width, size.height) ?? null, failed: decoder?.failed ?? false };
 	}
 	const decoder = resolveVideoDecoder(world, source);
 	return { frame: decoder?.toBitmap() ?? null, failed: decoder?.errored ?? false };
@@ -467,7 +468,8 @@ function shaderSourceBitmap(
 	const kind = shaderMediaKind(world, source);
 
 	if (kind === 'IMAGE') {
-		const bitmap = resolveImageDecoder(world, source)?.decoder?.getBitmap(w, h);
+		const size = world.get(Mode)?.value === 'realtime' ? constrainPreviewSize(w, h) : { width: w, height: h };
+		const bitmap = resolveImageDecoder(world, source, size.width, size.height)?.decoder?.getBitmap(size.width, size.height);
 		return bitmap ? { source: bitmap, width: bitmap.width, height: bitmap.height } : null;
 	}
 	if (kind === 'VIDEO') {
@@ -1179,6 +1181,16 @@ type Layer = { canvas: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D }
 // pool by depth, since a masked node's children may be too.
 const layers: Layer[] = [];
 let layerDepth = 0;
+
+/** Release the renderer-wide layer pool when an engine is disposed. */
+export function clearRenderLayerPool(): void {
+	for (const layer of layers) {
+		layer.canvas.width = 0;
+		layer.canvas.height = 0;
+	}
+	layers.length = 0;
+	layerDepth = 0;
+}
 
 function acquireLayer(width: number, height: number): Layer {
 	let layer = layers[layerDepth];

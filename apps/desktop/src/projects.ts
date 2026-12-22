@@ -10,7 +10,7 @@ import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:f
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { nanoid } from "nanoid";
-import { MCP_URL } from "@orbital/dapi";
+import { mcpUrl } from "@orbital/dapi";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import type { PluginItem, TransformOptions } from "@babel/core";
@@ -24,6 +24,7 @@ import { MAIN_CHANNELS } from "./main-channels";
 import { applyEdits, editLabel, stampProject } from "./edit";
 import { migrateGenerations } from "./legacy-generations";
 import { canonicalizeTagsPlugin, inspectPlugin, sourcePlugin } from "./source";
+import { channelFromVersion, mcpPortForChannel } from "./channel";
 import type { CompileResult, FsEntry, FsStat, MissingProjectChoice, ProjectInfo, SaveAction, SourceEdit, WriteResult } from "./main-channels";
 import type { SourceContext } from "./edit";
 
@@ -622,7 +623,7 @@ on the canvas.
 Everything an agent needs is in the app's MCP server (\`diffusion\`): its tools
 are the API, its instructions say how to work, and its resources are the
 authoring reference for the installed version. If it is not among your tools,
-add it — the app serves it at \`${MCP_URL}\` while it is running — and start
+add it — the app serves it at \`${mcpUrl(mcpPortForChannel(channelFromVersion(app.getVersion())))}\` while it is running — and start
 a new session.
 
 ## Structure

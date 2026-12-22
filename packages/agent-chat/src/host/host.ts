@@ -13,7 +13,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { isPersistedEvent, reduce } from "../reduce";
+import { isPersistedEvent, reduce, truncateItemImages, truncateItemText, ITEM_TEXT_MAX } from "../reduce";
 import { HARNESS_IDS, HARNESS_LABELS, isHarnessId, titleFor } from "../protocol";
 import { withAttachments, chatInstructions } from "./harness";
 
@@ -369,8 +369,14 @@ export class AgentHost {
     const removal = Promise.resolve().then(async () => {
       if (chat.turn) await this.interrupt(chatId);
       if (chat.idleTimer) clearTimeout(chat.idleTimer);
-      await chat.session?.close();
+      try {
+        await chat.session?.close();
+      } catch (error) {
+        this.log(`chat session close failed: ${(error as Error)?.message ?? String(error)}`);
+      }
       chat.session = null;
+      chat.open.clear();
+      chat.subscribers.clear();
       await this.options.store.remove(chatId);
       this.chats.delete(chatId);
     }).finally(() => this.deleting.delete(chatId));
@@ -506,6 +512,20 @@ export class AgentHost {
     return (event) => {
       if (chat.turn?.id !== turnId) return;
       if (event.type === "turn.completed") event = { ...event, turnId };
+      if (event.type === "item.delta") {
+        const itemId = event.itemId;
+        const item = chat.transcript.items.find((entry) => entry.id === itemId);
+        const room = item && (item.kind === "assistant" || item.kind === "reasoning")
+          ? ITEM_TEXT_MAX - item.text.length
+          : 0;
+        if (room <= 0) return;
+        event = { ...event, text: event.text.slice(0, room) };
+        if (!event.text) return;
+      } else if (event.type === "item.started" || event.type === "item.completed" || event.type === "turn.started") {
+        event = event.type === "turn.started"
+          ? { ...event, user: truncateItemText(event.user) }
+          : { ...event, item: truncateItemImages(chat.transcript.items, truncateItemText(event.item)) };
+      }
       chat.transcript = reduce(chat.transcript, event);
       // Track what is still open, so an ended turn can close it out.
       if (event.type === "item.started") chat.open.set(event.item.id, event.item);

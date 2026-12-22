@@ -5,6 +5,7 @@
 import { expect, it, vi } from 'vitest';
 import { AssetId, Audio, AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, FramePromises, Geometry, Library, Mode, Playback, Root, Time } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
+import { store } from '../world/store';
 import { playbackSystem } from './playback';
 
 import { AudioDecoder } from '../media/audio';
@@ -74,6 +75,37 @@ it('schedules the first offline audio frame when a decoder initializes on that f
 	} finally {
 		init.mockRestore();
 		play.mockRestore();
+		world.destroy();
+	}
+});
+
+it('warms realtime audio up before its clip and resets it once the playhead leaves', () => {
+	const world = createRuntimeWorld('preview');
+	const init = vi.spyOn(AudioDecoder.prototype, 'init').mockResolvedValue();
+	const reset = vi.spyOn(AudioDecoder.prototype, 'reset');
+	try {
+		world.set(Mode, { value: 'realtime' });
+		world.set(AudioEngine, { context: {
+			currentTime: 0,
+			createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+		} as unknown as AudioContext });
+		world.set(Library, {
+			get: () => ({ id: 'sfx', type: 'AUDIO', duration: 1, sampleRate: 48000, channels: 1 }),
+		} as unknown as AssetLibrary);
+		const scene = world.spawn(Geometry, ChildOf(world.get(Root)!), Playback, Computed({ duration: 300 }));
+		world.spawn(Geometry, Audio, ChildOf(scene), Computed({ start: 10, end: 30 }), AssetId({ value: 'sfx' }));
+
+		// Frame 0 is within the warmup window of a clip starting at frame 10.
+		playbackSystem(world);
+		expect(init).toHaveBeenCalledOnce();
+
+		store(world, Computed).localTime[scene.id()] = 100;
+		reset.mockClear();
+		playbackSystem(world);
+		expect(reset).toHaveBeenCalled();
+	} finally {
+		init.mockRestore();
+		reset.mockRestore();
 		world.destroy();
 	}
 });

@@ -4,6 +4,8 @@
 
 import { assert } from '../utils/assert';
 import { FrameCache } from './frame-cache';
+import { registerMediaCache, type MediaCacheLease } from './cache-budget';
+import { constrainPreviewSize } from './preview-size';
 
 import type { SequenceAsset } from '@orbital/assets';
 
@@ -11,6 +13,8 @@ const FRAME_EXTENSIONS = /\.(png|jpe?g|webp|avif|bmp|gif)$/i;
 
 export type SequenceBufferMode = 'discarded' | 'idle' | 'alive';
 const IDLE_TIMEOUT_MS = 10_000;
+
+type SequenceFrame = { getFile: () => Promise<File> };
 
 export class SequenceDecoder {
 	public currentFrame: number = 0;
@@ -29,11 +33,14 @@ export class SequenceDecoder {
 	 */
 	public frameRate: number;
 
-	private frames: File[] = [];
+	private frames: SequenceFrame[] = [];
 	private lastRenderedFrame: number = -1;
 	private seekGeneration = 0;
 	private idleTimer: ReturnType<typeof setTimeout> | null = null;
 	private seekLock: Promise<void> = Promise.resolve();
+	private pendingBitmap: { frame: number; generation: number } | null = null;
+	private bitmapDrain: Promise<void> | null = null;
+	private readonly cacheLease: MediaCacheLease;
 
 	public readonly cache = new FrameCache({ pixels: 720 * 720, count: 49 });
 	public readonly canvas = new OffscreenCanvas(0, 0);
@@ -43,6 +50,7 @@ export class SequenceDecoder {
 		this.hasCache = hasCache;
 		this.asset = asset;
 		this.frameRate = asset.frameRate;
+		this.cacheLease = registerMediaCache(this.cache, () => this.dropCache());
 		this.initialized = this.initialize();
 	}
 
@@ -58,7 +66,13 @@ export class SequenceDecoder {
 
 			// Natural-order sort so frame_2 comes before frame_10.
 			entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-			this.frames = await Promise.all(entries.map(e => e.getFile()));
+			// Probe one frame so permission or directory errors still surface during
+			// initialization, while the remaining files stay lazy.
+			await entries[0]?.getFile();
+			// Keep handles, rather than materialising every file in the directory.
+			// A sequence can contain thousands of frames and only the current cache
+			// window should occupy decoded or file-backed memory.
+			this.frames = entries;
 			assert(this.frames.length > 0, 'No frames found');
 		} catch {
 			this.errored = true;
@@ -129,12 +143,25 @@ export class SequenceDecoder {
 		return [Math.max(0, left), Math.min(lastFrameIndex, right)];
 	}
 
-	private async updateBitmapAsync(frame: number) {
+	private decodeSize(width: number, height: number): { width: number; height: number } | undefined {
+		if (!this.hasCache) return undefined;
+		return constrainPreviewSize(width, height);
+	}
+
+	private async updateBitmapAsync(frame: number, generation: number) {
 		try {
 			await this.initialized;
-			const file = this.frames[frame];
-			if (file === undefined) return;
-			const bitmap = await createImageBitmap(file);
+			const entry = this.frames[frame];
+			if (entry === undefined || this.disposed || generation !== this.seekGeneration) return;
+			const file = await entry.getFile();
+			const size = this.decodeSize(this.asset.width, this.asset.height);
+			const bitmap = size
+				? await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' })
+				: await createImageBitmap(file);
+			if (this.disposed || generation !== this.seekGeneration) {
+				bitmap.close();
+				return;
+			}
 
 			if (this.canvas.width !== bitmap.width || this.canvas.height !== bitmap.height) {
 				this.canvas.width = bitmap.width;
@@ -148,14 +175,38 @@ export class SequenceDecoder {
 		} catch { /** ignore */ }
 	}
 
+	/** Runs at most one uncached decode and keeps only the newest pending seek. */
+	private drainBitmapQueue(): Promise<void> {
+		if (this.bitmapDrain) return this.bitmapDrain;
+		this.bitmapDrain = (async () => {
+			while (this.pendingBitmap) {
+				const request = this.pendingBitmap;
+				this.pendingBitmap = null;
+				await this.updateBitmapAsync(request.frame, request.generation);
+			}
+		})().finally(() => {
+			this.bitmapDrain = null;
+			if (this.pendingBitmap && !this.disposed) void this.drainBitmapQueue();
+		});
+		return this.bitmapDrain;
+	}
+
 	public async seekTo(frame: number, frameRate: number) {
 		const targetFrame = Math.round((frame / frameRate) * this.frameRate);
 
 		// Path without cache
 		if (!this.hasCache) {
-			return this.updateBitmapAsync(targetFrame);
+			const generation = ++this.seekGeneration;
+			this.currentFrame = targetFrame;
+			// Keep one file read/decode in flight while scrubbing. Generation checks
+			// discard stale results, while this latest-only queue prevents a fast drag
+			// from accumulating one promise and file read for every pointer event.
+			this.pendingBitmap = { frame: targetFrame, generation };
+			return this.drainBitmapQueue();
 		}
 
+		this.pendingBitmap = null;
+		this.seekGeneration++;
 		this.updateBitmap(targetFrame);
 
 		const isCurrentFrame = targetFrame === this.currentFrame;
@@ -193,25 +244,36 @@ export class SequenceDecoder {
 	}
 
 	private async fillCache(range: [number, number], generation: number): Promise<void> {
-		if (generation !== this.seekGeneration || range[0] > range[1]) return;
+		if (this.disposed || generation !== this.seekGeneration || range[0] > range[1]) return;
 
 		for (let index = range[0]; index <= range[1]; index++) {
-			const file = this.frames[index];
-			if (file === undefined || this.cache.has(index)) continue;
+			const entry = this.frames[index];
+			if (entry === undefined || this.cache.has(index)) continue;
 
 			try {
-				const bitmap = await createImageBitmap(file);
+				const file = await entry.getFile();
+				if (this.disposed || generation !== this.seekGeneration) break;
+				const size = this.decodeSize(this.asset.width, this.asset.height);
+			const bitmap = size
+				? await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' })
+				: await createImageBitmap(file);
+				if (this.disposed || generation !== this.seekGeneration) {
+					bitmap.close();
+					break;
+				}
 				this.cache.insert(bitmap, index);
 				bitmap.close();
+				this.cacheLease.enforce();
 				this.updateBitmap(this.currentFrame);
 			} catch { /** ignore */ }
 
-			if (generation !== this.seekGeneration) break;
+			if (this.disposed || generation !== this.seekGeneration) break;
 		}
 	}
 
 	private touch() {
 		this.mode = 'alive';
+		this.cacheLease.touch();
 		if (this.idleTimer !== null) {
 			clearTimeout(this.idleTimer);
 		}
@@ -227,20 +289,32 @@ export class SequenceDecoder {
 			this.idleTimer = null;
 		}
 
+		this.dropCache();
+	}
+
+	private dropCache() {
+		// Cancel a fill that was decoding into this cache. Without a generation
+		// bump an idle or budget-evicted decoder can repopulate the atlas shortly
+		// after it was cleared.
+		this.seekGeneration++;
+		this.pendingBitmap = null;
 		this.cache.dispose();
+		this.lastRenderedFrame = -1;
 	}
 
 
 	public dispose() {
 		if (this.mode === 'discarded') return;
 		this.mode = 'discarded';
+		this.disposed = true;
 
 		if (this.idleTimer !== null) {
 			clearTimeout(this.idleTimer);
 			this.idleTimer = null;
 		}
 
-		this.cache.dispose();
+		this.dropCache();
+		this.cacheLease.release();
 
 		// Release the display canvas backing store.
 		this.canvas.width = 0;

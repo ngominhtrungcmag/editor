@@ -19,7 +19,7 @@ export type { DapiErrorCode } from "./errors";
 
 export { MAX_FRAMES_PER_SHEET, Bytes } from "./schemas";
 
-export { MCP_HOST, MCP_PORT, MCP_PATH, MCP_URL } from "./mcp";
+export { MCP_HOST, MCP_PORT, MCP_BETA_PORT, MCP_PATH, MCP_URL, mcpUrl } from "./mcp";
 export { JSON_SCHEMA_DIALECT, toolJsonSchemas } from "./json-schema";
 export type { ToolJsonSchemas } from "./json-schema";
 export { DAPI_WIRE } from "./ipc";
@@ -28,6 +28,8 @@ export { FRAME_CAP } from "./tools/grab";
 export { ISSUE_LOG_TAIL } from "./tools/report";
 export { LOG_TAIL, LOG_MESSAGE_MAX } from "./tools/logs";
 export { FONT_LIMIT } from "./tools/fonts";
+export { TimelineEventInput, TimelineEventRecord, timelineEvent } from "./tools/timeline-event";
+export type { TimelineEventArgs, TimelineEventOutput } from "./tools/timeline-event";
 export { generatedPath } from "./tools/generate";
 export {
   BYOK_FIELDS,
@@ -102,6 +104,8 @@ export type MediaWaveformRequest = ToolArgs<"waveform">;
 export type MediaWaveformResult = ToolResult<"waveform">;
 export type MediaListenRequest = ToolArgs<"listen">;
 export type MediaListenResult = ToolResult<"listen">;
+export type SemanticListenRequest = ToolArgs<"semantic_listen">;
+export type SemanticListenResult = ToolResult<"semantic_listen">;
 export type GenerateRequest = ToolArgs<"generate">;
 export type GenerationResult = ToolResult<"job">;
 export type GenerationJob = ToolOutput<"job">;
@@ -109,3 +113,5 @@ export type GenerationEstimate = Extract<ToolResult<"generate">, { credits: numb
 export type JobRequest = ToolArgs<"job">;
 export type FontsRequest = ToolArgs<"fonts">;
 export type ReportRequest = ToolArgs<"report">;
+export type TimelineEventRequest = ToolArgs<"timeline_event">;
+export type TimelineEventResult = ToolResult<"timeline_event">;

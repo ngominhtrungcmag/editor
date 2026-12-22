@@ -7,8 +7,12 @@ const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = resolve(desktopDir, "../..");
 const electronApp = join(repoDir, "node_modules/electron/dist/Electron.app");
 const outDir = join(desktopDir, "out");
-const appDir = join(outDir, `Orbital Studio-${process.platform}-${process.arch}`, "Orbital Studio.app");
-const appVersion = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8")).version;
+const packageVersion = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8")).version;
+const channel = process.env.ORBITAL_CHANNEL === "stable" ? "stable" : "beta";
+const productName = channel === "stable" ? "Orbital Studio" : "Orbital Studio Beta";
+const bundleId = channel === "stable" ? "studio.diffusion.editor" : "studio.diffusion.editor.beta";
+const appVersion = process.env.ORBITAL_VERSION ?? (channel === "stable" ? packageVersion.replace(/-.+$/, "") : packageVersion);
+const appDir = join(outDir, `${productName}-${process.platform}-${process.arch}`, `${productName}.app`);
 
 function requirePath(path, label) {
   if (!existsSync(path)) throw new Error(`Missing ${label}: ${path}`);
@@ -49,27 +53,108 @@ const contentsDir = join(appDir, "Contents");
 const macOsDir = join(contentsDir, "MacOS");
 const resourcesDir = join(contentsDir, "Resources");
 const electronExecutable = join(macOsDir, "Electron");
-const appExecutable = join(macOsDir, "Orbital Studio");
+const appExecutable = join(macOsDir, productName);
 renameSync(electronExecutable, appExecutable);
 
 const plistPath = join(contentsDir, "Info.plist");
 let plist = readFileSync(plistPath, "utf8");
-plist = plist.replace(/(<key>CFBundleExecutable<\/key>\s*<string>)[^<]+(<\/string>)/, "$1Orbital Studio$2");
-plist = plist.replace(/(<key>CFBundleName<\/key>\s*<string>)[^<]+(<\/string>)/, "$1Orbital Studio$2");
-plist = plist.replace(/(<key>CFBundleIdentifier<\/key>\s*<string>)[^<]+(<\/string>)/, "$1studio.diffusion.editor$2");
+plist = plist.replace(/(<key>CFBundleExecutable<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${productName}$2`);
+plist = plist.replace(/(<key>CFBundleName<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${productName}$2`);
+plist = plist.replace(/(<key>CFBundleDisplayName<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${productName}$2`);
+plist = plist.replace(/(<key>CFBundleIdentifier<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${bundleId}$2`);
 plist = plist.replace(/(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${appVersion}$2`);
 plist = plist.replace(/(<key>CFBundleVersion<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${appVersion}$2`);
+// The local packager does not run electron-forge's protocol wiring. Declare
+// the channel-specific URL scheme explicitly so deep links work in the bundle
+// produced by `package:beta` and `package:stable` as well.
+const protocol = channel === "stable" ? "diffusion" : "diffusion-beta";
+if (!plist.includes("<key>CFBundleURLTypes</key>")) {
+  const urlTypes = [
+    "\t<key>CFBundleURLTypes</key>",
+    "\t<array>",
+    "\t\t<dict>",
+    "\t\t\t<key>CFBundleURLName</key>",
+    `\t\t\t<string>${bundleId}</string>`,
+    "\t\t\t<key>CFBundleURLSchemes</key>",
+    "\t\t\t<array>",
+    `\t\t\t\t<string>${protocol}</string>`,
+    "\t\t\t</array>",
+    "\t\t</dict>",
+    "\t</array>",
+  ].join("\n");
+  plist = plist.replace(/\n<\/dict>\s*<\/plist>\s*$/, `\n${urlTypes}\n</dict>\n</plist>\n`);
+}
 writeFileSync(plistPath, plist);
+
+// Electron's own packager renames the helper applications together with the
+// top-level executable. Keep the local package identical so Activity Monitor,
+// crash reports, and launch services identify the renderer as Orbital Studio
+// instead of the template name "Electron Helper".
+const helperBundleId = `${bundleId}.helper`;
+const helperSpecs = [
+  { source: "Electron Helper.app", suffix: "Helper", id: helperBundleId },
+  { source: "Electron Helper (Renderer).app", suffix: "Helper (Renderer)", id: helperBundleId },
+  { source: "Electron Helper (Plugin).app", suffix: "Helper (Plugin)", id: helperBundleId },
+  { source: "Electron Helper (GPU).app", suffix: "Helper (GPU)", id: helperBundleId },
+  { source: "Electron Helper EH.app", suffix: "Helper EH", id: `${helperBundleId}.eh` },
+  { source: "Electron Helper NP.app", suffix: "Helper NP", id: `${helperBundleId}.np` },
+];
+const frameworksDir = join(contentsDir, "Frameworks");
+
+function setPlistString(source, key, value) {
+  const escaped = value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const entry = new RegExp(`(<key>${key}<\\/key>\\s*<string>)[^<]*(<\\/string>)`);
+  if (entry.test(source)) return source.replace(entry, `$1${escaped}$2`);
+  const rootClose = /\n<\/dict>\s*<\/plist>\s*$/;
+  if (!rootClose.test(source)) throw new Error(`Could not update helper plist key ${key}`);
+  return source.replace(rootClose, `\n\t<key>${key}</key>\n\t<string>${escaped}</string>\n</dict>\n</plist>`);
+}
+
+for (const helper of helperSpecs) {
+  const sourceApp = join(frameworksDir, helper.source);
+  if (!existsSync(sourceApp)) continue;
+  const oldBase = helper.source.slice(0, -4);
+  const newBase = `${productName} ${helper.suffix}`;
+  const targetApp = join(frameworksDir, `${newBase}.app`);
+  renameSync(sourceApp, targetApp);
+
+  const oldExecutable = join(targetApp, "Contents", "MacOS", oldBase);
+  const newExecutable = join(targetApp, "Contents", "MacOS", newBase);
+  if (existsSync(oldExecutable)) renameSync(oldExecutable, newExecutable);
+
+  const helperPlistPath = join(targetApp, "Contents", "Info.plist");
+  let helperPlist = readFileSync(helperPlistPath, "utf8");
+  helperPlist = setPlistString(helperPlist, "CFBundleExecutable", newBase);
+  helperPlist = setPlistString(helperPlist, "CFBundleName", newBase);
+  helperPlist = setPlistString(helperPlist, "CFBundleDisplayName", newBase);
+  helperPlist = setPlistString(helperPlist, "CFBundleIdentifier", helper.id);
+  writeFileSync(helperPlistPath, helperPlist);
+}
 
 const appResources = join(resourcesDir, "app");
 mkdirSync(appResources, { recursive: true });
 copyRequired(join(desktopDir, "package.json"), join(appResources, "package.json"), "desktop package.json");
+// Electron reads app.getVersion() from the packaged app manifest. Keep it in
+// sync with the channel-specific version written to Info.plist so a stable
+// bundle cannot be identified as beta at runtime.
+const appPackagePath = join(appResources, "package.json");
+const appPackage = JSON.parse(readFileSync(appPackagePath, "utf8"));
+appPackage.version = appVersion;
+writeFileSync(appPackagePath, `${JSON.stringify(appPackage, null, 2)}\n`);
 copyRequired(join(desktopDir, "dist"), join(appResources, "dist"), "desktop dist");
 copyRequired(join(desktopDir, "web"), join(appResources, "web"), "desktop web bundle");
 copyRequired(join(desktopDir, "assets"), join(appResources, "assets"), "desktop assets");
 
+// Electron's template bundle ships with its own electron.icns. Keep the
+// existing resource name referenced by Info.plist, but replace its contents
+// with Orbital Studio's icon so local packages and the Dock use our branding.
+copyRequired(join(desktopDir, "assets", channel === "stable" ? "icon.icns" : "icon-beta.icns"), join(resourcesDir, "electron.icns"), `${productName} macOS icon`);
+
 for (const resource of ["cli", "runtime", "docs"]) {
   copyRequired(join(desktopDir, resource), join(resourcesDir, resource), `staged ${resource}`);
+}
+if (existsSync(join(desktopDir, "dist", "tools"))) {
+  copyRequired(join(desktopDir, "dist", "tools"), join(resourcesDir, "tools"), "local ASR helper");
 }
 
 console.log(JSON.stringify({ packagedPath: appDir, platform: process.platform, arch: process.arch }, null, 2));

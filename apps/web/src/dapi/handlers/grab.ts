@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
-import { encodePng } from "@orbital/encoder";
 import { formatTimecode, getAssetFile } from "@orbital/runtime";
 import { DapiError } from "@orbital/dapi";
 import { pickInformativeTimes } from "../lib/frame-triage";
@@ -86,7 +85,7 @@ export const grab: ToolHandler<"grab"> = async (args, ctx) => {
 
     // Lay the sheets out up front: the largest cell across them sets the
     // decode size, so no frame is decoded bigger than it will be drawn.
-    const sheets = separate ? undefined : new SheetCollector(requested.length, { width: sourceWidth, height: sourceHeight }, perSheet);
+    const sheets = separate ? undefined : await SheetCollector.create(requested.length, { width: sourceWidth, height: sourceHeight }, perSheet);
     const width = sheets ? Math.min(sourceWidth, sheets.cellWidth) : sourceWidth;
 
     // Decode in ascending order (the sink's fast path), remember each
@@ -97,6 +96,7 @@ export const grab: ToolHandler<"grab"> = async (args, ctx) => {
     // generator's read-ahead reusing a pooled canvas.
     const sink = new CanvasSink(track, width < displayWidth ? { width } : undefined);
     const frames: TimecodedImage[] = new Array(requested.length);
+    const encodePng = sheets ? undefined : (await import("@orbital/encoder")).encodePng;
 
     let i = 0;
     for await (const wrapped of sink.canvasesAtTimestamps(ordered.map(({ time }) => firstTimestamp + time))) {
@@ -104,7 +104,7 @@ export const grab: ToolHandler<"grab"> = async (args, ctx) => {
       if (!wrapped) throw new DapiError("not-found", `No frame found at ${time}s.`);
       const timecode = formatTimecode(time, asset.frameRate);
       if (sheets) await sheets.add(index, { at: time, timecode, image: wrapped.canvas });
-      else frames[index] = { timecode, png: await encodePng(wrapped.canvas) };
+      else frames[index] = { timecode, png: await encodePng!(wrapped.canvas) };
     }
 
     return sheets ? sheets.result() : frames;

@@ -69,6 +69,7 @@ type AssetFrames = {
 	decoding: boolean;
 	/** True once the spread has been decoded, whatever came of it. */
 	decoded: boolean;
+	lastUsed: number;
 };
 
 type ClipFrames = {
@@ -80,6 +81,7 @@ type ClipFrames = {
 	request: FrameRequest | null;
 	pending: FrameRequest | null;
 	decoding: boolean;
+	lastUsed: number;
 };
 
 /** How many frames of a video the fallback spread is made of. */
@@ -92,12 +94,123 @@ const LONG_DURATION = 60 * 10;
 /** How many tiles either side of the visible stretch are decoded ahead. */
 const TILE_MARGIN = 1;
 
-const stills = new Map<string, Still>();
-const stillsDecoding = new Set<string>();
+/**
+ * A timeline thumbnail is a decoded canvas, so its memory is mostly native
+ * backing storage rather than JS heap. Keep the aggregate cache bounded by
+ * pixels and let the least recently used records fall out first.
+ */
+const MAX_MEDIA_CACHE_PIXELS = 32 * 1024 * 1024;
+
+const stills = new Map<string, Still & { lastUsed: number }>();
+const stillsDecoding = new Map<string, number>();
 /** Assets whose file will not decode, so the draw pass stops asking. */
 const stillsFailed = new Set<string>();
 const assetFrames = new Map<string, AssetFrames>();
 const clipFrames = new Map<number, ClipFrames>();
+let mediaGeneration = 0;
+let mediaClock = 0;
+
+function touchMedia(): number {
+	return ++mediaClock;
+}
+
+function framePixels(frame: Frame): number {
+	return Math.max(1, frame.canvas.width * frame.canvas.height);
+}
+
+function estimateMediaPixels(): number {
+	let pixels = 0;
+	for (const still of stills.values()) pixels += still.width * still.height;
+	for (const record of assetFrames.values()) {
+		for (const frame of record.frames) pixels += framePixels(frame);
+	}
+	for (const record of clipFrames.values()) {
+		for (const frame of record.frames) pixels += framePixels(frame);
+	}
+	return pixels;
+}
+
+function cachedCanvases(): Set<Frame['canvas']> {
+	const canvases = new Set<Frame['canvas']>();
+	for (const still of stills.values()) canvases.add(still.canvas);
+	for (const record of assetFrames.values()) {
+		for (const frame of record.frames) canvases.add(frame.canvas);
+	}
+	for (const record of clipFrames.values()) {
+		for (const frame of record.frames) canvases.add(frame.canvas);
+	}
+	return canvases;
+}
+
+/**
+ * CanvasSink canvases are not DOM nodes in this module. Once no cache record
+ * references one, zeroing its dimensions releases the native backing store
+ * immediately instead of waiting for a later GC. The reference scan protects
+ * split clips, which intentionally share their canvas objects.
+ */
+function releaseCanvas(canvas: Frame['canvas']): void {
+	try {
+		canvas.width = 0;
+		canvas.height = 0;
+	} catch {
+		// A canvas supplied by a host can be detached or read-only. Dropping the
+		// cache reference remains safe and lets its owner release it normally.
+	}
+}
+
+function releaseCanvases(canvases: Iterable<Frame['canvas']>): void {
+	const cached = cachedCanvases();
+	for (const canvas of new Set(canvases)) {
+		if (!cached.has(canvas)) releaseCanvas(canvas);
+	}
+}
+
+function evictTimelineMedia(): void {
+	let pixels = estimateMediaPixels();
+	if (pixels <= MAX_MEDIA_CACHE_PIXELS) return;
+
+	type Candidate = { lastUsed: number; evict: () => void; pixels: number; canvases: Frame['canvas'][] };
+	const candidates: Candidate[] = [];
+
+	for (const [assetId, still] of stills) {
+		candidates.push({
+			lastUsed: still.lastUsed,
+			pixels: still.width * still.height,
+			evict: () => stills.delete(assetId),
+			canvases: [still.canvas],
+		});
+	}
+	for (const [assetId, record] of assetFrames) {
+		if (record.decoding) continue;
+		candidates.push({
+			lastUsed: record.lastUsed,
+			pixels: record.frames.reduce((sum, frame) => sum + framePixels(frame), 0),
+			evict: () => assetFrames.delete(assetId),
+			canvases: record.frames.map((frame) => frame.canvas),
+		});
+	}
+	for (const [clip, record] of clipFrames) {
+		if (record.decoding) continue;
+		candidates.push({
+			lastUsed: record.lastUsed,
+			pixels: record.frames.reduce((sum, frame) => sum + framePixels(frame), 0),
+			evict: () => clipFrames.delete(clip),
+			canvases: record.frames.map((frame) => frame.canvas),
+		});
+	}
+
+	candidates.sort((a, b) => a.lastUsed - b.lastUsed);
+	for (const candidate of candidates) {
+		if (pixels <= MAX_MEDIA_CACHE_PIXELS) break;
+		candidate.evict();
+		releaseCanvases(candidate.canvases);
+		pixels -= candidate.pixels;
+	}
+}
+
+function isCurrent(generation: number): boolean {
+	return generation === mediaGeneration;
+}
 
 // ---------------------------------------------------------------------------
 // Stills
@@ -112,9 +225,10 @@ const clipFrames = new Map<number, ClipFrames>();
 export function resolveStill(asset: Asset, width: number): Still | null {
 	const hash = `${width}@${window.devicePixelRatio}`;
 	const existing = stills.get(asset.id);
+	if (existing) existing.lastUsed = touchMedia();
 	if (existing?.hash === hash) return existing;
 
-	if (!stillsFailed.has(asset.id)) void decodeStill(asset, width, hash);
+	if (!stillsFailed.has(asset.id) && !stillsDecoding.has(asset.id)) void decodeStill(asset, width, hash);
 
 	// Whatever is there at the wrong size still beats nothing at all: it is
 	// the same picture, and it is replaced the moment the right one lands.
@@ -136,12 +250,14 @@ async function stillSource(asset: Asset, width: number): Promise<Blob> {
 
 async function decodeStill(asset: Asset, width: number, hash: string): Promise<void> {
 	if (stillsDecoding.has(asset.id)) return;
-	stillsDecoding.add(asset.id);
+	const generation = mediaGeneration;
+	stillsDecoding.set(asset.id, generation);
 
 	try {
 		const bitmap = await createImageBitmap(await stillSource(asset, width));
 
 		try {
+			if (!isCurrent(generation)) return;
 			// Big enough for the widest tile and the tallest row it could be
 			// drawn in, and never larger than the picture itself.
 			const dpr = window.devicePixelRatio;
@@ -152,15 +268,29 @@ async function decodeStill(asset: Asset, width: number, hash: string): Promise<v
 			const canvas = new OffscreenCanvas(canvasWidth, canvasHeight);
 			canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvasWidth, canvasHeight);
 
-			stills.set(asset.id, { canvas, width: canvasWidth, height: canvasHeight, hash });
+			const previous = stills.get(asset.id);
+			stills.set(asset.id, {
+				canvas,
+				width: canvasWidth,
+				height: canvasHeight,
+				hash,
+				lastUsed: touchMedia(),
+			});
+			// OffscreenCanvas backing stores are native allocations. Dropping the
+			// map reference alone leaves a resized timeline image resident until a
+			// renderer GC happens, which can lag far behind repeated row resizes.
+			if (previous) releaseCanvases([previous.canvas]);
+			evictTimelineMedia();
 		} finally {
 			bitmap.close();
 		}
 	} catch (error) {
-		console.error('[timeline] could not decode still', error);
-		stillsFailed.add(asset.id);
+		if (isCurrent(generation)) {
+			console.error('[timeline] could not decode still', error);
+			stillsFailed.add(asset.id);
+		}
 	} finally {
-		stillsDecoding.delete(asset.id);
+		if (stillsDecoding.get(asset.id) === generation) stillsDecoding.delete(asset.id);
 	}
 }
 
@@ -174,6 +304,7 @@ async function decodeStill(asset: Asset, width: number, hash: string): Promise<v
  */
 export function requestFrames(request: FrameRequest): void {
 	const record = assetFrames.get(request.asset.id);
+	if (record) record.lastUsed = touchMedia();
 
 	if (!record || (!record.decoding && !record.decoded)) {
 		void decodeSpread(request);
@@ -191,6 +322,9 @@ export function requestFrames(request: FrameRequest): void {
  */
 export function pickFrame(clip: number, assetId: string, timestamp: number, interval: number): Frame | null {
 	const cached = clipFrames.get(clip);
+	if (cached) cached.lastUsed = touchMedia();
+	const assetCached = assetFrames.get(assetId);
+	if (assetCached) assetCached.lastUsed = touchMedia();
 	const covered = cached !== undefined
 		&& cached.assetId === assetId
 		&& timestamp >= cached.start - interval
@@ -216,33 +350,68 @@ export function cloneFramesForSplit(clip: number, copy: number): void {
 		frames: source.frames.map((frame) => ({ ...frame })),
 		pending: null,
 		decoding: false,
+		lastUsed: touchMedia(),
 	});
+	evictTimelineMedia();
 }
 
 /** Forgets one clip's strip, or every clip's. */
 export function clearClipFrames(clip?: number): void {
-	if (clip === undefined) clipFrames.clear();
-	else clipFrames.delete(clip);
+	// Invalidate an in-flight CanvasSink request before dropping its record. A
+	// request can otherwise finish after the clip entity is gone and reinsert
+	// the old canvases into the cache.
+	if (clip !== undefined && !clipFrames.has(clip)) return;
+	mediaGeneration++;
+	if (clip === undefined) {
+		const canvases = [...clipFrames.values()].flatMap((record) => record.frames.map((frame) => frame.canvas));
+		clipFrames.clear();
+		releaseCanvases(canvases);
+	} else {
+		const record = clipFrames.get(clip)!;
+		const canvases = record.frames.map((frame) => frame.canvas);
+		clipFrames.delete(clip);
+		releaseCanvases(canvases);
+	}
 }
 
 /** Forgets everything: the clips' strips, the spreads and the stills. */
 export function clearMedia(): void {
+	mediaGeneration++;
+	const canvases: Frame['canvas'][] = [...stills.values()].map((still) => still.canvas);
+	for (const record of assetFrames.values()) {
+		for (const frame of record.frames) canvases.push(frame.canvas);
+	}
+	for (const record of clipFrames.values()) {
+		for (const frame of record.frames) canvases.push(frame.canvas);
+	}
 	clipFrames.clear();
 	assetFrames.clear();
 	stills.clear();
+	stillsDecoding.clear();
 	stillsFailed.clear();
+	releaseCanvases(canvases);
 }
 
 /**
  * Forgets one asset's pictures, for a file that is no longer the one it was.
  */
 export function forgetAssetMedia(assetId: string): void {
+	mediaGeneration++;
+	const canvases: Frame['canvas'][] = [];
+	const still = stills.get(assetId);
+	if (still) canvases.push(still.canvas);
+	const asset = assetFrames.get(assetId);
+	if (asset) canvases.push(...asset.frames.map((frame) => frame.canvas));
 	stills.delete(assetId);
 	stillsFailed.delete(assetId);
 	assetFrames.delete(assetId);
 	for (const [clip, frames] of clipFrames) {
-		if (frames.assetId === assetId) clipFrames.delete(clip);
+		if (frames.assetId === assetId) {
+			canvases.push(...frames.frames.map((frame) => frame.canvas));
+			clipFrames.delete(clip);
+		}
 	}
+	releaseCanvases(canvases);
 }
 
 /**
@@ -253,8 +422,9 @@ export function forgetAssetMedia(assetId: string): void {
  */
 async function decodeSpread(request: FrameRequest): Promise<void> {
 	const { asset } = request;
+	const generation = mediaGeneration;
 
-	const record = assetFrames.get(asset.id) ?? { frames: [], decoding: false, decoded: false };
+	const record = assetFrames.get(asset.id) ?? { frames: [], decoding: false, decoded: false, lastUsed: touchMedia() };
 	assetFrames.set(asset.id, record);
 	if (record.decoding) return;
 
@@ -270,9 +440,14 @@ async function decodeSpread(request: FrameRequest): Promise<void> {
 		const sink = createSink(track, request);
 
 		for (let i = 0; i < count; i++) {
+			if (!isCurrent(generation) || assetFrames.get(asset.id) !== record) return;
 			try {
 				const wrapped = await sink.getCanvas(first + (i * (last - first)) / count);
 				if (!wrapped) continue;
+				if (!isCurrent(generation) || assetFrames.get(asset.id) !== record) {
+					releaseCanvas(wrapped.canvas);
+					return;
+				}
 
 				record.frames.push({
 					timestamp: secondsToFrames(wrapped.timestamp, request.fps),
@@ -285,8 +460,14 @@ async function decodeSpread(request: FrameRequest): Promise<void> {
 	} catch (error) {
 		console.error('[timeline] could not decode thumbnails', error);
 	} finally {
-		record.decoding = false;
-		record.decoded = true;
+		if (assetFrames.get(asset.id) === record) {
+			record.decoding = false;
+			if (isCurrent(generation)) {
+				record.decoded = true;
+				record.lastUsed = touchMedia();
+			}
+			evictTimelineMedia();
+		}
 	}
 }
 
@@ -300,6 +481,7 @@ async function decodeSpread(request: FrameRequest): Promise<void> {
  * is for where the timeline ended up, not everywhere it passed through.
  */
 async function updateClip(request: FrameRequest): Promise<void> {
+	const generation = mediaGeneration;
 	const cached = clipFrames.get(request.clip) ?? {
 		assetId: request.asset.id,
 		frames: [],
@@ -308,6 +490,7 @@ async function updateClip(request: FrameRequest): Promise<void> {
 		request: null,
 		pending: null,
 		decoding: false,
+		lastUsed: touchMedia(),
 	};
 	clipFrames.set(request.clip, cached);
 
@@ -318,16 +501,20 @@ async function updateClip(request: FrameRequest): Promise<void> {
 
 	try {
 		cached.decoding = true;
+		cached.lastUsed = touchMedia();
 		if (cached.assetId !== request.asset.id) {
 			// A clip can be rebound while its previous asset is still decoding.
 			// Drop those canvases before any draw pass can show the wrong source.
 			cached.assetId = request.asset.id;
+			const previousFrames = cached.frames;
 			cached.frames = [];
+			releaseCanvases(previousFrames.map((frame) => frame.canvas));
 			cached.start = -1;
 			cached.end = -1;
 			cached.request = null;
 		}
 
+		if (!isCurrent(generation) || clipFrames.get(request.clip) !== cached) return;
 		if (rangeHash(cached.request) === rangeHash(request)) return;
 
 		const wanted = tileRange(request);
@@ -360,7 +547,9 @@ async function updateClip(request: FrameRequest): Promise<void> {
 
 		// The strip already reaches across everything on screen.
 		if (count <= 0) {
-			cached.frames = keep(cached.frames);
+			const previousFrames = cached.frames;
+			cached.frames = keep(previousFrames);
+			releaseCanvases(previousFrames.filter((frame) => !cached.frames.includes(frame)).map((frame) => frame.canvas));
 			cached.start = wanted.start;
 			cached.end = wanted.end;
 			cached.request = request;
@@ -373,10 +562,14 @@ async function updateClip(request: FrameRequest): Promise<void> {
 		const sink = createSink(track, request);
 
 		for (let i = 0; i < count; i++) {
-			if (cached.assetId !== request.asset.id) return;
+			if (!isCurrent(generation) || clipFrames.get(request.clip) !== cached || cached.assetId !== request.asset.id) return;
 			try {
 				const wrapped = await sink.getCanvas(((from + i) * request.interval) / request.fps);
 				if (!wrapped) continue;
+				if (!isCurrent(generation) || clipFrames.get(request.clip) !== cached) {
+					releaseCanvas(wrapped.canvas);
+					return;
+				}
 
 				// The decoder may snap to the nearest keyframe, so the frame is
 				// filed under the timestamp it actually came back with.
@@ -384,24 +577,31 @@ async function updateClip(request: FrameRequest): Promise<void> {
 
 				// The frames it replaces are dropped only now, so the strip is
 				// never blank while the new ones are on their way.
-				cached.frames = keep(cached.frames, timestamp);
+				const previousFrames = cached.frames;
+				cached.frames = keep(previousFrames, timestamp);
+				releaseCanvases(previousFrames.filter((frame) => !cached.frames.includes(frame)).map((frame) => frame.canvas));
 				cached.frames.push({ timestamp, canvas: wrapped.canvas, stale: false });
 			} catch {
 				// One tile that will not decode is not the whole strip.
 			}
 		}
 
-		if (cached.assetId !== request.asset.id) return;
-		cached.frames = keep(cached.frames);
+		if (!isCurrent(generation) || clipFrames.get(request.clip) !== cached || cached.assetId !== request.asset.id) return;
+		const previousFrames = cached.frames;
+		cached.frames = keep(previousFrames);
+		releaseCanvases(previousFrames.filter((frame) => !cached.frames.includes(frame)).map((frame) => frame.canvas));
 		cached.start = wanted.start;
 		cached.end = wanted.end;
 		cached.request = request;
+		cached.lastUsed = touchMedia();
+		evictTimelineMedia();
 	} catch (error) {
 		console.error('[timeline] could not update thumbnails', error);
 	} finally {
-		cached.decoding = false;
+		if (clipFrames.get(request.clip) === cached) cached.decoding = false;
 	}
 
+	if (!isCurrent(generation) || clipFrames.get(request.clip) !== cached) return;
 	const pending = cached.pending;
 	if (pending) {
 		cached.pending = null;

@@ -22,9 +22,26 @@ export const capture = defineTool({
           "positions to capture, relative to the export's first frame, the workarea's start (0 = the export's frame 0) — seconds (\"1.5\"), frames (\"45f\"), or \"MM:SS\" (default: [0])",
         ),
       ...sheetFields,
+      resolution: z
+        .union([z.literal(360), z.literal(540), z.literal(720), z.literal(1080)])
+        .optional()
+        .describe("capture height in pixels for agent review (360, 540, 720, or 1080; default: 720)"),
+      format: z.enum(['png', 'jpeg', 'webp']).optional().describe('image format for capture output (default: png)'),
+      quality: z.number().min(0).max(1).optional().describe('JPEG/WebP quality from 0 to 1 (default: 0.82)'),
+      sampleCount: z
+        .int()
+        .min(2)
+        .max(64)
+        .optional()
+        .describe("automatically sample this many representative positions across the scene workarea (default: disabled; cannot be combined with times)"),
       output: outputDirField,
     })
-    .superRefine(checkSheetOptions),
+    .superRefine((value, ctx) => {
+      checkSheetOptions(value, ctx);
+      if (value.sampleCount !== undefined && value.times !== undefined) {
+        ctx.addIssue({ code: "custom", path: ["sampleCount"], message: "sampleCount cannot be combined with explicit times" });
+      }
+    }),
   output: z.object({ images: z.array(ImageRef) }),
   result: z.array(TimecodedImage),
   environment: "renderer",

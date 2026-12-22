@@ -75,8 +75,21 @@ async function importFiles(request: ByokImportRequest, ctx: ToolContext, legacy:
     };
     await library.whenLoaded();
     const imported: ByokImportedFile[] = [];
+    // A completed native import is already durable in the manifest. Replays
+    // must return those records without asking the host to copy the bytes
+    // again, which also makes retries safe after a renderer restart.
+    const existing = library.list().filter((asset) => asset.job === jobId).reverse();
     for (const [index, file] of entries.entries()) {
       checkProject();
+      const prior = existing[index];
+      if (prior) {
+        imported.push({ filename: file.filename, path: `${dir}/${prior.source}`, src: prior.path });
+        continue;
+      }
+      const claimed = library.get(file.name);
+      if (claimed && claimed.source !== `assets/${file.name}`) {
+        throw new DapiError("unsupported", "The paid result has an unsupported destination.");
+      }
       const asset = await importPaidLegacyFile(
         library,
         new File([file.bytes as BlobPart], file.name, { type: file.mediaType }),

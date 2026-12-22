@@ -1,15 +1,15 @@
-# Orbital Studio Beta Release Evidence (`0.216.1-beta.2`)
+# Orbital Studio Beta Release Evidence (`0.216.1-beta.5`)
 
 - **Date**: `2026-12-20`
 - **Product / Package**: `Orbital Studio` (`@orbital/desktop`)
-- **Version**: `0.216.1-beta.2`
-- **Beta Gate Verdict**: **`HOLD`** — Core runtime, encoder, CLI, web local-only mode, desktop vaults/sync, and headless packaged smoke tests pass, but beta release remains `HOLD` until production code signing/notarization, interactive packaged GUI QA (preview/capture/render), and live GitHub Releases updater verification are completed.
+- **Version**: `0.216.1-beta.5`
+- **Beta Gate Verdict**: **`HOLD`** — Core runtime, encoder, CLI, web local-only mode, desktop vaults/sync, headless packaged smoke tests, and real packaged E2E smoke (`open`, `context`, `check`, `capture` PNG, `render` MP4) pass, but beta release remains `HOLD` until production code signing/notarization and live GitHub Releases updater verification (`S10-02`) are completed.
 
 ## 1. OS, Package & Artifact Matrix
 
 | Target | Arch | Package Artifact | Signing Status | Verification Status | Evidence |
 |---|---|---|---|---|---|
-| macOS (`darwin`) | `arm64` | `apps/desktop/out/Orbital Studio-darwin-arm64/Orbital Studio.app` (cleaned after capture) | `HOLD` (`SKIP_SIGN=1` unsigned local build) | Headless smoke **PASS**; interactive GUI QA **`HOLD`** | [S10-01-PACKAGED-SMOKE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-01-PACKAGED-SMOKE.md), [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
+| macOS (`darwin`) | `arm64` | `apps/desktop/out/Orbital Studio-darwin-arm64/Orbital Studio.app` (cleaned after capture) | `HOLD` (`SKIP_SIGN=1` unsigned local build) | Headless smoke & packaged E2E (`open`, `context`, `check`, `capture`, `render`) **PASS** | [S10-01-PACKAGED-SMOKE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-01-PACKAGED-SMOKE.md), [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
 | macOS (`darwin`) | `x64` | `Orbital Studio-darwin-x64` / DMG | `HOLD` (not built locally) | `HOLD` | [forge.config.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/forge.config.ts) |
 | Windows (`win32`) | `x64` | `Orbital Studio.exe` / Squirrel Setup | `HOLD` (fail-closed without Trusted Signing env) | Squirrel unit tests **PASS**; installer **`HOLD`** | [squirrel.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/squirrel.test.ts), [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
 
@@ -46,9 +46,9 @@
 | `S9-01` | Local-only mode & `safeStorage` OAuth vault | `PASS` | [local-mode.ts](file:///Users/ngominhtrung/sources/github/editor/apps/web/src/lib/local-mode.ts), [oauth-vault.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/credentials/oauth-vault.ts) |
 | `S9-02` | Credential-safe settings & project sync payloads | `PASS` | [payload.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/payload.ts), [payload.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/payload.test.ts) |
 | `S9-03` | Offline sync queue & explicit conflict policies | `PASS` | [offline-queue.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/offline-queue.ts), [offline-queue.test.ts](file:///Users/ngominhtrung/sources/github/editor/apps/desktop/src/sync/offline-queue.test.ts) |
-| `S10-01` | Packaged macOS headless smoke test | `PASS` / `HOLD` (GUI) | [S10-01-PACKAGED-SMOKE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-01-PACKAGED-SMOKE.md) |
-| `S10-02` | Signing/updater audit & clean/upgrade profile tests | `PASS` / `HOLD` (Signing & live feed) | [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
-| `S10-03` | Beta release evidence & checklist | `PASS` (`HOLD` verdict) | `docs/release/BETA-RELEASE-EVIDENCE.md` |
+| `S10-01` | Packaged macOS smoke & interactive E2E test | `PASS` (`DONE`) | [S10-01-PACKAGED-SMOKE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-01-PACKAGED-SMOKE.md) |
+| `S10-02` | Signing/updater audit & clean/upgrade profile tests | `PASS` (local) / `BLOCKED` (`HOLD` signing & live feed) | [S10-02-SIGNING-UPDATER-UPGRADE.md](file:///Users/ngominhtrung/sources/github/editor/docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md) |
+| `S10-03` | Beta release evidence & checklist | `PASS` (`HOLD` verdict for `S10-02`) | `docs/release/BETA-RELEASE-EVIDENCE.md` |
 
 ## 3. Updater, Signing & Notarization Status
 
@@ -57,8 +57,9 @@
 
 ## 4. Known Limitations & Post-Beta Deferrals
 
-- **Node 26 packager stall**: Node `v26.15.1` stalled inside `@electron/packager` `extract-zip`; Node `v24.24.0` completed packaging cleanly in ~1s.
-- **Interactive GUI QA (`HOLD`)**: Live packaged Electron window preview, timeline scrubbing, capture, and WebCodecs video export require an unlocked desktop GUI session and remain `HOLD`.
+- **Local packager**: `SKIP_SIGN=1 npm run package --workspace=@orbital/desktop` (`0.216.1-beta.5`) packages cleanly on macOS via `apps/desktop/scripts/package-local.mjs`, avoiding the Node `v26.15.1` `@electron/packager` `extract-zip` stall.
+- **Packaged CLI & E2E verification**: `node apps/desktop/scripts/packaged-smoke.mjs` verifies bundle layout, `--help` (including `tokens`), `registry search --json`, `registry verify --json`, `tokens validate --json`, `context --dir tests/fixtures/orbital-basic --json`, and clean-profile Electron launch/exit. Live packaged `Orbital Studio.app` DAPI E2E (`open`, `context`, `check wval4n`, `capture wval4n` -> `0f.png` `73,421` bytes, `render wval4n` -> `orbital-basic.mp4` `234,054` bytes) also passed.
+- **Release signing & live updater (`HOLD`)**: Production Apple/Windows code signing, notarization, and live GitHub Releases auto-updater feed remain `HOLD` under `S10-02`.
 - **Pre-existing test notes**:
   - `apps/web/src/engine/create-engine.test.ts`: pre-existing `Legacy history` test fails because `installLegacyDesktop` is a no-op in `src/lib/desktop.ts`.
   - `packages/runtime/src/media/track-cache.test.ts`: 1 pre-existing skipped test.

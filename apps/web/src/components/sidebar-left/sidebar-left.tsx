@@ -37,12 +37,15 @@ export function SidebarLeft() {
 }
 
 function LayoutToggles() {
-  const { toggleTimeline, toggleUI } = useLayout();
+  const { toggleTimeline, toggleUI, toggleInspector, inspectorVisible } = useLayout();
 
   return (
     <div class="flex items-center gap-1 relative z-30" style="-webkit-app-region: no-drag;">
       <Button variant="ghost" size="icon" class="text-muted-foreground" onClick={toggleTimeline}>
         <Icon name="sidebar-timeline" />
+      </Button>
+      <Button variant="ghost" size="icon" class="text-muted-foreground" aria-label={inspectorVisible() ? 'Collapse inspector' : 'Expand inspector'} onClick={toggleInspector}>
+        <Icon name="sidebar" />
       </Button>
       <Button variant="ghost" size="icon" class="text-muted-foreground" onClick={toggleUI}>
         <Icon name="sidebar" />

@@ -3,12 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createSignal } from "solid-js";
-import { createEncoder } from "@orbital/encoder";
 import { Computed, FrameRate, Workarea } from "@orbital/runtime";
 
 import { createCapture } from "@/engine/capture";
 import { track } from "@/lib/analytics";
-import { version } from "../../package.json";
 
 import type { Entity } from "koota";
 import type { EncoderConfig, ExportResult } from "@orbital/encoder";
@@ -60,19 +58,31 @@ export type RenderSceneOptions = {
   dir?: string;
   /** Who asked for the render: the in-app export, or an agent through the export tool. */
   source: "ui" | "agent";
+  /** Optional half-open frame range for a partial render. */
+  startFrame?: number;
+  endFrame?: number;
 };
 
 export async function renderScene(
   engine: Engine,
-  { scene, target, config, dir, source }: RenderSceneOptions,
+  { scene, target, config, dir, source, startFrame, endFrame }: RenderSceneOptions,
 ): Promise<ExportResult> {
   const world = engine.world;
 
   const workarea = scene.get(Workarea);
   const computed = scene.get(Computed);
-  const frames = workarea
-    ? workarea.end - workarea.start
-    : computed?.duration ?? 0;
+  const sourceStart = workarea ? workarea.start : 0;
+  const sourceEnd = workarea ? workarea.end : (computed?.duration ?? 0);
+  const rangeStart = startFrame ?? sourceStart;
+  const rangeEnd = endFrame ?? sourceEnd;
+  // A few callers construct a scene without timing metadata while the capture
+  // world supplies the actual duration later. Preserve that deferred path for
+  // a zero-length source, while validating all explicit ranges once a duration
+  // is known.
+  if (sourceEnd > 0 && (rangeStart < 0 || rangeEnd <= rangeStart || rangeEnd > sourceEnd)) {
+    throw new Error(`Invalid render frame range ${rangeStart}..${rangeEnd} for scene duration ${sourceEnd}`);
+  }
+  const frames = rangeEnd - rangeStart;
   const duration = frames / (world.get(FrameRate)?.value || 30);
 
   const audioOnly = config?.video?.enabled === false || config?.format === "ogg";
@@ -122,12 +132,24 @@ export async function renderScene(
       mode: audioOnly ? "offline-audio" : "offline-video",
     });
 
+    // The encoder honors the capture world's Workarea. Use a half-open range
+    // so an agent can render a short review segment without editing the source.
+    // The renderer normally exposes the capture node. Keep the deferred
+    // zero-duration path tolerant of lightweight test/host captures that only
+    // implement disposal.
+    capture.node?.set(Workarea, { start: rangeStart, end: rangeEnd });
+
     if (canceled) return { type: "canceled" };
+
+    // Encoder code includes container, codec and muxer implementations. Load it
+    // only after an export has actually started so normal editor startup does
+    // not parse or retain the export dependency graph.
+    const { createEncoder } = await import("@orbital/encoder");
 
     const encoder = await createEncoder(capture.world, {
       ...config,
       target,
-      comment: `Made with Orbital Studio v${version}`,
+      comment: `Made with Orbital Studio v${APP_VERSION}`,
       onProgress(p) {
         const percent = Math.round((p.progress / p.total) * 100);
         logProgress(percent);

@@ -32,5 +32,7 @@ export {
   droppedAttachments,
   mergeAttachments,
   pickAttachments,
+  releaseAttachmentPreview,
+  releaseAttachmentPreviews,
   type Attachment,
 } from "./attachments";

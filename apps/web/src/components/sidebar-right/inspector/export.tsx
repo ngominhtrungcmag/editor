@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show, createMemo, createResource, createSignal } from "solid-js";
-import { canEncodeVideo } from "mediabunny";
 import { computeOutputSize } from "@orbital/encoder";
 import { PanelSection } from "@/components/ui/panel-section";
 import { Button } from "@/components/ui/button";
@@ -155,7 +154,10 @@ export function ExportPanel(props: ExportPanelProps) {
         height: size.height,
       };
     },
-    ({ codec, bitrate, width, height }) => canEncodeVideo(codec, { width, height, bitrate }),
+    async ({ codec, bitrate, width, height }) => {
+      const { canEncodeVideo } = await import("mediabunny");
+      return canEncodeVideo(codec, { width, height, bitrate });
+    },
   );
 
   // Audio-only exports always encode

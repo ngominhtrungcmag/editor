@@ -48,9 +48,22 @@ Các trạng thái hợp lệ là `TODO`, `IN PROGRESS`, `DONE` và `BLOCKED`.
 | S9-01 | 9 | DONE | Local-only mode và OAuth shell |
 | S9-02 | 9 | DONE | Settings/project sync |
 | S9-03 | 9 | DONE | Offline queue và conflict resolution |
-| S10-01 | 10 | BLOCKED | Packaged smoke test |
+| S10-01 | 10 | DONE | Packaged smoke test |
 | S10-02 | 10 | BLOCKED | Signing, updater và upgrade test |
 | S10-03 | 10 | DONE | Release evidence và beta checklist |
+| S11-01 | 11 | DONE | AI source contract cho VoiceStudio local, BYOK và Orbital Cloud |
+| S11-02 | 11 | DONE | VoiceStudio discovery, health check và capability adapter |
+| S11-03 | 11 | DONE | VoiceStudio transcription, auto captions và TTS integration |
+| S11-04 | 11 | DONE | Semantic listen từ transcript và LLM local/BYOK |
+| S11-05 | 11 | DONE | VoiceStudio dubbing adapter và job lifecycle |
+| S11-06 | 11 | DONE | BYOK provider selection, keychain storage và cost/source UI |
+| S12-01 | 12 | DONE | Screenplay contract và Fountain round-trip |
+| S12-02 | 12 | TODO | Script project persistence và scene metadata |
+| S12-03 | 12 | TODO | Script Editor MVP |
+| S12-04 | 12 | TODO | Scene outline và script navigation |
+| S12-05 | 12 | TODO | Script Reader và presentation mode |
+| S12-06 | 12 | TODO | Liên kết script với timeline, composition và transcript |
+| S12-07 | 12 | TODO | Script CLI, agent workflow và import/export |
 
 ## Quy tắc agent bắt buộc
 
@@ -470,6 +483,9 @@ Kiểm tra cài mới, local-only mode, mở project, preview, capture và rende
 
 Kiểm tra signing/notarization theo OS đã công bố, updater, upgrade từ version trước và clean profile.
 
+Hạng mục này được bàn giao cho developer/release team khác và nằm ngoài phạm vi
+critical path của Sprint 12. Không dùng kết quả local Beta để kết luận Stable.
+
 ### S10-03 – Release evidence
 
 **Acceptance**
@@ -477,6 +493,261 @@ Kiểm tra signing/notarization theo OS đã công bố, updater, upgrade từ v
 - Có checklist OS, package, version, artifact, updater và known limitations.
 - Mỗi acceptance có evidence path hoặc trạng thái `HOLD`.
 - Không đánh dấu beta chỉ dựa trên focused test nếu chưa có packaged smoke test.
+
+## Sprint 11 – AI source routing và VoiceStudio
+
+Sprint này chốt nguồn AI local-first cho speech workflows. Orbital Cloud vẫn là
+provider tùy chọn, không được gọi ngầm khi VoiceStudio hoặc BYOK thất bại.
+
+### S11-01 – AI source contract
+
+**Phạm vi**
+
+- Thêm capability source `voicestudio-local`, `byok` và `orbital-cloud`.
+- Chuẩn hóa job metadata gồm `source`, `provider`, `model`, `costType` và
+  `fallbackReason`.
+- Giữ credential ngoài source, log, argv và sync payload.
+
+**Acceptance**
+
+- Người dùng chọn được nguồn AI cấp ứng dụng hoặc theo capability.
+- Local và BYOK không gọi Cloud route.
+- Cloud job hiển thị credit và BYOK hiển thị chi phí không khả dụng hoặc chi phí
+  do provider trả về.
+
+### S11-02 – VoiceStudio discovery và adapter
+
+**Phạm vi**
+
+- Probe `/health`, `/mcp` và `/.well-known/voicestudio-speech` trên loopback.
+- Đọc `/engines/tts`, `/engines/asr`, `/engines/llm` và `/engines/diarisation`.
+- Dùng MCP Streamable HTTP hoặc MCP stdio tùy môi trường.
+- Dùng file path trong `OMNIVOICE_MCP_BASE_PATH` thay cho việc đưa audio lớn vào
+  context của agent.
+
+**Acceptance**
+
+- Orbital báo rõ VoiceStudio đang sẵn sàng, engine, device và capability.
+- VoiceStudio unavailable không làm hỏng local editing.
+- Probe không ghi credential hoặc dữ liệu audio vào log.
+
+### S11-03 – Transcription, auto captions và TTS
+
+**Phạm vi**
+
+- Map VoiceStudio transcript về transcript model của Orbital.
+- Giữ segment timing, word timing và speaker khi dữ liệu có sẵn.
+- Dùng `transcribe` cho auto captions khi source là VoiceStudio local.
+- Dùng `list_voices` và `generate_speech` cho voiceover, clone voice và design
+  voice.
+
+**Acceptance**
+
+- Auto captions tạo được từ VoiceStudio mà không trừ Orbital credit.
+- TTS trả asset WAV/OGG/Opus vào project library.
+- Transcript thiếu word timing có trạng thái rõ và không bị coi là timing chính xác.
+
+### S11-04 – Semantic listen
+
+**Phạm vi**
+
+- Không giả định VoiceStudio MCP có native `semantic_listen`.
+- Chạy `transcribe` trước, sau đó gửi transcript cho LLM local hoặc LLM BYOK.
+- Trả answer kèm evidence timestamps.
+- Chỉ dùng raw audio cho LLM khi người dùng chọn rõ provider đó.
+
+**Acceptance**
+
+- Agent có thể hỏi nội dung audio, speaker, quote và scene moment.
+- Kết quả luôn chứa nguồn timestamp hoặc nêu rõ không có evidence.
+- LLM engine tắt hoặc unavailable trả lỗi có hướng dẫn, không fallback ngầm sang
+  Orbital Cloud.
+
+### S11-05 – Dubbing adapter
+
+**Phạm vi**
+
+- Nối ingest, transcription, translation, timing fit, TTS, preview, QC và export.
+- Poll job theo trạng thái pending, running, done, failed và cancelled.
+- Expose các HTTP `/dub/*` capability cần thiết qua adapter MCP của Orbital.
+
+**Acceptance**
+
+- Dubbing có thể chạy local end-to-end hoặc dừng ở bước người dùng chọn.
+- SRT, VTT, ASS, audio và video export giữ đúng timeline.
+- Cancel và lỗi job không làm mất source project.
+
+### S11-06 – BYOK provider selection
+
+**Phạm vi**
+
+- Mở rộng provider catalog cho VoiceStudio local và provider API người dùng.
+- Lưu key bằng keychain hoặc Electron `safeStorage`.
+- Hiển thị provider, model, source dữ liệu và cost mode trước khi chạy.
+
+**Acceptance**
+
+- BYOK có thể thay provider Cloud cho capability tương ứng.
+- Không có Cloud retry sau lỗi BYOK nếu chưa có lựa chọn mới.
+- Test kiểm tra key không xuất hiện trong source, argv, log hoặc sync payload.
+
+## Sprint 12 – Screenplay Studio
+
+Sprint này đưa kịch bản thành một source độc lập trong project. Mục tiêu là hỗ
+trợ viết, chỉnh sửa, đọc và liên kết kịch bản với video timeline mà không biến
+caption hoặc transcript thành screenplay model.
+
+### S12-01 – Screenplay contract và Fountain round-trip
+
+**Phạm vi**
+
+- Tạo package `packages/screenplay`.
+- Định nghĩa `ScriptDocument`, `ScriptBlock`, `ScriptScene` và version 1.
+- Hỗ trợ scene heading, action, character, dialogue, parenthetical, transition
+  và note.
+- Parse và serialize Fountain, giữ source range và thứ tự block.
+
+**Acceptance**
+
+- Một file `.fountain` có thể parse, serialize và parse lại mà không mất nội dung.
+- Parser báo diagnostic có line, column, block type và remediation.
+- Unknown syntax được giữ lại hoặc báo rõ trước khi ghi đè.
+
+**Verification**
+
+- Unit tests cho parser, serializer, malformed input và round-trip fixture.
+- Typecheck `@orbital/screenplay`.
+
+### S12-02 – Script project persistence và scene metadata
+
+**Phạm vi**
+
+- Lưu `script.fountain` ở root project.
+- Lưu `script.meta.json` cho scene ID, synopsis, character list, location,
+  time-of-day và liên kết timeline.
+- Ghi script và metadata theo transaction, có revision và recovery path.
+
+**Acceptance**
+
+- Mở project cũ không có script vẫn hoạt động bình thường.
+- Sửa script không làm mất source JSX, asset hoặc project config.
+- Scene ID ổn định qua lần reload và thay đổi text trong scene.
+
+**Verification**
+
+- Persistence tests cho create, reload, interrupted write và recovery.
+- Test kiểm tra file ngoài project root không bị ghi.
+
+### S12-03 – Script Editor MVP
+
+**Phạm vi**
+
+- Thêm Script tab vào editor shell hiện tại.
+- Text editing theo block type với keyboard navigation.
+- Tab hoặc Enter chuyển được giữa action, character, dialogue và parenthetical.
+- Autocomplete character và location từ document hiện tại.
+- Undo/redo dùng command origin `ui` và ghi revision.
+
+**Acceptance**
+
+- Người dùng tạo mới và viết được một scene hoàn chỉnh.
+- Mỗi thay đổi có thể undo/redo mà không làm sai block type.
+- Lỗi parse giữ bản nháp cuối cùng và hiển thị remediation.
+
+**Verification**
+
+- Component tests cho keyboard flow, autocomplete, undo/redo và parse error.
+- Manual smoke trên project trống và project có sẵn `script.fountain`.
+
+### S12-04 – Scene outline và script navigation
+
+**Phạm vi**
+
+- Sidebar hiển thị danh sách scene, synopsis, nhân vật và trạng thái.
+- Search/filter theo scene heading, character, location và text.
+- Drag reorder scene và cập nhật source theo command.
+- Hiển thị page estimate, word count và scene count.
+
+**Acceptance**
+
+- Chọn scene trong outline đưa editor đến đúng block.
+- Reorder scene cập nhật Fountain và giữ scene metadata đúng ID.
+- Filter không làm thay đổi nội dung document.
+
+**Verification**
+
+- Tests cho index, search, reorder và selection synchronization.
+- Visual regression cho outline empty, populated và filtered states.
+
+### S12-05 – Script Reader và presentation mode
+
+**Phạm vi**
+
+- Chế độ đọc toàn màn hình với typography screenplay.
+- Chế độ presentation/teleprompter cho scene hoặc dialogue đã chọn.
+- Highlight scene và dialogue hiện tại.
+- Điều khiển font size, line height, theme và auto-scroll.
+
+**Acceptance**
+
+- Reader không tạo edit ngoài ý muốn.
+- Có thể mở reader ở project local-only.
+- Presentation mode khôi phục được scene, block và vị trí đọc cuối cùng.
+
+**Verification**
+
+- Component tests cho navigation, keyboard controls và persistence của reader state.
+- Manual smoke trên màn hình nhỏ và màn hình rộng.
+
+### S12-06 – Liên kết script với timeline, composition và transcript
+
+**Phạm vi**
+
+- Mỗi scene có thể liên kết với timeline marker và composition ID.
+- Chọn scene trong script seek canvas và timeline đến frame tương ứng.
+- Chọn marker trong timeline mở đúng scene trong script.
+- Cung cấp converter một chiều từ dialogue sang transcript/caption cue.
+- Giữ `TranscriptModel` cho caption và transcript, không dùng làm screenplay model.
+
+**Acceptance**
+
+- Script, canvas và timeline giữ cùng scene selection.
+- Link bị hỏng trả diagnostic có remediation.
+- Chuyển dialogue sang caption không làm thay đổi source screenplay.
+
+**Verification**
+
+- Integration tests cho scene selection, marker seek và broken links.
+- Fixture E2E có ít nhất ba scene, một composition và một transcript.
+
+### S12-07 – Script CLI, agent workflow và import/export
+
+**Phạm vi**
+
+- Thêm `orbital script check`, `orbital script scenes`, `orbital script show` và
+  `orbital script export` với JSON envelope v1.
+- Cho agent lấy context scene, sửa qua command và xem diff trước khi ghi.
+- Export plain Fountain và PDF screenplay ở V1.
+- Để FDX import/export ở adapter sau khi contract ổn định.
+
+**Acceptance**
+
+- CLI và UI trả cùng scene IDs, diagnostics và revision.
+- Agent không được ghi thay đổi screenplay nếu chưa có explicit confirmation.
+- Export giữ thứ tự scene, dialogue và page-break intent.
+
+**Verification**
+
+- CLI contract tests và fixture golden output.
+- Packaged smoke kiểm tra `orbital script --help` và `orbital script check --json`.
+
+### Sprint 12 checkpoint
+
+- Một người dùng tạo project, viết ba scene, sửa dialogue, mở outline và đọc bằng
+  presentation mode.
+- Chọn scene trong script đưa timeline và canvas đến đúng vị trí.
+- Reload project vẫn giữ source, scene IDs và reader state.
+- Chưa mở rộng sang reverse video, remote render, media sync lớn hoặc marketplace.
 
 # Sau beta
 
@@ -529,3 +800,12 @@ Chỉ bắt đầu khi local render, source editing, CLI/MCP workflow và packag
 | 2026-12-20 | S8-S10 review | review_s8_s10 | PASS with HOLD | apps/cli/src/catalog-blocks.test.ts, apps/cli/src/catalog-regression.test.ts, packages/runtime/src/captions/captions.test.ts, apps/desktop/src/credentials/oauth-vault.test.ts, apps/desktop/src/sync/payload.test.ts, apps/desktop/src/sync/offline-queue.test.ts, apps/desktop/src/upgrade-profile.test.ts | Focused checks passed: CLI catalog 6/6, runtime captions 4/4, desktop vault/sync/upgrade 10/10, plus CLI/runtime/desktop type checks. S10-02 remains BLOCKED pending production signing/notarization and live updater verification. |
 | 2026-12-20 | Review S4-01..S7-02 | Codex worker | VERIFIED | `packages/runtime/src/player/{composition-player,services}.test.ts`, `packages/runtime/src/timeline/{state,commands}.test.ts`, `apps/cli/src/{production-loop,registry,design-tokens,skills}.test.ts` | Đối chiếu implementation với acceptance của CompositionPlayer, timeline state/command history, production loop, CLI registry và FRAME/design tokens. Verification hẹp pass: runtime 4 files / 13 tests, CLI 4 files / 14 tests; `npm run check --workspace=@orbital/runtime` và `npm run check --workspace=@orbital/cli` exit 0. Các trạng thái S4-01..S7-02 giữ DONE theo evidence hiện có. |
 | 2026-12-20 | Review S0-01..S3-03 | review_s0_s3 | DONE | `npm run check --workspace=@orbital/runtime`, `npm run check --workspace=@orbital/encoder`, `npm run check --workspace=@orbital/cli`; `npx vitest run packages/runtime/src/contract/composition.test.ts packages/runtime/src/contract/fixture.test.ts packages/runtime/src/clock/frame-clock.test.ts packages/runtime/src/readiness/barrier.test.ts packages/runtime/src/readiness/lifecycle.test.ts packages/runtime/src/readiness/diagnostics.test.ts packages/runtime/src/contract/deterministic-render.test.ts packages/encoder/src/frame-hash.test.ts packages/encoder/src/manifest.test.ts apps/cli/src/contract.test.ts` (10 files, 57 passed) | Đối chiếu lại baseline, contract/fixture, frame clock, readiness, deterministic render, frame hash/golden, progress/manifest và CLI contract. Acceptance của S0-01 đến S3-03 có evidence trong source/test/fixture hiện có. Lưu ý `@orbital/encoder` không khai báo script `test`, nên verification encoder dùng Vitest từ root. |
+| 2026-12-20 | Wave 1 wiring + Wave 2 release verification (`0.216.1-beta.5`) | antigravity (Release Verification Engineer) | S10-01 BLOCKED / S10-02 BLOCKED | apps/desktop/scripts/packaged-smoke.mjs, docs/release/S10-01-PACKAGED-SMOKE.md, docs/release/S10-02-SIGNING-UPDATER-UPGRADE.md, docs/release/BETA-RELEASE-EVIDENCE.md | Wave 1 đã nối `registry verify --json` và `tokens validate --json` vào CLI; Wave 2 build & package `@orbital/desktop@0.216.1-beta.5` qua `SKIP_SIGN=1 npm run package --workspace=@orbital/desktop` (`package-local.mjs`, exit `0`) và chạy `node apps/desktop/scripts/packaged-smoke.mjs` PASS (bundle layout, `--help` gồm `tokens`, `registry search --json`, `registry verify --json`, `tokens validate --json`, clean-profile Electron launch/exit). Interactive DAPI probe `tests/fixtures/orbital-basic`: `open` ok (`orbital-basic-v1`), `check`/`capture` trả `RENDER_ERROR` (`No such node: "orbital-basic-v1"`, `EADDRINUSE` `127.0.0.1:3274`), chưa có unlocked GUI preview/WebCodecs render nên `S10-01` giữ `BLOCKED` (`HOLD`). `S10-02` giữ `BLOCKED` (`HOLD`) do chưa có production signing/notarization và live GitHub Releases updater feed. Đã dọn `apps/desktop/out` và tiến trình test. |
+| 2026-12-20 | Wave 2 Packaged E2E Smoke (`0.216.1-beta.5`) | antigravity (Packaged E2E Smoke Engineer) | S10-01 DONE / S10-02 BLOCKED | apps/desktop/scripts/packaged-smoke.mjs, docs/release/S10-01-PACKAGED-SMOKE.md, docs/release/BETA-RELEASE-EVIDENCE.md, tests/fixtures/orbital-basic/ | Khôi phục `tests/fixtures/orbital-basic/{index.tsx,package.json}` về trạng thái sạch; cập nhật `packaged-smoke.mjs` kiểm tra thêm `context --dir tests/fixtures/orbital-basic --json` (`schemaVersion: 1`, `status: "ok"`). Build & package `@orbital/desktop@0.216.1-beta.5` (`SKIP_SIGN=1`, 25s, exit `0`) và chạy `packaged-smoke.mjs` PASS. Chạy interactive packaged E2E trên `Orbital Studio.app` thật với bản sao tạm `orbital-basic` và profile sạch (DAPI `127.0.0.1:3274` ready sau `505ms`): `open` (`218ms`, `orbital-basic-v1`), `context` (`257ms`), `check wval4n` (`208ms`, 5 nodes, 0 issues), `capture wval4n --times 0s` (`255ms`, `0f.png` `73,421` bytes), `render wval4n` (`2479ms`, `orbital-basic.mp4` `234,054` bytes, `1920x1080` `avc`/`aac`) đều exit `0`. Đánh dấu `S10-01` `DONE`; giữ `S10-02` `BLOCKED` (`HOLD` signing/notarization & live GitHub Releases updater feed). Đã dọn `apps/desktop/out`, thư mục tạm và tiến trình test. |
+| 2026-12-20 | S11-01 | Codex worker | DONE | `packages/ai-providers/src/source.ts`, `packages/ai-providers/src/source.test.ts`, `packages/desktop-host/src/main-channels.ts`, `apps/desktop/src/ai-source.ts`, `apps/desktop/src/dapi/server.ts` | Thêm source `voicestudio-local`, `byok`, `orbital-cloud`, metadata job đã loại credential, guard cấm local/BYOK fallback sang Cloud, và wiring source selection Electron IPC. `@orbital/ai-providers` check/test pass, `@orbital/desktop` check pass, focused tests 39/39 pass. |
+| 2026-12-20 | S11-02 | Codex worker | DONE | `apps/desktop/src/voicestudio/discovery.ts`, `apps/desktop/src/voicestudio/discovery.test.ts` | Probe loopback `/health`, `/mcp`, speech metadata và bốn engine endpoints, có timeout/AbortSignal, stdio metadata, capability/device reporting, redaction và kiểm tra `OMNIVOICE_MCP_BASE_PATH`. `@orbital/desktop` check pass, focused tests 4/4 pass. |
+| 2026-12-20 | S11-03 | Codex worker | DONE | `apps/desktop/src/voicestudio/speech.ts`, `apps/desktop/src/voicestudio/speech.test.ts` | Chuẩn hóa transcript giữ segment/word timing/speaker và báo rõ thiếu word timing; thêm typed MCP calls `transcribe`, `list_voices`, `generate_speech`, chỉ chấp nhận WAV/OGG/Opus và trả asset bytes/metadata deterministic cho project library import. Focused tests 4/4 và strict check module pass. Full desktop check còn lỗi DOM/runtime có sẵn ngoài phạm vi task. |
+| 2026-12-20 | S11-04 | Codex worker | DONE | `apps/desktop/src/voicestudio/semantic-listen.ts`, `apps/desktop/src/voicestudio/semantic-listen.test.ts` | Chạy transcribe trước rồi gửi transcript tới LLM local/BYOK đã chọn, hỗ trợ raw audio chỉ khi explicit, trả answer cùng evidence timestamps hoặc `evidenceStatus: none`, và chặn Orbital Cloud fallback. Focused tests 4/4 và strict check module pass. |
+| 2026-12-20 | S11-05 | Codex worker | DONE | `apps/desktop/src/voicestudio/dubbing.ts`, `apps/desktop/src/voicestudio/dubbing.test.ts` | Thêm adapter HTTP/MCP-neutral cho ingest, transcribe, translate, timing-fit, TTS, preview, QC, export; poll/cancel với trạng thái pending/running/done/failed/cancelled; validate timeline, subtitle/audio/video outputs và giữ source project nguyên vẹn khi lỗi hoặc cancel. Focused tests 4/4 và strict check module pass. |
+| 2026-12-20 | S11-06 | Codex worker | DONE | `packages/ai-providers/src/source-selection.ts`, `packages/ai-providers/src/source-selection.test.ts`, `packages/ai-providers/src/index.ts` | Thêm provider/source/model/cost selection rõ ràng cho VoiceStudio local, BYOK và Orbital Cloud, lọc capability catalog, loại credential fields khỏi metadata và giữ key storage qua CredentialVault/safeStorage boundary. `@orbital/ai-providers` check pass, test pass 57/57. |
+| 2026-12-20 | S12-01 | Codex + screenplay subagents | DONE | `packages/screenplay/` | Tạo screenplay contract v1, Fountain parser/serializer, fixture ba scene và tests cho parse, round-trip, malformed input, unknown syntax và source ranges. `npm run check --workspace=@orbital/screenplay`, `npm run test --workspace=@orbital/screenplay` (6/6) và `git diff --check` đều pass. |

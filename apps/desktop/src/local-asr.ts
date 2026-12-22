@@ -1,0 +1,295 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { trustedSender } from "./credentials/ipc";
+import { MAIN_CHANNELS } from "./main-channels";
+
+import type { WebContents } from "electron";
+import type {
+  LocalAsrCue,
+  LocalAsrDevice,
+  LocalAsrStatus,
+  LocalAsrTranscribeRequest,
+  LocalAsrTranscribeResponse,
+  LocalAsrWord,
+} from "./main-channels";
+import type { mainBridge } from "./main-manager";
+
+const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
+const TRANSCRIBE_TIMEOUT_MS = 20 * 60_000;
+const AUDIO_EXTENSIONS: Record<string, string> = {
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/ogg": "ogg",
+  "audio/opus": "opus",
+  "audio/flac": "flac",
+  "audio/aac": "aac",
+  "audio/aiff": "aiff",
+};
+
+export type LocalAsrRun = (
+  file: string,
+  args: string[],
+  options: { timeout: number; signal?: AbortSignal },
+) => Promise<{ stdout: string; stderr?: string }>;
+
+const run: LocalAsrRun = (file, args, { timeout, signal }) =>
+  new Promise((resolve, reject) => {
+    execFile(file, args, {
+      timeout,
+      signal,
+      killSignal: "SIGKILL",
+      maxBuffer: 8 * 1024 * 1024,
+    }, (error, stdout, stderr) => {
+      if (!error) return resolve({ stdout, stderr });
+      const message = stderr.trim() || error.message || "Local ASR failed";
+      reject(Object.assign(new Error(message), {
+        aborted: signal?.aborted === true,
+        killed: "killed" in error && error.killed,
+      }));
+    });
+  });
+
+export type LocalAsrDeps = {
+  helper: string | null;
+  model: string | null;
+  device?: LocalAsrDevice;
+  tmp?: string;
+  run?: LocalAsrRun;
+};
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function parseTime(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value > 10_000 ? value / 1000 : value;
+  if (typeof value !== "string") return undefined;
+  const text = value.trim().replace(",", ".");
+  const parts = text.split(":").map(Number);
+  if (parts.some((part) => !Number.isFinite(part))) return undefined;
+  if (parts.length === 3) return parts[0]! * 3600 + parts[1]! * 60 + parts[2]!;
+  if (parts.length === 2) return parts[0]! * 60 + parts[1]!;
+  const seconds = Number(text);
+  return Number.isFinite(seconds) ? seconds : undefined;
+}
+
+function object(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isSpeechToken(value: string): boolean {
+  return value.length > 0 && !/^\[.*\]$/.test(value) && !/^<.*>$/.test(value);
+}
+
+function timeFrom(data: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const raw = data[key];
+    const value = key.toLowerCase().endsWith("ms") && typeof raw === "number" && Number.isFinite(raw)
+      ? raw / 1000
+      : parseTime(raw);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+function timeFromMilliseconds(data: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = data[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value / 1000;
+  }
+  return undefined;
+}
+
+function word(value: unknown, fallbackStart: number, fallbackEnd: number): LocalAsrWord | null {
+  const data = object(value);
+  if (!data) return null;
+  const content = text(data.text ?? data.word ?? data.token);
+  if (!isSpeechToken(content)) return null;
+  const timestamps = object(data.timestamps) ?? object(data.timestamp);
+  const start = timeFrom(data, ["start", "start_time", "startMs"]) ?? (timestamps ? timeFrom(timestamps, ["from", "start", "start_time"]) : undefined);
+  const end = timeFrom(data, ["end", "end_time", "endMs"]) ?? (timestamps ? timeFrom(timestamps, ["to", "end", "end_time"]) : undefined);
+  const confidence = data.probability ?? data.confidence ?? data.p;
+  return {
+    text: content,
+    startMs: Math.round((start ?? fallbackStart) * 1000),
+    endMs: Math.round((end ?? fallbackEnd) * 1000),
+    ...(typeof confidence === "number" && Number.isFinite(confidence) ? { confidence } : {}),
+  };
+}
+
+function cue(value: unknown, index: number): { cue: LocalAsrCue; completeWords: boolean } | null {
+  const data = object(value);
+  if (!data) return null;
+  const timestamps = object(data.timestamps) ?? object(data.timestamp);
+  const offsets = object(data.offsets);
+  const start = timeFrom(data, ["start", "start_time", "startMs"])
+    ?? (timestamps ? timeFrom(timestamps, ["from", "start", "start_time"]) : undefined)
+    ?? (offsets ? timeFromMilliseconds(offsets, ["from", "start"]) : undefined)
+    ?? 0;
+  const end = timeFrom(data, ["end", "end_time", "endMs"])
+    ?? (timestamps ? timeFrom(timestamps, ["to", "end", "end_time"]) : undefined)
+    ?? (offsets ? timeFromMilliseconds(offsets, ["to", "end"]) : undefined)
+    ?? start;
+  const content = text(data.text ?? data.transcript ?? data.content);
+  const rawWords = Array.isArray(data.words) ? data.words : Array.isArray(data.tokens) ? data.tokens : undefined;
+  const words = rawWords?.map((item) => word(item, start, end)).filter((item): item is LocalAsrWord => item !== null);
+  const meaningfulWords = rawWords?.filter((item) => {
+    const data = object(item);
+    return data ? isSpeechToken(text(data.text ?? data.word ?? data.token)) : false;
+  }).length ?? 0;
+  const speaker = text(data.speaker ?? data.speakerId);
+  return {
+    cue: {
+      id: text(data.id) || `local-asr-${index + 1}`,
+      startMs: Math.max(0, Math.round(start * 1000)),
+      endMs: Math.max(0, Math.round(end * 1000)),
+      text: content,
+      ...(speaker ? { speaker } : {}),
+      ...(words && words.length ? { words } : {}),
+    },
+    completeWords: Boolean(meaningfulWords > 0 && words?.length === meaningfulWords),
+  };
+}
+
+/** Parse the JSON shapes emitted by current and older whisper.cpp binaries. */
+export function normalizeWhisperCppTranscript(payload: unknown, language?: string): Pick<LocalAsrTranscribeResponse, "transcript" | "wordTiming"> {
+  const root = object(payload);
+  const raw = root && Array.isArray(root.transcription)
+    ? root.transcription
+    : root && Array.isArray(root.segments)
+      ? root.segments
+      : Array.isArray(payload) ? payload : [];
+  const normalized = raw.map(cue).filter((item): item is { cue: LocalAsrCue; completeWords: boolean } => item !== null);
+  const detected = root?.language ?? object(root?.result)?.language;
+  const transcript = {
+    version: 1 as const,
+    ...(language ?? (typeof detected === "string" ? detected : undefined) ? { language: language ?? String(detected) } : {}),
+    cues: normalized.map((item) => item.cue).sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs),
+  };
+  return {
+    transcript,
+    wordTiming: normalized.length > 0 && normalized.every((item) => item.completeWords) ? "complete" : "missing",
+  };
+}
+
+function outputPath(dir: string): string {
+  return join(dir, "transcript.json");
+}
+
+export class LocalSpeechService {
+  private readonly deps: LocalAsrDeps;
+  private readonly active = new Map<string, AbortController>();
+
+  constructor(deps: LocalAsrDeps) {
+    this.deps = deps;
+  }
+
+  status(): LocalAsrStatus {
+    const helper = this.deps.helper;
+    const model = this.deps.model;
+    const reason = !helper
+      ? "Local ASR helper is not configured."
+      : !existsSync(helper)
+        ? "Local ASR helper is missing."
+        : !model
+          ? "Local ASR model is not configured."
+          : !existsSync(model)
+            ? "Local ASR model is missing. Set ORBITAL_ASR_MODEL or place ggml-base.bin in the app models/whisper directory."
+            : undefined;
+    return {
+      available: reason === undefined,
+      engine: "whisper.cpp",
+      helper: helper ?? null,
+      model: model ?? null,
+      device: this.deps.device ?? "unknown",
+      ...(reason ? { reason } : {}),
+    };
+  }
+
+  async transcribe(request: LocalAsrTranscribeRequest): Promise<LocalAsrTranscribeResponse> {
+    if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength === 0 || request.bytes.byteLength > MAX_AUDIO_BYTES) {
+      throw new Error("Local ASR audio must be a non-empty file no larger than 200 MiB.");
+    }
+    const extension = AUDIO_EXTENSIONS[request.mediaType];
+    if (!extension) throw new Error(`Local ASR does not support media type ${request.mediaType}.`);
+    const status = this.status();
+    if (!status.available) throw new Error(status.reason ?? "Local ASR is unavailable.");
+    const requestId = request.requestId || randomUUID();
+    const controller = new AbortController();
+    this.active.set(requestId, controller);
+    const dir = await mkdtemp(join(this.deps.tmp ?? tmpdir(), "orbital-local-asr-"));
+    const input = join(dir, `input.${extension}`);
+    const output = outputPath(dir);
+    try {
+      await writeFile(input, request.bytes);
+      // `-ojf` includes token timing and confidence data. The normal JSON
+      // output only contains segment timestamps, which is insufficient for
+      // caption cuts and semantic evidence at word level.
+      const args = ["-m", status.model!, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints"];
+      if (request.language) args.push("-l", request.language);
+      await (this.deps.run ?? run)(status.helper!, args, { timeout: TRANSCRIBE_TIMEOUT_MS, signal: controller.signal });
+      const parsed = JSON.parse(await readFile(output, "utf8")) as unknown;
+      const normalized = normalizeWhisperCppTranscript(parsed, request.language);
+      return {
+        ...normalized,
+        engine: "whisper.cpp",
+        model: status.model,
+        device: status.device,
+      };
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error("Local ASR transcription was cancelled.");
+      throw new Error(`Local ASR failed. ${errorMessage(error)}`);
+    } finally {
+      this.active.delete(requestId);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  cancel(requestId: string): void {
+    this.active.get(requestId)?.abort();
+  }
+}
+
+export function registerLocalAsrIpc(
+  bridge: Pick<typeof mainBridge, "handle">,
+  service: LocalSpeechService,
+  getContents: () => WebContents | undefined,
+  appUrl: string,
+): void {
+  const authorize = (event: Parameters<typeof trustedSender>[0]) => {
+    if (!trustedSender(event, getContents(), appUrl)) throw new Error("Untrusted local ASR request");
+  };
+  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_STATUS, (request, event) => {
+    authorize(event);
+    if (request !== undefined) throw new Error("Invalid local ASR status request");
+    return service.status();
+  });
+  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_TRANSCRIBE, async (request, event) => {
+    authorize(event);
+    if (!request || !(request.bytes instanceof Uint8Array) || typeof request.mediaType !== "string") {
+      throw new Error("Invalid local ASR request");
+    }
+    return service.transcribe(request);
+  });
+  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_CANCEL, (request, event) => {
+    authorize(event);
+    if (!request || typeof request.requestId !== "string" || !request.requestId) throw new Error("Invalid local ASR cancellation request");
+    service.cancel(request.requestId);
+  });
+}
+

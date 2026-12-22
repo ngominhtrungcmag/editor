@@ -10,9 +10,8 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_URL } from "@orbital/dapi";
 import { supportsByokSocket, validateByokSocket } from "@orbital/dapi/byok-socket";
-import { APP_NAME, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
+import { APP_NAME, configuredMcpUrl, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
 import { byokSocketPath, isByokCall, socketAppears, socketTransport } from "./byok-client";
 
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
@@ -24,7 +23,7 @@ import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
  */
 type Upstream = { transport: StreamableHTTPClientTransport; privateSocket: boolean };
 
-export async function chooseUpstream(): Promise<Upstream> {
+export async function chooseUpstream(url = configuredMcpUrl()): Promise<Upstream> {
   if (supportsByokSocket() && (process.platform !== "linux" || process.env.XDG_RUNTIME_DIR)) {
     const socket = byokSocketPath();
     if (await socketAppears(socket)) {
@@ -33,7 +32,7 @@ export async function chooseUpstream(): Promise<Upstream> {
     }
     console.error("[diffusion mcp] BYOK socket not found: using the legacy endpoint, BYOK is unavailable");
   }
-  return { transport: new StreamableHTTPClientTransport(new URL(MCP_URL)), privateSocket: false };
+  return { transport: new StreamableHTTPClientTransport(new URL(url)), privateSocket: false };
 }
 
 export function forwardMessage(upstream: Upstream, stdio: Pick<StdioServerTransport, "send">, message: JSONRPCMessage): Promise<void> {
@@ -51,7 +50,7 @@ export function forwardMessage(upstream: Upstream, stdio: Pick<StdioServerTransp
   return upstream.transport.send(message);
 }
 
-export async function runProxy(): Promise<void> {
+export async function runProxy(url = configuredMcpUrl()): Promise<void> {
   try {
     await ping();
   } catch (e) {
@@ -63,7 +62,7 @@ export async function runProxy(): Promise<void> {
     await waitForApp();
   }
 
-  const route = await chooseUpstream();
+  const route = await chooseUpstream(url);
   const upstream = route.transport;
   const stdio = new StdioServerTransport();
 

@@ -287,6 +287,27 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	};
 
 	const progressQueue = createProgressQueue(config.onProgress);
+	// Progress is user-interface telemetry, not part of the frame contract. Sending
+	// one async update per frame makes fast renders spend time queueing and draining
+	// callbacks, and can retain a growing FIFO when the UI is slower than the
+	// encoder. Keep at most one running update per percent or 100 ms, whichever is
+	// more frequent, while preserving terminal events.
+	const progressStep = Math.max(1, Math.ceil(totalFrames / 100));
+	let lastProgressFrame = -1;
+	let lastProgressAt = 0;
+	let renderStartedAt = 0;
+	const reportProgress = (completed: number, status: RenderStatus) => {
+		if (!config.onProgress) return;
+		const now = performance.now();
+		const terminal = status !== 'running';
+		if (!terminal
+			&& completed !== 0
+			&& completed - lastProgressFrame < progressStep
+			&& now - lastProgressAt < 100) return;
+		lastProgressFrame = completed;
+		lastProgressAt = now;
+		progressQueue.push(createProgressEvent(completed, totalFrames, status, renderStartedAt));
+	};
 
 	const buildAndEmitManifest = async (
 		status: RenderStatus,
@@ -322,7 +343,9 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const render = async (): Promise<ExportResult> => {
 		let completedFrames = 0;
 		const start = performance.now();
-		const startTime = start;
+		renderStartedAt = start;
+		lastProgressFrame = -1;
+		lastProgressAt = 0;
 
 		try {
 			await output.start();
@@ -340,7 +363,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				if (canceled || abortController.signal.aborted) {
 					await output.cancel();
 					Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
-					progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'cancelled', startTime));
+					reportProgress(completedFrames, 'cancelled');
 					await progressQueue.flush();
 					const manifest = await buildAndEmitManifest('cancelled', completedFrames, null);
 					return { type: 'canceled', status: 'cancelled', manifest };
@@ -354,7 +377,9 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				{
 					assetSystem(world);
 					playbackSystem(world);
-					await resolverSystem(world, readinessOptions);
+					if (hasPendingReadiness(world)) {
+						await resolverSystem(world, readinessOptions);
+					}
 					motionSystem(world);
 					// May be changed by a system
 					normalizeSceneTransform(world, sceneId);
@@ -384,7 +409,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				}
 
 				completedFrames = frame + 1;
-				progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'running', startTime));
+				reportProgress(completedFrames, 'running');
 			}
 
 			console.info(
@@ -412,7 +437,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 			console.info('Export complete');
 
-			progressQueue.push(createProgressEvent(totalFrames, totalFrames, 'completed', startTime));
+			reportProgress(totalFrames, 'completed');
 			await progressQueue.flush();
 			const data = await buffer.close(containerFormat);
 			const manifest = await buildAndEmitManifest('completed', completedFrames, data?.size ?? null);
@@ -426,13 +451,13 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			if (canceled || abortController.signal.aborted || isReadinessCancelledError(e)) {
 				await output.cancel().catch(() => {});
 				Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
-				progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'cancelled', startTime));
+				reportProgress(completedFrames, 'cancelled');
 				await progressQueue.flush();
 				const manifest = await buildAndEmitManifest('cancelled', completedFrames, null);
 				return { type: 'canceled', status: 'cancelled', manifest };
 			}
 			const error = e instanceof Error ? e : new Error('Unknown error');
-			progressQueue.push(createProgressEvent(completedFrames, totalFrames, 'failed', startTime));
+			reportProgress(completedFrames, 'failed');
 			await progressQueue.flush();
 			const manifest = await buildAndEmitManifest('failed', completedFrames, null, [
 				{ code: error.name || 'RENDER_ERROR', message: error.message },
@@ -509,7 +534,7 @@ export async function warmupAssets(
 ): Promise<void> {
 	for (let pass = 0; pass < 16; pass++) {
 		assetSystem(world);
-		const hasPromises = Boolean(world.get(FramePromises)?.list?.length);
+		const hasPromises = Boolean(world.get(FramePromises)?.list?.some((promise) => promise !== null));
 		const hasPendingBarriers = Boolean(world.get(Readiness)?.hasPending());
 		if (!hasPromises && !hasPendingBarriers) return;
 		await resolverSystem(world, options);
@@ -520,6 +545,16 @@ export async function resolverSystem(
 	world: World,
 	options?: WaitUntilReadyOptions,
 ) {
+	if (!hasPendingReadiness(world)) return;
 	await awaitWorldReadiness(world, options);
+}
+
+/** Avoid an async readiness round-trip when a frame has no pending decoders. */
+function hasPendingReadiness(world: World): boolean {
+	const promises = world.get(FramePromises)?.list;
+	if (promises?.some((promise) => promise !== null)) return true;
+
+	const readiness = world.get(Readiness);
+	return Boolean(readiness?.hasPending() || readiness?.getFailures().length);
 }
 

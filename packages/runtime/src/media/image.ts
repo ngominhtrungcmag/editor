@@ -14,7 +14,7 @@ export interface ImageDecoder {
 	readonly assetId: string;
 	readonly failed: boolean;
 	readonly ready: boolean;
-	init(): Promise<void>;
+	init(targetWidth?: number, targetHeight?: number): Promise<void>;
 	getBitmap(targetWidth: number, targetHeight: number): DecodedImage | null;
 	dispose(): void;
 }
@@ -30,26 +30,45 @@ export class BitmapImageDecoder implements ImageDecoder {
 	public failed = false;
 	private bitmap: ImageBitmap | null = null;
 	private disposed = false;
+	private initPromise: Promise<void> | null = null;
 
 	public constructor(private readonly asset: ImageAsset) {
 		this.assetId = asset.id;
 	}
 
-	public async init() {
-		if (this.disposed) return;
+	public async init(targetWidth?: number, targetHeight?: number) {
+		const size = imageDecodeSize(this.asset, targetWidth, targetHeight);
+		const currentIsLargeEnough = this.bitmap !== null
+			&& (size
+				? this.bitmap.width >= size.width && this.bitmap.height >= size.height
+				: this.bitmap.width >= this.asset.width && this.bitmap.height >= this.asset.height);
+		if (this.disposed || currentIsLargeEnough) return;
+		if (this.initPromise) return this.initPromise;
 
-		try {
-			const file = await getAssetFile(this.asset);
-			const result = await createImageBitmap(file);
-			if (this.disposed) {
-				result.close();
-				return;
+		this.initPromise = (async () => {
+			try {
+				const file = await getAssetFile(this.asset);
+				const result = size
+					? await createImageBitmap(file, {
+						resizeWidth: size.width,
+						resizeHeight: size.height,
+						resizeQuality: 'high',
+					})
+					: await createImageBitmap(file);
+				if (this.disposed) {
+					result.close();
+					return;
+				}
+				this.bitmap?.close();
+				this.bitmap = result;
+			} catch (e) {
+				console.error('Error decoding image', e);
+				if (!this.bitmap) this.failed = true;
+			} finally {
+				this.initPromise = null;
 			}
-			this.bitmap = result;
-		} catch (e) {
-			console.error('Error decoding image', e);
-			this.failed = true;
-		}
+		})();
+		return this.initPromise;
 	}
 
 
@@ -58,7 +77,6 @@ export class BitmapImageDecoder implements ImageDecoder {
 	}
 
 	public getBitmap(_targetWidth: number, _targetHeight: number): ImageBitmap | null {
-		// TODO: mipmap — pick the LOD closest to targetWidth × targetHeight
 		return this.bitmap;
 	}
 
@@ -97,7 +115,7 @@ export class ElementImageDecoder implements ImageDecoder {
 	}
 
 	public async init() {
-		if (this.disposed) return;
+		if (this.disposed || this.element) return;
 
 		try {
 			const file = await getAssetFile(this.asset);
@@ -154,6 +172,19 @@ function createImageDecoder(asset: ImageAsset): ImageDecoder {
 	return new BitmapImageDecoder(asset);
 }
 
+/** Choose a downscaled decode when the preview box is smaller than the source. */
+function imageDecodeSize(asset: ImageAsset, targetWidth?: number, targetHeight?: number) {
+	if ((!targetWidth && !targetHeight) || asset.width <= 0 || asset.height <= 0) return null;
+	const width = Math.max(1, targetWidth || asset.width);
+	const height = Math.max(1, targetHeight || asset.height);
+	const scale = Math.min(1, Math.max(width / asset.width, height / asset.height));
+	if (scale >= 1) return null;
+	return {
+		width: Math.max(1, Math.round(asset.width * scale)),
+		height: Math.max(1, Math.round(asset.height * scale)),
+	};
+}
+
 type DecoderCacheEntry = {
 	decoder: ImageDecoder;
 	initPromise: Promise<void>;
@@ -197,7 +228,8 @@ class SharedImageDecoder implements ImageDecoder {
 		return this.entry.decoder.ready;
 	}
 
-	public init(): Promise<void> {
+	public init(targetWidth?: number, targetHeight?: number): Promise<void> {
+		this.entry.initPromise = this.entry.decoder.init(targetWidth, targetHeight);
 		return this.entry.initPromise;
 	}
 
@@ -221,15 +253,29 @@ type ResolvedImageDecoder = {
 	initPromise: Promise<void> | null;
 }
 
-export function resolveImageDecoder(world: World, entity: Entity): ResolvedImageDecoder | null {
+export function resolveImageDecoder(
+	world: World,
+	entity: Entity,
+	targetWidth?: number,
+	targetHeight?: number,
+): ResolvedImageDecoder | null {
 	const assetId = entity.get(AssetId)?.value;
 	if (!assetId) return null;
 
 	const existing = entity.get(ImageDecoderHandle);
 	if (existing && existing.assetId === assetId) {
+		if (existing.failed) {
+			return { decoder: existing, initPromise: null };
+		}
+
+		const bitmap = existing.getBitmap(targetWidth ?? 0, targetHeight ?? 0);
+		const needsUpgrade = !existing.ready
+			|| (!!bitmap && !!targetWidth && !!targetHeight
+				&& (bitmap.width < targetWidth || bitmap.height < targetHeight));
+		const initPromise = needsUpgrade ? existing.init(targetWidth, targetHeight) : null;
 		return {
 			decoder: existing,
-			initPromise: null,
+			initPromise,
 		};
 	}
 
@@ -243,8 +289,12 @@ export function resolveImageDecoder(world: World, entity: Entity): ResolvedImage
 	let entry = cache.get(assetId);
 	if (!entry) {
 		const decoder = createImageDecoder(asset);
-		entry = { decoder, initPromise: decoder.init(), refs: 0 };
+		entry = { decoder, initPromise: decoder.init(targetWidth, targetHeight), refs: 0 };
 		cache.set(assetId, entry);
+	} else {
+		// A shared asset can be used at different sizes. Upgrade a prior small
+		// decode when a later consumer needs a larger bitmap.
+		entry.initPromise = entry.decoder.init(targetWidth, targetHeight);
 	}
 	entry.refs++;
 

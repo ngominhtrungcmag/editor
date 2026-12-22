@@ -26,6 +26,35 @@ export const EMPTY_TRANSCRIPT: Transcript = Object.freeze({
   chat: null,
 }) as Transcript;
 
+/** Prevent a runaway model response from pinning unbounded text in every chat view. */
+export const ITEM_TEXT_MAX = 2 * 1024 * 1024;
+/** Base64 image data is retained in snapshots and the on-disk event log. */
+export const ITEM_IMAGE_DATA_MAX = 4 * 1024 * 1024;
+
+export function truncateItemText(item: Item): Item {
+  if (item.kind !== "user" && item.kind !== "assistant" && item.kind !== "reasoning") return item;
+  if (item.text.length <= ITEM_TEXT_MAX) return item;
+  return { ...item, text: `${item.text.slice(0, ITEM_TEXT_MAX - 1)}…` };
+}
+
+/** Keeps a chat's total retained tool-result image data bounded. */
+export function truncateItemImages(items: Item[], item: Item): Item {
+  if (item.kind !== "tool" || !item.images?.length) return item;
+  const replaced = items.find((entry) => entry.id === item.id);
+  let remaining = ITEM_IMAGE_DATA_MAX - items.reduce((total, entry) => total + (entry.kind === "tool" ? entry.images?.reduce((sum, image) => sum + image.data.length, 0) ?? 0 : 0), 0)
+    + (replaced?.kind === "tool" ? replaced.images?.reduce((sum, image) => sum + image.data.length, 0) ?? 0 : 0);
+  const images = [];
+  for (const image of item.images) {
+    if (image.data.length > remaining) continue;
+    images.push(image);
+    remaining -= image.data.length;
+  }
+  return images.length ? { ...item, images } : (() => {
+    const { images: _images, ...withoutImages } = item;
+    return withoutImages;
+  })();
+}
+
 export function emptyTranscript(): Transcript {
   return { items: [], pending: null, turnId: null, chat: null };
 }
@@ -49,10 +78,10 @@ function upsert(items: Item[], item: Item): Item[] {
 export function reduce(state: Transcript, event: ChatEvent): Transcript {
   switch (event.type) {
     case "turn.started":
-      return { ...state, items: upsert(state.items, event.user), turnId: event.turnId, pending: null };
+      return { ...state, items: upsert(state.items, truncateItemText(event.user)), turnId: event.turnId, pending: null };
 
     case "item.started":
-      return { ...state, items: upsert(state.items, event.item) };
+      return { ...state, items: upsert(state.items, truncateItemImages(state.items, truncateItemText(event.item))) };
 
     case "item.delta": {
       const index = findLast(state.items, event.itemId);
@@ -60,12 +89,14 @@ export function reduce(state: Transcript, event: ChatEvent): Transcript {
       const item = state.items[index]!;
       if (item.kind !== "assistant" && item.kind !== "reasoning") return state;
       const next = state.items.slice();
-      next[index] = { ...item, text: item.text + event.text };
+      const room = ITEM_TEXT_MAX - item.text.length;
+      if (room <= 0) return state;
+      next[index] = { ...item, text: `${item.text}${event.text.slice(0, room)}` };
       return { ...state, items: next };
     }
 
     case "item.completed":
-      return { ...state, items: upsert(state.items, event.item) };
+      return { ...state, items: upsert(state.items, truncateItemImages(state.items, truncateItemText(event.item))) };
 
     case "turn.completed": {
       // Whatever was still running when the turn ended did not finish.

@@ -38,9 +38,12 @@ export const Bytes = z.custom<Uint8Array>((value) => value instanceof Uint8Array
  * One rendered image as a handler returns it: a single frame stamped with its
  * timecode, or a contact sheet stamped with the span it covers (`0f-08s10f`).
  */
+export const ImageFormat = z.enum(['png', 'jpeg', 'webp']);
+
 export const TimecodedImage = z.object({
   timecode: z.string(),
   png: Bytes,
+  format: ImageFormat.optional(),
 });
 
 /** The same image once the server has written it to disk. */

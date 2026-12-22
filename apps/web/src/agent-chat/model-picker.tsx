@@ -72,13 +72,14 @@ export function ModelPicker(props: ModelPickerProps) {
         as={Button}
         variant="ghost"
         aria-label="Choose the agent and model"
-        class={cx("text-muted-foreground hover:bg-muted data-[expanded]:bg-muted", props.class)}
+        title={modelLabel(props.value)}
+        class={cx("min-w-0 shrink overflow-hidden text-muted-foreground hover:bg-muted data-[expanded]:bg-muted", props.class)}
       >
         <span class="flex min-w-0 items-center gap-1">
           <Show when={props.value}>
             {(model) => <Icon name={harnessIcon(model().harness)} class="size-5" />}
           </Show>
-          <span class="max-w-40 truncate">{modelLabel(props.value)}</span>
+          <span class="min-w-0 max-w-40 truncate">{modelLabel(props.value)}</span>
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
@@ -121,7 +122,7 @@ export function ModelPicker(props: ModelPickerProps) {
                         <DropdownMenuGroup>
                           <For each={harness.models}>
                             {(model) => (
-                              <DropdownMenuItem onSelect={() => props.onSelect({ harness: harness.id, model: model.id })}>
+                              <DropdownMenuItem title={model.label} onSelect={() => props.onSelect({ harness: harness.id, model: model.id })}>
                                 <span class="min-w-0 flex-1 truncate">{model.label}</span>
                                 <Show when={props.value?.harness === harness.id && props.value?.model === model.id}>
                                   <Icon name="confirm-check" />

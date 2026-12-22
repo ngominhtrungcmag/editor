@@ -11,6 +11,10 @@ import { resolve } from 'path'
 import pkg from '../../package.json'
 
 export default defineConfig(({ mode }) => {
+  // Channel packaging passes ORBITAL_VERSION so the renderer shows the same
+  // version as the Electron bundle. Development builds still use package.json.
+  const appVersion = process.env.ORBITAL_VERSION ?? pkg.version
+
   // The desktop app bundles this build; missing client env would silently ship with auth disabled.
   if (mode === 'desktop') {
     const env = loadEnv(mode, __dirname, '')
@@ -29,7 +33,7 @@ export default defineConfig(({ mode }) => {
       typegpu(),
     ],
     define: {
-      APP_VERSION: JSON.stringify(pkg.version),
+      APP_VERSION: JSON.stringify(appVersion),
     },
     server: {
       port: 5173,
@@ -54,6 +58,10 @@ export default defineConfig(({ mode }) => {
     // Desktop's editor bundle intentionally contains the renderer runtime and ML worker.
     build: {
       chunkSizeWarningLimit: 4096,
+      // The desktop build writes outside this package into ../desktop/web.
+      // Vite will otherwise preserve old hashed chunks there, increasing the
+      // packaged footprint and making stale assets easy to ship.
+      emptyOutDir: true,
     },
   }
 })

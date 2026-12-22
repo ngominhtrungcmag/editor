@@ -9,11 +9,12 @@ import { capture } from "./capture";
 
 import type { ToolContext } from "../handler";
 
-const { createImageEncoder, decodePng, createCapture } = vi.hoisted(() => {
+const { createImageEncoder, decodePng, encodePng, createCapture } = vi.hoisted(() => {
   vi.stubGlobal("DOMMatrix", class {});
   return {
     createImageEncoder: vi.fn(),
     decodePng: vi.fn(),
+    encodePng: vi.fn(),
     createCapture: vi.fn(),
   };
 });
@@ -21,11 +22,13 @@ vi.mock("@orbital/encoder", async (importOriginal) => ({
   ...await importOriginal<typeof import("@orbital/encoder")>(),
   createImageEncoder,
   decodePng,
+  encodePng,
 }));
 vi.mock("@orbital/runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@orbital/runtime")>();
   return {
     FrameRate: actual.FrameRate,
+    Workarea: actual.Workarea,
     secondsToFrameIndex: actual.secondsToFrameIndex,
     stampTimestampLabel: (ctx: { fillText(label: string): void }, _height: number, label: string) => ctx.fillText(label),
   };
@@ -90,6 +93,7 @@ beforeEach(() => {
   vi.stubGlobal("createImageBitmap", snapshot);
   snapshot.mockImplementation(async ({ frame }) => bitmap(frame));
   decodePng.mockImplementation(async (png: Uint8Array) => bitmap(png[0]!));
+  encodePng.mockImplementation(async (canvas: { frame: number }) => Uint8Array.of(canvas.frame));
   createCapture.mockResolvedValue({ world: {}, dispose });
   resize.mockReturnValue({ width: 640, height: 360 });
   render.mockResolvedValue({
@@ -143,13 +147,24 @@ describe("capture contact sheets", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("passes an explicit fast capture resolution to the encoder", async () => {
+    await capture({ id: "scene", times, separate: true, resolution: 360 }, ctx);
+    expect(createImageEncoder).toHaveBeenCalledWith({}, { frames: [6, 0, 3, 0, 3, 2], resolution: 360 });
+  });
+
+  it("samples representative positions across the workarea when requested", async () => {
+    createCapture.mockResolvedValueOnce({ world: { get: () => ({ start: 0, end: 120 }) }, dispose });
+    await capture({ id: "scene", sampleCount: 3, separate: true }, ctx);
+    expect(createImageEncoder).toHaveBeenCalledWith(expect.anything(), { frames: [0, 60, 120], resolution: 720 });
+  });
+
   it("uses PNGs when the snapshot budget would be exceeded", async () => {
     resize.mockReturnValue({ width: 4096, height: 1024 });
     const result = await capture({ id: "scene", times, perSheet: 4 }, ctx);
     expect(result.map(({ timecode }) => timecode)).toEqual(["0f-6f", "0f-3f"]);
-    expect(encoded.map(({ frames }) => frames)).toEqual([[6, 0, 3], [0, 3, 2]]);
-    expect(render).toHaveBeenCalledOnce();
-    expect(renderFrames).not.toHaveBeenCalled();
+    expect(encoded.map(({ frames }) => frames)).toEqual([[0, 3, 2], [6, 0, 3]]);
+    expect(render).not.toHaveBeenCalled();
+    expect(renderFrames).toHaveBeenCalledOnce();
     expect(snapshot).not.toHaveBeenCalled();
     expect(decodePng).toHaveBeenCalledTimes(6);
     for (const image of bitmaps) expect(image.close).toHaveBeenCalledOnce();

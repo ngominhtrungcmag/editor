@@ -11,7 +11,6 @@
  */
 
 import { AssetId, Audio, getEntityTree, Hidden, Muted, Paint, PaintType, Workarea } from '@orbital/runtime';
-import { createEncoder } from '@orbital/encoder';
 
 import { createCapture } from './capture';
 
@@ -30,6 +29,7 @@ export async function encodeSceneAudio(world: World, scene: Entity, dir?: string
 	try {
 		// The whole scene, not the workarea the encoder would otherwise keep to.
 		capture.node.remove(Workarea);
+		const { createEncoder } = await import('@orbital/encoder');
 		const encoder = await createEncoder(capture.world, {
 			format,
 			video: { enabled: false },

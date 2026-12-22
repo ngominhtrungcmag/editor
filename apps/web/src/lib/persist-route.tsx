@@ -63,8 +63,9 @@ export function PersistRoute() {
     if (window.__LEGACY__) {
       const path = location.pathname;
       const views = path === "/" ? new URLSearchParams(location.search).getAll("dashboard") : [];
+      const requestedView = views.length === 1 ? views[0] : undefined;
       const view = path.startsWith("/projects/") ? "projects"
-        : path === "/" ? legacyGuestDashboardView(views.length > 1 ? views : views[0])
+        : path === "/" ? (requestedView === "ai-providers" ? "settings" : legacyGuestDashboardView(requestedView))
         : null;
       if (view) {
         try {

@@ -8,6 +8,7 @@ import { AssetId, VideoDecoderHandle, Mode } from '../traits';
 import { assert } from '../utils/assert';
 import { getAsset, getAssetFile, getSequenceFrameRate } from '../actions/assets';
 import { FrameCache } from './frame-cache';
+import { registerMediaCache, type MediaCacheLease } from './cache-budget';
 import { getKeyframeIndex } from './keyframe-index';
 import { MaskDecoder } from './mask';
 import { SequenceDecoder } from './sequence';
@@ -76,6 +77,7 @@ export class VideoBuffer {
 
 	public readonly cache: FrameCache;
 	public readonly queue = new VideoDecoderQueue(this.frameCallback.bind(this));
+	private readonly cacheLease: MediaCacheLease;
 
 	// user facing display canvas
 	public readonly canvas = new OffscreenCanvas(0, 0);
@@ -100,7 +102,8 @@ export class VideoBuffer {
 
 	private lastFrameIndex: number = 0;
 	private seekGeneration = 0;
-	private seekLock: Promise<void> = Promise.resolve();
+	private pendingSeek: (() => Promise<void>) | null = null;
+	private seekDrain: Promise<void> | null = null;
 	private iterator: AsyncGenerator<EncodedPacket, void, unknown> | null = null;
 	private idleTimer: ReturnType<typeof setTimeout> | null = null;
 	private settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -112,6 +115,7 @@ export class VideoBuffer {
 		const pixels = Math.min(asset.width * asset.height, MAX_TILE_PIXELS);
 		const count = Math.min(MAX_CACHE_COUNT, Math.max(MIN_CACHE_COUNT, Math.floor(CACHE_PIXEL_BUDGET / pixels)));
 		this.cache = new FrameCache({ pixels, count });
+		this.cacheLease = registerMediaCache(this.cache, () => this.dropCache());
 
 		this.initialized = this.initialize();
 	}
@@ -141,6 +145,7 @@ export class VideoBuffer {
 		const timestampSeconds = frame.timestamp / 1e6;
 		const frameIndex = this.secondsToFrames(timestampSeconds);
 		this.cache.insert(frame, frameIndex);
+		this.cacheLease.enforce();
 		this.isDirty = true;
 
 		// A scrub keyframe takes over the preview the moment it lands, and only then:
@@ -210,9 +215,7 @@ export class VideoBuffer {
 
 		this.pendingScrub.add(keyFrame);
 
-		this.seekLock = this.seekLock
-			.then(() => this.decodeKeyframe(keyTimestamp, generation))
-			.catch(() => { });
+		this.enqueueSeek(() => this.decodeKeyframe(keyTimestamp, generation).catch(() => { }));
 
 		return true;
 	}
@@ -238,6 +241,22 @@ export class VideoBuffer {
 		if (packet) {
 			await this.queue.decode(packet);
 		}
+	}
+
+	/** Run one seek at a time and retain only the newest work waiting behind it. */
+	private enqueueSeek(task: () => Promise<void>): void {
+		this.pendingSeek = task;
+		if (this.seekDrain) return;
+		this.seekDrain = (async () => {
+			while (this.pendingSeek) {
+				const next = this.pendingSeek;
+				this.pendingSeek = null;
+				await next().catch(() => { });
+			}
+		})().finally(() => {
+			this.seekDrain = null;
+			if (this.pendingSeek && this.mode !== 'discarded') this.enqueueSeek(this.pendingSeek);
+		});
 	}
 
 	/**
@@ -270,24 +289,20 @@ export class VideoBuffer {
 		this.cache.rightFrameIndex = right;
 
 		let seed = targetFrame;
-		let run: Promise<void>
 		if (forward) {
 			while (this.isBlockedFrame(seed) && seed <= this.cache.rightFrameIndex) {
 				seed++;
 			}
 
-			run = this.seekLock.then(() => this.fillCache([seed, this.cache.rightFrameIndex], generation));
+			this.enqueueSeek(() => this.fillCache([seed, this.cache.rightFrameIndex], generation));
 		} else {
 			while (this.cache.has(seed) && seed >= this.cache.leftFrameIndex) {
 				seed--;
 			}
 
 			// TODO: Find a better solution for DRAIN_FRAMES
-			run = this.seekLock.then(() => this.fillCache([this.cache.leftFrameIndex, seed + DRAIN_FRAMES], generation));
+			this.enqueueSeek(() => this.fillCache([this.cache.leftFrameIndex, seed + DRAIN_FRAMES], generation));
 		}
-
-		// Run after the previous seek finishes — never concurrently.
-		this.seekLock = run.catch(() => { });
 	}
 
 	private framesToSeconds(frames: number) {
@@ -425,6 +440,7 @@ export class VideoBuffer {
 
 	private touch() {
 		this.mode = 'alive';
+		this.cacheLease.touch();
 		if (this.idleTimer !== null) {
 			clearTimeout(this.idleTimer);
 		}
@@ -445,11 +461,21 @@ export class VideoBuffer {
 			this.settleTimer = null;
 		}
 
+		this.dropCache();
+	}
+
+	private dropCache() {
+		// Invalidate a fill before releasing its decoder and atlas. This matters
+		// for both idle timeout and renderer-wide budget eviction, otherwise the
+		// queued iterator can decode frames back into a cache we just dropped.
+		this.seekGeneration++;
+		this.pendingSeek = null;
 		this.pendingScrub.clear();
 		this.cache.dispose();
 		this.queue.dispose();
-		this.iterator?.return();
+		void this.iterator?.return();
 		this.iterator = null;
+		this.isDirty = true;
 	}
 
 	public dispose() {
@@ -466,11 +492,8 @@ export class VideoBuffer {
 			this.settleTimer = null;
 		}
 
-		this.pendingScrub.clear();
-		this.cache.dispose();
-		this.queue.dispose();
-		this.iterator?.return();
-		this.iterator = null;
+		this.dropCache();
+		this.cacheLease.release();
 
 		// Release the display canvas backing store.
 		this.canvas.width = 0;
@@ -686,38 +709,62 @@ export class VideoExporter {
  */
 export type VideoDecoderInstance = VideoBuffer | VideoExporter | SequenceDecoder | MaskDecoder;
 
-let videoTrackCache = new WeakMap<VideoAsset['handle'], Promise<InputVideoTrack | null>>();
+type VideoTrackCacheEntry = {
+	promise: Promise<InputVideoTrack | null>;
+	input: Input | null;
+	disposed: boolean;
+};
 
+let videoTrackCache = new WeakMap<VideoAsset['handle'], VideoTrackCacheEntry>();
+const videoTrackEntries = new Set<VideoTrackCacheEntry>();
+
+/** Release demuxer inputs retained by the renderer-wide track cache. */
 export function clearVideoTrackCache() {
+	for (const entry of videoTrackEntries) {
+		entry.disposed = true;
+		entry.input?.dispose();
+		entry.input = null;
+	}
+	videoTrackEntries.clear();
 	videoTrackCache = new WeakMap();
 }
 
 export function getVideoTrack(source: VideoAsset) {
 	const { handle } = source;
 	const cached = videoTrackCache.get(handle);
-	if (cached) return cached;
+	if (cached) return cached.promise;
 
+	const entry: VideoTrackCacheEntry = { promise: Promise.resolve(null) as Promise<InputVideoTrack | null>, input: null, disposed: false };
 	const promise = (async () => {
 		const blob = await getAssetFile(source);
 		const input = new Input({
 			formats: ALL_FORMATS,
 			source: new BlobSource(blob),
 		});
+		entry.input = input;
+		if (entry.disposed) {
+			input.dispose();
+			return null;
+		}
 		let track: InputVideoTrack | null = null;
 		try {
 			track = await input.getPrimaryVideoTrack();
-			return track;
+			return entry.disposed ? null : track;
 		} finally {
-			if (!track) input.dispose();
+			if (!track || entry.disposed) input.dispose();
+			if (!track || entry.disposed) entry.input = null;
 		}
 	})().catch(() => {
-		if (videoTrackCache.get(handle) === promise) {
-			videoTrackCache.delete(handle);
-		}
+		if (videoTrackCache.get(handle) === entry) videoTrackCache.delete(handle);
+		videoTrackEntries.delete(entry);
+		entry.input?.dispose();
+		entry.input = null;
 		return null;
 	});
 
-	videoTrackCache.set(handle, promise);
+	entry.promise = promise;
+	videoTrackCache.set(handle, entry);
+	videoTrackEntries.add(entry);
 	return promise;
 }
 

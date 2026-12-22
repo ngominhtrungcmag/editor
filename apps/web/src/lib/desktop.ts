@@ -1,7 +1,9 @@
 /* Electron is the only supported desktop host. These no-op fallbacks keep
  * shared browser paths predictable while legacy callers are removed. */
 
-export const isLegacyDesktop = (): boolean => false;
+/** Whether the legacy native bridge is present in the current host. */
+export const isLegacyDesktop = (): boolean =>
+  typeof window !== "undefined" && window.__LEGACY__ !== undefined;
 export const legacyCutoverBuild = false;
 export async function installLegacyDesktop(): Promise<void> {}
 
@@ -43,8 +45,11 @@ export function finderChatFiles(_event: DragEvent, _guard: () => boolean): { fil
   return undefined;
 }
 
-export function legacyGuestDashboardView(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? value[0] ?? "home" : value ?? "home";
+export function legacyGuestDashboardView(value: string | string[] | undefined): string | undefined {
+  const view = Array.isArray(value) ? value[0] : value;
+  return view === "home" || view === "projects" || view === "drafts" || view === "settings"
+    ? view
+    : undefined;
 }
 
 declare global {

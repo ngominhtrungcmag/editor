@@ -22,7 +22,21 @@ app.on('window-all-closed', () => {})
 app.commandLine.appendSwitch('disable-background-networking')
 app.commandLine.appendSwitch('force-device-scale-factor', '1')
 
-const rss = () => app.getAppMetrics().map(({ pid, type, memory }) => ({ pid, type, workingSetKiB: memory.workingSetSize }))
+// Keep process-level samples separate so renderer, GPU and utility-process
+// memory can be inspected independently. Electron exposes a slightly
+// different set of fields on each platform, so preserve every numeric field
+// instead of collapsing the sample into one combined RSS value.
+const processMetrics = () => app.getAppMetrics().map(({ pid, type, name, serviceName, memory = {}, cpu = {} }) => ({
+  pid,
+  type,
+  name: name ?? null,
+  serviceName: serviceName ?? null,
+  workingSetKiB: memory.workingSetSize ?? null,
+  peakWorkingSetKiB: memory.peakWorkingSetSize ?? null,
+  privateBytesKiB: memory.privateBytes ?? null,
+  sharedBytesKiB: memory.sharedBytes ?? null,
+  cpuPercent: cpu.percentCPUUsage ?? null,
+}))
 const render = (win, name, ...args) => win.webContents.executeJavaScript(
   'Promise.resolve().then(() => window.m2.' + name + '(' + args.map((arg) => JSON.stringify(arg)).join(',') +
   ')).catch(error => { throw Error(error.stack) })',
@@ -160,10 +174,14 @@ async function releaseRun(spec, fixture) {
           await render(windows[arm], 'prepare', spec, fixture.code)
         }
         const win = windows[arm]
-        const rssBefore = rss()
+        const processBefore = processMetrics()
         const result = await run(win, spec)
         verify(spec.id, { ...result.golden, ...(fixture.input ? { fixture: fixture.input } : {}) })
-        evidence.runs.push({ fixture: spec.id, arm, pair, phase, metrics: result.metrics, rssBefore, rssAfter: rss() })
+        const processAfter = processMetrics()
+        evidence.runs.push({ fixture: spec.id, arm, pair, phase, metrics: result.metrics,
+          // Keep the historical aliases while exposing the richer process
+          // samples required by the baseline contract.
+          processBefore, processAfter, rssBefore: processBefore, rssAfter: processAfter })
       }
     }
     if (spec.count) for (const arm of arms) verify(spec.id + '/source', await sourceContract(windows[arm], fixture))
@@ -205,7 +223,8 @@ async function profileRun(spec, fixture) {
     const memory = []
     async function snapshot(phase, collect = false) {
       if (collect) await send('HeapProfiler.collectGarbage')
-      const usage = { phase, ...(await send('Runtime.getHeapUsage')), rss: rss() }
+      const process = processMetrics()
+      const usage = { phase, ...(await send('Runtime.getHeapUsage')), process, rss: process }
       memory.push(usage)
       return usage
     }

@@ -9,6 +9,7 @@ import { Name } from "@orbital/runtime";
 import { useSelection } from "@/engine/hooks";
 import { zoomToSelection } from "@/engine/camera";
 import { useProject } from "@/context/project";
+import { usePromptInput } from "@/context/prompt-input";
 import { currentModel, draft, draftKey, setActiveChat, setDraftText, setSidebarTab } from "@/agent-chat/store";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -19,6 +20,7 @@ import { ActionBar } from "./action-bar";
 export function ContextualSelectionBar() {
   const world = useWorld();
   const project = useProject();
+  const { promptInputOpen } = usePromptInput();
   const { nodes } = useSelection();
 
   const label = createMemo(() => {
@@ -38,7 +40,7 @@ export function ContextualSelectionBar() {
   };
 
   return (
-    <Show when={nodes().length > 0}>
+    <Show when={nodes().length > 0 && !promptInputOpen()}>
       <ActionBar class="bottom-16">
         <span class="max-w-36 truncate px-2 text-xs text-muted-foreground" title={label()}>{label()}</span>
         <Button variant="ghost" size="small" onClick={() => zoomToSelection(world)}>

@@ -42,7 +42,15 @@ describe('timeline state model', () => {
           assetRef: { assetId: 'asset-video-2', kind: 'video' },
         },
       ],
-      markers: [{ id: 'm-1', frame: 90, label: 'Beat Drop', color: '#6E56CF' }],
+      markers: [{
+        id: 'm-1',
+        frame: 90,
+        label: 'Beat Drop',
+        color: '#6E56CF',
+        kind: 'event',
+        source: 'transcript',
+        anchor: { cueId: 'cue-1', sceneId: 'talk', wordIndex: 2 },
+      }],
       selection: { itemIds: ['clip-1'], trackIds: ['v1'], markerIds: ['m-1'] },
     });
 
@@ -131,5 +139,23 @@ describe('timeline state model', () => {
         'INVALID_SELECTION_REF',
       ]),
     );
+  });
+
+  it('reports invalid event metadata while accepting legacy markers', () => {
+    const valid = createTimelineState({ markers: [{ id: 'legacy', frame: 0, label: 'Start' }] });
+    expect(validateTimelineState(valid).ok).toBe(true);
+
+    const broken = createTimelineState({
+      markers: [{
+        id: 'event',
+        frame: 0,
+        label: '',
+        kind: 'unknown' as 'event',
+        anchor: { wordIndex: -1 },
+      }],
+    });
+    const result = validateTimelineState(broken);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((diagnostic) => diagnostic.code === 'INVALID_MARKER')).toBe(true);
   });
 });

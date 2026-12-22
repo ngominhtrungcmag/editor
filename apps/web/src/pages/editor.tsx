@@ -76,6 +76,7 @@ function ColumnResizer(props: {
 export function EditorPage() {
   const {
     uiVisible,
+    inspectorVisible,
     timelineMinimized,
     timelineHeight,
     setTimelineHeight,
@@ -166,32 +167,28 @@ export function EditorPage() {
       });
       const loading = library.load();
 
-      // First open only: the bundle the last session mounted, straight from
-      // the app's database, goes on the stage while the compile chews
-      // through the sources — unless the compile wins the race outright. A
-      // bundle the sources have outgrown can fail against today's assets;
-      // the compile that is already running replaces it either way.
-      if (current === 1) {
-        // Neither arm may reject: the loser would be an unhandled rejection,
-        // and the compile's real failure is dealt with below.
-        const cached = await Promise.race([
-          Promise.all([loadProjectBundle(untrack(project.id)), loading])
-            .then(([code]) => code, () => null),
-          compiling.then(() => null, () => null),
-        ]);
-        if (!isCurrent()) return;
-        if (cached && mountedCode === undefined) {
-          try {
-            applyBundle(cached);
-          } catch {
-            // The compile lands next, with a toast of its own if it must.
-          }
+      // First open only: keep the last mounted bundle as a fallback while the
+      // current source compiles, but do not mount it before that compile has
+      // had a chance to win. Otherwise the canvas can briefly play an older
+      // bundle while export compiles and renders the newer source.
+      const cached = current === 1
+        ? loadProjectBundle(untrack(project.id)).catch(() => null)
+        : undefined;
+      const mountCachedFallback = async (): Promise<void> => {
+        if (!cached || mountedCode !== undefined) return;
+        try {
+          const code = await cached;
+          if (code && isCurrent()) applyBundle(code);
+        } catch {
+          // The compile error remains the useful failure when the fallback
+          // bundle cannot be mounted either.
         }
-      }
+      };
 
       const [result] = await Promise.all([compiling, loading]);
       if (!result || !isCurrent()) return;
       if (result === 'unsaved-edits') {
+        await mountCachedFallback();
         toast.warning('Unsaved edits', {
           id: recoveryToast,
           duration: Infinity,
@@ -204,6 +201,7 @@ export function EditorPage() {
 
       // A broken edit keeps the last good render on the canvas.
       if (!result.ok) {
+        await mountCachedFallback();
         console.error('[projects] compile failed:', result.error);
         toast.error('Project failed to compile', { description: result.error });
         return;
@@ -280,7 +278,7 @@ export function EditorPage() {
     const height = timelineMinimized() ? RULER_HEIGHT : timelineHeight();
 
     return {
-      'grid-template-columns': `${leftSidebarWidth()}px 1px 1fr 1px ${inspectorWidth()}px`,
+      'grid-template-columns': `${leftSidebarWidth()}px 1px 1fr 1px ${inspectorVisible() ? inspectorWidth() : 0}px`,
       'grid-template-rows': `1fr 1px ${height}px`,
       ...(animateColumns() ? { transition: 'grid-template-columns 200ms ease-out' } : {}),
     };
@@ -368,7 +366,7 @@ export function EditorPage() {
       inert={false}
       class="bg-sidebar h-screen w-full overflow-hidden grid pt-(--titlebar-height)"
       classList={{
-        'grid-cols-[1fr]': !uiVisible(),
+      'grid-cols-[1fr]': !uiVisible(),
         'grid-rows-[1fr]': !uiVisible(),
       }}
       style={timelineStyles()}
@@ -394,7 +392,7 @@ export function EditorPage() {
           onPointerDown={(event) => handleColumnResizeStart('right', event)}
           onStep={(delta) => handleColumnResizeStep('right', delta)}
         />
-        <Inspector />
+        <Show when={inspectorVisible()}><Inspector /></Show>
       </Show>
       <Show when={uiVisible()}>
         <div class="col-span-full bg-border-strong relative">

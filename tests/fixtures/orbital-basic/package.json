@@ -17,5 +17,8 @@
     "logs": "diffusion logs",
     "screenshot": "diffusion screenshot",
     "report": "diffusion report"
+  },
+  "diffusion": {
+    "initialized": true
   }
 }
