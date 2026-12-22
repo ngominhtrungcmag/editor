@@ -53,7 +53,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run publish --workspace=@diffusionstudio/desktop
+        run: npm run publish --workspace=@orbital/desktop
 
   # Signed with Azure Artifact Signing; apps/desktop/WINDOWS.md (stage 5) has
   # the account setup and the secrets and variables this job expects. Runs
@@ -156,4 +156,4 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run publish --workspace=@diffusionstudio/desktop
+        run: npm run publish --workspace=@orbital/desktop
