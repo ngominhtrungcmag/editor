@@ -29,7 +29,7 @@ export type AudioSyncResult = {
 // RMS energy envelope of an asset's primary audio track, at `rate` bins/sec.
 async function extractAudioEnvelope(asset: Asset, rate: number): Promise<Float32Array> {
   const blob = await getAssetFile(asset);
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
   try {
     const track = await input.getPrimaryAudioTrack();
     assert(track, `Asset ${asset.id} has no audio track to sync.`);

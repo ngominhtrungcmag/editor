@@ -632,7 +632,7 @@ export class VideoExporter {
 	private async initialize() {
 		try {
 			const blob = await getAssetFile(this.asset);
-			this.input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+			this.input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
 			const track = await this.input.getPrimaryVideoTrack();
 			assert(track, 'Video track not found');
 			// See VideoBuffer.initialize: clamp so an edit-list head trim (negative first
@@ -739,7 +739,8 @@ export function getVideoTrack(source: VideoAsset) {
 		const blob = await getAssetFile(source);
 		const input = new Input({
 			formats: ALL_FORMATS,
-			source: new BlobSource(blob),
+			// A stream reader pins an open file and a 2 MiB pipe per idle worker, even after dispose.
+			source: new BlobSource(blob, { useStreamReader: false }),
 		});
 		entry.input = input;
 		if (entry.disposed) {

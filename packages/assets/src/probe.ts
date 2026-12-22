@@ -55,7 +55,7 @@ export async function detectMimeType(input: Blob | string): Promise<string | nul
 	}
 
 	try {
-		const source = typeof input === 'string' ? new UrlSource(input) : new BlobSource(input);
+		const source = typeof input === 'string' ? new UrlSource(input) : new BlobSource(input, { useStreamReader: false });
 		mimeType = await new Input({ formats: ALL_FORMATS, source }).getMimeType();
 	} catch {
 		return null;
@@ -148,7 +148,7 @@ export async function probeMedia(file: Blob, mimeType: string): Promise<ProbeRes
 	}
 
 	if (mimeType.startsWith('audio/') || mimeType.startsWith('video/')) {
-		const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+		const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file, { useStreamReader: false }) });
 		const audioTrack = await input.getPrimaryAudioTrack();
 		const channels = audioTrack?.numberOfChannels;
 		const sampleRate = audioTrack?.sampleRate;

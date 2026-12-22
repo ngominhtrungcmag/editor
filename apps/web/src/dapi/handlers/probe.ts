@@ -24,7 +24,7 @@ export const probe: ToolHandler<"probe"> = async ({ path }, ctx) => {
     ...("width" in asset && { width: asset.width, height: asset.height }),
   };
 
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
   try {
     const format = await input.getFormat();
     const mimeType = await input.getMimeType();

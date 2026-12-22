@@ -29,7 +29,8 @@ export function getAudioTrack(source: AudioAsset | VideoAsset) {
 		const blob = await getAssetFile(source);
 		const input = new Input({
 			formats: ALL_FORMATS,
-			source: new BlobSource(blob),
+			// A stream reader pins an open file and a 2 MiB pipe per idle worker, even after dispose.
+			source: new BlobSource(blob, { useStreamReader: false }),
 		});
 		let track: InputAudioTrack | null = null;
 		try {

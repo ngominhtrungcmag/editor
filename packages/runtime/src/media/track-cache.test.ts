@@ -76,6 +76,14 @@ describe.each([
 		expect(dispose).toHaveBeenCalledTimes(1);
 	});
 
+	it('never holds a blob stream open', async () => {
+		const stream = vi.spyOn(Blob.prototype, 'stream');
+		const slice = vi.spyOn(Blob.prototype, 'slice');
+		await getTrack(mediaAsset('clip', new File([new Uint8Array(4096)], 'clip.mp4')));
+		expect(slice).toHaveBeenCalled();
+		expect(stream).not.toHaveBeenCalled();
+	});
+
 	it('retries if reading the handle throws synchronously', async () => {
 		mockTrack();
 		const asset = mediaAsset('clip');

@@ -55,7 +55,7 @@ export const grab: ToolHandler<"grab"> = async (args, ctx) => {
   const budget = FRAME_QUALITY_BUDGETS[quality ?? (separate ? "small" : "fullres")];
 
   const blob = await getAssetFile(asset);
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new DapiError("wrong-kind", `Asset ${asset.id} has no video track.`);

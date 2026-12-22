@@ -49,7 +49,7 @@ export async function audioFile(asset: Asset, start?: number, end?: number): Pro
   const file = await getAssetFile(asset);
   if (asset.type !== "AUDIO" && asset.type !== "VIDEO") return file;
 
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file, { useStreamReader: false }) });
   try {
     const track = await input.getPrimaryAudioTrack();
     if (!track) throw new DapiError("wrong-kind", `Asset ${asset.id} has no audio track.`);
