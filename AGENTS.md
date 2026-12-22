@@ -32,3 +32,10 @@ explicit release tag without a prerelease suffix.
 
 AI agents must read `docs/INSTRUCTIONS.md` and preserve this channel boundary
 when editing, testing, packaging, or reporting release status.
+
+## Bug issue rule
+
+When an agent confirms a product bug, it must create a GitHub issue in this
+repository before finishing the task. Include the observed behavior, a concise
+reproduction path, evidence such as logs or failing checks, the expected
+behavior, and acceptance criteria. Report the issue URL with the work result.
