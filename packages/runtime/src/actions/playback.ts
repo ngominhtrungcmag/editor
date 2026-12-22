@@ -100,7 +100,15 @@ function rewindIfParked(world: World, scene: Entity, direction: 1 | -1): void {
  */
 function resumeAudioContext(world: World): void {
 	const context = world.get(AudioEngine)?.context;
-	if (context instanceof AudioContext) void context.resume();
+	// The editor can provide an AudioContext created in another realm (the
+	// Electron renderer and an embedded frame have different constructors), so
+	// an instanceof check can incorrectly skip the resume. The AudioEngine
+	// contract already guarantees an audio context. Resume only when the browser
+	// has suspended it and tolerate a rejected resume when no user gesture is
+	// available yet.
+	if (context?.state === 'suspended' && typeof context.resume === 'function') {
+		void context.resume().catch(() => {});
+	}
 }
 
 /** Starts or stops `scene` at 1x — what the play toggle and space do. */
