@@ -2,8 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { resolveMeterSlots } from './meter-layers';
 import { MeterScale, VolumeControl, VolumeMeter } from './volume-meter';
-import { createEffect, createMemo, createSignal, Show } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, Show } from 'solid-js';
 import {
   Select,
   SelectContent,
@@ -19,6 +20,7 @@ import { useDerived, useEditor, useTimelineIndex } from '@/engine/hooks';
 import { syncKeyframe } from '@/engine/keyframes';
 
 import type { Entity } from 'koota';
+import type { MeterSlot } from './meter-layers';
 
 /** A layer's name, following a rename. */
 function LayerName(props: { entity: Entity | undefined }) {
@@ -48,29 +50,28 @@ export function Soundboard() {
       .filter((entity) => metered.has(entity));
   });
 
-  const [leftMeterEntity, setLeftMeterEntity] = createSignal<Entity | undefined>(audioLayers()[1]);
-  const [rightMeterEntity, setRightMeterEntity] = createSignal<Entity | undefined>(audioLayers()[0]);
+  // Computed is written by the systems without change events.
+  const soundingLayers = useDerived(
+    () => audioLayers().filter((entity) =>
+      entity.get(AudioBusHandle) && entity.get(Computed)?.visibility === 1),
+    (prev, next) => prev.length === next.length && prev.every((entity, i) => entity === next[i]),
+  );
+
+  const [leftSlot, setLeftSlot] = createSignal<MeterSlot<Entity>>({ layer: undefined, pinned: false });
+  const [rightSlot, setRightSlot] = createSignal<MeterSlot<Entity>>({ layer: undefined, pinned: false });
+  const leftMeterEntity = () => leftSlot().layer;
+  const rightMeterEntity = () => rightSlot().layer;
 
   const leftOptions = () => audioLayers().filter((entity) => entity !== rightMeterEntity());
   const rightOptions = () => audioLayers().filter((entity) => entity !== leftMeterEntity());
 
   createEffect(() => {
-    const list = audioLayers();
-    let left = leftMeterEntity();
-    let right = rightMeterEntity();
-
-    // Drop selections whose layer no longer exists.
-    if (left !== undefined && !list.includes(left)) left = undefined;
-    if (right !== undefined && !list.includes(right)) right = undefined;
-
-    // Auto-fill empty slots, preferring a layer not already shown in the sibling
-    // so the two meters never collapse onto the same layer.
-    if (right === undefined) right = list.find((entity) => entity !== left);
-    if (left === undefined) left = list.find((entity) => entity !== right);
-
-    setRightMeterEntity(right);
-    setLeftMeterEntity(left);
-  }, { defer: true });
+    const next = resolveMeterSlots(audioLayers(), soundingLayers(), leftSlot(), rightSlot());
+    batch(() => {
+      if (next.left.layer !== leftSlot().layer || next.left.pinned !== leftSlot().pinned) setLeftSlot(next.left);
+      if (next.right.layer !== rightSlot().layer || next.right.pinned !== rightSlot().pinned) setRightSlot(next.right);
+    });
+  });
 
   // The bus is the playback system's, and is set back to null when the node's
   // decoders are released; the meter follows it either way.
@@ -101,14 +102,16 @@ export function Soundboard() {
   const handleLeftMeterVolumeChange = (volume: number) => editVolume(leftMeterEntity(), volume);
   const handleRightMeterVolumeChange = (volume: number) => editVolume(rightMeterEntity(), volume);
 
+  // The select reports its current value again whenever its options change;
+  // only a different layer is a choice.
   const handleLeftMeterLayerChange = (entity: Entity | null) => {
-    if (entity === null) return;
-    if (audioLayers().includes(entity)) setLeftMeterEntity(entity);
+    if (entity === null || entity === leftMeterEntity()) return;
+    if (audioLayers().includes(entity)) setLeftSlot({ layer: entity, pinned: true });
   }
 
   const handleRightMeterLayerChange = (entity: Entity | null) => {
-    if (entity === null) return;
-    if (audioLayers().includes(entity)) setRightMeterEntity(entity);
+    if (entity === null || entity === rightMeterEntity()) return;
+    if (audioLayers().includes(entity)) setRightSlot({ layer: entity, pinned: true });
   }
 
   return (
