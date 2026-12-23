@@ -45,6 +45,14 @@ export const VIDEO_FORMATS: Array<{ id: VideoFormat; label: string; description:
 
 export const DEFAULT_VIDEO_SKILL: VideoSkillSelection = { workflow: 'code-to-film', style: 'cinematic', format: '16:9' }
 
+/**
+ * Keeps a progress question from being interpreted as a request to end the
+ * production turn. The agent must either continue the requested work or make
+ * the concrete blocker actionable for the user.
+ */
+export const VIDEO_CONTINUATION_POLICY =
+  'Continue the requested production until it is complete. A progress/status question is an update request, not a stop request. After reporting progress, resume the next pending step in the same turn. Stop only when the user explicitly asks to stop or when a real user decision/permission is required. In that case, state the exact blocked action, ask one concise question, and resume automatically after the answer. Never claim completion while required work or evidence remains.'
+
 export function videoSkillPrompt(selection: VideoSkillSelection): string {
   const workflow = VIDEO_WORKFLOWS.find((item) => item.id === selection.workflow)
   const style = VIDEO_STYLES.find((item) => item.id === selection.style)
@@ -55,6 +63,7 @@ export function videoSkillPrompt(selection: VideoSkillSelection): string {
     `Style: ${style?.label ?? selection.style}`,
     `Format: ${format?.label ?? selection.format}`,
     'Use the selected workflow and style as constraints. Keep the project source-editable, run check and capture before claiming completion, and report visual evidence.',
+    VIDEO_CONTINUATION_POLICY,
     '',
   ].join('\n')
 }
