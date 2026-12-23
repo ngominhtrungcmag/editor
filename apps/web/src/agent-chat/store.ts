@@ -37,6 +37,8 @@ import type { ProjectInfo } from "@/projects";
 
 import { attachmentFromPath, releaseAttachmentPreviews, type Attachment } from "./attachments";
 import { client, hasHost } from "./connection";
+import { setVideoSkillFor } from "./video-skill-state";
+import { videoSkillPrompt, type VideoSkillSelection } from "./video-skills";
 import { atEffort, rememberEffort, withRememberedEffort, type EffortMemory } from "./effort";
 
 export type SidebarTab = "assets" | "chat";
@@ -381,6 +383,12 @@ export async function send(options: SendOptions): Promise<string> {
   }
 }
 
+/** Rewrites a draft prompt with the given model; the caller decides what to do with the result. */
+export async function enhancePrompt(params: { text: string; context?: string; model: ModelRef }): Promise<string> {
+  await whenOpen();
+  return (await client.request("prompt.enhance", params)).text;
+}
+
 export async function interrupt(chatId: string): Promise<void> {
   await client.request("turn.interrupt", { chatId });
 }
@@ -435,13 +443,15 @@ export type StartChatOptions = {
   text: string;
   attachments: string[];
   model: ModelRef;
+  /** The home view's video setup; the project's chat keeps it when it is on. */
+  videoSkill?: VideoSkillSelection;
 };
 
 const DASHBOARD_CHAT = "agent-chat:project-handoff";
 
-export function stageDashboardChat({ project, text, attachments, model }: StartChatOptions): string {
+export function stageDashboardChat({ project, text, attachments, model, videoSkill }: StartChatOptions): string {
   const id = crypto.randomUUID();
-  window.sessionStorage.setItem(DASHBOARD_CHAT, JSON.stringify({ id, projectId: project.id, cwd: project.dir, text, attachments, model }));
+  window.sessionStorage.setItem(DASHBOARD_CHAT, JSON.stringify({ id, projectId: project.id, cwd: project.dir, text, attachments, model, videoSkill }));
   return id;
 }
 
@@ -449,7 +459,7 @@ function pendingDashboardChat(id: string) {
   const raw = window.sessionStorage.getItem(DASHBOARD_CHAT);
   if (!raw) return;
   const pending = JSON.parse(raw) as {
-    id: string; projectId: string; cwd: string; text: string; attachments: string[]; model: ModelRef;
+    id: string; projectId: string; cwd: string; text: string; attachments: string[]; model: ModelRef; videoSkill?: VideoSkillSelection;
   };
   if (pending.id !== id) return;
   window.sessionStorage.removeItem(DASHBOARD_CHAT);
@@ -474,7 +484,7 @@ export function activateDashboardChat(): void {
         (pending.model?.harness !== "antigravity" && pending.model?.harness !== "opencode2") ||
         typeof pending.model.model !== "string") return;
     // Remove before sending so a reload cannot replay an acknowledged prompt.
-    void startChat({ project, text: pending.text, attachments: pending.attachments, model: pending.model });
+    void startChat({ project, text: pending.text, attachments: pending.attachments, model: pending.model, videoSkill: pending.videoSkill });
   } catch {
     toast.error("Could not restore the dashboard prompt");
   }
@@ -488,6 +498,8 @@ export function activateDashboardChat(): void {
  */
 export async function startChat(options: StartChatOptions): Promise<void> {
   const projectId = options.project.id;
+  const videoSkill = options.videoSkill && options.videoSkill.workflow !== "none" ? options.videoSkill : null;
+  if (videoSkill) setVideoSkillFor(projectId, videoSkill);
   setSidebarTab("chat");
   // The layout provider is not mounted on the dashboard, so its stored key
   // is written directly: the editor reads it when it mounts.
@@ -497,7 +509,7 @@ export async function startChat(options: StartChatOptions): Promise<void> {
       projectId, 
       cwd: options.project.dir, 
       chatId: null, 
-      text: options.text, 
+      text: `${videoSkill ? videoSkillPrompt(videoSkill) : ""}${options.text}`,
       attachments: options.attachments, 
       model: options.model,
     });

@@ -101,11 +101,13 @@ class FakeSession implements HarnessSession {
     emit({ type: "item.delta", itemId: reasoning, text: "Thinking about it" });
     emit({ type: "item.completed", item: { id: reasoning, kind: "reasoning", text: "Thinking about it" } });
 
-    const tool = newItemId("t");
-    emit({ type: "item.started", item: { id: tool, kind: "tool", name: "Read", title: "Read", detail: `${this.cwd}/package.json`, status: "running" } });
-    await sleep(tick, signal);
-    if (signal.aborted) return { status: "interrupted" };
-    emit({ type: "item.completed", item: { id: tool, kind: "tool", name: "Read", title: "Read", detail: `${this.cwd}/package.json`, status: "done" } });
+    if (!this.opened.textOnly || lower.includes("use a tool")) {
+      const tool = newItemId("t");
+      emit({ type: "item.started", item: { id: tool, kind: "tool", name: "Read", title: "Read", detail: `${this.cwd}/package.json`, status: "running" } });
+      await sleep(tick, signal);
+      if (signal.aborted) return { status: "interrupted" };
+      emit({ type: "item.completed", item: { id: tool, kind: "tool", name: "Read", title: "Read", detail: `${this.cwd}/package.json`, status: "done" } });
+    }
 
     const words = lower.startsWith("slow")
       ? Array.from({ length: this.options.slowWords ?? 200 }, (_, i) => `word${i}`)

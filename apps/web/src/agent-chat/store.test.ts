@@ -18,13 +18,15 @@ vi.mock("@/lib/store", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/hooks/use-project-route", () => ({}));
-vi.mock("./attachments", () => ({}));
+vi.mock("./attachments", () => ({ attachmentFromPath: vi.fn() }));
 vi.mock("./connection", () => ({
   hasHost: () => true,
   client: { state: "open", request, open, connect() {}, onState() {}, onHarnesses() {} },
 }));
 
-import { activateDashboardChat, activeChatId, cancelDashboardChat, chatState, draft, forgetClearedChats, openChat, refreshChats, setActiveChat, setDraftText, stageDashboardChat } from "./store";
+import { activateDashboardChat, activeChatId, cancelDashboardChat, chatState, draft, forgetClearedChats, openChat, refreshChats, setActiveChat, setDraftText, stageDashboardChat, startChat } from "./store";
+import { videoSkillFor } from "./video-skill-state";
+import { DEFAULT_VIDEO_SKILL } from "./video-skills";
 
 const summary = (id: string, projectId: string): ChatSummary => ({
   id, projectId, harness: "claude", model: "fixture", status: "idle", title: id, createdAt: 1, updatedAt: 1,
@@ -104,4 +106,21 @@ it.each(["antigravity", "opencode2"] as const)("consumes the %s dashboard prompt
     setEditorSession(null);
     vi.unstubAllGlobals();
   }
+});
+
+it("starts a dashboard chat with its video setup, and drafts only the typed text on failure", async () => {
+  const project = { id: "setup", dir: "/setup" };
+  const model = { harness: "claude", model: "fixture" } as const;
+  const videoSkill = { ...DEFAULT_VIDEO_SKILL, workflow: "social-short", format: "9:16" } as const;
+  request.mockReset().mockRejectedValueOnce(new Error("offline"));
+  await startChat({ project, text: "my prompt", attachments: [], model, videoSkill });
+  expect(request.mock.calls[0]![1].text).toMatch(/^\[Orbital video skill\]\nWorkflow: Social short[\s\S]*\nmy prompt$/);
+  expect(videoSkillFor("setup")).toEqual(videoSkill);
+  expect(draft("new:setup").text).toBe("my prompt");
+
+  // Setup off at home sends the prompt as typed and leaves the project's own setup alone.
+  request.mockRejectedValueOnce(new Error("offline"));
+  await startChat({ project, text: "plain", attachments: [], model, videoSkill: DEFAULT_VIDEO_SKILL });
+  expect(request.mock.calls[1]![1].text).toBe("plain");
+  expect(videoSkillFor("setup")).toEqual(videoSkill);
 });

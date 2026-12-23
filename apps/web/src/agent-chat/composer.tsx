@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/icon";
 import type { ModelRef } from "@orbital/agent-chat";
 
 import { AttachmentTile, DropOverlay, createDropZone, createPasteHandler, mergeAttachments, pickAttachments, type Attachment } from "./attachments";
+import { EnhanceButton } from "./enhance-button";
 import { EffortPicker, ModelPicker } from "./model-picker";
 import { VideoSkillPicker } from "./video-skill-picker";
 import type { VideoSkillSelection } from "./video-skills";
@@ -128,16 +129,26 @@ export function Composer(props: ComposerProps) {
       />
 
       <div class="flex min-h-4 items-center justify-between gap-1">
-        <Button
-          variant="ghost"
-          size="icon-square"
-          onClick={pickFiles}
-          aria-label="Add files"
-          title="Add files"
-          class="text-muted-foreground hover:bg-muted"
-        >
-          <Icon name="plus-add" />
-        </Button>
+        <div class="flex shrink-0 items-center">
+          <Button
+            variant="ghost"
+            size="icon-square"
+            onClick={pickFiles}
+            aria-label="Add files"
+            title="Add files"
+            class="text-muted-foreground hover:bg-muted"
+          >
+            <Icon name="plus-add" />
+          </Button>
+          <EnhanceButton
+            text={props.text}
+            attachments={props.attachments}
+            model={props.model}
+            videoSkill={props.videoSkill}
+            disabled={props.blocked !== null}
+            onText={props.onText}
+          />
+        </div>
         <div class="flex min-w-0 items-center gap-1.5">
           <ModelPicker value={props.model} onSelect={props.onModel} class="min-w-0" />
           <EffortPicker value={props.model} onSelect={props.onEffort} />

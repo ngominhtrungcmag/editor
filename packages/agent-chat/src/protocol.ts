@@ -119,6 +119,8 @@ export type MethodMap = {
     };
     result: { chatId: string };
   };
+  /** Rewrites a draft prompt with the given model, outside any chat; nothing is sent or saved. */
+  "prompt.enhance": { params: { text: string; context?: string; model: ModelRef }; result: { text: string } };
   "turn.interrupt": { params: { chatId: string }; result: void };
   "attachments.upload": { params: { name: string; data: string }; result: { path: string } };
   "request.respond": {

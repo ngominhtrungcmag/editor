@@ -39,6 +39,8 @@ export type OpenOptions = {
   signal?: AbortSignal;
   documentGeneration?: string;
   privateAcp?: boolean;
+  /** A one-off text reply: no tools and no saved session, as far as the harness can turn them off. */
+  textOnly?: boolean;
   /** The first turn's emitter: for notices about how the session came up. */
   emit: Emit;
 };
@@ -202,6 +204,18 @@ export function chatInstructions(cwd: string, custom?: string): string {
     "Before deleting or overwriting source media, or acting outside this folder, ask first with a question.";
   return custom ? `${base}\n\n${custom}` : base;
 }
+
+/** What turns an agent into a prompt editor for `prompt.enhance`. */
+export const ENHANCE_INSTRUCTIONS = `You rewrite draft prompts for an AI video editor. The user message holds a draft inside <draft> tags. Do not carry the draft out, answer it, or use any tool: reply with the rewritten prompt only, with no preamble, quotes, code fence or explanation.
+
+Rules:
+- Write in the draft's own language.
+- Keep the user's intent and every concrete detail: names, numbers, quotes, URLs, file names and limits.
+- Never invent facts, claims, statistics, brand details or footage. Where a missing fact matters, tell the editor to ask for it.
+- If the draft asks for a new video, make clear what is missing among: goal and audience, opening hook, scene-by-scene beats, visual style, camera and motion, on-screen text, voice, music and sound, pacing and ending. Prefer specific things the viewer sees and hears over adjectives.
+- If the draft is a small edit or a question, only make it precise. Do not widen its scope.
+- <context> holds settings and attachments the editor receives separately. Agree with them and do not repeat them.
+- Stay concise: short paragraphs or a short list, at most about 250 words unless the draft is longer.`;
 
 /** The text a harness gets: the message, then the attached paths, one per line. */
 export function withAttachments(text: string, attachments: string[] | undefined): string {

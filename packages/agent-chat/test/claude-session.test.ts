@@ -64,6 +64,16 @@ describe("Claude session effort", () => {
     await session.close();
   });
 
+  it("opens a text-only session with no tools and nothing saved", async () => {
+    const session = await new ClaudeHarness().open({
+      cwd: "/tmp", model: "opus", mcp: null, textOnly: true, instructions: "Rewrite",
+      env: { env: { DIFFUSION_CLAUDE_PATH: "/bin/sh" }, extraDirs: [] }, emit: () => {},
+    });
+    await session.send("one", { model: "opus" }, () => {});
+    expect(queries.at(-1)!.options).toMatchObject({ tools: [], strictMcpConfig: true, persistSession: false, permissionMode: "default", systemPrompt: "Rewrite" });
+    await session.close();
+  });
+
   it("opens without an effort on Default", async () => {
     const session = await open();
     await session.send("one", { model: "opus" }, () => {});

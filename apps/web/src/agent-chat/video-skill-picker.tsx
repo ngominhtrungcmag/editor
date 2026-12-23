@@ -110,9 +110,10 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
               <Icon name="close-remove" />
             </Button>
           </div>
-          <div class="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
+          {/* The home composer is wider than the chat column: more columns there, so the panel stays short. */}
+          <div class="@container flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
             <Field label="Type">
-              <div class="grid grid-cols-2 gap-1">
+              <div class="grid grid-cols-2 gap-1 @md:grid-cols-3">
                 <For each={VIDEO_WORKFLOWS}>
                   {(item) => (
                     <Choice selected={props.value.workflow === item.id} onSelect={() => update({ workflow: item.id })} title={item.description} class="flex h-7 items-center gap-1 rounded-md pr-2 pl-1 text-left">
@@ -124,7 +125,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
               </div>
             </Field>
             <Field label="Style">
-              <div class="grid grid-cols-3 gap-1">
+              <div class="grid grid-cols-3 gap-1 @md:grid-cols-6">
                 <For each={VIDEO_STYLES}>
                   {(item) => (
                     <Choice selected={props.value.style === item.id} onSelect={() => update({ style: item.id })} title={`${item.label}: ${item.description}`} class="flex flex-col gap-1 rounded-md p-1 text-left">

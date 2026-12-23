@@ -235,6 +235,9 @@ class ClaudeSession implements HarnessSession {
       includePartialMessages: true,
       settingSources: ["user", "project", "local"],
       systemPrompt: { type: "preset", preset: "claude_code", append: this.options.instructions },
+      ...(this.options.textOnly
+        ? { tools: [], strictMcpConfig: true, persistSession: false, settingSources: ["user"] as const satisfies Options["settingSources"], systemPrompt: this.options.instructions }
+        : {}),
       mcpServers: mcp ? { [mcp.name]: { type: "http", url: mcp.url } } : {},
       // Under bypassPermissions the CLI approves every call before
       // `canUseTool` is consulted, so a question would run with no answers
@@ -594,7 +597,7 @@ export class ClaudeHarness implements Harness {
         item: { id: newItemId("n"), kind: "notice", level: "info", text: "Your organization doesn't allow full access. Some actions will be blocked." },
       });
     }
-    return new ClaudeSession(options, resolveClaudeExecutable(binary), this.policy, this.version);
+    return new ClaudeSession(options, resolveClaudeExecutable(binary), options.textOnly ? { mode: "default" } : this.policy, this.version);
   }
 }
 

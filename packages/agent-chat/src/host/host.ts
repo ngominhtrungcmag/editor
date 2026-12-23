@@ -9,13 +9,13 @@
 // and they can come and go at any time without disturbing a turn.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 import { isPersistedEvent, reduce, truncateItemImages, truncateItemText, ITEM_TEXT_MAX } from "../reduce";
 import { HARNESS_IDS, HARNESS_LABELS, isHarnessId, titleFor } from "../protocol";
-import { withAttachments, chatInstructions } from "./harness";
+import { ENHANCE_INSTRUCTIONS, withAttachments, chatInstructions } from "./harness";
 
 import type {
   ChatEvent,
@@ -86,6 +86,8 @@ type Chat = {
 
 const IDLE_MS = 10 * 60 * 1000;
 const PROBE_MAX_AGE_MS = 60 * 1000;
+/** Under the client's 60 s request timeout, so the user sees this error rather than that one. */
+const ENHANCE_TIMEOUT_MS = 50 * 1000;
 
 export class AgentHost {
   private readonly options: AgentHostOptions;
@@ -99,6 +101,8 @@ export class AgentHost {
   private probing: Promise<HarnessInfo[]> | null = null;
   private probeAbort: AbortController | null = null;
   private stopping = false;
+  /** Prompt rewrites in flight, so `stop` can end their processes. */
+  private readonly enhancing = new Map<AbortController, Promise<unknown>>();
 
   constructor(options: AgentHostOptions) {
     this.options = options;
@@ -130,6 +134,8 @@ export class AgentHost {
   async stop(): Promise<void> {
     this.stopping = true;
     this.probeAbort?.abort();
+    for (const abort of this.enhancing.keys()) abort.abort(new HostError("internal", "The agent host is stopping"));
+    await Promise.allSettled(this.enhancing.values());
     const chats = [...this.chats.values()];
     await Promise.all(
       chats.map(async (chat) => {
@@ -214,6 +220,12 @@ export class AgentHost {
         return this.deleteChat(requireString(p, "chatId")) as Promise<R>;
       case "turn.send":
         return this.send(connection, p as MethodParams<"turn.send">) as Promise<R>;
+      case "prompt.enhance": {
+        const abort = new AbortController();
+        const work = this.enhance(p as MethodParams<"prompt.enhance">, abort);
+        this.enhancing.set(abort, work);
+        return work.finally(() => this.enhancing.delete(abort)) as Promise<R>;
+      }
       case "turn.interrupt":
         return this.interrupt(requireString(p, "chatId")) as Promise<R>;
       case "attachments.upload":
@@ -506,6 +518,57 @@ export class AgentHost {
     void this.runTurn(chat, turnId, withAttachments(text, attachments), model.model, model.effort, emit, abort.signal, closeSession, documentGeneration)
       .catch((error: Error) => this.log(`turn finalization failed: ${error.message}`)).finally(resolveDone);
     return { chatId: chat.meta.id };
+  }
+
+  /** One throwaway session in an empty folder, without the editor's tools: the project is never in reach. */
+  private async enhance(params: MethodParams<"prompt.enhance">, abort: AbortController): Promise<{ text: string }> {
+    const draft = requireString(params, "text").trim();
+    if (!draft) throw new HostError("bad-request", "Nothing to enhance");
+    const { harness: id, model } = validateModel(params.model);
+    const context = typeof params.context === "string" ? params.context.trim() : "";
+    if (!this.probes.has(id) && !this.disabled.has(id)) await this.probeAll();
+    const probe = this.probes.get(id)?.info;
+    const harness = this.harnessById.get(id);
+    if (!harness || probe?.status !== "ready") throw new HostError("harness-unavailable", probe?.detail ?? `${HARNESS_LABELS[id]} is not available`);
+    const advertised = probe.models.find((entry) => entry.id === model);
+    const effort = advertised?.efforts?.includes("low") ? "low" : undefined;
+
+    const { signal } = abort;
+    const replies = new Map<string, string>();
+    const emit: Emit = (event) => {
+      if (event.type === "request.opened" || ("item" in event && event.item.kind === "tool")) {
+        abort.abort(new HostError("internal", "The model tried to act on the prompt instead of rewriting it"));
+      } else if (event.type === "item.delta") {
+        const text = replies.get(event.itemId);
+        if (text !== undefined) replies.set(event.itemId, text + event.text);
+      } else if ("item" in event && event.item.kind === "assistant") {
+        replies.set(event.item.id, event.item.text);
+      }
+    };
+    let session: HarnessSession | null = null;
+    signal.addEventListener("abort", () => void session?.interrupt().catch(() => {}), { once: true });
+    const timer = setTimeout(() => abort.abort(new HostError("internal", "The model took too long to answer")), ENHANCE_TIMEOUT_MS);
+    const cwd = await mkdtemp(join(tmpdir(), "orbital-prompt-"));
+    try {
+      const env = await this.options.env;
+      signal.throwIfAborted();
+      session = await harness.open({ cwd, model, effort, mcp: null, textOnly: true, instructions: ENHANCE_INSTRUCTIONS, env, signal, emit });
+      signal.throwIfAborted();
+      const message = `${context ? `<context>\n${context}\n</context>\n\n` : ""}<draft>\n${draft}\n</draft>`;
+      const outcome = await session.send(message, { model, effort, defaultEffort: advertised?.defaultEffort }, emit, signal);
+      signal.throwIfAborted();
+      if (outcome.status !== "completed") throw new Error(outcome.error ?? "The model stopped before answering");
+      // Some agents narrate first; the last message is the answer.
+      const text = [...replies.values()].map((reply) => reply.trim()).filter(Boolean).at(-1);
+      if (!text) throw new Error("The model returned an empty prompt");
+      return { text };
+    } catch (error) {
+      throw signal.aborted ? signal.reason : error;
+    } finally {
+      clearTimeout(timer);
+      await session?.close().catch(() => {});
+      await rm(cwd, { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   private emitter(chat: Chat, turnId: string): Emit {

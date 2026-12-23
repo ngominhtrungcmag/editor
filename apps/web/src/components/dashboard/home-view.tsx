@@ -30,9 +30,12 @@ import { Icon } from "@/components/ui/icon";
 import { Kbd } from "@/components/ui/kbd";
 import {
   AttachmentTile,
+  DEFAULT_VIDEO_SKILL,
   DropOverlay,
   EffortPicker,
+  EnhanceButton,
   ModelPicker,
+  VideoSkillPicker,
   attachmentPaths,
   createDropZone,
   createPasteHandler,
@@ -125,12 +128,17 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
   const [busy, setBusy] = createSignal(false);
   const [attachments, setAttachments] = createSignal<Attachment[]>([]);
 
+  const [videoSkill, setVideoSkill] = createSignal(DEFAULT_VIDEO_SKILL);
+
   const attach = (added: Attachment[]) => setAttachments((current) => mergeAttachments(current, added));
   const drop = createDropZone(attach);
   const paste = createPasteHandler(attach);
 
 
+  const pickFiles = async () => attach(await pickAttachments());
+
   let textarea: HTMLTextAreaElement | undefined;
+  let box: HTMLDivElement | undefined;
 
   createEffect(() => {
     if (!textarea) return;
@@ -199,15 +207,16 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
     const ref = model();
     if (!ref) return;
     const text = prompt();
+    const skill = videoSkill();
     setBusy(true);
 
     try {
-      const start = (project: ProjectInfo) => startChat({ project, text, attachments: paths, model: ref });
+      const start = (project: ProjectInfo) => startChat({ project, text, attachments: paths, model: ref, videoSkill: skill });
       const legacy = isLegacyDesktop();
       const project = await resolveTarget(legacy ? async (project, setChatHandoff) => {
         if (ref.harness === "antigravity" || ref.harness === "opencode2") {
           if (!setChatHandoff) throw new Error("The project chat handoff is unavailable.");
-          setChatHandoff(stageDashboardChat({ project, text, attachments: paths, model: ref }));
+          setChatHandoff(stageDashboardChat({ project, text, attachments: paths, model: ref, videoSkill: skill }));
         } else {
           await start(project);
         }
@@ -359,6 +368,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
             </div>
 
             <div
+              ref={box}
               class="relative z-10 flex w-149 flex-col gap-2 rounded-[20px] border border-border bg-accent p-2 focus-within:border-border-input"
               onDragOver={drop.onDragOver}
               onDragEnter={drop.onDragEnter}
@@ -366,6 +376,8 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
               onDrop={drop.onDrop}
               onPaste={paste}
             >
+              <VideoSkillPicker value={videoSkill()} onChange={setVideoSkill} onPickFiles={pickFiles} anchor={() => box} />
+
               <Show when={attachments().length > 0}>
                 {/* The remove buttons overhang the tiles' corners, and a
                     scrolling row clips at its edge — so the row pads for them
@@ -412,16 +424,19 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
               </div>
 
               <div class="flex min-h-4 items-center justify-between gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon-square"
-                  onClick={async () => attach(await pickAttachments())}
-                  aria-label="Add files"
-                  title="Add files"
-                  class="text-muted-foreground hover:bg-muted"
-                >
-                  <Icon name="plus-add" />
-                </Button>
+                <div class="flex shrink-0 items-center">
+                  <Button
+                    variant="ghost"
+                    size="icon-square"
+                    onClick={pickFiles}
+                    aria-label="Add files"
+                    title="Add files"
+                    class="text-muted-foreground hover:bg-muted"
+                  >
+                    <Icon name="plus-add" />
+                  </Button>
+                  <EnhanceButton text={prompt()} attachments={attachments()} model={model()} videoSkill={videoSkill()} disabled={busy()} onText={setPrompt} />
+                </div>
 
                 <div class="flex min-w-0 items-center gap-1.5">
                   <ModelPicker value={model()} onSelect={setStoredModel} class="min-w-0" />

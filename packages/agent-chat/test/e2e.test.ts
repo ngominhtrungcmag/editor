@@ -162,6 +162,26 @@ describe("agent chat end to end", () => {
     expect(fake.sessions.at(-1)!.opened.mcp?.url).toContain("client=chat");
   });
 
+  it("enhances a prompt without a chat, the editor's tools or the project folder", async () => {
+    const client = await connect();
+    const count = async () => (await new ChatStore(dir).list()).length;
+    const before = await count();
+    const { text } = await client.request("prompt.enhance", { text: " promo for my app ", context: "Style: Minimal", model: MODEL });
+    expect(text).toBe("(fake-fast) <context>\nStyle: Minimal\n</context>\n\n<draft>\npromo for my app\n</draft>");
+    const { opened } = fake.sessions.at(-1)!;
+    expect(opened).toMatchObject({ mcp: null, textOnly: true, effort: "low" });
+    expect(opened.cwd).not.toBe(PROJECT.cwd);
+    expect(existsSync(opened.cwd)).toBe(false);
+    expect(await count()).toBe(before);
+  });
+
+  it("refuses an enhancement that is empty or starts acting on the draft", async () => {
+    const client = await connect();
+    await expect(client.request("prompt.enhance", { text: "  ", model: MODEL })).rejects.toMatchObject({ code: "bad-request" });
+    await expect(client.request("prompt.enhance", { text: "use a tool", model: MODEL })).rejects.toThrow(/instead of rewriting/);
+    expect(existsSync(fake.sessions.at(-1)!.opened.cwd)).toBe(false);
+  });
+
   it("keeps attachments apart from the text and appends them for the harness", async () => {
     const client = await connect();
     const { chatId } = await client.request("turn.send", { ...PROJECT, text: "look", attachments: ["/a/b.mp4"], model: MODEL });

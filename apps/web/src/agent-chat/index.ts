@@ -7,6 +7,9 @@
 // view shares, the home-view handoff, and the attachment helpers.
 
 export { ChatPanel } from "./chat-panel";
+export { EnhanceButton } from "./enhance-button";
+export { VideoSkillPicker } from "./video-skill-picker";
+export { DEFAULT_VIDEO_SKILL } from "./video-skills";
 export { SidebarTabs } from "./sidebar-tabs";
 export { EffortPicker, ModelPicker, harnessIcon } from "./model-picker";
 export {

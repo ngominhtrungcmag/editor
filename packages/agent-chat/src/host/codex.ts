@@ -66,7 +66,7 @@ const errorText = (error: { message?: string } | string | null | undefined): str
   typeof error === "string" ? error : error?.message;
 
 /** How the policy is spelled on every call: full access, or the sandbox when an admin said no (§5.4). */
-type Policy = { full: boolean };
+type Policy = { full: boolean; readOnly?: boolean };
 
 function threadIdOf(result: unknown): string | null {
   const record = (result ?? {}) as { thread?: { id?: string }; threadId?: string; id?: string };
@@ -184,6 +184,7 @@ class CodexSession implements HarnessSession {
   }
 
   static async start(options: OpenOptions, policy: Policy, binary: string, version: string, provider?: LocalProvider): Promise<CodexSession> {
+    if (options.textOnly) policy = { full: false, readOnly: true };
     const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null, provider);
     const peer = new JsonRpcPeer(child);
     try {
@@ -205,8 +206,9 @@ class CodexSession implements HarnessSession {
       cwd: options.cwd,
       model,
       approvalPolicy: "never",
-      sandbox: policy.full ? "danger-full-access" : "workspace-write",
+      sandbox: policy.readOnly ? "read-only" : policy.full ? "danger-full-access" : "workspace-write",
       developerInstructions: options.instructions,
+      ...(options.textOnly ? { ephemeral: true } : {}),
     };
   }
 
@@ -262,7 +264,10 @@ class CodexSession implements HarnessSession {
     return new Promise<TurnOutcome>((resolve, reject) => {
       this.turn = { id: null, emit, resolve, items: new Map() };
       this.peer
-        .request("turn/start", turnStartParams(this.threadId, text, selection, this.policy.full))
+        .request("turn/start", {
+          ...turnStartParams(this.threadId, text, selection, this.policy.full),
+          ...(this.policy.readOnly ? { sandboxPolicy: { type: "readOnly", networkAccess: false } } : {}),
+        })
         .then((result) => {
           const record = (result ?? {}) as { turn?: { id?: string }; turnId?: string };
           if (this.turn) this.turn.id ??= record.turn?.id ?? record.turnId ?? null;

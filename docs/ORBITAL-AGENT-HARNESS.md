@@ -57,13 +57,17 @@ Handoff
 - **Evidence policy** mặc định yêu cầu check, capture và visual review. Final
   render chỉ bật khi người dùng yêu cầu.
 
-Trong chat, các lựa chọn này nằm trong bảng Video setup phía trên ô nhập và gửi vào
+Trong chat và ở Trang chủ, các lựa chọn này nằm trong bảng Video setup phía trên ô nhập và gửi vào
 turn như một `[Orbital video skill]` contract. Contract cũng yêu cầu agent đưa ba hướng
 kể chuyện để người dùng chọn trước khi dựng phim mới dài hơn khoảng 15 giây. DAPI/MCP expose cùng lựa chọn qua tool
 `video_skill` với `get` và `set`, nên agent bên ngoài có thể đọc hoặc đổi cấu hình
 đang hiển thị trong chat. Agent vẫn nhận prompt gốc của người dùng sau contract,
 vì vậy lựa chọn UI không làm mất ngữ cảnh tự nhiên. Mặc định workflow là `none`:
 prompt được gửi nguyên văn, không kèm contract.
+
+Nút **Enhance prompt** cạnh nút thêm file viết lại bản nháp bằng model đang chọn, dựa trên
+Video setup và tên file đính kèm. Kết quả nằm lại trong ô nhập để người dùng duyệt, sửa hoặc
+Undo; không tự gửi. Lượt viết lại chạy qua `prompt.enhance` trong phiên tạm, không có tool của editor.
 
 ## Các skill cần có
 
