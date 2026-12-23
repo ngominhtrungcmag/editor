@@ -39,7 +39,7 @@ const CURSOR_TOOLS = [
 
 const SHAPE_TOOLS = [
   { tool: ToolType.RECT, label: 'Rectangle', shortcut: 'R', icon: 'tool.rectangle', menuIcon: 'tool.rectangle-small' },
-  { tool: ToolType.ELLIPSE, label: 'Ellipse', shortcut: 'O', icon: 'tool.ellipse', menuIcon: 'tool.ellipse-small' },
+  { tool: ToolType.ELLIPSE, label: 'Ellipse', shortcut: 'E', icon: 'tool.ellipse', menuIcon: 'tool.ellipse-small' },
   { tool: ToolType.POLYGON, label: 'Polygon', shortcut: undefined, icon: 'tool.polygon', menuIcon: 'tool.polygon-small' },
 ] as const;
 

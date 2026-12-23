@@ -30,10 +30,12 @@ import {
   isCaption,
   isText,
 } from '@orbital/runtime';
+import { captionGroupAt, commitCaptionText, groupText } from '@/engine/caption-edit';
 import { FontDropdown } from './font-picker';
 import { useDerived, useEditor, useTool } from '@/engine/hooks';
 import { removeKeyframeTrack, syncKeyframe } from '@/engine/keyframes';
 
+import type { WordGroup } from '@orbital/assets';
 import type { Entity } from 'koota';
 
 type TextPanelProps = {
@@ -153,6 +155,10 @@ export function TextPanel(props: TextPanelProps) {
             onBlur={() => world.set(Tool, { value: ToolType.MOVE })}
           />
         </ControlRow>
+      </Show>
+
+      <Show when={isCaption(entity())}>
+        <CaptionContent entity={entity()} />
       </Show>
 
       <ControlRow label="Font">
@@ -354,3 +360,49 @@ const VERTICAL_ALIGNS: Record<TextBaseline, string> = {
   // No tab offers a first-line baseline; it reads as the top one.
   [TextBaseline.ALPHABETIC]: 'top',
 };
+
+/**
+ * The words a caption shows at the playhead, editable. The group is held from
+ * focus to blur, so an edit lands on the words it began on even if the
+ * playhead moves on.
+ */
+function CaptionContent(props: { entity: Entity }) {
+  const world = useWorld();
+  const tool = useTool();
+  const [draft, setDraft] = createSignal('');
+  const current = useDerived(() => captionGroupAt(world, props.entity));
+  let editing: { entity: Entity; group: WordGroup } | null = null;
+
+  createEffect(() => {
+    const group = current();
+    if (!editing) setDraft(group ? groupText(group) : '');
+  });
+
+  const finish = () => {
+    const edit = editing;
+    editing = null;
+    if (edit?.entity.isAlive()) void commitCaptionText(world, edit.entity, edit.group, draft());
+    const group = current();
+    setDraft(group ? groupText(group) : '');
+  };
+
+  return (
+    <ControlRow label="Caption" contentClass="flex flex-col">
+      <GrowingTextArea
+        value={draft()}
+        maxRows={8}
+        onInput={setDraft}
+        focused={tool() === ToolType.TEXT_EDIT}
+        onFocus={() => {
+          const group = current();
+          editing = group && { entity: props.entity, group };
+          world.set(Tool, { value: ToolType.TEXT_EDIT });
+        }}
+        onBlur={() => {
+          world.set(Tool, { value: ToolType.MOVE });
+          finish();
+        }}
+      />
+    </ControlRow>
+  );
+}
