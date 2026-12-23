@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -22,6 +22,7 @@ import type {
   JsxSelfClosingElement,
   Node,
   SourceFile,
+  ts,
 } from "ts-morph";
 
 type TsMorphModule = typeof import("ts-morph");
@@ -491,6 +492,11 @@ export async function sourceFiles(dir: string, prefix = ""): Promise<string[]> {
   return files;
 }
 
+/** Absolute path to a digest of the text in which every element was last seen named. */
+const stamped = new Map<string, string>();
+
+const textDigest = (text: string): string => createHash("sha1").update(text).digest("hex");
+
 /** A file as it was read, alongside the tree edits are made against. */
 interface OpenFile {
   sourceFile: SourceFile;
@@ -599,47 +605,6 @@ class SourceWriter {
       // the same watcher reads the file straight back.
       this.context.onWrite?.(path, text);
       await writeFileAtomic(absolute(this.context.dir, path), text);
-    }
-  }
-
-  /**
-   * Names every composition element in the project, so identity does not have
-   * to be earned one write at a time: without an id, an element is only a
-   * position, and any edit that adds an element above it moves it. Idempotent —
-   * a project where nothing is missing an id is not written to, which is what
-   * makes this safe to run before every compile.
-   */
-  public async stampProject(paths: string[]): Promise<void> {
-    for (const path of paths) await this.load(path);
-    this.dropUnparsed();
-
-    for (const path of [...this.files.keys()]) this.stampFile(path);
-
-    // Nothing ts-morph will not vouch for reaches the disk.
-    this.dropUnparsed();
-    await this.save();
-  }
-
-  private stampFile(path: string): void {
-    const sourceFile = this.files.get(path)!.sourceFile;
-    const nextId = idAllocator(idsIn(sourceFile));
-
-    // Every id in one manipulation: each tag says where its own name goes —
-    // after the attributes it already has — and the file is reparsed once
-    // rather than once per element.
-    const changes = tags(sourceFile).flatMap((tag) => {
-      if (!isCompositionTag(tagName(tag)) || idOf(tag)) return [];
-
-      const at = (tag.getAttributes().at(-1) ?? tag.getTagNameNode()).getEnd();
-      return [{ span: { start: at, length: 0 }, newText: ` ${ID_ATTR}="${nextId()}"` }];
-    });
-
-    if (!changes.length) return;
-
-    try {
-      sourceFile.applyTextChanges(changes);
-    } catch {
-      this.discard(path);
     }
   }
 
@@ -1130,10 +1095,72 @@ class SourceWriter {
   }
 }
 
-/** Stamps every source file of the project. Writes nothing to a fully named project. */
+/**
+ * `text` with every composition element named, or undefined when it does not
+ * parse. On the compiler's own tree: ts-morph wraps every node it visits, which
+ * on a source of several megabytes takes seconds and over a gigabyte.
+ */
+function stampText(ts: TsMorphModule["ts"], path: string, text: string): string | undefined {
+  const parse = (source: string) => ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  // Not in the public types, and the public way to ask builds a whole program.
+  const parses = (file: ts.SourceFile) =>
+    !(file as unknown as { parseDiagnostics: unknown[] }).parseDiagnostics.length;
+
+  const file = parse(text);
+  if (!parses(file)) return undefined;
+
+  const taken = new Set<string>();
+  const unnamed: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+      const attributes = node.attributes.properties;
+      const value = attributes.find((attribute): attribute is ts.JsxAttribute =>
+        ts.isJsxAttribute(attribute) && attribute.name.getText(file) === ID_ATTR)?.initializer;
+      const id = value && ts.isStringLiteral(value) ? value.text : undefined;
+      if (id) taken.add(id);
+      // The name goes after the attributes the tag already has.
+      else if (isCompositionTag(node.tagName.getText(file))) unnamed.push((attributes.at(-1) ?? node.tagName).end);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (!unnamed.length) return text;
+
+  const nextId = idAllocator(taken);
+  const parts: string[] = [];
+  let from = 0;
+  // A tag can sit inside another's attribute, so the ends are not in order yet.
+  for (const at of unnamed.sort((a, b) => a - b)) {
+    parts.push(text.slice(from, at), ` ${ID_ATTR}="${nextId()}"`);
+    from = at;
+  }
+  const next = parts.join("") + text.slice(from);
+  return parses(parse(next)) ? next : undefined;
+}
+
+/**
+ * Names every composition element in the project, so identity does not have
+ * to be earned one write at a time: without an id, an element is only a
+ * position, and any edit that adds an element above it moves it. Idempotent —
+ * a project where nothing is missing an id is not written to, which is what
+ * makes this safe to run before every compile.
+ */
 export async function stampProject(context: SourceContext): Promise<void> {
-  await loadTsMorph();
-  await new SourceWriter(context).stampProject(await sourceFiles(context.dir));
+  for (const path of await sourceFiles(context.dir)) {
+    const file = absolute(context.dir, path);
+    const text = await readFile(file, "utf8").catch(() => undefined);
+    // A compile follows every save, and usually one file changed.
+    if (text === undefined || stamped.get(file) === textDigest(text)) continue;
+
+    const next = stampText((await loadTsMorph()).ts, path, text);
+    if (next === undefined) continue;
+    if (next !== text) {
+      // Claimed before the write lands, as in `save`.
+      context.onWrite?.(path, next);
+      await writeFileAtomic(file, next);
+    }
+    stamped.set(file, textDigest(next));
+  }
 }
 
 /** Writes values the editor arrived at back into the JSX that produced them. */

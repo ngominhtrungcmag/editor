@@ -11,7 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { applyEdits } from "./edit";
+import { applyEdits, stampProject } from "./edit";
 
 const FILE = "main.tsx";
 
@@ -23,6 +23,38 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
+});
+
+describe("stampProject", () => {
+  it("names what is missing an id, and again after the file changes", async () => {
+    const writes: string[] = [];
+    const stamp = () => stampProject({ dir, onWrite: (path) => writes.push(path) });
+    const path = join(dir, FILE);
+    const other = join(dir, "other.tsx");
+    await writeFile(path, "export default () => <rect />;\n");
+    await writeFile(other, "export default () => <rect />;\n");
+
+    await stamp();
+    expect(await readFile(path, "utf8")).toMatch(/<rect id="[^"]+"/);
+    expect(writes.splice(0).sort()).toEqual([FILE, "other.tsx"]);
+
+    await stamp();
+    expect(writes).toEqual([]);
+
+    // Left alone mid-edit; an element inside another's attribute is named too.
+    await writeFile(path, "export default () => <rect>;\n");
+    await stamp();
+    expect(writes).toEqual([]);
+    await writeFile(path, 'export default () => <Mask of={<rect />}><Group id="a" /></Mask>;\n');
+    await stamp();
+    expect((await readFile(path, "utf8")).replace(/id="\w{6}"/g, "id")).toMatch(/of=\{<rect id \/>\}.*<Group id="a" \/>/);
+    expect(writes.splice(0)).toEqual([FILE]);
+
+    await writeFile(path, "export default () => <ellipse />;\n");
+    await stamp();
+    expect(await readFile(path, "utf8")).toMatch(/<ellipse id="[^"]+"/);
+    expect(writes).toEqual([FILE]);
+  });
 });
 
 describe("applyEdits", () => {
