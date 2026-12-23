@@ -3,11 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { app } from "electron";
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { freemem, totalmem } from "node:os";
 
 const SAMPLE_INTERVAL_MS = 30_000;
+
+/** Past this the log becomes `.1`, replacing the last one: about two days are kept. */
+const MAX_LOG_BYTES = 5 * 1024 * 1024;
 
 type MemoryContext = {
   windowVisible: boolean;
@@ -66,6 +69,8 @@ export function startMemoryMonitor(context: () => MemoryContext): MemoryMonitor 
         processes: metrics,
       };
       await mkdir(directory, { recursive: true });
+      const size = await stat(file).then((info) => info.size, () => 0);
+      if (size > MAX_LOG_BYTES) await rename(file, `${file}.1`);
       await appendFile(file, `${JSON.stringify(record)}\n`, "utf8");
     }).catch(() => {
       // Diagnostics must never interfere with the editor if the disk is full
