@@ -9,7 +9,7 @@ import { store } from '../world/store';
 import { playbackSystem, resolveAudioBus } from './playback';
 
 import { AudioDecoder } from '../media/audio';
-import type { AssetLibrary } from '@diffusionstudio/assets';
+import type { AssetLibrary } from '@orbital/assets';
 
 it('reschedules nested audio after the preview and audio clocks diverge', () => {
 	const world = createRuntimeWorld('preview');
