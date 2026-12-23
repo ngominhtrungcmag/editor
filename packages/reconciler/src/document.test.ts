@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Cache, ChildOf, Computed, Host, ItemIndex, Position, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
+import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, Position, Trim, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
 import { IsExcluded } from 'koota';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -263,4 +263,17 @@ it('inserts a ticker-driven stage child beside a discarded scene at frame 12', (
 	expect(discarded.entity.isAlive()).toBe(false);
 	expect(changes).toEqual([[inserted.entity, 1], [live.entity, 2]]);
 	expect(getEntityChildren(world, stage.entity)).toEqual([inserted.entity, live.entity]);
+});
+
+it('ends a trimmed clip on the frame the next one starts, at another frame rate', () => {
+	world.set(FrameRate, { value: 25 });
+	const clip = doc.createElement('Video');
+	const next = doc.createElement('Video');
+	// Back to back on the 30 fps canvas: 0 - 0.033333 + 1.133333 = 1.1.
+	doc.setProperty(clip, 'sourceIn', 0.033333);
+	doc.setProperty(clip, 'sourceOut', 1.133333);
+	doc.setProperty(next, 'start', 1.1);
+
+	const end = (clip.entity.get(Delay)?.value ?? 0) + clip.entity.get(Trim)!.end!;
+	expect(end).toBe(next.entity.get(Delay)!.value);
 });
