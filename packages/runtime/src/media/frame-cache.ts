@@ -21,6 +21,13 @@ function getDisplaySize(frame: Frame) {
   return [frame.width, frame.height]
 }
 
+/** The atlas layout for `count` tiles; `cells` is what it allocates. */
+export function gridOf(count: number) {
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+  return { columns, rows, cells: columns * rows };
+}
+
 export class FrameCache {
   public readonly config: FrameCacheConfig;
   public readonly atlas = new OffscreenCanvas(0, 0);
@@ -69,8 +76,8 @@ export class FrameCache {
     this.tileHeight = Math.floor(sourceHeight * factor);
 
     // Lay tiles in a 2D grid
-    this.columns = Math.ceil(Math.sqrt(this.config.count));
-    const rows = Math.ceil(this.config.count / this.columns);
+    const { columns, rows } = gridOf(this.config.count);
+    this.columns = columns;
 
     const absoluteWidth = this.tileWidth * this.columns;
     const absoluteHeight = this.tileHeight * rows;
