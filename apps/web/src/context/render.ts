@@ -83,7 +83,8 @@ export async function renderScene(
     throw new Error(`Invalid render frame range ${rangeStart}..${rangeEnd} for scene duration ${sourceEnd}`);
   }
   const frames = rangeEnd - rangeStart;
-  const duration = frames / (world.get(FrameRate)?.value || 30);
+  const sourceRate = world.get(FrameRate)?.value || 30;
+  const duration = frames / sourceRate;
 
   const audioOnly = config?.video?.enabled === false || config?.format === "ogg";
 
@@ -137,7 +138,15 @@ export async function renderScene(
     // The renderer normally exposes the capture node. Keep the deferred
     // zero-duration path tolerant of lightweight test/host captures that only
     // implement disposal.
-    capture.node?.set(Workarea, { start: rangeStart, end: rangeEnd });
+    if (capture.node) {
+      // The range is in the project's frames, the capture runs at the export's.
+      const scale = (capture.world.get(FrameRate)?.value ?? sourceRate) / sourceRate;
+      // At least one frame; an end of 0 (duration not known yet) means the whole scene.
+      const end = rangeEnd && Math.max(1, Math.round(rangeEnd * scale));
+      const start = Math.min(Math.round(rangeStart * scale), Math.max(0, end - 1));
+      capture.node.add(Workarea);
+      capture.node.set(Workarea, { start, end });
+    }
 
     if (canceled) return { type: "canceled" };
 
