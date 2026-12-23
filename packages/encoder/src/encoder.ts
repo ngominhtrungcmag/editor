@@ -174,7 +174,9 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		Math.ceil(duration * sampleRate),
 		sampleRate,
 	);
-	world.set(AudioEngine, { context: offlineAudioCtx });
+	// Without audio this context never renders, and every node scheduled on it
+	// would stay alive for good, decoded samples included. No context, no scheduling.
+	world.set(AudioEngine, { context: audioEnabled ? offlineAudioCtx : null });
 
 	setActive(world, scene);
 
@@ -248,10 +250,12 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	sinkNode.connect(offlineAudioCtx.destination);
 
 	// connect the scene bus to the mix node
-	const sceneBus = new AudioBus(world, scene);
-	scene.add(AudioBusHandle);
-	scene.set(AudioBusHandle, sceneBus);
-	sceneBus.connect(mixNode);
+	if (audioEnabled) {
+		const sceneBus = new AudioBus(world, scene);
+		scene.add(AudioBusHandle);
+		scene.set(AudioBusHandle, sceneBus);
+		sceneBus.connect(mixNode);
+	}
 
 	let sampleIndex = 0;
 	let audioSourcePromise: Promise<void> | null = null;
@@ -457,6 +461,8 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				return { type: 'canceled', status: 'cancelled', manifest };
 			}
 			const error = e instanceof Error ? e : new Error('Unknown error');
+			// Let the audio worklet run out, or its context waits on us forever.
+			Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
 			reportProgress(completedFrames, 'failed');
 			await progressQueue.flush();
 			const manifest = await buildAndEmitManifest('failed', completedFrames, null, [
