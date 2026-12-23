@@ -173,7 +173,8 @@ it('releases disposed hosts and leaves excluded entities and the next mount inta
 	doc.insertNode(doc.stage, sibling);
 	previouslyDestroyed.entity.destroy();
 	const hosts = store(world, Host);
-	expect(hosts.filter(Boolean)).toHaveLength(6);
+	// The destroyed one is gone already: the stage, the excluded node and three elements are left.
+	expect(hosts.filter(Boolean)).toHaveLength(5);
 
 	doc.dispose();
 	expect(hosts.filter(Boolean)).toEqual([excluded]);
