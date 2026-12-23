@@ -79,6 +79,33 @@ it('schedules the first offline audio frame when a decoder initializes on that f
 	}
 });
 
+it('lets scheduled audio finish when a clip ends offline', () => {
+	const world = createRuntimeWorld('offline');
+	try {
+		world.set(Mode, { value: 'offline-audio' });
+		world.set(AudioEngine, { context: {
+			currentTime: 0,
+			createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+		} as unknown as OfflineAudioContext });
+		world.set(Library, {
+			get: () => ({ id: 'tone', type: 'AUDIO', duration: 1, sampleRate: 48000, channels: 1 }),
+		} as unknown as AssetLibrary);
+		const scene = world.spawn(Geometry, ChildOf(world.get(Root)!), Playback({ playing: true }), Computed({ duration: 60 }));
+		const clip = world.spawn(Geometry, Audio, ChildOf(scene), Computed({ start: 0, end: 30 }), AssetId({ value: 'tone' }), AudioDecoderHandle);
+		const decoder = { assetId: 'tone', ready: true, release: vi.fn(), reset: vi.fn(), playTo: vi.fn() };
+		clip.set(AudioDecoderHandle, decoder as unknown as AudioDecoder);
+
+		store(world, Computed).localTime[scene.id()] = 40;
+		store(world, Computed).visibility[clip.id()] = 0;
+		playbackSystem(world);
+
+		expect(decoder.release).toHaveBeenCalled();
+		expect(decoder.reset).not.toHaveBeenCalled();
+	} finally {
+		world.destroy();
+	}
+});
+
 it('warms realtime audio up before its clip and resets it once the playhead leaves', () => {
 	const world = createRuntimeWorld('preview');
 	const init = vi.spyOn(AudioDecoder.prototype, 'init').mockResolvedValue();
