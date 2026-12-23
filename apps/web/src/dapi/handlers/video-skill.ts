@@ -11,6 +11,9 @@ export const videoSkill: ToolHandler<'video_skill'> = async (args, ctx) => {
     workflow: args.workflow ?? current.workflow,
     style: args.style ?? current.style,
     format: args.format ?? current.format,
+    length: args.length ?? current.length,
+    source: args.source ?? current.source,
+    sourceUrl: args.sourceUrl ?? current.sourceUrl,
   }
   setVideoSkillFor(projectId, selection)
   return { projectId, selection }

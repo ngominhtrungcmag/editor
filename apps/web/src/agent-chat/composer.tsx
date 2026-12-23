@@ -42,8 +42,10 @@ type ComposerProps = {
 
 export function Composer(props: ComposerProps) {
   let textarea: HTMLTextAreaElement | undefined;
+  let box: HTMLDivElement | undefined;
 
   const attach = (added: Attachment[]) => props.onAttachments(mergeAttachments(props.attachments, added));
+  const pickFiles = async () => attach(await pickAttachments());
   const drop = createDropZone(attach);
   const paste = createPasteHandler(attach);
 
@@ -84,6 +86,7 @@ export function Composer(props: ComposerProps) {
 
   return (
     <div
+      ref={box}
       class="relative mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-border bg-accent p-2 focus-within:border-border-input"
       onDragOver={drop.onDragOver}
       onDragEnter={drop.onDragEnter}
@@ -91,6 +94,8 @@ export function Composer(props: ComposerProps) {
       onDrop={drop.onDrop}
       onPaste={paste}
     >
+      <VideoSkillPicker value={props.videoSkill} onChange={props.onVideoSkill} onPickFiles={pickFiles} anchor={() => box} />
+
       <Show when={props.attachments.length > 0}>
         {/* The remove buttons overhang the tiles' corners, and a scrolling
             row clips at its edge — so the row pads for them and pulls itself
@@ -116,7 +121,7 @@ export function Composer(props: ComposerProps) {
         onKeyDown={handleKeyDown}
         onKeyUp={(event) => event.stopPropagation()}
         aria-label="Message the agent"
-        placeholder={props.blocked ?? "Do anything"}
+        placeholder={props.blocked ?? (props.videoSkill.workflow === "none" ? "Do anything" : "Describe your video")}
         disabled={props.blocked !== null}
         rows={1}
         class="max-h-40 min-h-7 w-full resize-none overflow-auto bg-transparent p-1 text-xs leading-5 text-foreground outline-none placeholder:text-muted-foreground selection:bg-selection selection:text-selection-foreground disabled:cursor-default"
@@ -126,7 +131,7 @@ export function Composer(props: ComposerProps) {
         <Button
           variant="ghost"
           size="icon-square"
-          onClick={async () => attach(await pickAttachments())}
+          onClick={pickFiles}
           aria-label="Add files"
           title="Add files"
           class="text-muted-foreground hover:bg-muted"
@@ -134,7 +139,6 @@ export function Composer(props: ComposerProps) {
           <Icon name="plus-add" />
         </Button>
         <div class="flex min-w-0 items-center gap-1.5">
-          <VideoSkillPicker value={props.videoSkill} onChange={props.onVideoSkill} />
           <ModelPicker value={props.model} onSelect={props.onModel} class="min-w-0" />
           <EffortPicker value={props.model} onSelect={props.onEffort} />
           <Show

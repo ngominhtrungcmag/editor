@@ -30,7 +30,7 @@ export { LOG_TAIL, LOG_MESSAGE_MAX } from "./tools/logs";
 export { FONT_LIMIT } from "./tools/fonts";
 export { TimelineEventInput, TimelineEventRecord, timelineEvent } from "./tools/timeline-event";
 export type { TimelineEventArgs, TimelineEventOutput } from "./tools/timeline-event";
-export { VideoWorkflow, VideoStyle, VideoFormat, VideoSkillSelection, videoSkill } from "./tools/video-skill";
+export { VideoWorkflow, VideoStyle, VideoFormat, VideoLength, VideoSource, VideoSkillSelection, videoSkill } from "./tools/video-skill";
 export type { VideoSkillArgs, VideoSkillOutput } from "./tools/video-skill";
 export { generatedPath } from "./tools/generate";
 export {

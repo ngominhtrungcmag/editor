@@ -66,25 +66,25 @@ export function QuestionCard(props: QuestionCardProps) {
               <p class="text-[12px] leading-5 text-foreground">{question.question}</p>
               <For each={question.options}>
                 {(option) => (
-                  <label class="flex cursor-pointer items-start gap-2 rounded-md px-1 py-0.5 hover:bg-muted">
+                  <label class="relative flex cursor-pointer items-start gap-2 rounded-md p-2 text-foreground hover:bg-secondary-hover has-[:checked]:bg-tertiary has-[:checked]:text-tertiary-foreground has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring">
                     <input
                       type={question.multiSelect ? "checkbox" : "radio"}
                       name={question.id}
-                      class="mt-1 size-3 shrink-0 accent-primary"
+                      class={question.multiSelect ? "mt-1 size-3 shrink-0 accent-primary" : "sr-only"}
                       checked={isPicked(question, option.label)}
                       onChange={() => pick(question, option.label)}
                     />
                     <span class="flex min-w-0 flex-col">
-                      <span class="text-[12px] leading-5 text-foreground">{option.label}</span>
+                      <span class="text-[12px] font-450 leading-5">{option.label}</span>
                       <Show when={option.description}>
-                        <span class="text-[11px] leading-4 text-muted-foreground">{option.description}</span>
+                        <span class="text-[11px] leading-4 whitespace-pre-line opacity-80">{option.description}</span>
                       </Show>
                     </span>
                   </label>
                 )}
               </For>
               <Show when={question.allowOther || question.options.length === 0}>
-                <label class="flex items-start gap-2 rounded-md px-1 py-0.5 hover:bg-muted">
+                <label class="flex items-start gap-2 rounded-md p-2 hover:bg-secondary-hover">
                   <Show when={question.options.length > 0}>
                     <input
                       type={question.multiSelect ? "checkbox" : "radio"}

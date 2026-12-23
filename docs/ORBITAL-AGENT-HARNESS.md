@@ -53,14 +53,17 @@ Handoff
   depth, color, motion và pacing.
 - **Format** nên được hỏi tiếp ở bước intake. Bộ giá trị chuẩn là `16:9`, `9:16`,
   `1:1` và `4:5`.
+- **Length** và **Source** (project, website, files) nằm cùng bảng Video setup.
 - **Evidence policy** mặc định yêu cầu check, capture và visual review. Final
   render chỉ bật khi người dùng yêu cầu.
 
-Trong chat, workflow, style và format được chọn ở composer và gửi vào turn như
-một `[Orbital video skill]` contract. DAPI/MCP expose cùng lựa chọn qua tool
+Trong chat, các lựa chọn này nằm trong bảng Video setup phía trên ô nhập và gửi vào
+turn như một `[Orbital video skill]` contract. Contract cũng yêu cầu agent đưa ba hướng
+kể chuyện để người dùng chọn trước khi dựng phim mới dài hơn khoảng 15 giây. DAPI/MCP expose cùng lựa chọn qua tool
 `video_skill` với `get` và `set`, nên agent bên ngoài có thể đọc hoặc đổi cấu hình
 đang hiển thị trong chat. Agent vẫn nhận prompt gốc của người dùng sau contract,
-vì vậy lựa chọn UI không làm mất ngữ cảnh tự nhiên.
+vì vậy lựa chọn UI không làm mất ngữ cảnh tự nhiên. Mặc định workflow là `none`:
+prompt được gửi nguyên văn, không kèm contract.
 
 ## Các skill cần có
 

@@ -1,4 +1,5 @@
 export type VideoWorkflow =
+  | 'none'
   | 'code-to-film'
   | 'product-launch'
   | 'faceless-explainer'
@@ -16,9 +17,21 @@ export type VideoStyle =
 
 export type VideoFormat = '16:9' | '9:16' | '1:1' | '4:5'
 
-export type VideoSkillSelection = { workflow: VideoWorkflow; style: VideoStyle; format: VideoFormat }
+export type VideoLength = 'auto' | '15s' | '30s' | '60s'
 
-export const VIDEO_WORKFLOWS: Array<{ id: VideoWorkflow; label: string; description: string }> = [
+export type VideoSource = 'project' | 'website' | 'files'
+
+export type VideoSkillSelection = {
+  /** 'none' sends the prompt as typed; the other fields are kept for when setup is turned back on. */
+  workflow: VideoWorkflow
+  style: VideoStyle
+  format: VideoFormat
+  length: VideoLength
+  source: VideoSource
+  sourceUrl: string
+}
+
+export const VIDEO_WORKFLOWS: Array<{ id: Exclude<VideoWorkflow, 'none'>; label: string; description: string }> = [
   { id: 'code-to-film', label: 'Code → film', description: 'Turn a code project, PR or product flow into an editable film.' },
   { id: 'product-launch', label: 'Product launch', description: 'Create a product intro, demo or website showcase.' },
   { id: 'faceless-explainer', label: 'Faceless explainer', description: 'Explain a topic with designed visuals, diagrams and narration.' },
@@ -43,7 +56,21 @@ export const VIDEO_FORMATS: Array<{ id: VideoFormat; label: string; description:
   { id: '4:5', label: 'Portrait 4:5', description: 'Portrait feed posts with more vertical room.' },
 ]
 
-export const DEFAULT_VIDEO_SKILL: VideoSkillSelection = { workflow: 'code-to-film', style: 'cinematic', format: '16:9' }
+export const VIDEO_LENGTHS: Array<{ id: VideoLength; label: string }> = [
+  { id: 'auto', label: 'Auto' },
+  { id: '15s', label: '15s' },
+  { id: '30s', label: '30s' },
+  { id: '60s', label: '60s' },
+]
+
+export const DEFAULT_VIDEO_SKILL: VideoSkillSelection = {
+  workflow: 'none',
+  style: 'cinematic',
+  format: '16:9',
+  length: 'auto',
+  source: 'project',
+  sourceUrl: '',
+}
 
 /**
  * Keeps a progress question from being interpreted as a request to end the
@@ -53,7 +80,28 @@ export const DEFAULT_VIDEO_SKILL: VideoSkillSelection = { workflow: 'code-to-fil
 export const VIDEO_CONTINUATION_POLICY =
   'Continue the requested production until it is complete. A progress/status question is an update request, not a stop request. After reporting progress, resume the next pending step in the same turn. Stop only when the user explicitly asks to stop or when a real user decision/permission is required. In that case, state the exact blocked action, ask one concise question, and resume automatically after the answer. Never claim completion while required work or evidence remains.'
 
+export const VIDEO_DIRECTION_POLICY =
+  'For a new film longer than about 15 seconds, before editing source, propose three genuinely different story directions and wait for the user to pick one. Ask with your question tool when you have one, as a single question headed "Pick a direction", with your recommendation first and "(Recommended)" after its name. Describe each in one sentence on what the viewer sees first, then its beats on a new line as "hook → … → end". Skip this for edits to an existing film, when the user gave a script or storyboard, when a direction was already picked in this chat, or when the user asked for no stops.'
+
+function sourceLine({ source, sourceUrl }: VideoSkillSelection): string {
+  if (source === 'files') return 'the files attached to this chat'
+  if (source === 'project') return 'the current project'
+  return sourceUrl.trim() ? `website ${sourceUrl.trim()}` : 'a website; ask the user for its URL'
+}
+
+/** The chip's one-line summary of an active setup. */
+export function videoSkillSummary(selection: VideoSkillSelection): string {
+  const label = (items: Array<{ id: string; label: string }>, id: string) => items.find((item) => item.id === id)?.label ?? id
+  return [
+    label(VIDEO_WORKFLOWS, selection.workflow),
+    label(VIDEO_STYLES, selection.style),
+    selection.format,
+    selection.length === 'auto' ? 'Auto length' : selection.length,
+  ].join(' · ')
+}
+
 export function videoSkillPrompt(selection: VideoSkillSelection): string {
+  if (selection.workflow === 'none') return ''
   const workflow = VIDEO_WORKFLOWS.find((item) => item.id === selection.workflow)
   const style = VIDEO_STYLES.find((item) => item.id === selection.style)
   const format = VIDEO_FORMATS.find((item) => item.id === selection.format)
@@ -62,7 +110,10 @@ export function videoSkillPrompt(selection: VideoSkillSelection): string {
     `Workflow: ${workflow?.label ?? selection.workflow}`,
     `Style: ${style?.label ?? selection.style}`,
     `Format: ${format?.label ?? selection.format}`,
+    `Length: ${selection.length === 'auto' ? 'choose what fits the content' : selection.length}`,
+    `Source: ${sourceLine(selection)}`,
     'Use the selected workflow and style as constraints. Keep the project source-editable, run check and capture before claiming completion, and report visual evidence.',
+    VIDEO_DIRECTION_POLICY,
     VIDEO_CONTINUATION_POLICY,
     '',
   ].join('\n')

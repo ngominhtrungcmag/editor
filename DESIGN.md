@@ -1,0 +1,17 @@
+# Thiết kế giao diện
+
+Skill evon:ui-ux đọc file này trước khi dựng. Sửa tay được; file trái với code thì code thắng.
+
+## Sản phẩm
+- App dựng video có agent viết và sửa source, kết quả sửa tiếp được trên canvas.
+- Dùng trên máy tính. Cột chat hẹp nhất 340px.
+
+## Phong cách
+- Màu, font, bo góc theo token trong `apps/web/src/index.css`. Component có sẵn ở `apps/web/src/components/ui`.
+- Mục đang chọn: `bg-tertiary text-tertiary-foreground`. Rê chuột: `bg-secondary-hover`.
+
+## Người dùng dặn
+- Thiết lập video là lựa chọn thêm, nằm trên ô nhập, tắt được để gửi prompt thuần.
+
+## Màn đã dựng
+- Chat, Video setup: một chip trên ô nhập, bấm mở bảng thiết lập. Mặc định tắt.
