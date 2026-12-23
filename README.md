@@ -89,6 +89,41 @@ Name three recurring locations and give one visual cue that distinguishes each. 
 
 </details>
 
+## Cartoons and motion graphics
+
+The [animation skill](docs/skills/orbital-animation.md) teaches the agent to make cartoons, kinetic type, animated charts, counters and logo stings as editable source. It ships with the app and reaches every agent connected over MCP, so there is nothing to install.
+
+**1. Ask for the film.** Say what it shows, how long it is, the format and the look:
+
+```text
+Make a 20-second cartoon about a robot that plants a tree. Cut-paper look, 16:9.
+```
+
+```text
+Make an 8-second vertical motion graphic: the title "Small steps add up", then a bar chart of 42, 68, 84 and 96 for Q1 to Q4.
+```
+
+In the app's chat you can also open **Video setup** and pick **Motion graphics**. If your agent does not find the skill, for example because the installed build is older, give it the file: `Read <path to this repo>/docs/skills/orbital-animation.md, then make …`
+
+**2. Pick a direction.** For films longer than about 15 seconds the agent shows you a direction before it builds. It writes the beats to `storyboard.md`, then builds, runs `check` and looks at captured frames.
+
+**3. Adjust it yourself.** Change copy, colors and the cartoon look in the inspector, or drag and retime elements on the canvas and timeline. Ask for the export when you are happy with it.
+
+| You want | Starts from |
+| --- | --- |
+| A cartoon in a `cut-paper`, `sketchbook`, `rubber-hose` (1930s) or `pixel` look | [12-cartoon.tsx](docs/examples/12-cartoon.tsx) |
+| Several motion graphics in one film | [13-motion-graphics.tsx](docs/examples/13-motion-graphics.tsx) |
+| One title, counter, bar chart or logo lockup | A ready [block](docs/blocks/README.md): `kinetic-title`, `count-up`, `bar-chart`, `logo-sting` |
+
+To add a block to a project by hand:
+
+```sh
+diffusion registry search
+diffusion registry add bar-chart --dir ~/Projects/my-video   # copies the source to src/blocks
+```
+
+Then import it in `index.tsx`; the copied `bar-chart.demo.tsx` shows how. Sound is optional: supply audio files or ask for generated voice and music, which can cost credits.
+
 ## Made with Diffusion Studio
 
 Both were created by prompting. The compositions are published in [diffusionstudio/open-projects](https://github.com/diffusionstudio/open-projects):
