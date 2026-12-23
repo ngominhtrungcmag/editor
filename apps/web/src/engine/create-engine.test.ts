@@ -5,7 +5,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 const { undo, redo } = vi.hoisted(() => ({ undo: vi.fn(), redo: vi.fn() }));
-vi.mock('./history', () => ({ getEditHistory: () => ({ undo, redo }) }));
+vi.mock('./history', () => ({ getEditHistory: () => ({ undo, redo, beginGesture: vi.fn(), endGesture: vi.fn() }) }));
 vi.mock('@/lib/db', () => ({}));
 vi.mock('animejs', () => ({ cubicBezier: vi.fn(), spring: vi.fn(), steps: vi.fn() }));
 vi.mock('somoto', () => ({ toast: { error: vi.fn() } }));
@@ -120,6 +120,64 @@ it('sets, reads, and validates CompositionDefinition on Engine', async () => {
 			}),
 		).toThrow(/INVALID_ID/);
 		expect(engine.getComposition()).toEqual(valid);
+	} finally {
+		engine.dispose();
+	}
+});
+
+it('slows down when idle, and draws every frame again on input or playback', async () => {
+	let rafCallback: ((ts: number) => void) | undefined;
+	vi.stubGlobal('window', new EventTarget());
+	vi.stubGlobal('document', { activeElement: null, fonts: new EventTarget(), visibilityState: 'visible' });
+	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+	for (const name of ['DOMMatrix', 'DOMRect', 'Path2D', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLElement', 'HTMLCanvasElement']) {
+		vi.stubGlobal(name, class {});
+	}
+	vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+	vi.stubGlobal('requestAnimationFrame', (cb: (ts: number) => void) => {
+		rafCallback = cb;
+		return 1;
+	});
+	vi.stubGlobal('cancelAnimationFrame', () => {});
+
+	const { createEngine } = await import('./create-engine');
+	const { Playback } = await import('@orbital/runtime');
+	const engine = createEngine('idle-test', { audioContext: {} as AudioContext });
+	let now = 0;
+	/** Ticks in `count` display frames, 10 ms apart. */
+	const run = (count: number) => {
+		const before = engine.frame();
+		for (let i = 0; i < count; i++) rafCallback?.(now += 10);
+		return engine.frame() - before;
+	};
+
+	try {
+		engine.mount(Object.assign(new EventTarget(), {
+			getContext: () => null,
+			getBoundingClientRect: () => ({ left: 0, top: 0 }),
+		}) as unknown as HTMLCanvasElement);
+		engine.start();
+		expect(run(100)).toBe(100);
+		run(10);
+		expect(run(100)).toBe(10);
+
+		window.dispatchEvent(new Event('wheel'));
+		expect(run(50)).toBe(50);
+		run(100);
+		expect(run(100)).toBe(10);
+
+		// Held still at an edge, a drag keeps scrolling.
+		window.dispatchEvent(new Event('pointerdown'));
+		run(200);
+		expect(run(100)).toBe(100);
+		window.dispatchEvent(new Event('pointerup'));
+		run(200);
+		expect(run(100)).toBe(10);
+
+		// Nothing announces playback started by an agent.
+		engine.world.spawn(Playback({ playing: true }));
+		run(200);
+		expect(run(100)).toBe(100);
 	} finally {
 		engine.dispose();
 	}

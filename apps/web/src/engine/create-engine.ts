@@ -15,17 +15,21 @@ import {
 	createTimelineCommandManager,
 	createTimelineState,
 	extractCompositionDefinition,
+	Generating,
 	Geometry,
 	getActiveEntity,
 	isScene,
 	isWorldBuffering,
 	Mode,
 	motionSystem,
+	Playback,
 	playbackSystem,
 	RenderSurface,
 	renderSystem,
 	clearRenderLayerPool,
 	Root,
+	Shimmering,
+	store,
 	syncInteractiveState,
 	Time,
 	transformSystem,
@@ -66,6 +70,13 @@ function toTimelineTimebase(fps: number): TimelineTimebase {
 	const scale = 1000;
 	return { fpsNum: Math.max(1, Math.round(fps * scale)), fpsDen: scale };
 }
+
+/** What a person does to the window that can change what is drawn. */
+const ACTIVITY_EVENTS = [
+	'pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'keyup',
+	'input', 'dragover', 'drop', 'paste', 'resize', 'focus',
+] as const;
+const ACTIVITY_LISTENER = { capture: true, passive: true };
 
 export interface EngineOptions {
 	/**
@@ -111,6 +122,19 @@ class Engine {
 	private readinessDiagnostics: WorldReadinessDiagnostics | null = null;
 	private readinessDiagnosticsAt = -Infinity;
 	private static readonly READINESS_REFRESH_MS = 125;
+
+	/** How long every frame is still drawn after the last sign of activity. */
+	private static readonly ACTIVE_MS = 1000;
+	/**
+	 * Between ticks when nothing is going on. Slowed down rather than stopped:
+	 * a change nobody announced (a decoded frame, an agent's edit) then shows a
+	 * tenth of a second late instead of never.
+	 */
+	private static readonly IDLE_TICK_MS = 100;
+	private awake = true;
+	private pointerHeld = false;
+	private activeUntil = -Infinity;
+	private lastTickAt = -Infinity;
 
 	public running: Accessor<boolean>;
 	private setRunning: Setter<boolean>;
@@ -276,9 +300,40 @@ class Engine {
 		else this.start();
 	};
 
+	private readonly onActivity = (event: Event) => {
+		this.awake = true;
+		if (event.type === 'pointerdown') this.pointerHeld = true;
+		// Moves carry the buttons too, so a release outside the window is not missed.
+		else if (event.type === 'pointerup' || event.type === 'pointercancel') this.pointerHeld = false;
+		else if (event.type === 'pointermove') this.pointerHeld = (event as PointerEvent).buttons > 0;
+	};
+
+	/** Whether the picture moves on its own. A held pointer scrolls at the edges without moving. */
+	private isAnimating(): boolean {
+		if (this.pointerHeld) return true;
+		const { playing } = store(this.world, Playback);
+		if (this.world.query(Playback).some((entity) => playing[entity.id()])) return true;
+		return this.world.queryFirst(Shimmering) !== undefined || this.world.queryFirst(Generating) !== undefined;
+	}
+
 	private readonly loop = (timestamp: number): void => {
+		// Measured on skipped frames as well, so playback never starts with a jump.
 		const delta = this.lastTimestamp === null ? 0 : timestamp - this.lastTimestamp;
 		this.lastTimestamp = timestamp;
+
+		if (this.awake || this.isAnimating()) {
+			this.awake = false;
+			this.activeUntil = timestamp + Engine.ACTIVE_MS;
+		}
+		if (timestamp < this.activeUntil || timestamp - this.lastTickAt >= Engine.IDLE_TICK_MS) {
+			this.lastTickAt = timestamp;
+			this.tick(timestamp, delta);
+		}
+
+		this.rafId = requestAnimationFrame(this.loop);
+	}
+
+	private tick(timestamp: number, delta: number): void {
 		this.world.set(Time, { now: timestamp, delta });
 
 		if (this.interactiveDirty) {
@@ -292,8 +347,6 @@ class Engine {
 		const keys = this.world.get(Keys);
 		keys?.pressed.clear();
 		keys?.lifted.clear();
-
-		this.rafId = requestAnimationFrame(this.loop);
 	}
 
 	private resize(): void {
@@ -421,6 +474,7 @@ class Engine {
 		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 		this.setRunning(true);
 		this.lastTimestamp = null;
+		this.awake = true;
 		this.rafId = requestAnimationFrame(this.loop);
 	}
 
@@ -450,6 +504,7 @@ class Engine {
 		window.addEventListener('keyup', this.onKeyUp);
 		window.addEventListener('paste', this.onPaste);
 		window.addEventListener('blur', this.onBlur);
+		for (const type of ACTIVITY_EVENTS) window.addEventListener(type, this.onActivity, ACTIVITY_LISTENER);
 		if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
 			document.addEventListener('visibilitychange', this.onVisibilityChange);
 		}
@@ -510,6 +565,7 @@ class Engine {
 		window.removeEventListener('keyup', this.onKeyUp);
 		window.removeEventListener('paste', this.onPaste);
 		window.removeEventListener('blur', this.onBlur);
+		for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, this.onActivity, ACTIVITY_LISTENER);
 		if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
 			document.removeEventListener('visibilitychange', this.onVisibilityChange);
 		}
