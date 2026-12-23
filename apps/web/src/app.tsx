@@ -65,7 +65,7 @@ function TitleBarColorMode() {
   const { colorMode } = useColorMode();
 
   createEffect(() => {
-    if (window.desktop?.platform === "win32") {
+    if (window.desktop?.platform === "win32" || window.desktop?.platform === "darwin") {
       mainBridge.call(MAIN_CHANNELS.WINDOW_SET_COLOR_MODE, { mode: colorMode() });
     };
   });

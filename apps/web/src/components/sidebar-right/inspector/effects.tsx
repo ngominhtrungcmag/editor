@@ -97,6 +97,7 @@ export function EffectsSettings(props: EffectsSettingsProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleAppendEffect}
+              aria-label="Add effect"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>
@@ -165,6 +166,7 @@ function EffectRow(props: EffectRowProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={props.onRemove}
+              aria-label="Remove effect"
             >
               <Icon name="close-remove-small" />
             </TooltipTrigger>

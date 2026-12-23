@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 import { TextField as TextFieldPrimitive } from "@kobalte/core/text-field";
 import { callHandler } from "@/lib/call-handler";
+import { useControlName } from "@/components/ui/control-group";
 import { cx } from "@/lib/cva";
 import { tw } from "@/lib/tw";
 import { assert } from "@/utils";
@@ -184,6 +185,8 @@ export type ControlledTextFieldProps<T extends ValidComponent = "input"> = Omit<
 > & {
   icon?: JSX.Element;
   keyframe?: JSX.Element;
+  /** Which part of its row this field edits ("X", "width"): the end of its accessible name. */
+  fieldName?: string;
   autoSelect?: boolean;
   showSign?: boolean;
   inputClassName?: string;
@@ -203,6 +206,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
   const [local, rest] = splitProps(props as ControlledTextFieldProps, [
     "class",
     "icon",
+    "fieldName",
     "autoSelect",
     "value",
     "showSign",
@@ -221,6 +225,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
     "sliderEnabled",
   ]);
   let inputRef!: HTMLInputElement;
+  const controlName = useControlName();
 
   const [internalValue, setInternalValue] = createSignal<string>();
   const [isControlled, setIsControlled] = createSignal(false);
@@ -456,6 +461,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
         </div>
       </Show>
       <TextFieldInput
+        aria-label={controlName(local.fieldName)}
         {...rest}
         ref={inputRef}
         type="text"

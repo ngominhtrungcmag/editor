@@ -47,6 +47,7 @@ export function SkewRow(props: SkewRowProps) {
       >
         <ControlledTextField
           icon={<Icon name="prop-x-position" />}
+          fieldName="X"
           value={skewX()}
           onNumber={(value) => updateSkew('x', value)}
           step={1}
@@ -57,6 +58,7 @@ export function SkewRow(props: SkewRowProps) {
         />
         <ControlledTextField
           icon={<Icon name="prop-y-position" />}
+          fieldName="Y"
           value={skewY()}
           onNumber={(value) => updateSkew('y', value)}
           step={1}

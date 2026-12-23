@@ -142,6 +142,7 @@ export function SourceRows(props: SourceRowsProps) {
                   variant="ghost"
                   class="text-muted-foreground"
                   onClick={handleRemoveMedia}
+                  aria-label={`Remove ${MEDIA_LABELS[intrinsic()!]?.toLowerCase() ?? "media"}`}
                 >
                   <Icon name="close-remove-small" />
                 </TooltipTrigger>
@@ -175,6 +176,7 @@ export function SourceRows(props: SourceRowsProps) {
                   variant="ghost"
                   class="text-muted-foreground"
                   onClick={() => setPicking(undefined)}
+                  aria-label="Close"
                 >
                   <Icon name="close-remove" />
                 </TooltipTrigger>
@@ -278,6 +280,7 @@ function SolidFillRow(props: SolidFillRowProps) {
       <div class="flex h-7 w-full items-center overflow-hidden rounded-md border border-transparent bg-input text-foreground focus-within:border-primary">
         <div class="flex h-full min-w-0 flex-1 items-center gap-2 pl-1">
           <button
+            aria-label="Edit color"
             class="size-5 min-w-5 overflow-hidden rounded-sm"
             onClick={() => props.onPickingChange(true)}
           >
@@ -285,6 +288,7 @@ function SolidFillRow(props: SolidFillRowProps) {
           </button>
           <input
             type="text"
+            aria-label="Hex color"
             value={draft()}
             class="w-[7ch] bg-transparent text-xxs outline-none"
             onInput={(event) => setDraft(event.currentTarget.value)}
@@ -299,6 +303,7 @@ function SolidFillRow(props: SolidFillRowProps) {
             variant="ghost"
             class="text-muted-foreground"
             onClick={handleRemoveFill}
+            aria-label="Remove fill"
           >
             <Icon name="close-remove-small" />
           </TooltipTrigger>
@@ -318,6 +323,7 @@ function SolidFillRow(props: SolidFillRowProps) {
                   variant="ghost"
                   class="text-muted-foreground"
                   onClick={() => props.onPickingChange(false)}
+                  aria-label="Close"
                 >
                   <Icon name="close-remove" />
                 </TooltipTrigger>

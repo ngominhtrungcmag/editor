@@ -192,6 +192,7 @@ export function TextPanel(props: TextPanelProps) {
         <ControlledTextField
           class="flex-1"
           icon={<Icon name="text.font-size" />}
+          fieldName="size"
           value={fontSize()}
           onNumber={(v) => editor.editProperty(entity(), 'fontSize', v)}
           step={1}
@@ -209,6 +210,7 @@ export function TextPanel(props: TextPanelProps) {
       >
         <ControlledTextField
           icon={<Icon name="text.line-height" />}
+          fieldName="line height"
           value={Math.round(leading() * 100)}
           onNumber={(v) => editor.editProperty(entity(), 'leading', v === 100 ? false : v / 100)}
           unit="%"
@@ -221,6 +223,7 @@ export function TextPanel(props: TextPanelProps) {
         />
         <ControlledTextField
           icon={<Icon name="text.letter-spacing" />}
+          fieldName="letter spacing"
           value={letterSpacing()}
           onNumber={(v) => editor.editProperty(entity(), 'letterSpacing', v === 0 ? false : v)}
           unit="px"
@@ -320,6 +323,7 @@ export function GrowingTextArea(props: GrowingTextAreaProps) {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       rows={1}
+      aria-label="Text content"
       class="bg-input h-7 rounded-md px-2 py-1 text-xxs text-foreground placeholder:text-muted-foreground outline-none resize-none w-full focus-ring overflow-y-auto"
       style={{ 'line-height': `${lineHeight}px` }}
     />

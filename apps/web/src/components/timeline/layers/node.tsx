@@ -204,6 +204,7 @@ export function NodeLayer(props: LayerRowProps) {
               disabled={!props.layer.expandable}
               onClick={toggleExpanded}
               class="size-4 shrink-0 flex items-center justify-center overflow-clip invisible group-hover/layers:visible focus-ring rounded-sm"
+              aria-label={props.expanded ? 'Collapse layer' : 'Expand layer'}
             >
               <Show when={props.layer.expandable}>
                 <Icon name={props.expanded ? "chevron-down" : "chevron-right"} class="hover:text-foreground" />
@@ -251,6 +252,7 @@ export function NodeLayer(props: LayerRowProps) {
               class="invisible group-hover:visible"
               style={{ visibility: muted() ? 'visible' : undefined }}
               onClick={toggleMuted}
+              aria-label={muted() ? "Unmute" : "Mute"}
             >
               <Icon name="mute" />
             </TooltipTrigger>
@@ -266,6 +268,7 @@ export function NodeLayer(props: LayerRowProps) {
               class="invisible group-hover:visible"
               style={{ visibility: soloed() ? 'visible' : undefined }}
               onClick={toggleSoloed}
+              aria-label={soloed() ? "Unsolo" : "Solo"}
             >
               <Icon name="solo" />
             </TooltipTrigger>
@@ -281,6 +284,7 @@ export function NodeLayer(props: LayerRowProps) {
               class="invisible group-hover:visible"
               onClick={toggleHidden}
               style={{ visibility: hidden() ? 'visible' : undefined }}
+              aria-label={hidden() ? "Show" : "Hide"}
             >
               <Show when={!hidden()} fallback={<Icon name="eye-off" />}>
                 <Icon name="eye-on" />

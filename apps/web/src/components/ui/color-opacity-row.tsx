@@ -186,6 +186,7 @@ export function ColorOpacityRow(props: ColorOpacityRowProps) {
       <div class="relative z-10 flex h-full items-center justify-between pl-1">
         <div class="flex min-w-0 items-center gap-2">
           <button
+            aria-label="Edit color"
             class="size-5 min-w-5 overflow-hidden rounded-sm"
             onClick={props.onClick}
             onPointerDown={(e) => e.stopPropagation()}
@@ -197,6 +198,7 @@ export function ColorOpacityRow(props: ColorOpacityRowProps) {
           <input
             data-paint-editable="true"
             type="text"
+            aria-label="Hex color"
             value={colorDraft()}
             class="min-w-0 bg-transparent text-xxs outline-none"
             classList={{ "cursor-default": !isFocusWithin() }}

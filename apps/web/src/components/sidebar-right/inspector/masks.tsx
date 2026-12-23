@@ -48,6 +48,7 @@ export function MasksSettings(props: MasksSettingsProps) {
             variant="ghost"
             class="text-muted-foreground"
             onClick={() => beginMaskFor(world, entity())}
+            aria-label="Add mask"
           >
             <Icon name="plus-add" />
           </TooltipTrigger>
@@ -100,6 +101,7 @@ export function ContainerRow(props: ContainerRowProps) {
           variant="ghost"
           class="text-muted-foreground"
           onClick={props.onRemove}
+          aria-label={`Remove ${props.label.toLowerCase()}`}
         >
           <Icon name="close-remove-small" />
         </TooltipTrigger>

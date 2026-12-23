@@ -210,6 +210,7 @@ function ColorControl(props: { entry: InspectEntry; onCommit: (value: InspectVal
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={() => setIsPickerOpen(false)}
+                aria-label="Close"
               >
                 <Icon name="close-remove" />
               </TooltipTrigger>

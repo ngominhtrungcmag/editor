@@ -109,6 +109,7 @@ export function ShadowsSettings(props: ShadowsSettingsProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleAppendShadow}
+              aria-label="Add shadow"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>
@@ -175,6 +176,7 @@ function ShadowRow(props: ShadowRowProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={props.onRemove}
+              aria-label="Remove shadow"
             >
               <Icon name="close-remove-small" />
             </TooltipTrigger>

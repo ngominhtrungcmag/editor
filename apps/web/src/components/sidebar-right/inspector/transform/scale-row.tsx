@@ -125,6 +125,7 @@ export function ScaleRow(props: ScaleRowProps) {
         <Show when={scaleMode() === 'separate'}>
           <ControlledTextField
             icon={<Icon name="prop-x-position" />}
+            fieldName="X"
             value={Math.round(scaleX() * 100)}
             onNumber={(value) => handleSeparateScaleChange('scaleX', value / 100)}
             step={1}
@@ -136,6 +137,7 @@ export function ScaleRow(props: ScaleRowProps) {
           />
           <ControlledTextField
             icon={<Icon name="prop-y-position" />}
+            fieldName="Y"
             value={Math.round(scaleY() * 100)}
             onNumber={(value) => handleSeparateScaleChange('scaleY', value / 100)}
             step={1}

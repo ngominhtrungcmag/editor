@@ -253,6 +253,7 @@ export function SceneInitOverlay(props: { sceneRevision(): number }) {
             classList={{ 'bg-accent! border-input!': dropping() }}
             onClick={handleInitializeScene}
             ref={buttonRef}
+            aria-label="Create scene"
           >
             <Icon name="plus-add" class="text-muted-foreground" />
           </button>

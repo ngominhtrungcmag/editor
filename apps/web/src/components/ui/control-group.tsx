@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { JSX } from "solid-js";
-import { splitProps, Show } from "solid-js";
+import { createContext, splitProps, Show, useContext } from "solid-js";
 import { cx } from "@/lib/cva";
 
 type DivProps = JSX.IntrinsicElements["div"];
@@ -14,6 +14,14 @@ type ControlRowProps = DivProps & {
   contentClass?: string;
   ref?: HTMLDivElement;
 };
+
+const ControlNameContext = createContext<() => string | undefined>(() => undefined);
+
+/** The accessible name of a field in a `ControlRow`: the row's label, then which part of it this one edits ("Position X"). */
+export function useControlName(): (part?: string) => string | undefined {
+  const row = useContext(ControlNameContext);
+  return (part) => [row(), part].filter(Boolean).join(" ") || undefined;
+}
 
 export function ControlRow(props: ControlRowProps) {
   const [local, others] = splitProps(props, [
@@ -38,7 +46,9 @@ export function ControlRow(props: ControlRowProps) {
         </span>
       </Show>
       <div class={cx("flex-1 min-w-0", local.contentClass)}>
-        {local.children}
+        <ControlNameContext.Provider value={() => (typeof local.label === "string" ? local.label : undefined)}>
+          {local.children}
+        </ControlNameContext.Provider>
       </div>
     </div>
   );

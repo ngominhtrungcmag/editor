@@ -17,7 +17,6 @@ import {
   isSequence,
   isShape,
   isText,
-  Name,
 } from "@orbital/runtime";
 import { useAssetSelection, useSelection, useTool } from "@/engine/hooks";
 import { InspectorHeader } from "./inspector-header";
@@ -49,7 +48,9 @@ import type { Entity } from "koota";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useProject } from "@/context/project";
-import { currentModel, draft, draftKey, setActiveChat, setDraftText, setSidebarTab } from "@/agent-chat/store";
+import { askAgent, describeLayer, layerLabel } from "@/agent-chat/ask-agent";
+import { currentModel } from "@/agent-chat/store";
+import { useWorld } from "@orbital/koota-solid";
 
 export type SelectionTarget =
   | "scene-tool"
@@ -80,6 +81,7 @@ function classifyNode(entity: Entity): SelectionTarget {
 }
 
 export function Inspector() {
+  const world = useWorld();
   const project = useProject();
   const tool = useTool();
   const { nodes, keyframes, first } = useSelection();
@@ -109,7 +111,7 @@ export function Inspector() {
 
   const selectionLabel = createMemo(() => {
     const selected = first();
-    if (selected) return selected.get(Name)?.value || "Selected item";
+    if (selected) return layerLabel(world, selected);
     if (asset()) return asset()!.path.split(/[\\/]/).pop() || "Selected asset";
     if (keyframes().length > 0) return "Keyframe";
     if (tool() === ToolType.SCENE) return "Scene";
@@ -120,14 +122,10 @@ export function Inspector() {
   const hasContext = createMemo(() => selectionCount() > 0 || tool() === ToolType.SCENE);
   const agentReady = createMemo(() => currentModel() !== null);
 
-  const askAgent = () => {
-    const projectId = project.id();
-    const key = draftKey(projectId, null);
-    const request = `Edit the selected ${selectionLabel()} in the current project. Keep the existing composition and make the smallest targeted change.`;
-    const current = draft(key).text.trim();
-    setDraftText(key, current ? `${current}\n\n${request}` : request);
-    setActiveChat(projectId, null);
-    setSidebarTab("chat");
+  const handleAskAgent = () => {
+    const file = asset();
+    const layers = nodes().map((node) => describeLayer(world, node));
+    askAgent(project.id(), layers.length > 0 ? layers : [file ? `asset ${file.path}` : selectionLabel()]);
   };
 
   const includesTarget = (...targets: SelectionTarget[]) => {
@@ -153,7 +151,7 @@ export function Inspector() {
               <span class="size-1.5 rounded-full" classList={{ "bg-emerald-400": agentReady(), "bg-muted-foreground": !agentReady() }} aria-hidden="true" />
               {agentReady() ? "Agent ready" : "Agent unavailable"}
             </span>
-            <Button size="small" variant="secondary" disabled={!agentReady()} onClick={askAgent}>
+            <Button size="small" variant="secondary" disabled={!agentReady()} onClick={handleAskAgent}>
               <Icon name="ai.edit-with-prompt" class="mr-1 size-3" />
               Edit with agent
             </Button>

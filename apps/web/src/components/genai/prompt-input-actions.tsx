@@ -64,6 +64,7 @@ export function PromptInputActions() {
               size="icon"
               class="text-muted-foreground"
               onClick={handleRerun}
+              aria-label="Rerun"
             >
               <Icon name="rerun" />
             </TooltipTrigger>
@@ -91,6 +92,7 @@ export function PromptInputActions() {
                       variant="ghost"
                       size="icon"
                       class="text-muted-foreground"
+                      aria-label="More options"
                     >
                       <Icon name="chevron-down" />
                     </Button>

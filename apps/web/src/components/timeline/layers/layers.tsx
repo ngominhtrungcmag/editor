@@ -159,7 +159,7 @@ export function Layers() {
           <Tooltip placement="top">
             <TooltipTrigger<typeof Button>
               as={(triggerProps) => (
-                <Button {...triggerProps} variant="ghost" size="icon" onClick={handlePlay}>
+                <Button {...triggerProps} variant="ghost" size="icon" onClick={handlePlay} aria-label={playback()?.playing ? 'Pause' : 'Play'}>
                   <Show when={playback()?.playing} fallback={<Icon name="play" />}>
                     <Icon name="pause" />
                   </Show>
@@ -175,7 +175,7 @@ export function Layers() {
           <Tooltip placement="top">
             <TooltipTrigger<typeof Button>
               as={(triggerProps) => (
-                <Button {...triggerProps} variant="ghost" size="icon" onClick={toggleLooping}>
+                <Button {...triggerProps} variant="ghost" size="icon" onClick={toggleLooping} aria-label={playback()?.loop ? 'Disable loop' : 'Enable loop'}>
                   <Show when={playback()?.loop} fallback={<Icon name="controls-no-loop" />}>
                     <Icon name="controls-loop" />
                   </Show>
@@ -192,7 +192,7 @@ export function Layers() {
             <Tooltip placement="top">
               <TooltipTrigger<typeof Button>
                 as={(triggerProps) => (
-                  <Button {...triggerProps} variant="ghost" size="icon" onClick={() => splitAtPlayhead(world)}>
+                  <Button {...triggerProps} variant="ghost" size="icon" onClick={() => splitAtPlayhead(world)} aria-label="Split at playhead">
                     <Icon name="split" />
                   </Button>
                 )}
@@ -208,7 +208,7 @@ export function Layers() {
                     <DropdownMenuTrigger<typeof Button>
                       {...triggerProps}
                       as={(buttonProps) => (
-                        <Button {...buttonProps} variant="ghost" size="icon">
+                        <Button {...buttonProps} variant="ghost" size="icon" aria-label="More options">
                           <Icon name="more-three-dots" />
                         </Button>
                       )}

@@ -94,7 +94,7 @@ export function PathSettings(props: PathSettingsProps) {
                   <DropdownMenuTrigger<typeof Button>
                     {...triggerProps}
                     as={(buttonProps) => (
-                      <Button size="icon" variant="ghost" class="text-muted-foreground" {...buttonProps}>
+                      <Button size="icon" variant="ghost" class="text-muted-foreground" {...buttonProps} aria-label="Add path setting">
                         <Icon name="plus-add" />
                       </Button>
                     )}
@@ -142,6 +142,7 @@ export function PathSettings(props: PathSettingsProps) {
               value={percent(trimStart())}
               onNumber={(value) => handleTrimChange("trimStart", value)}
               icon={<Icon name="path.trim-start" />}
+              fieldName="start"
               unit="%"
               step={1}
               min={0}
@@ -155,6 +156,7 @@ export function PathSettings(props: PathSettingsProps) {
               value={percent(trimEnd())}
               onNumber={(value) => handleTrimChange("trimEnd", value)}
               icon={<Icon name="path.trim-end" />}
+              fieldName="end"
               unit="%"
               step={1}
               min={0}

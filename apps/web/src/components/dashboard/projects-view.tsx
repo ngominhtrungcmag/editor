@@ -197,7 +197,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
         }
       >
         <DashboardCardButton onClick={handleCreateProject}>
-          <DashboardCardPreview class="bg-overlay-soft group-hover:bg-overlay">
+          <DashboardCardPreview class="bg-secondary group-hover:bg-secondary-hover dark:bg-overlay-soft dark:group-hover:bg-overlay">
             <Icon
               name="plus-add"
               class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-muted-foreground"

@@ -54,6 +54,7 @@ export function OffsetRow(props: OffsetRowProps) {
       >
         <ControlledTextField
           icon={<Icon name="prop-x-position" />}
+          fieldName="X"
           value={offsetX()}
           onNumber={updateOffsetX}
           step={1}
@@ -63,6 +64,7 @@ export function OffsetRow(props: OffsetRowProps) {
         />
         <ControlledTextField
           icon={<Icon name="prop-y-position" />}
+          fieldName="Y"
           value={offsetY()}
           onNumber={updateOffsetY}
           step={1}

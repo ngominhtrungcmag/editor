@@ -104,6 +104,7 @@ export function StrokesSettings(props: StrokesSettingsProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleAppendStroke}
+              aria-label="Add stroke"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>
@@ -179,6 +180,7 @@ function StrokeRow(props: StrokeRowProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={props.onRemove}
+              aria-label="Remove stroke"
             >
               <Icon name="close-remove-small" />
             </TooltipTrigger>

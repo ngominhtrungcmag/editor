@@ -686,6 +686,7 @@ export function Assets() {
                           size="icon"
                           variant="ghost"
                           class="text-muted-foreground data-expanded:bg-accent data-expanded:text-foreground"
+                          aria-label="Filter assets"
                         >
                           <Icon name="preferences-adjust" />
                         </Button>

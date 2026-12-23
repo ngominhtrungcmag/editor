@@ -86,6 +86,7 @@ export function SubItemLayer(props: LayerRowProps) {
             disabled={!props.layer.expandable}
             onClick={toggleExpanded}
             class="size-4 shrink-0 flex items-center justify-center overflow-clip invisible group-hover/layers:visible focus-ring rounded-sm mr-0.5"
+            aria-label={props.expanded ? 'Collapse layer' : 'Expand layer'}
           >
             <Show when={props.layer.expandable}>
               <Icon name={props.expanded ? "chevron-down" : "chevron-right"} class="hover:text-foreground" />

@@ -45,6 +45,7 @@ import {
   useSelection,
   wrapSelectionInScene,
   wrapSelectionInSequence,
+  zoomToFit,
 } from "@/engine";
 
 import type { Entity, World } from "koota";
@@ -380,6 +381,15 @@ const SHORTCUTS: Shortcut[] = [
     icon: "select-all",
     keys: ["⌘", "A"],
     run: selectAll,
+  },
+  {
+    id: "zoom-to-fit",
+    title: "Zoom to fit",
+    group: "View",
+    icon: "media-fit-type",
+    keys: ["⌘", "1"],
+    keywords: ["center view", "recenter", "reset view"],
+    run: zoomToFit,
   },
 ];
 

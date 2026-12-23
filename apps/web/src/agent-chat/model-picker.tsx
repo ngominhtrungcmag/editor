@@ -14,7 +14,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuItemDetail,
   DropdownMenuPortal,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -99,10 +98,12 @@ export function ModelPicker(props: ModelPickerProps) {
                 <Show
                   when={harness.status === "ready"}
                   fallback={
-                    <DropdownMenuItem disabled>
+                    <DropdownMenuItem disabled class="h-auto items-start py-0.5">
                       <Icon name={harnessIcon(harness.id)} />
-                      <span class="min-w-0 flex-1 truncate">{harness.label}</span>
-                      <DropdownMenuItemDetail class="truncate">{unavailableLabel(harness)}</DropdownMenuItemDetail>
+                      <span class="flex min-w-0 flex-1 flex-col py-1">
+                        <span>{harness.label}</span>
+                        <span class="text-xxs text-muted-foreground wrap-anywhere">{unavailableLabel(harness)}</span>
+                      </span>
                     </DropdownMenuItem>
                   }
                 >

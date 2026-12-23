@@ -242,6 +242,7 @@ export function ExportPanel(props: ExportPanelProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={addSettings}
+              aria-label="Add export"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>
@@ -263,6 +264,7 @@ export function ExportPanel(props: ExportPanelProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={removeSettings}
+              aria-label="Remove export"
             >
               <Icon name="close-remove-small" />
             </TooltipTrigger>
@@ -355,6 +357,7 @@ function ExportInspector(props: ExportInspectorProps) {
             variant="ghost"
             class="text-muted-foreground"
             onClick={() => props.onClose()}
+            aria-label="Close"
           >
             <Icon name="close-remove" />
           </TooltipTrigger>

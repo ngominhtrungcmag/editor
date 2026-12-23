@@ -55,7 +55,7 @@ export function QuestionCard(props: QuestionCardProps) {
   const isPicked = (question: Question, label: string) => (chosen[question.id] ?? []).includes(label);
 
   return (
-    <div class="mx-4 mb-2 flex max-h-[50vh] shrink-0 flex-col rounded-xl border border-border bg-accent">
+    <div class="mx-4 mb-2 flex max-h-[50vh] shrink-0 flex-col rounded-xl border border-border bg-secondary">
       <div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
         <For each={props.request.questions}>
           {(question) => (

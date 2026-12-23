@@ -217,6 +217,7 @@ export function StrokeInspector(props: StrokeInspectorProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleClose}
+              aria-label="Close"
             >
               <Icon name="close-remove" />
             </TooltipTrigger>

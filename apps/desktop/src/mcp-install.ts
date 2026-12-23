@@ -26,7 +26,7 @@ import {
   upsertServer,
 } from "./mcp-config";
 
-import type { AgentPath, AgentTarget, McpServerSpec } from "./mcp-config";
+import type { AgentPath, AgentTarget, McpServerSpec, Registered } from "./mcp-config";
 import type { McpAgentStatus, McpApplyRequest, McpApplyResult, McpStatus } from "./main-channels";
 
 // The dev workflow links the workspace build into Homebrew's bin
@@ -105,13 +105,24 @@ function unavailableReason(target: AgentTarget, current: McpServerSpec): string 
   return null;
 }
 
+/**
+ * Whether an entry leads to this app: our URL for the agents that take one, a
+ * command that is still on disk for the rest. An entry left by a deleted app,
+ * or by the other release channel, does not count as connected.
+ */
+export function reachesApp(registered: Registered, current: Pick<McpServerSpec, "url">): boolean {
+  if (registered.command === undefined) return registered.url === current.url;
+  const paths = [registered.command, ...(registered.args ?? [])].filter((part) => /^(\/[^/]+\/|[A-Za-z]:\\)/.test(part));
+  return paths.every((path) => existsSync(path));
+}
+
 function agentStatus(target: AgentTarget, current: McpServerSpec): McpAgentStatus {
   const registered = readServer(readConfig(target), target.format);
   return {
     id: target.id,
     label: target.label,
     detected: existsSync(resolvePath(target.marker)),
-    connected: registered !== null,
+    connected: registered !== null && reachesApp(registered, current),
     config: resolvePath(target.config),
     unavailable: unavailableReason(target, current),
   };

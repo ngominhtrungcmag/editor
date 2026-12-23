@@ -115,6 +115,7 @@ export function AnimationsSettings(props: AnimationsSettingsProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleAppendAnimation}
+              aria-label="Add animation"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>
@@ -171,6 +172,7 @@ function AnimationRow(props: AnimationRowProps) {
           variant="ghost"
           class="text-muted-foreground"
           onClick={props.onRemove}
+          aria-label="Remove animation"
         >
           <Icon name="close-remove-small" />
         </TooltipTrigger>
@@ -278,6 +280,7 @@ function AnimationInspector(props: AnimationInspectorProps) {
             variant="ghost"
             class="text-muted-foreground"
             onClick={props.onClose}
+            aria-label="Close"
           >
             <Icon name="close-remove" />
           </TooltipTrigger>

@@ -222,6 +222,7 @@ export function LayoutPanel(props: LayoutPanelProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={toggleAspectOrientation}
+                aria-label={aspectSwitchLabel()}
               >
                 <Icon name={aspectIcon()} />
               </TooltipTrigger>
@@ -252,6 +253,7 @@ export function LayoutPanel(props: LayoutPanelProps) {
         <ControlledTextField
           class="group"
           icon={<Icon name="prop-width" />}
+          fieldName="width"
           value={width()}
           autoSelect
           step={1}
@@ -264,6 +266,7 @@ export function LayoutPanel(props: LayoutPanelProps) {
         <ControlledTextField
           class="group"
           icon={<Icon name="prop-height" />}
+          fieldName="height"
           value={height()}
           autoSelect
           step={1}

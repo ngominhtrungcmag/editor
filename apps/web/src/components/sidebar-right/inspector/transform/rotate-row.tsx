@@ -83,6 +83,7 @@ export function RotateRow(props: RotateRowProps) {
               type="button"
               class="flex-1 h-7 bg-input flex items-center justify-center hover:bg-input/80 text-foreground"
               onClick={() => updateRotation(rotation() + 90)}
+              aria-label="Rotate 90"
             >
               <Icon name="rotate-90" class="size-5" />
             </TooltipTrigger>
@@ -94,6 +95,7 @@ export function RotateRow(props: RotateRowProps) {
               type="button"
               class="flex-1 h-7 bg-input flex items-center justify-center hover:bg-input/80 text-foreground"
               onClick={() => setFlip('x', flipX() === 1 ? -1 : 1)}
+              aria-label="Flip Horizontal"
             >
               <Icon name="flip-horizontal" class="size-5" />
             </TooltipTrigger>
@@ -105,6 +107,7 @@ export function RotateRow(props: RotateRowProps) {
               type="button"
               class="flex-1 h-7 bg-input flex items-center justify-center hover:bg-input/80 text-foreground"
               onClick={() => setFlip('y', flipY() === 1 ? -1 : 1)}
+              aria-label="Flip Vertical"
             >
               <Icon name="flip-vertical" class="size-5" />
             </TooltipTrigger>

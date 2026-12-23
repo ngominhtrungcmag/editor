@@ -14,7 +14,7 @@ import { tw } from "@/lib/tw"
 
 export const buttonVariants = cva({
   base: [
-    tw`inline-flex items-center justify-center gap-0 whitespace-nowrap rounded-md font-450 text-xs transition-all shrink-0 outline-none`,
+    tw`inline-flex items-center justify-center gap-0 whitespace-nowrap rounded-md font-450 text-xs transition-all shrink-0`,
     tw`disabled:pointer-events-none disabled:opacity-50`,
     tw`[&_svg]:pointer-events-none [&_svg]:shrink-0`,
     tw`aria-[invalid]:ring-destructive/20 aria-[invalid]:dark:ring-destructive/40 aria-[invalid]:border-destructive`,
@@ -22,7 +22,7 @@ export const buttonVariants = cva({
 
   variants: {
     variant: {
-      default: tw`bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressing data-[expanded]:bg-primary-hover`,
+      default: tw`focus-visible:outline-primary-foreground bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressing data-[expanded]:bg-primary-hover`,
       secondary: tw`bg-secondary text-foreground hover:bg-secondary-hover active:bg-secondary-pressing data-[expanded]:bg-secondary-hover`,
       on: tw`bg-tertiary text-tertiary-foreground hover:bg-tertiary-hover active:bg-tertiary-pressing data-[expanded]:bg-tertiary-hover`,
       ghost: tw`hover:bg-accent active:bg-muted data-[expanded]:bg-accent`,

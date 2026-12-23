@@ -65,6 +65,17 @@ it('mounts keyboard listeners once and preserves editable-target behavior', asyn
 		expect(undo).toHaveBeenCalledOnce();
 		expect(redo).toHaveBeenCalledOnce();
 		expect(document.execCommand).not.toHaveBeenCalled();
+
+		// Tab reaches the controls; Space presses one only when the keyboard focused it.
+		const control = Object.assign(new HTMLElement(), { matches: () => true });
+		keys.pressed.clear();
+		expect(press('Tab', { metaKey: false })).toBe(true);
+		expect(press(' ', { metaKey: false }, control)).toBe(true);
+		expect(press('Enter', { metaKey: false }, control)).toBe(true);
+		expect(keys.pressed.size).toBe(0);
+		expect(press('Enter', {}, control)).toBe(false);
+		window.dispatchEvent(new Event('pointerdown'));
+		expect(press(' ', { metaKey: false }, control)).toBe(false);
 	} finally {
 		engine.dispose();
 	}

@@ -141,6 +141,7 @@ export function CaptionSettings(props: CaptionSettingsProps) {
                   variant="ghost"
                   class="text-muted-foreground"
                   onClick={() => setOpenSlot(null)}
+                  aria-label="Close"
                 >
                   <Icon name="close-remove" />
                 </TooltipTrigger>

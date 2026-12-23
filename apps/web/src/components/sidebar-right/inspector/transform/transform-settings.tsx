@@ -117,7 +117,7 @@ export function TransformSettings(props: TransformSettingsProps) {
                   <DropdownMenuTrigger<typeof Button>
                     {...triggerProps}
                     as={(buttonProps) => (
-                      <Button size="icon" variant="ghost" class="text-muted-foreground" {...buttonProps}>
+                      <Button size="icon" variant="ghost" class="text-muted-foreground" {...buttonProps} aria-label="Add transform">
                         <Icon name="plus-add" />
                       </Button>
                     )}
@@ -166,6 +166,7 @@ export function TransformSettings(props: TransformSettingsProps) {
         <div class="grid grid-cols-2 gap-2">
           <ControlledTextField
             icon={<Icon name="prop-x-position" />}
+            fieldName="X"
             keyframe={<Keyframe target={entity()} property="x" />}
             value={positionX()}
             onNumber={updatePositionX}
@@ -176,6 +177,7 @@ export function TransformSettings(props: TransformSettingsProps) {
           />
           <ControlledTextField
             icon={<Icon name="prop-y-position" />}
+            fieldName="Y"
             keyframe={<Keyframe target={entity()} property="y" />}
             value={positionY()}
             onNumber={updatePositionY}

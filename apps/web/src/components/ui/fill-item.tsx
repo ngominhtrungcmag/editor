@@ -316,6 +316,7 @@ export function FillItem(props: FillItemProps) {
       <div class="relative z-0 flex h-full items-center justify-between pl-1">
         <div class="flex min-w-0 items-center gap-2">
           <button
+            aria-label="Edit color"
             class="size-5 min-w-5 overflow-hidden rounded-sm"
             onFocusIn={(e) => e.stopPropagation()}
             onClick={props.onClick}
@@ -327,6 +328,7 @@ export function FillItem(props: FillItemProps) {
             <input
               data-paint-editable="true"
               type="text"
+              aria-label="Hex color"
               value={colorDraft()}
               class="w-[7ch] bg-transparent text-xxs outline-none"
               classList={{ "cursor-default": !isFocusWithin() }}

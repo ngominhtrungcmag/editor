@@ -246,6 +246,7 @@ export function FillPicker(props: FillPickerProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={props.onClose}
+              aria-label="Close"
             >
               <Icon name="close-remove" />
             </TooltipTrigger>
@@ -310,6 +311,7 @@ export function FitMenu(props: FitMenuProps) {
                   size="icon"
                   variant="ghost"
                   class="text-muted-foreground hover:bg-accent data-expanded:bg-accent"
+                  aria-label="Fit mode"
                 >
                   <Icon name="media-fit-type" />
                 </Button>
@@ -392,6 +394,7 @@ function BlendModeMenu(props: BlendModeMenuProps) {
                   size="icon"
                   variant="ghost"
                   class="text-muted-foreground"
+                  aria-label="Blend mode"
                 >
                   <Icon
                     name={selected() === BlendModeType.SOURCE_OVER ? "blending-mode-default" : "blending-mode-set"}

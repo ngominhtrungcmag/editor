@@ -45,6 +45,7 @@ export function MarkerPanel() {
             size="icon"
             variant="ghost"
             class="text-muted-foreground"
+            aria-label="Add marker"
           >
             <Icon name="plus-add" />
           </TooltipTrigger>

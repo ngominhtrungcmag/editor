@@ -96,6 +96,7 @@ export function ShadowInspector(props: ShadowInspectorProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleClose}
+              aria-label="Close"
             >
               <Icon name="close-remove" />
             </TooltipTrigger>
@@ -119,6 +120,7 @@ export function ShadowInspector(props: ShadowInspectorProps) {
             <div class="grid grid-cols-2 gap-2">
               <ControlledTextField
                 icon={<Icon name="prop-x-position" />}
+                fieldName="X"
                 value={offsetX()}
                 onNumber={(value) => editOffset("offsetX", value)}
                 autoSelect
@@ -128,6 +130,7 @@ export function ShadowInspector(props: ShadowInspectorProps) {
               />
               <ControlledTextField
                 icon={<Icon name="prop-y-position" />}
+                fieldName="Y"
                 value={offsetY()}
                 onNumber={(value) => editOffset("offsetY", value)}
                 autoSelect
@@ -170,6 +173,7 @@ export function ShadowInspector(props: ShadowInspectorProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={() => setPickingColor(false)}
+                aria-label="Close"
               >
                 <Icon name="close-remove" />
               </TooltipTrigger>

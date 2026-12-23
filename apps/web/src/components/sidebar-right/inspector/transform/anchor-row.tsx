@@ -55,6 +55,7 @@ export function AnchorRow(props: AnchorRowProps) {
         <div class="flex flex-col gap-2 flex-1 min-w-0">
           <ControlledTextField
             icon={<Icon name="prop-x-position" />}
+            fieldName="X"
             value={Math.round(anchorX() * 100)}
             onNumber={(value) => assignAnchor(value / 100, anchorY())}
             step={1}
@@ -64,6 +65,7 @@ export function AnchorRow(props: AnchorRowProps) {
           />
           <ControlledTextField
             icon={<Icon name="prop-y-position" />}
+            fieldName="Y"
             value={Math.round(anchorY() * 100)}
             onNumber={(value) => assignAnchor(anchorX(), value / 100)}
             step={1}

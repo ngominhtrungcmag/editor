@@ -23,6 +23,7 @@ import {
   DropdownMenuGroupLabel,
   DropdownMenuItem,
   DropdownMenuPortal,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -178,7 +179,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
   const targetLabel = () => {
     const current = target();
     if (current.kind === "project") return current.project.displayName;
-    return "";
+    return "New project";
   };
 
   const canSubmit = () => !props.localOnly && prompt().trim().length > 0 && !busy() && model() !== null;
@@ -325,8 +326,8 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
         onClick={clearSelection}
       >
         <DashboardHomeHero title="What should we edit?">
-          <div class="flex flex-col items-center" inert={props.localOnly}>
-            <div class="flex w-139 flex-col items-start rounded-t-xl border border-b-0 border-border bg-accent/50 px-1 pt-1 pb-0.5">
+          <div class="flex w-full flex-col items-center" inert={props.localOnly}>
+            <div class="flex w-[calc(100%-2.5rem)] max-w-139 flex-col items-start rounded-t-xl border border-b-0 border-border bg-accent/50 px-1 pt-1 pb-0.5">
               <DropdownMenu placement="bottom-start">
                 <DropdownMenuTrigger
                   as="button"
@@ -341,7 +342,14 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuPortal>
                   <DropdownMenuContent class="w-60">
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem onSelect={() => setTarget({ kind: "new" })}>
+                        <Icon name="plus-add" />
+                        <span class="min-w-0 flex-1 truncate">New project</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
                     <Show when={recentProjects().length > 0}>
+                      <DropdownMenuSeparator />
                       <DropdownMenuGroup>
                         <DropdownMenuGroupLabel>
                           Recent projects
@@ -369,7 +377,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
 
             <div
               ref={box}
-              class="relative z-10 flex w-149 flex-col gap-2 rounded-[20px] border border-border bg-accent p-2 focus-within:border-border-input"
+              class="relative z-10 flex w-full max-w-149 flex-col gap-2 rounded-[20px] border border-foreground/15 bg-background p-2 focus-within:border-foreground/40 dark:border-border dark:bg-accent dark:focus-within:border-border-input"
               onDragOver={drop.onDragOver}
               onDragEnter={drop.onDragEnter}
               onDragLeave={drop.onDragLeave}
@@ -447,7 +455,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
                     onClick={handleSubmit}
                     disabled={!canSubmit()}
                     aria-label="Send to the coding agent"
-                    class="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-40"
+                    class="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:bg-primary-hover focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-40"
                   >
                     <Show when={busy()} fallback={<Icon name="arrow-top" />}>
                       <Icon name="spinner-loader" class="animate-spin" />
@@ -487,7 +495,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
               style={{ "grid-template-columns": `repeat(${recentColumns()}, minmax(0, 1fr))` }}
             >
               <DashboardCardButton onClick={handleCreateProject}>
-                <DashboardCardPreview class="bg-overlay-soft group-hover:bg-overlay">
+                <DashboardCardPreview class="bg-secondary group-hover:bg-secondary-hover dark:bg-overlay-soft dark:group-hover:bg-overlay">
                   <Icon
                     name="plus-add"
                     class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-muted-foreground"

@@ -38,6 +38,7 @@ export function AnchorPointPicker(props: AnchorPointPickerProps) {
                 onMouseEnter={() => setHoveredIndex(index())}
                 onMouseLeave={() => setHoveredIndex(null)}
                 onClick={() => props.onPick(pos.x, pos.y)}
+                aria-label={pos.tooltip}
               >
                 <Show
                   when={active() || hovered()}

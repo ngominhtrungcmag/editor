@@ -199,6 +199,7 @@ export function AssetInfoPreview(props: { asset: Asset }) {
                 size="icon-square"
                 variant="default"
                 onClick={togglePlayback}
+                aria-label={playing() ? "Pause" : "Play"}
               >
                 <Icon name={playing() ? "controls-pause" : "controls-play"} />
               </TooltipTrigger>

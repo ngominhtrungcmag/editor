@@ -95,6 +95,7 @@ export function FillsSettings(props: FillsSettingsProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={handleAppendFill}
+              aria-label="Add fill"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>

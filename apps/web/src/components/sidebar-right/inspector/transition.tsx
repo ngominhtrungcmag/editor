@@ -108,6 +108,7 @@ export function TransitionSettings(props: TransitionSettingsProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={handleAddTransition}
+                aria-label="Add transition"
               >
                 <Icon name="plus-add" />
               </TooltipTrigger>
@@ -130,6 +131,7 @@ export function TransitionSettings(props: TransitionSettingsProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={handleRemoveTransition}
+                aria-label="Remove transition"
               >
                 <Icon name="close-remove-small" />
               </TooltipTrigger>
@@ -168,6 +170,7 @@ export function TransitionSettings(props: TransitionSettingsProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={() => setOpen(false)}
+                aria-label="Close"
               >
                 <Icon name="close-remove" />
               </TooltipTrigger>

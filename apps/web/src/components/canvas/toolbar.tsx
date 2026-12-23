@@ -21,7 +21,7 @@ import { MaskBar } from "./mask-bar";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Tool, ToolType } from "@orbital/runtime";
 import { useWorld } from "@orbital/koota-solid";
-import { cancelMask, cancelObjectMask, clearMaskTarget, useTool } from "@/engine";
+import { cancelMask, cancelObjectMask, clearMaskTarget, useTool, zoomToFit } from "@/engine";
 import { usePromptInput } from "@/context/prompt-input";
 import { useCommands } from "@/context/commands";
 import { TOOLBAR_SLOTS, useLayout } from "@/context/layout";
@@ -220,6 +220,7 @@ export function Toolbar() {
               class={cursorTool() ? 'text-foreground' : 'text-muted-foreground'}
               variant={cursorTool() ? 'default' : 'ghost'}
               onClick={() => handleToolChange(cursorTool()?.tool ?? ToolType.MOVE)}
+              aria-label={(cursorTool() ?? CURSOR_TOOLS[0]!).label}
             >
               <Icon name={(cursorTool() ?? CURSOR_TOOLS[0]!).icon} />
             </TooltipTrigger>
@@ -234,7 +235,7 @@ export function Toolbar() {
                   <DropdownMenuTrigger<typeof Button>
                     {...triggerProps}
                     as={(buttonProps) => (
-                      <Button {...buttonProps} size="icon-select" variant="ghost" class="text-muted-foreground">
+                      <Button {...buttonProps} size="icon-select" variant="ghost" class="text-muted-foreground" aria-label="Select tool">
                         <Icon name="chevron-down" />
                       </Button>
                     )}
@@ -269,6 +270,7 @@ export function Toolbar() {
             variant={selectedTool() === ToolType.SCENE ? 'default' : 'ghost'}
             onClick={() => handleToolChange(ToolType.SCENE)}
             class={selectedTool() === ToolType.SCENE ? 'text-foreground' : 'text-muted-foreground'}
+            aria-label="Scene"
           >
             <Icon name="frame" class="size-5" />
           </TooltipTrigger>
@@ -282,6 +284,7 @@ export function Toolbar() {
               variant={shapeTool() ? 'default' : 'ghost'}
               onClick={() => handleToolChange(lastShapeTool().tool)}
               class={shapeTool() ? 'text-foreground' : 'text-muted-foreground'}
+              aria-label={lastShapeTool().label}
             >
               <Icon name={lastShapeTool().icon} />
             </TooltipTrigger>
@@ -294,7 +297,7 @@ export function Toolbar() {
                   <DropdownMenuTrigger<typeof Button>
                     {...triggerProps}
                     as={(buttonProps) => (
-                      <Button {...buttonProps} size="icon-select" variant="ghost" class="text-muted-foreground">
+                      <Button {...buttonProps} size="icon-select" variant="ghost" class="text-muted-foreground" aria-label="Shape tools">
                         <Icon name="chevron-down" />
                       </Button>
                     )}
@@ -328,6 +331,7 @@ export function Toolbar() {
             variant={penTool() ? 'default' : 'ghost'}
             onClick={() => handleToolChange(ToolType.PEN)}
             class={penTool() ? 'text-foreground' : 'text-muted-foreground'}
+            aria-label="Pen"
           >
             <Icon name="tool.pen" />
           </TooltipTrigger>
@@ -340,6 +344,7 @@ export function Toolbar() {
             variant={selectedTool() === ToolType.TEXT ? 'default' : 'ghost'}
             onClick={() => handleToolChange(ToolType.TEXT)}
             class={selectedTool() === ToolType.TEXT ? 'text-foreground' : 'text-muted-foreground'}
+            aria-label="Text"
           >
             <Icon name="tool.text" />
           </TooltipTrigger>
@@ -352,6 +357,7 @@ export function Toolbar() {
             class={promptInputOpen() ? 'text-foreground' : 'text-muted-foreground'}
             variant={promptInputOpen() ? 'default' : 'ghost'}
             onClick={() => setPromptInputOpen(!promptInputOpen())}
+            aria-label="AI generate"
           >
             <Icon name="ai-generate" class="size-7" />
           </TooltipTrigger>
@@ -364,7 +370,21 @@ export function Toolbar() {
             size="icon-square"
             variant="ghost"
             class="text-muted-foreground"
+            aria-label="Zoom to fit"
+            onClick={() => zoomToFit(world)}
+          >
+            <Icon name="media-fit-type" />
+          </TooltipTrigger>
+          <TooltipContent shortcut="⌘1">Zoom to fit</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            as={Button}
+            size="icon-square"
+            variant="ghost"
+            class="text-muted-foreground"
             onClick={() => commands.setPaletteOpen(true)}
+            aria-label="Actions"
           >
             <Icon name="tool.actions-spotlight" />
           </TooltipTrigger>

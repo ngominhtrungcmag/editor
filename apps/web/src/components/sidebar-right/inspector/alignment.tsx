@@ -92,6 +92,7 @@ export function Alignment() {
               variant="ghost"
               class="text-foreground w-5.5 h-7"
               onClick={() => handleAction(item.id)}
+              aria-label={item.label}
             >
               <Icon name={item.icon} />
             </TooltipTrigger>

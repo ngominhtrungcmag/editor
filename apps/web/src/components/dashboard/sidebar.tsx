@@ -35,7 +35,7 @@ export function DashboardShell(props: {
         {props.sidebar}
       </aside>
       <Separator orientation="vertical" class="bg-border-strong" />
-      <section class="flex min-h-0 flex-1 flex-col bg-overlay-soft">
+      <section class="flex min-h-0 min-w-0 flex-1 flex-col bg-background dark:bg-overlay-soft">
         {props.children}
       </section>
     </div>
@@ -71,8 +71,7 @@ export function DashboardSidebarItem(props: DashboardSidebarItemProps) {
         </Show>
       </span>
       <span
-        class="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground"
-        classList={{ "text-foreground": props.active }}
+        class={cx("min-w-0 flex-1 truncate text-left text-xs", props.active ? "text-foreground" : "text-muted-foreground")}
       >
         {props.label}
       </span>
@@ -146,7 +145,7 @@ type DashboardSidebarConnectCardProps = {
 /** The nudge towards the agent setup, shown until an agent is connected. */
 export function DashboardSidebarConnectCard(props: DashboardSidebarConnectCardProps) {
   return (
-    <div class="flex w-full shrink-0 flex-col items-center gap-1 rounded-md bg-accent py-3">
+    <div class="flex w-full shrink-0 flex-col items-center gap-1 rounded-md bg-secondary py-3 not-dark:ring-1 not-dark:ring-inset not-dark:ring-border">
       <div class="flex w-full flex-col gap-3 px-3">
         <div class="flex w-full flex-col gap-1">
           <div class="flex w-full items-center pb-0.5">
@@ -156,7 +155,7 @@ export function DashboardSidebarConnectCard(props: DashboardSidebarConnectCardPr
             Edit your videos with coding agents like Claude Code, Codex, or Cursor.
           </p>
         </div>
-        <Button variant="secondary" class="w-full" onClick={props.onInstall}>
+        <Button variant="secondary" class="w-full not-dark:bg-background not-dark:hover:bg-secondary-hover" onClick={props.onInstall}>
           Install agent tools
         </Button>
       </div>

@@ -4,13 +4,13 @@
 
 import { Show, createMemo } from "solid-js";
 import { useWorld } from "@orbital/koota-solid";
-import { Name } from "@orbital/runtime";
 
 import { useSelection } from "@/engine/hooks";
 import { zoomToSelection } from "@/engine/camera";
 import { useProject } from "@/context/project";
 import { usePromptInput } from "@/context/prompt-input";
-import { currentModel, draft, draftKey, setActiveChat, setDraftText, setSidebarTab } from "@/agent-chat/store";
+import { askAgent, describeLayer, layerLabel } from "@/agent-chat/ask-agent";
+import { currentModel } from "@/agent-chat/store";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
@@ -26,18 +26,9 @@ export function ContextualSelectionBar() {
   const label = createMemo(() => {
     const selected = nodes();
     if (selected.length !== 1) return `${selected.length} layers selected`;
-    return selected[0]?.get(Name)?.value || "Selected layer";
+    return layerLabel(world, selected[0]!);
   });
   const agentReady = createMemo(() => currentModel() !== null);
-
-  const askAgent = () => {
-    const key = draftKey(project.id(), null);
-    const request = `Edit the selected ${label()} in the current project. Keep the existing composition and make the smallest targeted change.`;
-    const current = draft(key).text.trim();
-    setDraftText(key, current ? `${current}\n\n${request}` : request);
-    setActiveChat(project.id(), null);
-    setSidebarTab("chat");
-  };
 
   return (
     <Show when={nodes().length > 0 && !promptInputOpen()}>
@@ -47,7 +38,7 @@ export function ContextualSelectionBar() {
           <Icon name="scene-frame-small" class="mr-1 size-3" />
           Focus
         </Button>
-        <Button variant="secondary" size="small" disabled={!agentReady()} onClick={askAgent}>
+        <Button variant="secondary" size="small" disabled={!agentReady()} onClick={() => askAgent(project.id(), nodes().map((node) => describeLayer(world, node)))}>
           <Icon name="ai.edit-with-prompt" class="mr-1 size-3" />
           {agentReady() ? "Ask agent" : "Agent unavailable"}
         </Button>

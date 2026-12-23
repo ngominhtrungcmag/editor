@@ -4,6 +4,7 @@
 
 import { useSearchParams } from "@solidjs/router";
 import { Match, Show, Switch, createEffect, createMemo, createResource, createSignal, onMount } from "solid-js";
+import { useAuth } from "@/context/auth";
 import { byokOnly } from "@/lib/byok-mode";
 
 import { DashboardAccountView } from "@/components/dashboard/account-view";
@@ -58,6 +59,9 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "help",
 ];
 
+/** The settings views about the signed-in account. */
+const ACCOUNT_VIEWS: readonly DashboardView[] = ["account", "ai-credits", "billing"];
+
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
   if (raw === "agents") return "mcp";
@@ -74,7 +78,13 @@ export function DashboardPage(props: { localOnly?: boolean }) {
   // A cold link can open General, but access to the vault or MCP settings
   // requires deliberate navigation in this dashboard session.
   const [requestedView, setRequestedView] = createSignal<DashboardView>();
-  const view = () => parseView(params.dashboard);
+  const auth = useAuth();
+  const signedOut = () => !auth.isAuthenticated();
+  // Signed out there is no account, credit or plan to show: those links land on General.
+  const view = (): DashboardView => {
+    const parsed = parseView(params.dashboard);
+    return signedOut() && ACCOUNT_VIEWS.includes(parsed) ? "settings" : parsed;
+  };
   const setView = (next: DashboardView) => {
     setRequestedView(next);
     setParams({ dashboard: next, collection: undefined }, { replace: true });
@@ -113,7 +123,7 @@ export function DashboardPage(props: { localOnly?: boolean }) {
 
   const openProfile = () => {
     setSettingsNavOpen(true);
-    setView(props.localOnly ? "settings" : "account");
+    setView(signedOut() ? "settings" : "account");
   };
   const openAgentSetup = () => {
     setSettingsNavOpen(true);
@@ -164,19 +174,23 @@ export function DashboardPage(props: { localOnly?: boolean }) {
               <DashboardSidebarItem onClick={backToDashboard} icon="arrow-left" label="Back to dashboard" />
             </DashboardSidebarSection>
             <DashboardSidebarSection title="Settings">
-              <DashboardSidebarItem active={view() === "account"} onClick={() => setView("account")} icon="user" label="Account" />
+              <Show when={!signedOut()}>
+                <DashboardSidebarItem active={view() === "account"} onClick={() => setView("account")} icon="user" label="Account" />
+              </Show>
               <DashboardSidebarItem active={view() === "settings"} onClick={() => setView("settings")} icon="settings" label="General" />
               <DashboardSidebarItem active={view() === "mcp"} onClick={() => setView("mcp")} icon="ai-mcp-cli" label="MCP & CLI" />
-              <Show when={!byokOnly()}>
+              <Show when={!signedOut() && !byokOnly()}>
                 <DashboardSidebarItem active={view() === "ai-credits"} onClick={() => setView("ai-credits")} icon="ai-credits" label="AI credits" />
               </Show>
-              <DashboardSidebarItem active={view() === "billing"} onClick={() => setView("billing")} icon="billing" label="Billing" />
+              <Show when={!signedOut()}>
+                <DashboardSidebarItem active={view() === "billing"} onClick={() => setView("billing")} icon="billing" label="Billing" />
+              </Show>
               <DashboardSidebarItem active={view() === "help"} onClick={() => setView("help")} icon="help" label="Help" />
             </DashboardSidebarSection>
           </Show>
         </DashboardSidebarNav>
         <Show when={!settingsNavOpen()}>
-          <DashboardSidebarUser localOnly={props.localOnly} onClick={openProfile} />
+          <DashboardSidebarUser localOnly={signedOut()} onClick={openProfile} />
         </Show>
       </>
     }>

@@ -416,6 +416,7 @@ export function GradientFillPicker(props: GradientPickerProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={rotateGradient}
+                aria-label="Rotate 90°"
               >
                 <Icon name="rotate-90" />
               </TooltipTrigger>
@@ -428,6 +429,7 @@ export function GradientFillPicker(props: GradientPickerProps) {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={flipGradient}
+                aria-label="Flip"
               >
                 <Icon name="switch-flip" />
               </TooltipTrigger>
@@ -543,6 +545,7 @@ export function GradientFillPicker(props: GradientPickerProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={addStop}
+              aria-label="Add stop"
             >
               <Icon name="plus-add" />
             </TooltipTrigger>
@@ -579,6 +582,7 @@ export function GradientFillPicker(props: GradientPickerProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={() => setColorPickerStop(null)}
+              aria-label="Close"
             >
               <Icon name="close-remove" />
             </TooltipTrigger>
@@ -690,6 +694,7 @@ function GradientStopRow(props: GradientStopRowProps) {
 
         <div class="h-7 min-w-0 flex-1 rounded-l-md border border-border-input bg-input pl-1 flex items-center gap-1.5 border-transparent focus-within:border-ring">
           <button
+            aria-label="Edit color"
             class="size-5 min-w-5 overflow-hidden rounded-sm"
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
@@ -702,6 +707,7 @@ function GradientStopRow(props: GradientStopRowProps) {
           <input
             data-paint-editable="true"
             type="text"
+            aria-label="Hex color"
             value={colorDraft()}
             class="w-full min-w-0 truncate bg-transparent text-xxs outline-none"
             onInput={handleColorInput}

@@ -147,6 +147,7 @@ export function EffectsInspector(props: EffectsInspectorProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={toggleHidden}
+              aria-label={hidden() ? "Show effect" : "Hide effect"}
             >
               <Show when={!hidden()} fallback={<Icon name="eye-off" />}>
                 <Icon name="eye-on" />
@@ -161,6 +162,7 @@ export function EffectsInspector(props: EffectsInspectorProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={props.onClose}
+              aria-label="Close"
             >
               <Icon name="close-remove" />
             </TooltipTrigger>
@@ -315,6 +317,7 @@ function ObjectMaskRow(props: ObjectMaskRowProps) {
             event.stopPropagation();
             props.onRemove();
           }}
+          aria-label="Remove mask"
         >
           <Icon name="close-remove-small" />
         </TooltipTrigger>

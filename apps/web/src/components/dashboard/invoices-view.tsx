@@ -120,6 +120,7 @@ function DashboardInvoicesList(props: { invoices: InvoiceItem[] }) {
                     size="icon-square"
                     disabled={!invoice.url}
                     onClick={() => openInvoice(invoice.url)}
+                    aria-label="Open invoice"
                   >
                     <Icon name="external-link" />
                   </TooltipTrigger>

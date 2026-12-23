@@ -118,6 +118,7 @@ export function KeyframeLayer(props: LayerRowProps) {
             size="icon"
             disabled={previous() === undefined}
             onClick={() => goTo(previous())}
+            aria-label="Previous keyframe"
           >
             <Icon name="caret-left" />
           </TooltipTrigger>
@@ -135,6 +136,7 @@ export function KeyframeLayer(props: LayerRowProps) {
             size="icon"
             disabled={next() === undefined}
             onClick={() => goTo(next())}
+            aria-label="Next keyframe"
           >
             <Icon name="caret-right" />
           </TooltipTrigger>

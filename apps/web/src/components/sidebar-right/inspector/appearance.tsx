@@ -205,6 +205,7 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
             variant="ghost"
             class="text-muted-foreground"
             onClick={handleVisibilityChange}
+            aria-label={hidden() ? "Show" : "Hide"}
           >
             <Show when={!hidden()} fallback={<Icon name="eye-off" />}>
               <Icon name="eye-on" />
@@ -299,6 +300,7 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
           <ControlRow label="" contentClass="grid grid-cols-2 gap-2">
             <ControlledTextField
               icon={<Icon name="corner-radius-top-left" />}
+              fieldName="top left"
               value={round(mixedTL())}
               autoSelect
               step={1}
@@ -310,6 +312,7 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
             />
             <ControlledTextField
               icon={<Icon name="corner-radius-top-right" />}
+              fieldName="top right"
               value={round(mixedTR())}
               autoSelect
               step={1}
@@ -321,6 +324,7 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
             />
             <ControlledTextField
               icon={<Icon name="corner-radius-bottom-left" />}
+              fieldName="bottom left"
               value={round(mixedBL())}
               autoSelect
               step={1}
@@ -332,6 +336,7 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
             />
             <ControlledTextField
               icon={<Icon name="corner-radius-bottom-right" />}
+              fieldName="bottom right"
               value={round(mixedBR())}
               autoSelect
               step={1}

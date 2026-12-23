@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show, createEffect, createSignal, untrack, type JSX } from "solid-js";
+import { useControlName } from "@/components/ui/control-group";
 import { cx } from "@/lib/cva";
 
 export type SliderInputProps = {
@@ -30,6 +31,7 @@ const parseNumber = (input: string) => {
 const defaultFormat = (value: number) => String(Math.round(value));
 
 export function SliderInput(props: SliderInputProps) {
+  const controlName = useControlName();
   const min = () => props.min ?? 0;
   const max = () => props.max ?? 100;
   const step = () => {
@@ -202,7 +204,8 @@ export function SliderInput(props: SliderInputProps) {
   const handleInputBlur = (event: FocusEvent & { currentTarget: HTMLInputElement }) => {
     setIsEditing(false);
 
-    if (skipBlurCommit) {
+    // Left as it was, so passing through writes nothing.
+    if (skipBlurCommit || event.currentTarget.value === formatValue(currentValue())) {
       skipBlurCommit = false;
       setInternal(formatValue(currentValue()));
       setDisplayValue(currentValue());
@@ -273,6 +276,7 @@ export function SliderInput(props: SliderInputProps) {
             ref={inputEl}
             class="absolute inset-0 w-full h-full cursor-default bg-transparent text-xxs text-foreground focus:outline-none disabled:cursor-not-allowed border-none outline-none p-0"
             type="text"
+            aria-label={controlName()}
             value={internal()}
             onInput={(event) => setInternal(event.currentTarget.value)}
             onFocus={handleInputFocus}

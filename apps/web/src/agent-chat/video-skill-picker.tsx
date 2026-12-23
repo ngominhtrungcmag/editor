@@ -49,21 +49,20 @@ type VideoSkillPickerProps = {
   onPickFiles(): void
   /** The composer box: the panel opens above it, at its width. */
   anchor: () => HTMLElement | undefined
+  /** Height at the top of the window the panel must leave clear, as a CSS length. */
+  clearTop?: string
 }
 
 /** The optional video setup: a quiet button when off, a removable summary chip when on. */
 export function VideoSkillPicker(props: VideoSkillPickerProps) {
   const [open, setOpen] = createSignal(false)
-  // Turning setup off and on again returns to the type last used.
+  // The type a first choice of style, format, length or source turns on.
   let lastWorkflow: ActiveWorkflow = 'product-launch'
 
   const active = () => props.value.workflow !== 'none'
-  const update = (change: Partial<VideoSkillSelection>) => props.onChange({ ...props.value, ...change })
-
-  const handleOpen = (next: boolean) => {
-    if (next && !active()) update({ workflow: lastWorkflow })
-    setOpen(next)
-  }
+  // Opening the panel changes nothing; the first choice in it turns setup on.
+  const update = (change: Partial<VideoSkillSelection>) =>
+    props.onChange({ ...props.value, workflow: active() ? props.value.workflow : lastWorkflow, ...change })
   const turnOff = () => {
     if (props.value.workflow !== 'none') lastWorkflow = props.value.workflow
     setOpen(false)
@@ -71,7 +70,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
   }
 
   return (
-    <Popover open={open()} onOpenChange={handleOpen} anchorRef={props.anchor} placement="top" gutter={8}>
+    <Popover open={open()} onOpenChange={setOpen} anchorRef={props.anchor} placement="top" gutter={8}>
       <div class={cx('flex h-7 max-w-full min-w-0 self-start rounded-md', active() && 'bg-secondary')}>
         <PopoverTrigger
           as={Button}
@@ -99,7 +98,8 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
       <PopoverPortal>
         <PopoverContent
           aria-label="Video setup"
-          class="flex max-h-[var(--kb-popper-content-available-height)] w-(--kb-popper-anchor-width) flex-col rounded-xl border-border-input p-0 shadow-[0px_4px_12px_8px_rgba(0,0,0,0.12),0px_12px_16px_0px_rgba(0,0,0,0.16)]"
+          style={{ "max-height": `calc(var(--kb-popper-content-available-height) - ${props.clearTop ?? "0px"})` }}
+          class="flex w-(--kb-popper-anchor-width) flex-col rounded-xl border-border-input p-0 shadow-[0px_4px_12px_8px_rgba(0,0,0,0.12),0px_12px_16px_0px_rgba(0,0,0,0.16)]"
           // The editor's shortcuts must not read keys pressed here.
           onKeyDown={(event: KeyboardEvent) => event.key !== 'Escape' && event.key !== 'Tab' && event.stopPropagation()}
           onKeyUp={(event: KeyboardEvent) => event.stopPropagation()}
@@ -128,7 +128,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
               <div class="grid grid-cols-3 gap-1 @md:grid-cols-6">
                 <For each={VIDEO_STYLES}>
                   {(item) => (
-                    <Choice selected={props.value.style === item.id} onSelect={() => update({ style: item.id })} title={`${item.label}: ${item.description}`} class="flex flex-col gap-1 rounded-md p-1 text-left">
+                    <Choice selected={active() && props.value.style === item.id} onSelect={() => update({ style: item.id })} title={`${item.label}: ${item.description}`} class="flex flex-col gap-1 rounded-md p-1 text-left">
                       <VideoStyleThumb style={item.id} />
                       <span class="block w-full truncate px-0.5">{item.label}</span>
                     </Choice>
@@ -140,7 +140,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
               <div class="grid grid-cols-4 gap-1 rounded-lg bg-secondary p-1">
                 <For each={VIDEO_FORMATS}>
                   {(item) => (
-                    <Choice selected={props.value.format === item.id} onSelect={() => update({ format: item.id })} title={`${item.label}: ${item.description}`} class="flex h-6 items-center justify-center gap-1 rounded">
+                    <Choice selected={active() && props.value.format === item.id} onSelect={() => update({ format: item.id })} title={`${item.label}: ${item.description}`} class="flex h-6 items-center justify-center gap-1 rounded">
                       <Icon name={FORMAT_ICONS[item.id]} class="size-5" />
                       {item.id}
                     </Choice>
@@ -152,7 +152,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
               <div class="grid grid-cols-4 gap-1 rounded-lg bg-secondary p-1">
                 <For each={VIDEO_LENGTHS}>
                   {(item) => (
-                    <Choice selected={props.value.length === item.id} onSelect={() => update({ length: item.id })} class="flex h-6 items-center justify-center rounded">
+                    <Choice selected={active() && props.value.length === item.id} onSelect={() => update({ length: item.id })} class="flex h-6 items-center justify-center rounded">
                       {item.label}
                     </Choice>
                   )}
@@ -163,7 +163,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
               <div class="grid grid-cols-3 gap-1">
                 <For each={SOURCES}>
                   {(item) => (
-                    <Choice selected={props.value.source === item.id} onSelect={() => update({ source: item.id })} class="flex h-7 items-center justify-center gap-1 rounded-md px-1.5">
+                    <Choice selected={active() && props.value.source === item.id} onSelect={() => update({ source: item.id })} class="flex h-7 items-center justify-center gap-1 rounded-md px-1.5">
                       <Icon name={item.icon} class="size-5" />
                       <span class="min-w-0 truncate">{item.label}</span>
                     </Choice>
@@ -171,7 +171,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
                 </For>
               </div>
               <Switch>
-                <Match when={props.value.source === 'website'}>
+                <Match when={active() && props.value.source === 'website'}>
                   <input
                     type="url"
                     name="video-source-url"
@@ -182,7 +182,7 @@ export function VideoSkillPicker(props: VideoSkillPickerProps) {
                     class="h-7 w-full shrink-0 rounded-md border border-border-input bg-input px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
                   />
                 </Match>
-                <Match when={props.value.source === 'files'}>
+                <Match when={active() && props.value.source === 'files'}>
                   <Button variant="secondary" class="w-full" onClick={() => props.onPickFiles()}>
                     Choose files
                   </Button>

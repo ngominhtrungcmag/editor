@@ -88,14 +88,14 @@ export function Composer(props: ComposerProps) {
   return (
     <div
       ref={box}
-      class="relative mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-border bg-accent p-2 focus-within:border-border-input"
+      class="relative mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-foreground/15 bg-background p-2 focus-within:border-foreground/40 dark:border-border dark:bg-accent dark:focus-within:border-border-input"
       onDragOver={drop.onDragOver}
       onDragEnter={drop.onDragEnter}
       onDragLeave={drop.onDragLeave}
       onDrop={drop.onDrop}
       onPaste={paste}
     >
-      <VideoSkillPicker value={props.videoSkill} onChange={props.onVideoSkill} onPickFiles={pickFiles} anchor={() => box} />
+      <VideoSkillPicker value={props.videoSkill} onChange={props.onVideoSkill} onPickFiles={pickFiles} anchor={() => box} clearTop="5.5rem" />
 
       <Show when={props.attachments.length > 0}>
         {/* The remove buttons overhang the tiles' corners, and a scrolling

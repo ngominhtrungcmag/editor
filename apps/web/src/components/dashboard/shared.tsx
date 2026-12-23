@@ -181,6 +181,7 @@ export function DashboardFormModal(props: DashboardFormModalProps) {
                   variant="ghost"
                   class="text-muted-foreground"
                   onClick={props.onClose}
+                  aria-label="Close"
                 >
                   <Icon name="close-remove" class="text-foreground" />
                 </TooltipTrigger>

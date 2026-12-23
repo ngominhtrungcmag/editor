@@ -669,6 +669,7 @@ export function PromptInput(props: PromptInputProps) {
                   size="icon-square"
                   class="text-muted-foreground"
                   onClick={swapVideoFrameImages}
+                  aria-label="Swap frames"
                 >
                   <Icon name="switch-flip" />
                 </TooltipTrigger>
@@ -791,6 +792,7 @@ export function PromptInput(props: PromptInputProps) {
               size="icon-square"
               class="text-muted-foreground"
               onClick={() => setSettingsVisible(!settingsVisible())}
+              aria-label="Settings"
             >
               <Icon name="preferences-adjust" />
             </TooltipTrigger>
@@ -915,6 +917,7 @@ export function PromptInput(props: PromptInputProps) {
             size="icon-square"
             disabled={!hasPromptText() || !!byokRun() || (byokOnly() && providers.loading)}
             onClick={handleSubmit}
+            aria-label="Generate"
           >
             <Icon name="arrow-right" class="-rotate-90" />
           </TooltipTrigger>

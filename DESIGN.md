@@ -14,5 +14,5 @@ Skill evon:ui-ux đọc file này trước khi dựng. Sửa tay được; file 
 - Thiết lập video là lựa chọn thêm, nằm trên ô nhập, tắt được để gửi prompt thuần.
 
 ## Màn đã dựng
-- Chat và Trang chủ, Video setup: một chip trên ô nhập, bấm mở bảng thiết lập. Mặc định tắt.
+- Chat và Trang chủ, Video setup: một chip trên ô nhập, bấm mở bảng thiết lập. Mặc định tắt; mở bảng chưa bật, chọn một mục mới bật.
 - Chat và Trang chủ, Enhance prompt: nút icon cạnh nút thêm file. Kết quả thay bản nháp, có Undo, không tự gửi.

@@ -167,6 +167,7 @@ export function ObjectMaskInspector(props: ObjectMaskInspectorProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={toggleHidden}
+              aria-label={hidden() ? "Show mask" : "Hide mask"}
             >
               <Show when={!hidden()} fallback={<Icon name="eye-off" />}>
                 <Icon name="eye-on" />
@@ -181,6 +182,7 @@ export function ObjectMaskInspector(props: ObjectMaskInspectorProps) {
               variant="ghost"
               class="text-muted-foreground"
               onClick={props.onClose}
+              aria-label="Close"
             >
               <Icon name="close-remove" />
             </TooltipTrigger>

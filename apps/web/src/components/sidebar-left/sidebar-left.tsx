@@ -37,20 +37,27 @@ export function SidebarLeft() {
 }
 
 function LayoutToggles() {
-  const { toggleTimeline, toggleUI, toggleInspector, inspectorVisible } = useLayout();
+  const { toggleTimeline, toggleUI, toggleInspector, inspectorVisible, timelineMinimized } = useLayout();
 
   return (
     <div class="flex items-center gap-1 relative z-30" style="-webkit-app-region: no-drag;">
-      <Button variant="ghost" size="icon" class="text-muted-foreground" onClick={toggleTimeline}>
-        <Icon name="sidebar-timeline" />
-      </Button>
-      <Button variant="ghost" size="icon" class="text-muted-foreground" aria-label={inspectorVisible() ? 'Collapse inspector' : 'Expand inspector'} onClick={toggleInspector}>
-        <Icon name="sidebar" />
-      </Button>
-      <Button variant="ghost" size="icon" class="text-muted-foreground" onClick={toggleUI}>
-        <Icon name="sidebar" />
-      </Button>
+      <LayoutToggle icon="sidebar-timeline" label={timelineMinimized() ? "Expand timeline" : "Collapse timeline"} shortcut={isWindowsDesktop() ? "Ctrl+J" : "⌘J"} onClick={toggleTimeline} />
+      <LayoutToggle icon="sidebar-right" label={inspectorVisible() ? "Collapse inspector" : "Expand inspector"} onClick={toggleInspector} />
+      <LayoutToggle icon="eye-off" label="Hide all panels" shortcut={TOGGLE_UI_SHORTCUT} onClick={toggleUI} />
     </div>
+  )
+}
+
+const TOGGLE_UI_SHORTCUT = isWindowsDesktop() ? "Ctrl+\\" : "⌘\\";
+
+function LayoutToggle(props: { icon: string; label: string; shortcut?: string; onClick(): void }) {
+  return (
+    <Tooltip openDelay={600} placement="bottom">
+      <TooltipTrigger as={Button} variant="ghost" size="icon" class="text-muted-foreground" aria-label={props.label} onClick={() => props.onClick()}>
+        <Icon name={props.icon} />
+      </TooltipTrigger>
+      <TooltipContent shortcut={props.shortcut}>{props.label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -104,7 +111,7 @@ type ProjectNameInputProps = {
   class?: string;
 }
 
-/** The project name, renamed in place: Enter commits, Escape or blur reverts. */
+/** The project name, renamed in place: Enter or blur commits, Escape reverts. */
 function ProjectNameInput(props: ProjectNameInputProps) {
   const project = useProject();
   const [projectNameDraft, setProjectNameDraft] = createSignal<string | null>(null);
@@ -118,30 +125,27 @@ function ProjectNameInput(props: ProjectNameInputProps) {
     event.currentTarget.select();
   };
 
-  const handleBlurNameInput = () => {
+  const handleBlurNameInput = async () => {
+    const trimmedName = projectNameDraft()?.trim() ?? "";
+
+    if (trimmedName.length > 0 && trimmedName !== project.name()) {
+      try {
+        await project.rename(trimmedName);
+      } catch (e) {
+        toast.error("Failed to rename project", { description: (e as Error).message });
+      }
+    }
+
     setProjectNameDraft(null);
   };
 
-  const handleKeyDownNameInput = async (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
-    if (event.key === "Enter") {
-      const input = event.currentTarget;
-      const trimmedName = projectNameDraft()?.trim() ?? "";
-
-      if (trimmedName.length > 0 && trimmedName !== project.name()) {
-        try {
-          await project.rename(trimmedName);
-        } catch (e) {
-          toast.error("Failed to rename project", { description: (e as Error).message });
-        }
-      }
-
-      setProjectNameDraft(null);
-      input.blur();
-    }
+  const handleKeyDownNameInput = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
+    if (event.key === "Enter") event.currentTarget.blur();
 
     if (event.key === "Escape") {
-      event.currentTarget.blur();
+      // Cleared first: the blur saves whatever draft is left.
       setProjectNameDraft(null);
+      event.currentTarget.blur();
     }
   };
 
@@ -154,6 +158,7 @@ function ProjectNameInput(props: ProjectNameInputProps) {
       onBlur={handleBlurNameInput}
       onKeyDown={handleKeyDownNameInput}
       placeholder="Project name"
+      aria-label="Project name"
       class={cx("w-full bg-transparent focus-ring px-1 h-5 ml-1 rounded text-xs text-muted-foreground font-450 outline-none", props.class)}
     />
   )
@@ -220,9 +225,9 @@ export function FloatingProjectHeader() {
     <div data-traffic-lights={belowTrafficLights()} class="h-10 rounded-lg border border-border shrink-0 flex items-center px-2 gap-1 fixed top-4 data-[traffic-lights=true]:top-10 left-4 z-30 bg-background shadow-lg">
       <ProjectMenu />
       <span class="text-xs text-muted-foreground font-450">Orbital Studio</span>
-      <Button variant="ghost" size="icon" class="text-muted-foreground ml-2" onClick={toggleUI}>
-        <Icon name="sidebar" />
-      </Button>
+      <div class="ml-2 flex">
+        <LayoutToggle icon="eye-on" label="Show all panels" shortcut={TOGGLE_UI_SHORTCUT} onClick={toggleUI} />
+      </div>
     </div>
   )
 }

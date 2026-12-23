@@ -67,6 +67,7 @@ export function PivotRow(props: PivotRowProps) {
       >
         <ControlledTextField
           icon={<Icon name="prop-x-position" />}
+          fieldName="X"
           value={pivotX()}
           onNumber={updatePivotX}
           step={1}
@@ -75,6 +76,7 @@ export function PivotRow(props: PivotRowProps) {
         />
         <ControlledTextField
           icon={<Icon name="prop-y-position" />}
+          fieldName="Y"
           value={pivotY()}
           onNumber={updatePivotY}
           step={1}

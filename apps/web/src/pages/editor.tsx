@@ -39,7 +39,8 @@ import type { Mount } from '@orbital/reconciler';
 import type { EditWriter } from '@/projects/edits';
 
 const MIN_CANVAS_HEIGHT = 200;
-const MIN_CANVAS_WIDTH = 240;
+// Room for the floating toolbar between the side columns.
+const MIN_CANVAS_WIDTH = 360;
 
 type ColumnResizeSide = 'left' | 'right';
 

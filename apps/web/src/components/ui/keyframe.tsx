@@ -45,6 +45,7 @@ export function Keyframe(props: KeyframeProps) {
     <KeyframeToggle
       target={props.target}
       state={state()}
+      property={props.property}
       onToggle={() => toggleKeyframe(world, editor, props.target, props.property)}
       disabled={props.disabled}
       class={props.class}
@@ -78,6 +79,7 @@ export function PaintKeyframe(props: PaintKeyframeProps) {
     <KeyframeToggle
       target={props.paint}
       state={state()}
+      property="paint"
       onToggle={() => togglePaintKeyframe(world, editor, props.paint)}
       disabled={props.disabled}
       class={props.class}
@@ -88,6 +90,8 @@ export function PaintKeyframe(props: PaintKeyframeProps) {
 type KeyframeToggleProps = {
   target: Entity;
   state: KeyframeState;
+  /** What it keys, for its accessible name. */
+  property: string;
   onToggle(): void;
   disabled?: boolean;
   class?: string;
@@ -105,6 +109,7 @@ function KeyframeToggle(props: KeyframeToggleProps) {
           class={cx("flex items-center size-6 justify-center transition-colors group disabled:cursor-not-allowed disabled:opacity-50", props.class)}
           onClick={props.onToggle}
           disabled={props.disabled}
+          aria-label={`${props.state.isActive ? "Remove" : "Add"} ${props.property} keyframe`}
         >
           <div
             class={cx(

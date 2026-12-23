@@ -132,16 +132,16 @@
   --secondary: hsla(0, 0%, 95%, 1);
   --secondary-foreground: hsla(207, 100%, 90%, 1);
   --secondary-hover: hsla(0, 0%, 88%, 1);
-  --secondary-pressing: hsla(0, 0%, 40%, 1);
+  --secondary-pressing: hsla(0, 0%, 82%, 1);
   --tertiary: hsla(207, 100%, 50%, 1);
   --tertiary-foreground: hsla(207, 100%, 90%, 1);
   --tertiary-hover: hsla(207, 80%, 40%, 1);
   --tertiary-pressing: hsla(207, 80%, 35%, 1);
   --muted: hsla(0, 0%, 91%, 1);
-  --muted-foreground: hsla(0, 0%, 45%, 1);
+  --muted-foreground: hsla(0, 0%, 38%, 1);
   --disabled-foreground: hsla(0, 0%, 40%, 1);
-  --accent: hsla(0, 0%, 95%, 1);
-  --accent-foreground: hsla(0, 0%, 45%, 1);
+  --accent: hsla(0, 0%, 90%, 1);
+  --accent-foreground: hsla(0, 0%, 38%, 1);
   --destructive: hsla(0, 79%, 54%, 1);
   --destructive-foreground: hsla(0, 0%, 100%, 1);
   --destructive-hover: hsla(0, 60%, 40%, 1);
@@ -151,7 +151,7 @@
   --success-accent: hsla(162, 66%, 29%, 0.24);
   --success-accent-foreground: hsla(162, 84%, 89%, 1);
   --border: hsla(0, 0%, 91%, 1);
-  --border-strong: hsla(0, 0%, 100%, 0.06);
+  --border-strong: hsla(0, 0%, 0%, 0.1);
   --border-input: hsla(0, 0%, 88%, 1);
   --border-darker: hsla(0, 0%, 95%, 1);
   --input: hsla(0, 0%, 95%, 1);
@@ -264,9 +264,14 @@
     /* overscroll-behavior: none; */
   }
 
-  /* Focus rings only on text inputs; everything else stays quiet. */
   :focus-visible:not(input, textarea, [contenteditable]) {
     outline: none;
+  }
+
+  /* One ring for every button and link reached by keyboard. */
+  :is(button, a[href], summary):focus-visible:not([contenteditable]) {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
 
   *::-webkit-scrollbar {

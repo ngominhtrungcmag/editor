@@ -203,7 +203,7 @@ export function TimeSettings(props: TimeSettingsProps) {
                   <DropdownMenuTrigger<typeof Button>
                     {...triggerProps}
                     as={(buttonProps) => (
-                      <Button size="icon" variant="ghost" class="text-muted-foreground" {...buttonProps}>
+                      <Button size="icon" variant="ghost" class="text-muted-foreground" {...buttonProps} aria-label="Add option">
                         <Icon name="plus-add" />
                       </Button>
                     )}

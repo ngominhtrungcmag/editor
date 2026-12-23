@@ -64,6 +64,8 @@ function isEditable(target: EventTarget | null): boolean {
 		|| (target instanceof HTMLElement && target.isContentEditable);
 }
 
+const KEYBOARD_CONTROLS = 'button, a[href], summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="combobox"], [role="slider"]';
+
 function toTimelineTimebase(fps: number): TimelineTimebase {
 	if (!Number.isFinite(fps) || fps <= 0) return { fpsNum: 30, fpsDen: 1 };
 	if (Number.isInteger(fps)) return { fpsNum: fps, fpsDen: 1 };
@@ -133,6 +135,8 @@ class Engine {
 	private static readonly IDLE_TICK_MS = 100;
 	private awake = true;
 	private pointerHeld = false;
+	/** Whether focus was last moved with Tab, and not by a click since. */
+	private tabbed = false;
 	private activeUntil = -Infinity;
 	private lastTickAt = -Infinity;
 
@@ -241,6 +245,7 @@ class Engine {
 	private readonly onKeyDown = (event: KeyboardEvent) => {
 		if (isNativeWindowShortcut(event)) return;
 		if (isEditable(event.target)) return;
+		if (this.isFocusKey(event)) return;
 
 		const keys = this.world.get(Keys)!;
 		const key = event.key.toLowerCase();
@@ -300,9 +305,26 @@ class Engine {
 		else this.start();
 	};
 
+	/**
+	 * Tab moves focus, and Enter and Space press the control it moved to. A
+	 * control a click left focused does not count: there, Space still plays.
+	 * `:focus-visible` cannot tell the two apart, any key press turns it on.
+	 */
+	private isFocusKey(event: KeyboardEvent): boolean {
+		if (event.metaKey || event.ctrlKey || event.altKey) return false;
+		if (event.key === 'Tab') return this.tabbed = true;
+		return this.tabbed
+			&& (event.key === 'Enter' || event.key === ' ')
+			&& event.target instanceof HTMLElement
+			&& event.target.matches(KEYBOARD_CONTROLS);
+	}
+
 	private readonly onActivity = (event: Event) => {
 		this.awake = true;
-		if (event.type === 'pointerdown') this.pointerHeld = true;
+		if (event.type === 'pointerdown') {
+			this.pointerHeld = true;
+			this.tabbed = false;
+		}
 		// Moves carry the buttons too, so a release outside the window is not missed.
 		else if (event.type === 'pointerup' || event.type === 'pointercancel') this.pointerHeld = false;
 		else if (event.type === 'pointermove') this.pointerHeld = (event as PointerEvent).buttons > 0;

@@ -62,6 +62,7 @@ export function BackgroundSettings() {
                 variant="ghost"
                 class="text-muted-foreground"
                 onClick={() => setIsPickerOpen(false)}
+                aria-label="Close"
               >
                 <Icon name="close-remove" />
               </TooltipTrigger>

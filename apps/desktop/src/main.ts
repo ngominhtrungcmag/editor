@@ -76,7 +76,10 @@ const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
 const WINDOW_IDLE_MS = 10 * 60 * 1000;
 const MACOS_CORNER_RADIUS = 18;
-const MACOS_BACKDROP = { blur: 80, red: 0.07, green: 0.07, blue: 0.07, alpha: 0.9 };
+// The tint is `--sidebar` in each theme: the page is transparent over it.
+const MACOS_BACKDROP_BLUR = 80;
+const MACOS_BACKDROP_ALPHA = 0.9;
+const MACOS_BACKDROP_GREY = { dark: 0.07, light: 0.97 };
 // Window Controls Overlay on Windows: as tall as the renderer's `h-10` drag
 // strip, coloured like the sidebar it sits on (`--sidebar`), with symbols in
 // `--muted-foreground` like the other title bar icons. The dark value is that
@@ -84,7 +87,7 @@ const MACOS_BACKDROP = { blur: 80, red: 0.07, green: 0.07, blue: 0.07, alpha: 0.
 const WINDOWS_OVERLAY_HEIGHT = 40;
 const WINDOWS_OVERLAY_COLORS = {
   dark: { color: "#121212", symbolColor: "#a1a1a1" },
-  light: { color: "#f7f7f7", symbolColor: "#737373" },
+  light: { color: "#f7f7f7", symbolColor: "#616161" },
 };
 
 // A Squirrel.Windows install/update/uninstall launch: housekeeping only, the
@@ -122,14 +125,18 @@ function applyCornerRadius(radius: number) {
   setNativeCornerRadius(mainWindow.getNativeWindowHandle(), radius);
 }
 
+let colorMode: "dark" | "light" = "dark";
+
 function applyBackdrop() {
   if (!setNativeBackdrop || !mainWindow || mainWindow.isDestroyed()) return;
-  const { blur, red, green, blue, alpha } = MACOS_BACKDROP;
-  setNativeBackdrop(mainWindow.getNativeWindowHandle(), blur, red, green, blue, alpha);
+  const grey = MACOS_BACKDROP_GREY[colorMode];
+  setNativeBackdrop(mainWindow.getNativeWindowHandle(), MACOS_BACKDROP_BLUR, grey, grey, grey, MACOS_BACKDROP_ALPHA);
 }
 
 function setColorMode(mode: "dark" | "light") {
-  if (process.platform === "darwin" || !mainWindow || mainWindow.isDestroyed()) return;
+  colorMode = mode;
+  if (process.platform === "darwin") return applyBackdrop();
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.setTitleBarOverlay({ ...WINDOWS_OVERLAY_COLORS[mode], height: WINDOWS_OVERLAY_HEIGHT });
 }
 
@@ -328,6 +335,10 @@ function createWindow(): BrowserWindow {
     show: false,
     width: 1200,
     height: 800,
+    // The editor's toolbar (352) fits between the chat (340) and the inspector (264),
+    // and the chat keeps room for its panels above the timeline.
+    minWidth: 980,
+    minHeight: 700,
     webPreferences: {
       preload: join(app.getAppPath(), "dist", "preload.js"),
       // Hidden windows are kept briefly for agent calls, but should not keep
