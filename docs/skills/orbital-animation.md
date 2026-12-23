@@ -22,8 +22,9 @@ Read [editor.md](editor.md) first; this page adds what animation needs.
 | The brief | Build it with | Start from |
 | --- | --- | --- |
 | Cartoon, character, illustrated world | Canvas 2D in one `<surface>` | [12-cartoon.tsx](../examples/12-cartoon.tsx) |
-| Kinetic type, chart, counter, line drawing itself | `<text>`, `<rect>`, `<path>` with `<keyframeTrack>` | [13-motion-graphics.tsx](../examples/13-motion-graphics.tsx) |
-| Logo sting, shape morph, route on a map | `<path>`: a `d` track morphs, a `trimEnd` track draws on | [path.md](../reference/jsx/path.md#animating-the-outline) |
+| One short title, counter, bar chart or logo lockup | A ready block: `orbital registry add <id> --dir <projectDir>` | [blocks](../blocks/README.md) |
+| Several of these in one film, or a line drawing itself | `<text>`, `<rect>`, `<path>` with `<keyframeTrack>` | [13-motion-graphics.tsx](../examples/13-motion-graphics.tsx) |
+| Logo that draws or morphs, route on a map | `<path>`: a `d` track morphs, a `trimEnd` track draws on | [path.md](../reference/jsx/path.md#animating-the-outline) |
 | Interface, card or layout in motion | `<html>` and a paused anime.js timeline | [05-anime-timeline.tsx](../examples/05-anime-timeline.tsx) |
 | 3D object, low-poly or voxel world | Three.js in a `<surface>` | [06-three.tsx](../examples/06-three.tsx) |
 | Glow, distortion, treatment over a picture | `<shaderPaint>` | [08-shader-paint.tsx](../examples/08-shader-paint.tsx) |
@@ -58,7 +59,7 @@ In `12-cartoon.tsx` keep "Tools" and "Looks", and replace "Character", "World" a
 
 Built-in looks: `cut-paper`, `sketchbook`, `rubber-hose` (a 1930s print) and `pixel`. Describe a look by its craft, not by a studio, channel or game the user does not own.
 
-For motion graphics, choose curves from [easings.md](../guides/motion/easings.md), stagger siblings by 3 to 7 frames, and let exits overlap the next entrance.
+For motion graphics, take durations, staggers, holds and transitions from [motion-graphics.md](../guides/motion/motion-graphics.md) and curves from [easings.md](../guides/motion/easings.md).
 
 ### 5. Sound
 
@@ -96,6 +97,8 @@ The project folder holds `index.tsx` and `storyboard.md`. Report the beats, the 
 
 - Capture every beat, and for each fast move the wind-up, the middle and the landing.
 - The character has the same shape, colors and proportions in every frame.
+- For a cut, capture the frame before it, the cut and the frame after. A scene ends before its `end`, so ask for the last frame, not the end time.
+- For 9:16, read every title, number and label at phone size without zooming.
 - Nothing important is cropped, hidden behind something else, or lost against its background.
 - Neighbouring frames of a walk show the planted foot in the same place on the ground.
 - Two captures of the same time are identical. If not, something in the drawing is random or keeps state.

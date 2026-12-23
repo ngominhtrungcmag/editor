@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@diffusionstudio/jsx",
+    "baseUrl": ".",
+    "ignoreDeprecations": "5.0",
+    "paths": {
+      "@diffusionstudio/jsx": ["../../packages/jsx/src/index.ts"],
+      "@diffusionstudio/jsx/jsx-runtime": ["../../packages/jsx/src/jsx-runtime.ts"]
+    },
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "include": ["*.tsx", "*.ts"]
+}

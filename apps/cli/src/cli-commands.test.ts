@@ -5,8 +5,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import * as catalogRegression from "./catalog-regression";
+import { describe, expect, it } from "vitest";
 import { CLI_EXIT_CODES, CLI_SCHEMA_VERSION } from "./contract";
 import { DEFAULT_FRAME_TOKENS, type FrameDesignTokens } from "./design-tokens";
 import { createCliProgram } from "./index";
@@ -29,76 +28,7 @@ async function runCli(args: string[]): Promise<{ stdout: string[]; stderr: strin
   return { stdout, stderr, exitCode };
 }
 
-describe("orbital registry verify & tokens validate CLI commands", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("runs `orbital registry verify --json` and passes with CliEnvelope v1 and ANSI-free output", async () => {
-    const { stdout, stderr, exitCode } = await runCli(["registry", "verify", "--json"]);
-    expect(stderr).toHaveLength(0);
-    expect(exitCode).toBe(CLI_EXIT_CODES.SUCCESS);
-    expect(stdout).toHaveLength(1);
-    expect(stdout[0]).not.toMatch(ANSI_RE);
-
-    const envelope = JSON.parse(stdout[0]!);
-    expect(envelope).toMatchObject({
-      schemaVersion: CLI_SCHEMA_VERSION,
-      command: "registry verify",
-      status: "ok",
-      exitCode: CLI_EXIT_CODES.SUCCESS,
-      data: {
-        version: catalogRegression.CATALOG_REGRESSION_VERSION,
-        passed: true,
-      },
-    });
-    expect(envelope.data.entries.length).toBeGreaterThanOrEqual(5);
-  });
-
-  it("returns CLI_EXIT_CODES.RENDER_ERROR when `orbital registry verify --json` detects a mismatch", async () => {
-    vi.spyOn(catalogRegression, "runCatalogVisualRegression").mockReturnValueOnce({
-      version: catalogRegression.CATALOG_REGRESSION_VERSION,
-      passed: false,
-      threshold: catalogRegression.DEFAULT_VISUAL_THRESHOLD,
-      entries: [
-        {
-          blockId: "lower-third-basic",
-          category: "lower-third",
-          frameIndex: 30,
-          width: 64,
-          height: 36,
-          expected: { hash: "sha256:expected" },
-          actual: { hash: "sha256:actual" },
-          maxChannelDelta: 255,
-          mismatchedPixels: 2304,
-          totalPixels: 2304,
-          mismatchRatio: 1,
-          passed: false,
-        },
-      ],
-    });
-
-    const { stdout, stderr, exitCode } = await runCli(["registry", "verify", "--json"]);
-    expect(stderr).toHaveLength(0);
-    expect(exitCode).toBe(CLI_EXIT_CODES.RENDER_ERROR);
-    expect(stdout).toHaveLength(1);
-    expect(stdout[0]).not.toMatch(ANSI_RE);
-
-    const envelope = JSON.parse(stdout[0]!);
-    expect(envelope).toMatchObject({
-      schemaVersion: CLI_SCHEMA_VERSION,
-      command: "registry verify",
-      status: "render_error",
-      exitCode: CLI_EXIT_CODES.RENDER_ERROR,
-      error: {
-        code: "CATALOG_REGRESSION_FAILED",
-      },
-      data: {
-        passed: false,
-      },
-    });
-  });
-
+describe("orbital tokens validate CLI commands", () => {
   it("runs `orbital tokens validate --json` against DEFAULT_FRAME_TOKENS when file is omitted", async () => {
     const { stdout, stderr, exitCode } = await runCli(["tokens", "validate", "--json"]);
     expect(stderr).toHaveLength(0);

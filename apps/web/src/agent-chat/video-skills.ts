@@ -89,6 +89,13 @@ function sourceLine({ source, sourceUrl }: VideoSkillSelection): string {
   return sourceUrl.trim() ? `website ${sourceUrl.trim()}` : 'a website; ask the user for its URL'
 }
 
+function workflowGuide(selection: VideoSkillSelection): string | undefined {
+  if (selection.workflow === 'motion-graphics') {
+    return 'Read docs/skills/orbital-animation.md in the Orbital docs before you build.'
+  }
+  return undefined
+}
+
 /** The chip's one-line summary of an active setup. */
 export function videoSkillSummary(selection: VideoSkillSelection): string {
   const label = (items: Array<{ id: string; label: string }>, id: string) => items.find((item) => item.id === id)?.label ?? id
@@ -105,6 +112,7 @@ export function videoSkillPrompt(selection: VideoSkillSelection): string {
   const workflow = VIDEO_WORKFLOWS.find((item) => item.id === selection.workflow)
   const style = VIDEO_STYLES.find((item) => item.id === selection.style)
   const format = VIDEO_FORMATS.find((item) => item.id === selection.format)
+  const guide = workflowGuide(selection)
   return [
     '[Orbital video skill]',
     `Workflow: ${workflow?.label ?? selection.workflow}`,
@@ -113,6 +121,7 @@ export function videoSkillPrompt(selection: VideoSkillSelection): string {
     `Length: ${selection.length === 'auto' ? 'choose what fits the content' : selection.length}`,
     `Source: ${sourceLine(selection)}`,
     'Use the selected workflow and style as constraints. Keep the project source-editable, run check and capture before claiming completion, and report visual evidence.',
+    ...(guide ? [guide] : []),
     VIDEO_DIRECTION_POLICY,
     VIDEO_CONTINUATION_POLICY,
     '',

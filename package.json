@@ -23,7 +23,8 @@
     "postinstall": "patch-package",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "check": "npm run check --workspaces --if-present",
+    "check": "npm run check --workspaces --if-present && npm run check:blocks",
+    "check:blocks": "tsc -p docs/blocks --noEmit",
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {

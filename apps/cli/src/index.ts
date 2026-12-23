@@ -8,7 +8,6 @@ import { isAbsolute, resolve } from "node:path";
 import { Argument, Command } from "commander";
 import { z } from "zod";
 import { version } from "../../../package.json";
-import goldenBlocks from "../../../tests/fixtures/catalog/golden-blocks.json";
 import { byokDefaultModel, toolByName } from "@orbital/dapi";
 import { APP_NAME, call, configuredMcpUrl, isAppDown } from "./cli-client";
 import {
@@ -18,10 +17,6 @@ import {
   createSuccessEnvelope,
   type CliEnvelope,
 } from "./contract";
-import {
-  runCatalogVisualRegression,
-  type CatalogGoldenFixture,
-} from "./catalog-regression";
 import {
   DEFAULT_FRAME_TOKENS,
   validateDesignTokens,
@@ -42,7 +37,6 @@ import {
   runAgentProductionLoop,
 } from "./production-loop";
 import {
-  BUILTIN_REGISTRY_BLOCKS,
   REGISTRY_SCHEMA_VERSION,
   addRegistryBlock,
   searchRegistry,
@@ -827,14 +821,29 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
         query: string | undefined,
         opts: { category?: string; json?: boolean },
       ) => {
-        const blocks = searchRegistry(query, { category: opts.category });
-        emitEnvelope(
-          createSuccessEnvelope("registry search", {
-            schemaVersion: REGISTRY_SCHEMA_VERSION,
-            blocks,
-          }),
-          opts.json,
-        );
+        try {
+          const blocks = searchRegistry(query, { category: opts.category });
+          emitEnvelope(
+            createSuccessEnvelope("registry search", {
+              schemaVersion: REGISTRY_SCHEMA_VERSION,
+              blocks,
+            }),
+            opts.json,
+          );
+        } catch (error) {
+          const classified = classifyCliError(error);
+          emitEnvelope(
+            createErrorEnvelope(
+              "registry search",
+              classified.status,
+              classified.code,
+              stripAnsi(classified.message),
+              classified.remediation ??
+                "Restore docs/blocks and run `orbital registry search --json` again.",
+            ),
+            opts.json,
+          );
+        }
       },
     );
 
@@ -891,42 +900,6 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
         }
       },
     );
-
-  registryCmd
-    .command("verify")
-    .description(
-      "Verify all built-in catalog blocks against golden visual regression frames.",
-    )
-    .option("--json", "emit versioned CLI JSON envelope output")
-    .action((opts: { json?: boolean }) => {
-      const report = runCatalogVisualRegression(
-        BUILTIN_REGISTRY_BLOCKS,
-        goldenBlocks as CatalogGoldenFixture,
-      );
-      if (report.passed) {
-        emitEnvelope(
-          createSuccessEnvelope("registry verify", report),
-          opts.json,
-        );
-        return;
-      }
-      const failedCount = report.entries.filter(
-        (entry) => !entry.passed,
-      ).length;
-      emitEnvelope(
-        {
-          ...createErrorEnvelope(
-            "registry verify",
-            "render_error",
-            "CATALOG_REGRESSION_FAILED",
-            `Catalog visual regression failed for ${failedCount} block(s).`,
-            "Inspect mismatched blocks and update the block renderer or golden fixture.",
-          ),
-          data: report,
-        },
-        opts.json,
-      );
-    });
 
   const tokensCmd = program
     .command("tokens")

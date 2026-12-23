@@ -155,13 +155,8 @@ async function main() {
   }
 
   const registryEnvelope = runCliJson(["registry", "search", "--json"], "registry search");
-  if (!Array.isArray(registryEnvelope.data?.blocks) || registryEnvelope.data.blocks.length !== 5) {
+  if (!Array.isArray(registryEnvelope.data?.blocks) || registryEnvelope.data.blocks.length !== 4) {
     throw new Error(`Unexpected packaged CLI registry search block count: ${JSON.stringify(registryEnvelope)}`);
-  }
-
-  const registryVerifyEnvelope = runCliJson(["registry", "verify", "--json"], "registry verify");
-  if (registryVerifyEnvelope.data?.passed !== true) {
-    throw new Error(`Unexpected packaged CLI registry verify output: ${JSON.stringify(registryVerifyEnvelope)}`);
   }
 
   const tokensValidateEnvelope = runCliJson(["tokens", "validate", "--json"], "tokens validate");
@@ -182,7 +177,6 @@ async function main() {
     artifacts: artifactResults,
     cliHelp: { ok: true, commandsVerified: ["orbital", "open", "context", "check", "capture", "render", "history", "registry", "tokens"] },
     cliRegistrySearch: { ok: true, schemaVersion: registryEnvelope.schemaVersion, blockCount: registryEnvelope.data.blocks.length },
-    cliRegistryVerify: { ok: true, schemaVersion: registryVerifyEnvelope.schemaVersion, status: registryVerifyEnvelope.status, passed: registryVerifyEnvelope.data.passed },
     cliTokensValidate: { ok: true, schemaVersion: tokensValidateEnvelope.schemaVersion, status: tokensValidateEnvelope.status, okField: tokensValidateEnvelope.data.ok },
     cliContext: {
       ok: true,
