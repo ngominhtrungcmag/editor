@@ -22,6 +22,8 @@ diffusion open ~/Projects/basics
 | [09-inspect-variables.tsx](09-inspect-variables.tsx) | `@inspect` variables: annotated top-level consts becoming sidebar controls, values written back into the source |
 | [10-typegpu.tsx](10-typegpu.tsx) | TypeGPU on a `<surface>`: shaders written in TypeScript (`'use gpu'`), compiled through the project's own [babel config](../reference/jsx/module.md#compile-time-plugins-babel-config) |
 | [11-redraw.tsx](11-redraw.tsx) | [Redraw](https://redraw.dev) on a `<surface>`: the docs' Hello World write-on stroke, a vendored-tarball package driven by composition time; the surface spans one animation cycle, `@inspect` variables tune it, and `useResolution` keeps it sharp at any export size |
+| [12-cartoon.tsx](12-cartoon.tsx) | a ten-second cartoon on a `<surface>`: a posed character, a walk cycle, a camera with parallax, and four looks (cut paper, sketchbook, 1930s print, pixel) switched by an `@inspect` variable |
+| [13-motion-graphics.tsx](13-motion-graphics.tsx) | motion graphics from native elements: kinetic title, bars from data, a line that draws itself with `trimEnd`, a counter from `useTicker` |
 
 Requirements: `01-basics.tsx`, `06-three.tsx`, and `08-shader-paint.tsx` fetch remote media.
 `10-typegpu.tsx` and `11-redraw.tsx` need packages installed in the project folder

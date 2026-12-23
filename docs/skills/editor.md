@@ -68,6 +68,10 @@ The authoring reference is served by the app for the installed version: read it 
 
 Read worked example(s) that match your context.
 
+## Animation
+
+- [Cartoons and motion graphics](orbital-animation.md)
+
 ## Video editing
 
 - [Long-form talking head](../guides/walkthroughs/talking-head.md)

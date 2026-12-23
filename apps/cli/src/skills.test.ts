@@ -15,6 +15,7 @@ const P0_SKILL_FILES = [
   "orbital-check.md",
   "orbital-capture.md",
   "orbital-render.md",
+  "orbital-animation.md",
 ] as const;
 
 const REQUIRED_HEADINGS = [
