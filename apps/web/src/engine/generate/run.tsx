@@ -246,7 +246,7 @@ export async function transform(
 		let result: Asset;
 		if (local) {
 			const run = async (signal?: AbortSignal) => {
-				const file = await library.file(input);
+				const file = await input.handle.getOriginal();
 				signal?.throwIfAborted();
 				return local(library, input, file, signal);
 			};
@@ -254,7 +254,7 @@ export async function transform(
 				? await trackLegacyOperation(() => cancelableAppleTool('Processing with Apple AI', run))
 				: await run();
 		} else {
-			const job = await runJob(request(await uploadAsset(library, input)), progress.update);
+			const job = await runJob(request(await uploadAsset(input)), progress.update);
 			if (job.status !== 'succeeded') throw new Error(jobFailure(job));
 
 			const [file] = job.assets;
@@ -311,11 +311,11 @@ export const upscaleLocally = (projectDir: string, scale: number): LocalTool => 
 /** Uploads made this session, by library asset id: an input is sent once. */
 const uploads = new Map<string, Promise<AssetRef>>();
 
-/** The ref a request names a library asset by, uploading its bytes when the API lacks them. */
-export function uploadAsset(library: AssetLibrary, asset: Asset): Promise<AssetRef> {
+/** The ref a request names a library asset by, uploading the user's file when the API lacks it. */
+export function uploadAsset(asset: Asset): Promise<AssetRef> {
 	let ref = uploads.get(asset.id);
 	if (!ref) {
-		ref = library.file(asset).then(uploadFile);
+		ref = asset.handle.getOriginal().then(uploadFile);
 		ref.catch(() => uploads.delete(asset.id));
 		uploads.set(asset.id, ref);
 	}

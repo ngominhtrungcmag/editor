@@ -426,7 +426,7 @@ export function PromptInput(props: PromptInputProps) {
     const lib = library();
     if (pick && refs.length && lib) {
       try {
-        input.images = await readByokImages(lib, refs.map((id) => lib.get(id)!));
+        input.images = await readByokImages(refs.map((id) => lib.get(id)!));
       } catch (error) {
         setByokRun(undefined);
         setByokStatus("");

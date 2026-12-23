@@ -301,7 +301,7 @@ describe("byokImport", () => {
     for (const [index, name] of names.entries()) {
       const asset = await reloaded.resolve(name);
       expect(asset).toMatchObject({ id: ids[index], source: `assets/${name}`, job: request.jobId });
-      expect(new Uint8Array(await (await reloaded.file(asset)).arrayBuffer())).toEqual(bytes);
+      expect(new Uint8Array(await (await asset!.handle.getOriginal()).arrayBuffer())).toEqual(bytes);
     }
     expect(reloaded.get(ordinaryAsset.id)?.path).toBe("ordinary.png");
     expect(reloaded.get(ordinaryAsset.id)?.job).toBeUndefined();

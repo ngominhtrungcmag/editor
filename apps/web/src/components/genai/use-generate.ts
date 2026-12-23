@@ -18,15 +18,15 @@ import { inputToConfig, byokProviderOf } from "./byok-models";
 import { ASPECT_RATIO_DIMENSIONS } from "./config";
 import { outputOf, toRequest } from "./requests";
 
-import type { Asset, AssetLibrary } from "@orbital/assets";
+import type { Asset } from "@orbital/assets";
 import type { GenerateRequest } from "@diffusionstudio/api-contract";
 import type { ByokImage, ByokInput } from "@orbital/dapi";
 import type { GenerationConfig } from "./types";
 
 /** The bytes of library images, as a BYOK request carries them (with the library path they came from). */
-export const readByokImages = (library: AssetLibrary, assets: Asset[]): Promise<ByokImage[]> =>
+export const readByokImages = (assets: Asset[]): Promise<ByokImage[]> =>
   Promise.all(assets.map(async (asset) => ({
-    bytes: new Uint8Array(await (await library.file(asset)).arrayBuffer()),
+    bytes: new Uint8Array(await (await asset.handle.getOriginal()).arrayBuffer()),
     mediaType: asset.mimeType,
     src: asset.path,
   })));
@@ -75,7 +75,7 @@ export function useGenerate() {
         toast("Can't rerun this", { description: "Its source image is no longer in this project's library." });
         return;
       }
-      next.images = await readByokImages(library, assets as Asset[]);
+      next.images = await readByokImages(assets as Asset[]);
     }
     const config = inputToConfig(input);
     const output: GenerationOutput = config

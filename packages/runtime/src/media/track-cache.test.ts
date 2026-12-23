@@ -17,7 +17,7 @@ function mediaAsset(id: string, file = new File([], 'clip.mp4')): VideoAsset {
 	return {
 		id, path: file.name, source: file.name, createdAt: '', mimeType: 'video/mp4',
 		type: 'VIDEO', duration: 1, width: 16, height: 16, frameRate: 1, bitRate: 0,
-		handle: { getFile: async () => file },
+		handle: { getFile: async () => file, getOriginal: async () => file },
 	};
 }
 
