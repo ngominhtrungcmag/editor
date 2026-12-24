@@ -133,6 +133,12 @@ class Engine {
 	 * tenth of a second late instead of never.
 	 */
 	private static readonly IDLE_TICK_MS = 100;
+	/**
+	 * Idle ticks reuse the last walk over the scene when nothing is known to have
+	 * changed, but never for longer than this: what goes unnoticed shows late.
+	 */
+	private static readonly IDLE_WALK_MS = 500;
+	private lastWalkAt = -Infinity;
 	private awake = true;
 	private pointerHeld = false;
 	/** Whether focus was last moved with Tab, and not by a click since. */
@@ -363,7 +369,9 @@ class Engine {
 			this.interactiveDirty = false;
 		}
 
-		this.runSystems();
+		const reuse = timestamp >= this.activeUntil && timestamp - this.lastWalkAt < Engine.IDLE_WALK_MS;
+		if (!reuse) this.lastWalkAt = timestamp;
+		this.runSystems(reuse);
 		this.setFrame((count) => count + 1);
 
 		const keys = this.world.get(Keys);
@@ -406,13 +414,13 @@ class Engine {
 		} as CanvasPointerEvent);
 	};
 
-	private runSystems(): void {
+	private runSystems(reuse = false): void {
 		inputSystem(this.world);
 		shortcutSystem(this.world);
 		assetSystem(this.world);
-		playbackSystem(this.world);
+		playbackSystem(this.world, { reuse });
 		motionSystem(this.world);
-		transformSystem(this.world);
+		transformSystem(this.world, { reuse });
 		const diagnostics = this.getFrameReadinessDiagnostics();
 		const readinessKey = `${diagnostics.state}:${diagnostics.pendingBarriers.length}:${diagnostics.failedBarriers.length}:${diagnostics.items.length}`;
 		if (readinessKey !== this.lastReadinessKey) {

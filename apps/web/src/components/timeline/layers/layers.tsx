@@ -133,6 +133,25 @@ export function Layers() {
     editor.clearSelection();
   };
 
+  // Tabbing to a row makes the browser scroll it into view behind the
+  // timeline's back; hand that over, so the canvas and the rows built follow.
+  const handleNativeScroll = (e: Event) => {
+    const viewport = e.currentTarget as HTMLElement;
+    const { scrollTop } = viewport;
+    if (scrollTop === 0) return;
+    viewport.scrollTop = 0;
+    timeline.scrollBy(scrollTop);
+  };
+
+  // The rows are translated, so the browser cannot scroll up to one above.
+  const handleFocusIn = (e: FocusEvent) => {
+    const target = e.target as HTMLElement;
+    if (!target.matches(':focus-visible')) return;
+    const viewport = e.currentTarget as HTMLElement;
+    const above = viewport.getBoundingClientRect().top - target.getBoundingClientRect().top;
+    if (above > 0) timeline.scrollBy(-above);
+  };
+
   const handleHeaderDoubleClick = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
     toggleTimeline();
@@ -274,7 +293,7 @@ export function Layers() {
             {clock()}
           </span>
         </CommandContextMenu>
-        <div data-timeline-layers-viewport class="relative h-full z-0 overflow-hidden">
+        <div data-timeline-layers-viewport class="relative h-full z-0 overflow-hidden" onScroll={handleNativeScroll} onFocusIn={handleFocusIn}>
           <div
             data-timeline-layers
             class="min-h-full group/layers flex flex-col pb-0.5"
