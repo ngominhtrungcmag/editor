@@ -31,18 +31,13 @@ export function revealWords(chars: string, ratio: number): string {
 const ARABIC_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
 const ARABIC_SCRAMBLE_CHARS = 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي٠١٢٣٤٥٦٧٨٩';
 
-export function splitGraphemes(str: string): string[] {
-	if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-		const seg = new Intl.Segmenter('ar', { granularity: 'grapheme' });
-		return Array.from(seg.segment(str), (s) => s.segment);
-	}
-	return Array.from(str);
-}
+// Made once: a reveal asks on every frame.
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function revealChars(chars: string, ratio: number): string {
 	if (ratio >= 1) return chars;
 	if (ratio <= 0) return '';
-	const clusters = splitGraphemes(chars);
+	const clusters = Array.from(graphemes.segment(chars), (s) => s.segment);
 	const visibleCount = Math.floor(ratio * clusters.length);
 	return clusters.slice(0, visibleCount).join('');
 }

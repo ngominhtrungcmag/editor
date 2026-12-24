@@ -17,6 +17,7 @@ import {
 } from '../traits';
 import { clamp } from '../math/common';
 import { colorToHex } from './color';
+import { hasRtl, isRtl, visualOrder } from './bidi';
 import { applyStrokeStyle, findWidestStroke } from './stroke';
 import { getSurfaceContext } from './surface';
 import { createAngularGradientPattern, createLinearGradient, createRadialGradientPattern } from '../systems/gradients';
@@ -42,6 +43,7 @@ export type TokenOptions = {
 	 * Defines the style of the token (TextRange sub-entities)
 	 */
 	ranges: Entity[];
+	rtl: boolean;
 }
 
 export type Line = {
@@ -73,6 +75,8 @@ export class Token {
 	public metrics: TextMetrics;
 	public ranges: Entity[];
 	public chars: string;
+	/** Whether the paragraph it belongs to reads right to left. */
+	public rtl: boolean;
 	public width: number;
 	public height: number;
 	public line = { offsetX: 0, offsetY: 0, baseline: 0, height: 0 };
@@ -84,6 +88,7 @@ export class Token {
 		this.width = options.metrics.width;
 		this.height = options.metrics.fontBoundingBoxAscent + options.metrics.fontBoundingBoxDescent;
 		this.chars = options.chars;
+		this.rtl = options.rtl;
 	}
 
 	public get x(): number {
@@ -131,9 +136,10 @@ export class Token {
 	}
 }
 
-const ARABIC_RTL_RE = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-export function isRtlLine(words: { chars: string }[]): boolean {
-	return words.some((w) => ARABIC_RTL_RE.test(w.chars));
+const ARABIC = /\p{Script=Arabic}/u;
+
+function getChars(world: World, entity: Entity): string {
+	return store(world, Computed).chars[entity.id()] ?? store(world, Chars).value[entity.id()] ?? '';
 }
 
 function applyFont(ctx: Ctx, world: World, entity: Entity, ranges: Entity[]) {
@@ -149,8 +155,8 @@ function applyFont(ctx: Ctx, world: World, entity: Entity, ranges: Entity[]) {
 
 	ctx.font = `${mappedStyle} ${weight.toLowerCase()} ${size}px "${family.replace(/"/g, '')}", Inter`;
 	ctx.textBaseline = mappedBaseline;
-	const rawChars = store(world, Computed).chars[entity.id()] ?? store(world, Chars).value[entity.id()] ?? '';
-	ctx.letterSpacing = ARABIC_RTL_RE.test(rawChars) ? '0px' : `${spacing}px`;
+	// Arabic letters join, and spacing would pull them apart.
+	ctx.letterSpacing = spacing && ARABIC.test(getChars(world, entity)) ? '0px' : `${spacing}px`;
 }
 
 function shapeTokens(world: World, entity: Entity): void {
@@ -223,17 +229,16 @@ function shapeTokens(world: World, entity: Entity): void {
 			line.baseline = maxAscent || lineHeights[l]! * 0.75; // Fallback if no words in line
 		}
 
-		if (isRtlLine(lines[l]!)) {
-			let rtlCursor = lineWidths[l]!;
-			for (const word of lines[l]!) {
-				rtlCursor -= word.width;
-				word.offset = rtlCursor;
-				word.setLine(line);
+		const words = lines[l]!;
+		if (words.some((word) => hasRtl(word.chars))) {
+			let x = 0;
+			for (const i of visualOrder(words.map((word) => word.chars), words[0]!.rtl)) {
+				words[i]!.offset = x;
+				x += words[i]!.width;
 			}
-		} else {
-			for (const word of lines[l]!) {
-				word.setLine(line);
-			}
+		}
+		for (const word of words) {
+			word.setLine(line);
 		}
 
 		line.offsetY += lineHeights[l]! * leading;
@@ -248,9 +253,19 @@ function tokenizeText(world: World, entity: Entity) {
 
 	const maxWidth = store(world, Size).width[entity.id()] ?? Number.POSITIVE_INFINITY;
 
+	const text = getChars(world, entity);
+	const bidi = hasRtl(text);
+	// Each paragraph reads in its own direction.
+	const paragraphs = bidi ? text.split('\n').map((p) => isRtl(p) ?? false) : [];
+	let paragraph = 0;
+	ctx.textAlign = 'left';
+
 	let offset = 0;
-	for (const { words, ranges } of createRenderSplits(world, entity)) {
+	for (const { words: splitWords, ranges } of createRenderSplits(world, entity)) {
 		applyFont(ctx, world, entity, ranges);
+
+		// The space after a word can land on either side of it once reordered.
+		const words = bidi ? splitWords.flatMap((word) => word.split(/( )/).filter(Boolean)) : splitWords;
 
 		for (const word of words) {
 			const splits = word.split('\n');
@@ -259,22 +274,25 @@ function tokenizeText(world: World, entity: Entity) {
 				const caseValue = getTextCase(world, entity, ranges);
 				const chars = transformText(splits[i]!, caseValue);
 
+				const rtl = paragraphs[paragraph] ?? false;
+				ctx.direction = rtl ? 'rtl' : 'ltr';
 				const metrics = ctx.measureText(chars);
 
 				// check if word is too wide for the current line but not the first word
-				if (offset + metrics.width > maxWidth && offset > 0) {
+				if (offset + metrics.width > maxWidth && offset > 0 && !(bidi && chars === ' ')) {
 					lines.push([]);
 					offset = 0;
 				}
 
 				// add word to current line
-				lines[lines.length - 1]!.push(new Token({ chars, ranges, metrics, offset }));
+				lines[lines.length - 1]!.push(new Token({ chars, ranges, metrics, offset, rtl }));
 				offset += metrics.width;
 
 				// add new line if not the last line
 				if (i < splits.length - 1) {
 					lines.push([]);
 					offset = 0;
+					paragraph++;
 				}
 			}
 		}
@@ -331,7 +349,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 	// Draw all text shadows
 	{
 		ctx.save();
-		ctx.textAlign = 'start';
+		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
 
 		// ctx.shadowBlur/OffsetX/OffsetY are in device-pixel space and are not
@@ -343,6 +361,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 
 		for (const word of words) {
 			applyFont(ctx, world, entity, word.ranges);
+			ctx.direction = word.rtl ? 'rtl' : 'ltr';
 
 			const shadows = getShadows(world, entity, word.ranges);
 
@@ -385,7 +404,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 	// Draw all text strokes
 	{
 		ctx.save();
-		ctx.textAlign = 'start';
+		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
 
 		const w = computed.width[eid]!;
@@ -396,6 +415,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 			if (!strokes.length) continue;
 
 			applyFont(ctx, world, entity, word.ranges);
+			ctx.direction = word.rtl ? 'rtl' : 'ltr';
 
 			// Draw strokes (if any)
 			for (const stroke of strokes) {
@@ -449,7 +469,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 	// Draw all text fills
 	{
 		ctx.save();
-		ctx.textAlign = 'start';
+		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
 
 		for (const word of words) {
@@ -460,6 +480,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 			if (!fills.length && intrinsicFill === null) continue;
 
 			applyFont(ctx, world, entity, word.ranges);
+			ctx.direction = word.rtl ? 'rtl' : 'ltr';
 
 			const w = computed.width[eid]!;
 			const h = computed.height[eid]!;
@@ -515,7 +536,7 @@ export function renderText(world: World, entity: Entity) {
  */
 function createRenderSplits(world: World, entity: Entity): RenderSplit[] {
 	const eid = entity.id();
-	const chars = store(world, Computed).chars[eid] ?? store(world, Chars).value[eid] ?? '';
+	const chars = getChars(world, entity);
 
 	const textRanges = store(world, Cache).textRanges[eid] ?? [];
 
