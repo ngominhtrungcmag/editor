@@ -31,7 +31,7 @@ beforeEach(async () => {
 	vi.resetModules();
 	vi.resetAllMocks();
 	vi.useFakeTimers();
-	vi.stubGlobal('window', Object.assign(new EventTarget(), { __LEGACY__: {}, localStorage }));
+	vi.stubGlobal('window', Object.assign(new EventTarget(), { __LEGACY__: {}, localStorage, matchMedia: () => new EventTarget() }));
 	({ loadLegacyProject, createEditWriter } = await import('./edits'));
 	({ saveProject } = await import('./host'));
 	writer = createEditWriter(dir, {} as World);

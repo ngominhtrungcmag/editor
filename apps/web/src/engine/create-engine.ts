@@ -42,6 +42,7 @@ import { clearClipFrames, clearClipPeaks, clearMedia, clearPeaks, timelineSystem
 import { clearObjectTrackOf, clearObjectTracks } from './object-mask';
 import { pasteInto, shortcutSystem } from './input/shortcuts';
 import { pastedMedia } from '@/lib/clipboard';
+import { watchPixelRatio } from './pixel-ratio';
 import { isNativeWindowShortcut } from '@/projects/pending';
 
 import type {
@@ -114,6 +115,7 @@ class Engine {
 	private rafId: number | null = null;
 	private lastTimestamp: number | null = null;
 	private resizeObserver = new ResizeObserver(this.resize.bind(this));
+	private stopWatchingPixelRatio = (): void => {};
 
 	private readonly audioContext: AudioContext;
 	private readonly ownsAudioContext: boolean;
@@ -540,6 +542,7 @@ class Engine {
 		}
 
 		this.resizeObserver.observe(canvas.parentElement!);
+		this.stopWatchingPixelRatio = watchPixelRatio(this.resize.bind(this));
 	}
 
 	public snapshot(): Promise<Blob | null> {
@@ -600,6 +603,7 @@ class Engine {
 			document.removeEventListener('visibilitychange', this.onVisibilityChange);
 		}
 		this.resizeObserver.disconnect();
+		this.stopWatchingPixelRatio();
 	}
 }
 
