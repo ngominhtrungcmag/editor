@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_PHASES, createAgentHandoff, nextAgentPhase, validateAgentManifest, type AgentProjectManifest } from './index'
+import {
+  AGENT_PHASES,
+  createAgentHandoff,
+  nextAgentPhase,
+  parseAgentManifestJson,
+  serializeAgentManifest,
+  validateAgentManifest,
+  type AgentProjectManifest,
+} from './index'
 
 const manifest: AgentProjectManifest = {
   schemaVersion: 1,
@@ -38,5 +46,36 @@ describe('agent runtime contract', () => {
     })
     expect(handoff).toMatchObject({ schemaVersion: 1, nextPhase: 'review', phase: 'capture' })
     expect(handoff.changedFiles).not.toBe(changedFiles)
+  })
+
+  it('round-trips the project manifest JSON used by CLI and MCP adapters', () => {
+    const parsed = parseAgentManifestJson(serializeAgentManifest(manifest))
+    expect(parsed.errors).toEqual([])
+    expect(parsed.manifest).toEqual(manifest)
+  })
+
+  it('reports malformed JSON and structural errors without throwing', () => {
+    expect(parseAgentManifestJson('{')).toMatchObject({ manifest: null, errors: [expect.stringContaining('Invalid agent manifest JSON')] })
+    const parsed = parseAgentManifestJson(JSON.stringify({ ...manifest, scenes: [{ id: 1 }] }))
+    expect(parsed.manifest).toBeNull()
+    expect(parsed.errors).toEqual(expect.arrayContaining([
+      'scenes[0].id must be a string.',
+      'scenes[0].title must be a string.',
+      'scenes[0].intent must be a string.',
+      'scenes[0].acceptance must be an array of strings.',
+    ]))
+  })
+
+  it('rejects semantically invalid manifests at the JSON boundary', () => {
+    const parsed = parseAgentManifestJson(JSON.stringify({
+      ...manifest,
+      projectId: ' ',
+      constraints: { ...manifest.constraints, localOnly: true, allowPaidGeneration: true },
+    }))
+    expect(parsed.manifest).toBeNull()
+    expect(parsed.errors).toEqual(expect.arrayContaining([
+      'projectId must not be empty.',
+      'localOnly projects cannot allow paid generation.',
+    ]))
   })
 })
