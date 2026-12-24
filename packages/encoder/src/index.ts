@@ -16,3 +16,4 @@ export * from './utils';
 
 export * from './parallel-plan';
 export { MAX_SUBFRAMES, motionBlurOf } from './motion-blur';
+export * from './capabilities';
