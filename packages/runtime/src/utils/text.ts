@@ -4,6 +4,7 @@
 
 // Text layout, measurement, and canvas rendering (was engine/utils/text.ts).
 
+import { bumpRevision } from '../world/revision';
 import { store } from '../world/store';
 import {
 	COMPOSITE_OPERATIONS, PaintType, FontStyle,
@@ -168,8 +169,11 @@ function shapeTokens(world: World, entity: Entity): void {
 
 	// When Size is assigned, use Computed for positioning; otherwise set it from text dimensions
 	if (!entity.has(Size) || !computed.width[eid] || !computed.height[eid]) {
-		computed.width[eid] = Math.ceil(maxLineWidth);
-		computed.height[eid] = Math.ceil(totalHeight);
+		const width = Math.ceil(maxLineWidth);
+		const height = Math.ceil(totalHeight);
+		if (computed.width[eid] !== width || computed.height[eid] !== height) bumpRevision(world);
+		computed.width[eid] = width;
+		computed.height[eid] = height;
 	}
 
 	const containerWidth = computed.width[eid]!;

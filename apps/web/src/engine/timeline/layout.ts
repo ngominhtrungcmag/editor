@@ -49,6 +49,24 @@ export function getRowsHeight(nodes: TimelineNode[]): number {
 	return height;
 }
 
+/** The rows of `nodes` that reach into `[top, bottom]`, in pixels down the list. */
+export function getRowsBetween(nodes: TimelineNode[], top: number, bottom: number): Set<Entity> {
+	const rows = new Set<Entity>();
+	let y = 0;
+
+	const walk = (nodes: TimelineNode[]): void => {
+		for (const node of nodes) {
+			if (y > bottom) return;
+			y += getNodeHeight(node);
+			if (y >= top) rows.add(node.entity);
+			walk(node.children);
+		}
+	};
+
+	walk(nodes);
+	return rows;
+}
+
 /**
  * The matrix a clip is drawn under: the scene's scrolled view (see
  * `updateTimelineTransform`) dropped to the top of the row being drawn, so a

@@ -4,6 +4,7 @@
 
 import { store } from '../world/store';
 import { childrenOf } from '../world/children';
+import { getRevision } from '../world/revision';
 import {
 	Geometry, Group, Hidden, Sequential, AdjustmentLayer,
 	Culled, Flip, Computed, Cache, LocalTransform, WorldTransform,
@@ -369,11 +370,27 @@ function holdTransform(world: World, container: Entity, holder: Entity): void {
 	worldStore.f[cid] = worldStore.f[hid];
 }
 
+/** What the last walk was made of. */
+const walks = new WeakMap<World, string>();
+
 /**
  * Transform system entry point. Call once per frame before the render system.
+ * `reuse` keeps the matrices of the last walk while the nodes, the playheads
+ * (which animate them) and the view are the same.
  */
-export function transformSystem(world: World): void {
-	for (const entity of childrenOf(world, world.get(Root)!).filter(c => c.has(Geometry) || c.has(Group))) {
+export function transformSystem(world: World, { reuse = false } = {}): void {
+	const roots = childrenOf(world, world.get(Root)!).filter(c => c.has(Geometry) || c.has(Group));
+	const computed = store(world, Computed);
+	const { a, b, c, d, e, f } = getViewMatrix(world);
+	const canvas = world.get(RenderSurface)?.canvas;
+	const key = [
+		getRevision(world), a, b, c, d, e, f, canvas?.width, canvas?.height,
+		...roots.map(root => computed.localTime[root.id()]),
+	].join();
+	if (reuse && walks.get(world) === key) return;
+	walks.set(world, key);
+
+	for (const entity of roots) {
 		placeSubtree(world, entity, null, null, true);
 	}
 

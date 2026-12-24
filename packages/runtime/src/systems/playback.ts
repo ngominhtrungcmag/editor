@@ -11,6 +11,7 @@ import { Or } from 'koota';
 
 import { store } from '../world/store';
 import { childrenOf } from '../world/children';
+import { getRevision } from '../world/revision';
 import { PaintType } from '../constants';
 import {
 	Hidden, Culled, Dragging, AssetId, Mask,
@@ -303,20 +304,20 @@ function forwardMaskDecoders(world: World, scene: Entity, entity: Entity): void 
 	}
 }
 
-/**
- * Forward decoders for a child entity and its node descendants.
- */
-function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
+/** Forwards what `entity` itself plays. False when it holds no media at all. */
+function forwardOwnDecoders(world: World, scene: Entity, entity: Entity): boolean {
 	const paintStore = store(world, Paint);
 
 	const hidden = entity.has(Hidden) || entity.has(Culled);
 	const visualsEnabled = !hidden && world.get(Mode)?.value !== 'offline-audio';
 
 	let intrinsicVideo = false;
+	let media = false;
 	let paintAudioSource: Entity | undefined;
 
 	if (!hidden) {
 		const intrinsic = getIntrinsicPaint(entity);
+		media = isMedia(intrinsic) || getMaskContainers(world, entity).length > 0;
 		if (intrinsic === PaintType.VIDEO) {
 			if (visualsEnabled) {
 				forwardVideoDecoder(world, scene, entity, entity);
@@ -330,6 +331,7 @@ function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
 
 		for (const fill of childrenOf(world, entity).filter(c => c.has(Paint) && !c.has(Geometry) && !c.has(Hidden))) {
 			const paint = paintStore.value[fill.id()];
+			media ||= isMedia(paint);
 
 			if (paint === PaintType.VIDEO) {
 				if (visualsEnabled) {
@@ -365,14 +367,28 @@ function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
 		forwardAudioDecoder(world, scene, entity, paintAudioSource);
 	}
 
+	return media || entity.has(Audio) || entity.has(Caption);
+}
+
+function isMedia(paint: PaintType | null | undefined): boolean {
+	return paint === PaintType.VIDEO || paint === PaintType.IMAGE || paint === PaintType.HTML || paint === PaintType.SHADER;
+}
+
+/**
+ * Forward decoders for a child entity and its node descendants, noting in
+ * `playing` the ones that hold media.
+ */
+function forwardDecoders(world: World, scene: Entity, entity: Entity, playing: [scene: Entity, entity: Entity][]): void {
+	if (forwardOwnDecoders(world, scene, entity)) playing.push([scene, entity]);
+
 	for (const child of childrenOf(world, entity).filter(c => isNodeEntity(c) && !c.has(Hidden))) {
-		forwardDecoders(world, scene, child);
+		forwardDecoders(world, scene, child, playing);
 	}
 
 	for (const container of getMaskContainers(world, entity)) {
 		if (container.has(Hidden)) continue;
 		for (const child of childrenOf(world, container).filter(c => isNodeEntity(c) && !c.has(Hidden))) {
-			forwardDecoders(world, scene, child);
+			forwardDecoders(world, scene, child, playing);
 		}
 	}
 }
@@ -482,7 +498,14 @@ function getGlobalFrame(world: World, entity: Entity): number {
 	return 0;
 }
 
-export function playbackSystem(world: World): void {
+/** What the last walk was made of, and the nodes with media it came across. */
+const walks = new WeakMap<World, { key: string; playing: [scene: Entity, entity: Entity][] }>();
+
+/**
+ * `reuse` keeps the visibility of the last walk while neither the playheads
+ * nor the nodes have changed since, and forwards only the nodes with media.
+ */
+export function playbackSystem(world: World, { reuse = false } = {}): void {
 	const computed = store(world, Computed);
 
 	// handle root playback
@@ -490,9 +513,18 @@ export function playbackSystem(world: World): void {
 		advancePlayhead(world, entity);
 	}
 
-	for (const entity of childrenOf(world, world.get(Root)!).filter(isNodeEntity)) {
-		updateVisibility(world, entity, entity);
-		forwardDecoders(world, entity, entity);
+	const roots = childrenOf(world, world.get(Root)!).filter(isNodeEntity);
+	const key = [getRevision(world), world.get(FrameRate)?.value, ...roots.map(root => computed.localTime[root.id()])].join();
+	const last = walks.get(world);
+	if (reuse && last?.key === key) {
+		for (const [scene, entity] of last.playing) forwardOwnDecoders(world, scene, entity);
+	} else {
+		const playing: [scene: Entity, entity: Entity][] = [];
+		for (const entity of roots) {
+			updateVisibility(world, entity, entity);
+			forwardDecoders(world, entity, entity, playing);
+		}
+		walks.set(world, { key, playing });
 	}
 
 	// handle transition visibility

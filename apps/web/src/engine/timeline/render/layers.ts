@@ -12,7 +12,8 @@ import {
 } from '@orbital/runtime';
 
 import { getNodeHeight, getRowTransform, getSubtreeHeight } from '../layout';
-import { getResolution, getViewport, pixelsToFrames } from '../view';
+import { RULER_HEIGHT } from '../config';
+import { getResolution, getScrollY, getViewport, pixelsToFrames } from '../view';
 import { isDragging } from '../drag';
 import { getClipAlpha, renderClip } from './clip';
 import { renderKeyframeTrack } from './keyframes';
@@ -29,8 +30,8 @@ const VIEWPORT_PADDING = 10;
 /**
  * The rows of the scene on show, top to bottom. The tree comes from the
  * runtime; what happens here is the geometry — how tall each row is, where
- * the walk has got to, and which rows are near enough to the viewport to be
- * worth drawing at all.
+ * the walk has got to, and which rows are near enough to the viewport, in time
+ * and down the list, to be worth drawing at all.
  */
 export function renderLayers(world: World, scene: Entity, surface: TimelineSurfaceState): void {
 	const ctx = surface.ctx;
@@ -41,6 +42,15 @@ export function renderLayers(world: World, scene: Entity, surface: TimelineSurfa
 	const minFrame = pixelsToFrames(left - VIEWPORT_PADDING, resolution);
 	const maxFrame = pixelsToFrames(right + VIEWPORT_PADDING, resolution);
 
+	// Rows out of sight are laid out but not drawn. While the pointer is held
+	// they all are: a drag or a marquee acts on a clip as it is drawn, also
+	// when it has been scrolled away.
+	const position = surface.pointer?.position;
+	const held = !!position && position.state !== 'idle';
+	const minTop = held ? -Infinity : getScrollY(world, scene) - VIEWPORT_PADDING;
+	const maxTop = held ? Infinity : getScrollY(world, scene) + surface.layout.height - RULER_HEIGHT + VIEWPORT_PADDING;
+	const inView = (height: number) => row.top + height >= minTop && row.top <= maxTop;
+
 	const computed = store(world, Computed);
 	const row: RowCursor = { top: 0, height: 0 };
 
@@ -48,9 +58,12 @@ export function renderLayers(world: World, scene: Entity, surface: TimelineSurfa
 
 	const walk = (nodes: TimelineNode[], parent: Entity | null): void => {
 		for (const node of nodes) {
+			// Every row left is further down.
+			if (row.top > maxTop) return;
+
 			if (node.kind === 'keyframe-track') {
 				row.height = getNodeHeight(node);
-				renderKeyframeTrack(world, scene, surface, node.entity, row);
+				if (inView(row.height)) renderKeyframeTrack(world, scene, surface, node.entity, row);
 				row.top += row.height;
 				continue;
 			}
@@ -75,11 +88,12 @@ export function renderLayers(world: World, scene: Entity, surface: TimelineSurfa
 
 			// The children of a sequence are drawn in the sequence's own row
 			// (see `renderRow`), so they are not rows of their own.
-			if (parent === null || !parent.has(Sequential)) {
+			const height = getNodeHeight(node);
+			if ((parent === null || !parent.has(Sequential)) && inView(height)) {
 				renderRow(world, scene, surface, node, row);
 			}
 
-			row.top += getNodeHeight(node);
+			row.top += height;
 			walk(node.children, node.entity);
 		}
 	};

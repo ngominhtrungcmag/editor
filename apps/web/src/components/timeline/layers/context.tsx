@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createContext, createSignal, onCleanup, useContext, type JSX, type Signal } from "solid-js";
+import { createContext, createSignal, onCleanup, useContext, type Accessor, type JSX, type Signal } from "solid-js";
 import { useWorld } from "@orbital/koota-solid";
 import { Expanded, getEntityTree, isSequence } from "@orbital/runtime";
 
-import { useEditor, useTimelineIndex } from "@/engine/hooks";
+import { useDerived, useEditor, useTimelineIndex } from "@/engine/hooks";
+import { getRowsBetween, getScrollY, TimelineSurface } from "@/engine/timeline";
 import { useTimeline } from "@/context/timeline";
 import { resolveSequentialOverlaps } from "@/engine/overlap";
 import { assert, clamp } from "@/utils";
@@ -22,12 +23,16 @@ const AUTO_SCROLL_ZONE_PX = 28;
 const AUTO_SCROLL_MAX_STEP_PX = 8;
 /** Hovering a collapsed container this long opens it, as dropping into it would. */
 const EXPAND_DWELL_MS = 600;
+/** How far past either edge rows are still built, so a scroll does not outrun them. */
+const OVERSCAN_PX = 400;
 
 type LayerContextValue = {
   /** The row whose height is being dragged, if any. */
   resized: Signal<Entity | null>;
   /** The row being dragged to a new place in the tree, and where it would drop. */
   drag: LayerDrag;
+  /** The rows in the viewport or close to it: the ones worth building. */
+  inView: Accessor<Set<Entity>>;
 }
 
 const LayerContext = createContext<LayerContextValue>();
@@ -45,6 +50,17 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
   const editor = useEditor();
   const timeline = useTimeline();
   const index = useTimelineIndex();
+
+  const inView = useDerived(
+    () => {
+      const { root, layers } = index();
+      if (root === null) return new Set<Entity>();
+      const top = getScrollY(world, root);
+      const height = world.get(TimelineSurface)?.layout.height ?? 0;
+      return getRowsBetween(layers, top - OVERSCAN_PX, top + height + OVERSCAN_PX);
+    },
+    (prev, next) => prev.size === next.size && [...next].every((entity) => prev.has(entity)),
+  );
 
   const resized = createSignal<Entity | null>(null);
   const [dragging, setDragging] = createSignal<Entity | null>(null);
@@ -234,7 +250,7 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
   onCleanup(cleanup);
 
   return (
-    <LayerContext.Provider value={{ resized, drag: { dragging, target, begin } }}>
+    <LayerContext.Provider value={{ resized, inView, drag: { dragging, target, begin } }}>
       {props.children}
     </LayerContext.Provider>
   );

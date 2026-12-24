@@ -2,6 +2,31 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { Composition, Computed, Workarea } from '@orbital/runtime';
+
+import type { CompositionDefinition } from '@orbital/runtime';
+import type { Entity, World } from 'koota';
+
+/** Whether the caller decides how long the composition is, rather than the scene. */
+export function hasOwnTiming(world: World, config: { composition?: unknown; resolveMetadata?: unknown }): boolean {
+	return config.composition !== undefined || config.resolveMetadata !== undefined || world.get(Composition) != null;
+}
+
+/**
+ * The scene frames an encode covers: the scene's Workarea, or all of it. A
+ * composition read off the scene is as long as its workarea, which is not
+ * where the scene ends, so `ownTiming` says whether its length may be used.
+ */
+export function encodeRange(scene: Entity, composition: CompositionDefinition, ownTiming: boolean): { start: number; end: number } {
+	const computed = scene.get(Computed);
+	const sceneEnd = (!ownTiming && Math.round(computed?.duration || computed?.end || 0)) || composition.durationInFrames;
+	const workarea = scene.get(Workarea);
+	if (!workarea) return { start: 0, end: sceneEnd };
+
+	const start = Math.max(0, Math.min(sceneEnd, workarea.start));
+	return { start, end: Math.max(start, Math.min(sceneEnd, workarea.end || sceneEnd)) };
+}
+
 /** The exact pixel size an export produces, and the scale it draws at. */
 export interface OutputSize {
 	width: number;

@@ -13,7 +13,7 @@ Show or hide the app's editor window, or, without arguments, report whether it i
 | --- | --- | --- | --- |
 | `visible` | `boolean` | `show` / `hide` | true to show and focus the window, false to hide it (default: leave it as it is) |
 
-The app lives in the menu bar (macOS) or the notification area (Windows). While the window is hidden it has no Dock icon, and after ten minutes hidden and unused the window itself is closed to free its memory; the next tool call, or showing it, opens it again on the same project. Closing the window, from its title bar or with ⌘W, hides it; only Quit, from the tray or ⌘Q, ends the app.
+The app lives in the menu bar (macOS) or the notification area (Windows). While the window is hidden it has no Dock icon, and after ten minutes hidden and unused the window itself is closed to free its memory; the next tool call, or showing it, opens it again on the same project. Closing the window, from its title bar or with ⌘W, hides it; only Quit, from the tray or ⌘Q, ends the app, after asking to confirm.
 
 ## Output
 
