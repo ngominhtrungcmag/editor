@@ -40,6 +40,7 @@ import {
   VIDEO_CODEC_OPTIONS,
   VIDEO_FORMAT_OPTIONS,
   FRAME_RATE_OPTIONS,
+  SUBFRAME_OPTIONS,
   AUDIO_CODEC_OPTIONS,
   SAMPLE_RATE_OPTIONS,
 } from "./export-templates";
@@ -74,6 +75,10 @@ function resolutionTag(option: ResolutionOption): string {
 function resolutionLabel(option: ResolutionOption | null | undefined): string {
   if (!option) return "";
   return `${option.width}×${option.height} · ${resolutionTag(option)}`;
+}
+
+function subframesLabel(subframes: number): string {
+  return subframes === 1 ? "Off" : `${subframes} samples`;
 }
 
 /** The whole settings a template stands for: every field, so it replaces what was there. */
@@ -479,6 +484,23 @@ function ExportInspector(props: ExportInspectorProps) {
               >
                 <SelectTrigger>
                   <SelectValue>{config().video?.fps ?? 30} FPS</SelectValue>
+                </SelectTrigger>
+                <SelectPortal>
+                  <SelectContent />
+                </SelectPortal>
+              </Select>
+            </ControlRow>
+            <ControlRow label="Motion blur">
+              <Select
+                value={config().video?.subframes ?? 1}
+                options={[...SUBFRAME_OPTIONS]}
+                onChange={(value) => value && write({ video: { subframes: value } })}
+                itemComponent={(itemProps) => (
+                  <SelectItem item={itemProps.item}>{subframesLabel(itemProps.item.rawValue)}</SelectItem>
+                )}
+              >
+                <SelectTrigger>
+                  <SelectValue>{subframesLabel(config().video?.subframes ?? 1)}</SelectValue>
                 </SelectTrigger>
                 <SelectPortal>
                   <SelectContent />

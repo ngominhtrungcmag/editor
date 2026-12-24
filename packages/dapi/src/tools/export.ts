@@ -21,6 +21,7 @@ export const ExportSettings = z.object({
       codec: z.string().optional(),
       bitrate: z.number().optional(),
       fps: z.number().optional(),
+      subframes: z.number().int().min(1).max(16).optional(),
       resolution: z.number().optional(),
     })
     .optional(),

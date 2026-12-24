@@ -106,9 +106,9 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps,
   const base = world.get(ProjectConfigTrait)?.exportOf(scene) ?? getDefaultExportTemplate();
   const format = resolveFormat(path, { format: base.format, video: base.video, audio: base.audio });
   const presetSettings = preset === "preview"
-    ? { video: { resolution: 540, fps: 15, bitrate: 2_000_000 }, audio: { enabled: false } }
+    ? { video: { resolution: 540, fps: 15, bitrate: 2_000_000, subframes: 1 }, audio: { enabled: false } }
     : preset === "draft"
-      ? { video: { resolution: 720, fps: 24, bitrate: 4_000_000 }, audio: { bitrate: 96_000 } }
+      ? { video: { resolution: 720, fps: 24, bitrate: 4_000_000, subframes: 1 }, audio: { bitrate: 96_000 } }
       : {};
   const settings = await reconcileCodecs({
     format,

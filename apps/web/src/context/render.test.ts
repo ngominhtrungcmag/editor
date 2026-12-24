@@ -5,7 +5,7 @@
 import { expect, it, vi } from "vitest";
 import { createWorld } from "koota";
 import { createEncoder } from "@orbital/encoder";
-import { FrameRate, Workarea } from "@orbital/runtime";
+import { FrameRate, MotionBlur, Workarea } from "@orbital/runtime";
 import { createCapture } from "@/engine/capture";
 
 import { cancelRender, renderOverlay, renderScene } from "./render";
@@ -17,7 +17,7 @@ import type { RenderSceneOptions } from "./render";
 vi.mock("@orbital/encoder", () => ({ createEncoder: vi.fn() }));
 vi.mock("@orbital/runtime", async () => {
   const { trait } = await import("koota");
-  return { Computed: {}, FrameRate: trait({ value: 30 }), Workarea: trait({ start: 0, end: 0 }) };
+  return { Computed: {}, FrameRate: trait({ value: 30 }), MotionBlur: trait({ samples: 1, stride: 1 }), Workarea: trait({ start: 0, end: 0 }) };
 });
 vi.mock("@/engine/capture", () => ({ createCapture: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -55,10 +55,13 @@ it.each([
   { name: "a part of the scene at a higher rate", fps: 60, range: [30, 90], expected: { start: 60, end: 180 } },
   { name: "the last frame alone", fps: 15, range: [599, 600], expected: { start: 299, end: 300 } },
   { name: "the first frame alone", fps: 10, range: [0, 1], expected: { start: 0, end: 1 } },
-])("hands the encoder $name", async ({ fps, range, expected }) => {
+  // On a whole output frame (13 of 24 fps), not on the nearest world frame.
+  { name: "a part of the scene with motion blur", fps: 24 * 16, stride: 16, range: [16, 90], expected: { start: 13 * 16, end: 72 * 16 } },
+])("hands the encoder $name", async ({ fps, stride, range, expected }) => {
   // A world that has never seen a Workarea, as when no scene declares one.
   const world = createWorld(FrameRate);
   world.set(FrameRate, { value: fps });
+  if (stride) world.add(MotionBlur({ samples: stride / 2, stride }));
   const node = world.spawn();
   vi.mocked(createCapture).mockResolvedValueOnce({ world, node, dispose: vi.fn() } as unknown as Capture);
   vi.mocked(createEncoder).mockResolvedValueOnce({

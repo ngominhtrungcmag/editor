@@ -5,7 +5,7 @@
 import { CONONICAL_TIME_BASE, PaintType } from '../constants';
 import {
 	Audio, AssetId, Cache, Computed, Geometry, Paint, Trim, Library, FrameRate,
-	Delay, PlaybackRate, SourceFrameRate,
+	Delay, MotionBlur, PlaybackRate, SourceFrameRate,
 } from '../traits';
 import { getParentNode } from '../queries/hierarchy';
 import { getSourceDuration } from '../actions/assets';
@@ -23,6 +23,16 @@ export function snapToFps(seconds: number, fps: number = 30) {
 
 export function secondsToFrames(seconds: number = 0, fps: number = 30) {
 	return Math.round(seconds * fps);
+}
+
+/**
+ * Seconds as frames of `world`, on a frame its output has: a world exported with
+ * motion blur runs several frames to each one written, and a cut between two of
+ * those would blend both sides of it into one picture.
+ */
+export function secondsToWorldFrames(world: World, seconds: number) {
+	const stride = world.get(MotionBlur)?.stride ?? 1;
+	return secondsToFrames(seconds, (world.get(FrameRate)?.value ?? 30) / stride) * stride;
 }
 
 export function framesToSeconds(frames: number = 0, fps: number = 30) {
@@ -186,14 +196,13 @@ export type Ignorable = TimeTrait | typeof Trim | typeof AssetId;
 export function findAssetDuration(world: World, entity: Entity, ignore?: Ignorable): number | null {
 	const assets = world.get(Library);
 	if (!assets) return null;
-	const frameRate = world.get(FrameRate)?.value ?? 30;
 	const ignoreAuthoredRate = ignore === SourceFrameRate;
 
 	const paint = getIntrinsicPaint(entity);
 	if (ignore !== AssetId && (entity.has(Audio) || paint === PaintType.VIDEO)) {
 		const asset = assets.get(entity.get(AssetId)?.value ?? '');
 		const duration = asset ? getSourceDuration(entity, asset, ignoreAuthoredRate) : null;
-		if (duration !== null) return secondsToFrames(duration, frameRate);
+		if (duration !== null) return secondsToWorldFrames(world, duration);
 	}
 
 	for (const fill of entity.get(Cache)?.fills ?? []) {
@@ -201,7 +210,7 @@ export function findAssetDuration(world: World, entity: Entity, ignore?: Ignorab
 
 		const asset = assets.get(fill.get(AssetId)?.value ?? '');
 		const duration = asset ? getSourceDuration(fill, asset, ignoreAuthoredRate) : null;
-		if (duration !== null) return secondsToFrames(duration, frameRate);
+		if (duration !== null) return secondsToWorldFrames(world, duration);
 	}
 
 	return null;

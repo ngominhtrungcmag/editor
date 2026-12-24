@@ -19,7 +19,7 @@ import {
 	Composition, Geometry, Paint, Playback,
 	AudioPlayback, Computed,
 	Position, Offset, Rotation, Scale, Skew,
-	Readiness, RenderSurface, AudioEngine, Root,
+	MotionBlur, Readiness, RenderSurface, Silent, AudioEngine, Root,
 	FramePromises,
 	childrenOf,
 } from '@orbital/runtime';
@@ -28,6 +28,7 @@ import type { WaitUntilReadyOptions } from '@orbital/runtime';
 
 import { TargetBuffer } from './buffer';
 import { createOutputFormat } from './format';
+import { createFrameAccumulator } from './motion-blur';
 import { createProgressEvent, createProgressQueue, createRenderManifest } from './manifest';
 import { computeOutputSize, encodeRange, hasOwnTiming } from './utils';
 
@@ -108,20 +109,27 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 	await warmupAssets(world, readinessOptions);
 
-	const composition = resolveWorldComposition(world, scene, activeComposition);
-	const frameRate = composition.fps;
+	const worldComposition = resolveWorldComposition(world, scene, activeComposition);
+	// With motion blur the world runs `stride` frames to each one written.
+	const { samples, stride } = world.get(MotionBlur) ?? { samples: 1, stride: 1 };
+	const frameRate = worldComposition.fps / stride;
+	const composition = {
+		...worldComposition,
+		fps: frameRate,
+		durationInFrames: Math.max(1, Math.round(worldComposition.durationInFrames / stride)),
+	};
 	const sceneWidth = composition.width;
 	const sceneHeight = composition.height;
 
 	// Honor the scene's Workarea trait: render only the frames between
 	// Workarea.start and Workarea.end instead of the full scene duration.
-	const { start: workareaStart, end: workareaEnd } = encodeRange(scene, composition, ownTiming);
+	const { start: workareaStart, end: workareaEnd } = encodeRange(scene, worldComposition, ownTiming);
 
-	const totalFrames = workareaEnd - workareaStart;
+	const totalFrames = Math.round((workareaEnd - workareaStart) / stride);
 	const clock = createFrameClock({
 		fps: frameRate,
 		durationInFrames: totalFrames,
-		workareaStartFrame: workareaStart,
+		workareaStartFrame: workareaStart / stride,
 	});
 	const playheadStartSeconds = clock.sample(0).timelineTimeSeconds;
 	const duration = totalFrames * clock.frameDurationSeconds;
@@ -165,6 +173,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	canvas.width = width;
 	canvas.height = height;
 	world.set(RenderSurface, { resolution: scale });
+	const accumulator = videoEnabled && samples > 1 ? createFrameAccumulator(canvas, samples) : null;
 
 	// Without audio a context would never render, and it would stay alive for good
 	// with every node scheduled on it, decoded samples included.
@@ -370,12 +379,15 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 					return { type: 'canceled', status: 'cancelled', manifest };
 				}
 
-				// advancePlayhead is a no-op in offline mode; the encoder owns the
-				// playhead and applies the canonical frame clock before each tick.
-				const sample = applyFrameClockToWorld(world, sceneId, frame, workareaStart);
-				const timestamp = sample.compositionTimeSeconds;
+				const timestamp = clock.sample(frame).compositionTimeSeconds;
 
-				{
+				for (let subframe = 0; subframe < samples; subframe++) {
+					// advancePlayhead is a no-op in offline mode; the encoder owns the
+					// playhead and applies the canonical frame clock before each tick.
+					applyFrameClockToWorld(world, sceneId, frame * stride + subframe, workareaStart);
+					// Sound is scheduled once per frame written: every call decodes further ahead.
+					if (subframe === 1) world.add(Silent);
+
 					assetSystem(world);
 					playbackSystem(world);
 					if (hasPendingReadiness(world)) {
@@ -384,13 +396,16 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 					motionSystem(world);
 					// May be changed by a system
 					normalizeSceneTransform(world, sceneId);
-				}
 
-				if (videoEnabled) {
-					// only visual systems
-					transformSystem(world);
-					renderSystem(world);
+					if (videoEnabled) {
+						// only visual systems
+						transformSystem(world);
+						renderSystem(world);
+						accumulator?.add();
+					}
 				}
+				accumulator?.flush();
+				if (samples > 1) world.remove(Silent);
 
 				if (videoEnabled) {
 					await videoSource.add(timestamp, frameDuration);

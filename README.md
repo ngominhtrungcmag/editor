@@ -264,6 +264,10 @@ npm run lint     # lint all workspaces
 npm run test     # ensure tests are green
 ```
 
+## Credits
+
+Export motion blur follows the subframe approach of [seek2mp4](https://github.com/TongDucThanhNam/seek2mp4) by Tong Duc Thanh Nam (Apache-2.0). The implementation is our own; no seek2mp4 code is included.
+
 ## License
 
 [MPL-2.0](LICENSE)

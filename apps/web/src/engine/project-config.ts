@@ -44,6 +44,8 @@ export type ExportVideoSettings = {
 	codec?: VideoCodec;
 	bitrate?: number;
 	fps?: number;
+	/** Motion blur samples per frame, 1 to 16; 1 is no blur. */
+	subframes?: number;
 	resolution?: number;
 };
 
@@ -84,6 +86,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const string = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 const number = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+const subframes = (value: unknown): number | undefined => (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 16 ? value as number : undefined);
 const boolean = (value: unknown): boolean | undefined => (typeof value === 'boolean' ? value : undefined);
 
 /** An object without its `undefined` entries, so the file does not spell them. */
@@ -106,6 +109,7 @@ export function parseExportConfig(value: unknown): ExportConfig | undefined {
 			codec: string(value.video.codec) as ExportVideoSettings['codec'],
 			bitrate: number(value.video.bitrate),
 			fps: number(value.video.fps),
+			subframes: subframes(value.video.subframes),
 			resolution: number(value.video.resolution),
 		});
 	}

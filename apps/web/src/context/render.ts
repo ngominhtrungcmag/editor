@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createSignal } from "solid-js";
-import { Computed, FrameRate, Workarea } from "@orbital/runtime";
+import { Computed, FrameRate, MotionBlur, Workarea } from "@orbital/runtime";
 
 import { createCapture } from "@/engine/capture";
 import { track } from "@/lib/analytics";
@@ -106,6 +106,7 @@ export async function renderScene(
     format: config?.format,
     resolution: config?.video?.resolution,
     fps: config?.video?.fps,
+    subframes: config?.video?.subframes,
     scene_duration_s: Math.round(duration),
   };
   const startedAt = performance.now();
@@ -127,9 +128,11 @@ export async function renderScene(
 
   let capture: Capture | undefined;
   try {
+    const subframes = audioOnly ? 1 : config?.video?.subframes ?? 1;
     capture = await createCapture(world, scene, {
       dir,
       frameRate: config?.video?.fps,
+      motionBlur: subframes === 1 ? null : (await import("@orbital/encoder")).motionBlurOf(subframes),
       mode: audioOnly ? "offline-audio" : "offline-video",
     });
 
@@ -140,12 +143,14 @@ export async function renderScene(
     // implement disposal.
     if (capture.node) {
       // The range is in the project's frames, the capture runs at the export's.
-      const scale = (capture.world.get(FrameRate)?.value ?? sourceRate) / sourceRate;
+      // With motion blur that is `stride` world frames to each one written.
+      const stride = capture.world.get(MotionBlur)?.stride ?? 1;
+      const scale = (capture.world.get(FrameRate)?.value ?? sourceRate) / stride / sourceRate;
       // At least one frame; an end of 0 (duration not known yet) means the whole scene.
       const end = rangeEnd && Math.max(1, Math.round(rangeEnd * scale));
       const start = Math.min(Math.round(rangeStart * scale), Math.max(0, end - 1));
       capture.node.add(Workarea);
-      capture.node.set(Workarea, { start, end });
+      capture.node.set(Workarea, { start: start * stride, end: end * stride });
     }
 
     if (canceled) return { type: "canceled" };

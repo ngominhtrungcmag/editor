@@ -72,6 +72,14 @@ export interface VideoConfig {
 	fps?: number;
 
 	/**
+	 * Motion blur: how many instants of each frame's half-open shutter are drawn
+	 * and averaged, 1 to 16. Like `fps`, read by whoever builds the capture
+	 * world. Each one is a full draw, so 8 take about 8 times as long.
+	 * @default 1 (no blur)
+	 */
+	subframes?: number;
+
+	/**
 	 * Target size of the output's shorter side in pixels — the "p" number,
 	 * which for a vertical video is by convention its width. The scene is
 	 * scaled uniformly until its shorter side reaches it: at 2160, a

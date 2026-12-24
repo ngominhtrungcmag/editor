@@ -55,6 +55,11 @@ export const Time = trait({ now: 0, delta: 0 });
 // Project frame rate (frames per second).
 export const FrameRate = trait({ value: 30 });
 
+// On a capture world exported with motion blur, which runs at `stride` times the
+// output's frame rate: the first `samples` of every `stride` frames (the open
+// shutter) are averaged into one output frame, the rest are never drawn.
+export const MotionBlur = trait({ samples: 1, stride: 1 });
+
 // Render target injected by the host. Capture uses an HTML canvas too so HTML
 // paint roots can live in its layout subtree. resolution is the pixel ratio.
 export const RenderSurface = trait({

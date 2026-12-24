@@ -22,7 +22,7 @@
 
 import { mount } from '@orbital/reconciler';
 import {
-	Composition, FramePromises, FrameRate, Fonts, Hidden, Library, Mode, Project,
+	Composition, FramePromises, FrameRate, Fonts, Hidden, Library, Mode, MotionBlur, Project,
 	RenderSurface, Root, Source,
 	applyCompositionToWorld, assertCompositionDefinition, childrenOf,
 	createRuntimeWorld, disposeDecoders, extractCompositionDefinition,
@@ -46,6 +46,8 @@ import type { Entity, World } from 'koota';
 export interface CaptureOptions {
 	/** Frames per second the copy is timed at; the source world's by default. */
 	frameRate?: number;
+	/** Motion blur: the world runs at `frameRate` times `stride` (see `MotionBlur`). */
+	motionBlur?: { samples: number; stride: number } | null;
 	/** What is being encoded. Audio-only skips nothing, it just draws nothing. */
 	mode?: RuntimeMode;
 	/** The project's folder, to compile it fresh; the remembered bundle otherwise. */
@@ -142,10 +144,17 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	world.set(Library, source.get(Library) ?? null);
 	world.set(Fonts, { list: [...(source.get(Fonts)?.list ?? [])] });
 	world.set(RenderSurface, { canvas, ctx: canvas.getContext('2d'), resolution: 1 });
+	const { motionBlur } = options;
+	const stride = motionBlur?.stride ?? 1;
 	if (validatedContract) {
-		applyCompositionToWorld(world, validatedContract);
+		applyCompositionToWorld(world, motionBlur ? {
+			...validatedContract,
+			fps: frameRate * stride,
+			durationInFrames: Math.round(validatedContract.durationInFrames * frameRate / validatedContract.fps) * stride,
+		} : validatedContract);
 	}
-	world.set(FrameRate, { value: frameRate });
+	if (motionBlur) world.add(MotionBlur(motionBlur));
+	world.set(FrameRate, { value: frameRate * stride });
 	// The barrier offline capture awaits: the systems push decoder and source
 	// readiness here and the encoder drains it before sampling a frame.
 	world.set(FramePromises, { list: [] });

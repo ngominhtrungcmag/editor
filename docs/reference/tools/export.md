@@ -47,6 +47,7 @@ The scene's entry under `diffusion.export.<id>` in the project's `package.json`:
           "codec": "avc",                   // avc | hevc | vp9 | av1 | vp8
           "bitrate": 12000000,              // bits per second
           "fps": 30,                        // capture rate; default: the project's
+          "subframes": 8,                   // motion blur samples per frame, 1-16; default 1 (off)
           "resolution": 1080                // shorter-side "p" number: 720 | 1080 | 1440 | 2160
         },
         "audio": {
@@ -62,6 +63,8 @@ The scene's entry under `diffusion.export.<id>` in the project's `package.json`:
 ```
 
 Every field is optional; the encoder fills what the entry leaves out. A scene without an entry exports with the defaults — 1080p H.264 MP4 with AAC audio, the app's default template. `resolution` scales the scene uniformly until its shorter side reaches the number, so a portrait 1080×1920 scene at `2160` encodes as 2160×3840.
+
+`subframes` adds motion blur: that many instants of each frame's half-open (180°) shutter are drawn and averaged, so fast movement leaves a streak instead of jumping. The render takes about that many times longer. Cuts stay sharp, and `frame()` counts output frames as before. The `preview` and `draft` presets turn it off; captures and the live preview never show it. The approach is credited to [seek2mp4](https://github.com/TongDucThanhNam/seek2mp4) by Tong Duc Thanh Nam (Apache-2.0).
 
 ## Output
 

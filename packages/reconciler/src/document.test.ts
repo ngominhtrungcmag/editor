@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, Position, Trim, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
+import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, MotionBlur, Position, Trim, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
 import { IsExcluded } from 'koota';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -276,4 +276,19 @@ it('ends a trimmed clip on the frame the next one starts, at another frame rate'
 
 	const end = (clip.entity.get(Delay)?.value ?? 0) + clip.entity.get(Trim)!.end!;
 	expect(end).toBe(next.entity.get(Delay)!.value);
+});
+
+it('keeps cuts and ticker frames on the output\'s frames with motion blur', () => {
+	// 30 fps, 8 samples in a half-open shutter.
+	world.add(MotionBlur({ samples: 8, stride: 16 }));
+	world.set(FrameRate, { value: 30 * 16 });
+	const scene = doc.createElement('Scene');
+	doc.insertNode(doc.stage, scene);
+	const clip = doc.createElement('Rect');
+	doc.setProperty(clip, 'start', 1.01);
+	expect(clip.entity.get(Delay)?.value).toBe(30 * 16);
+
+	scene.entity.set(Computed, { localTime: 12 * 16 + 7 });
+	doc.advanceTicker();
+	expect(withDocument(doc, () => useTicker().frame())).toBe(12);
 });
