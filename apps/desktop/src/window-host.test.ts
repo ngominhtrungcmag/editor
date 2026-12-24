@@ -10,7 +10,7 @@ const updaterEvents = new EventEmitter();
 const dock = { show: vi.fn(async () => { }), hide: vi.fn() };
 
 vi.mock("electron", () => ({
-  app: { on: (event: string, listener: () => void) => appEvents.on(event, listener), dock, focus: () => { } },
+  app: { on: (event: string, listener: (event: unknown) => void) => appEvents.on(event, listener), dock, focus: () => { } },
   autoUpdater: { on: (event: string, listener: () => void) => updaterEvents.on(event, listener) },
 }));
 
@@ -130,10 +130,17 @@ describe("WindowHost", () => {
 
   it("lets the window close when the app quits", async () => {
     await host.show();
-    appEvents.emit("before-quit");
+    appEvents.emit("before-quit", { defaultPrevented: false });
     created[0]!.close();
     expect(created[0]!.isDestroyed()).toBe(true);
     expect(host.current()).toBeNull();
+  });
+
+  it("still hides on close after a quit that was called off", async () => {
+    await host.show();
+    appEvents.emit("before-quit", { defaultPrevented: true });
+    created[0]!.close();
+    expect(created[0]!.isDestroyed()).toBe(false);
   });
 
   it("lets the window close when an update quits the app to install", async () => {

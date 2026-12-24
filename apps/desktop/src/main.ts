@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { app, BrowserWindow, nativeImage, net, safeStorage, session, shell } from "electron";
+import { app, BrowserWindow, nativeImage, net, powerMonitor, safeStorage, session, shell } from "electron";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync } from "node:fs";
@@ -34,6 +34,7 @@ import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { AppTray } from "./tray";
 import { WindowHost } from "./window-host";
+import { QuitGuard } from "./quit";
 import { handleSquirrelEvent } from "./squirrel";
 import { mainBridge } from "./main-manager";
 import { MAIN_CHANNELS } from "./main-channels";
@@ -433,6 +434,8 @@ if (squirrelLaunch) {
     app.dock?.hide();
   }
 
+  const quitGuard = new QuitGuard(windows);
+
   app.on("second-instance", (_event, argv) => {
     const url = findProtocolUrl(argv);
     if (url) {
@@ -620,6 +623,10 @@ if (squirrelLaunch) {
   });
 
   app.whenReady().then(async () => {
+    powerMonitor.on("shutdown", () => quitGuard.allow());
+    // A signal is a script or the system ending the app, with nobody to ask.
+    process.on("SIGTERM", () => quitGuard.quit());
+    process.on("SIGINT", () => quitGuard.quit());
     await byok.restore().catch(() => console.warn("[byok] could not load fal.ai recovery"));
     if (!app.isPackaged && process.platform === "darwin") {
       const devIcon = nativeImage.createFromPath(join(app.getAppPath(), "assets", "icon-dev.png"));
@@ -666,7 +673,8 @@ if (squirrelLaunch) {
     }
   });
 
-  app.on("before-quit", () => {
+  app.on("before-quit", (event) => {
+    if (event.defaultPrevented) return;
     memoryMonitor?.stop();
     memoryMonitor = null;
     byok.stopRecovery();

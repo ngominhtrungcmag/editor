@@ -1,0 +1,49 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPortal,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { mainBridge } from "@/lib/ipc";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
+import { createSignal, onCleanup } from "solid-js";
+
+/** The confirmation the desktop app asks for before it quits. */
+export function QuitDialog() {
+  const [open, setOpen] = createSignal(false);
+  const [name, setName] = createSignal("");
+
+  onCleanup(mainBridge.handle(MAIN_CHANNELS.APP_QUIT_REQUESTED, (request) => {
+    setName(request.name);
+    setOpen(true);
+    void mainBridge.call(MAIN_CHANNELS.APP_QUIT_SHOWN, undefined);
+  }));
+
+  return (
+    <AlertDialog open={open()} onOpenChange={setOpen}>
+      <AlertDialogPortal>
+        {/* Above every other dialog and the full-page overlays (z-[100]). */}
+        <AlertDialogContent class="z-[110]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Quit {name()}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Quitting will close the app and stop any exports or agents still working. To continue, reopen the app.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={() => void mainBridge.call(MAIN_CHANNELS.APP_QUIT, undefined)}>Quit</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialogPortal>
+    </AlertDialog>
+  );
+}

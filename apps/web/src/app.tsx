@@ -19,6 +19,7 @@ import { EditorApi } from '@/dapi';
 import { renderOverlay } from '@/context/render';
 import { UpgradeDialog } from '@/components/upgrade-dialog';
 import { PurchaseSuccess } from '@/components/purchase-success';
+import { QuitDialog } from '@/components/quit-dialog';
 import { ScreenTooSmall } from '@/components/screen-too-small';
 import { UnsupportedBrowser } from '@/components/unsupported-browser';
 import { ProjectPage } from '@/pages/project';
@@ -132,6 +133,7 @@ function App() {
           </AuthProvider>
           <Toaster />
           <EnvironmentOverlays />
+          <QuitDialog />
           <ReportRendering />
           <PersistRoute />
           <TitleBarColorMode />
