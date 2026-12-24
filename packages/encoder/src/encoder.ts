@@ -16,7 +16,7 @@ import {
 	awaitWorldReadiness, createFrameClock, isReadinessCancelledError, resolveDynamicMetadata, resolveWorldComposition,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
 	AudioBus, AudioBusHandle,
-	Composition, Geometry, Paint, Workarea, Playback,
+	Composition, Geometry, Paint, Playback,
 	AudioPlayback, Computed,
 	Position, Offset, Rotation, Scale, Skew,
 	Readiness, RenderSurface, AudioEngine, Root,
@@ -29,7 +29,7 @@ import type { WaitUntilReadyOptions } from '@orbital/runtime';
 import { TargetBuffer } from './buffer';
 import { createOutputFormat } from './format';
 import { createProgressEvent, createProgressQueue, createRenderManifest } from './manifest';
-import { computeOutputSize } from './utils';
+import { computeOutputSize, encodeRange, hasOwnTiming } from './utils';
 
 import type { Entity, World } from 'koota';
 import type { EncoderConfig } from './interfaces';
@@ -69,6 +69,8 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const sceneId = scene.id();
 	const computed = store(world, Computed);
 	const playback = store(world, Playback);
+	// Asked before anything below binds a composition to the world.
+	const ownTiming = hasOwnTiming(world, config);
 
 	// Block invalid composition contracts before warming up assets or opening decoders.
 	if (config.composition !== undefined) {
@@ -110,15 +112,10 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const frameRate = composition.fps;
 	const sceneWidth = composition.width;
 	const sceneHeight = composition.height;
-	const sceneEnd = composition.durationInFrames;
 
 	// Honor the scene's Workarea trait: render only the frames between
 	// Workarea.start and Workarea.end instead of the full scene duration.
-	const workarea = scene.get(Workarea);
-	const workareaStart = workarea ? Math.max(0, Math.min(sceneEnd, workarea.start)) : 0;
-	const workareaEnd = workarea
-		? Math.max(workareaStart, Math.min(sceneEnd, workarea.end || sceneEnd))
-		: sceneEnd;
+	const { start: workareaStart, end: workareaEnd } = encodeRange(scene, composition, ownTiming);
 
 	const totalFrames = workareaEnd - workareaStart;
 	const clock = createFrameClock({
@@ -169,14 +166,12 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	canvas.height = height;
 	world.set(RenderSurface, { resolution: scale });
 
-	const offlineAudioCtx = new OfflineAudioContext(
-		numberOfChannels,
-		Math.ceil(duration * sampleRate),
-		sampleRate,
-	);
-	// Without audio this context never renders, and every node scheduled on it
-	// would stay alive for good, decoded samples included. No context, no scheduling.
-	world.set(AudioEngine, { context: audioEnabled ? offlineAudioCtx : null });
+	// Without audio a context would never render, and it would stay alive for good
+	// with every node scheduled on it, decoded samples included.
+	const offlineAudioCtx = audioEnabled
+		? new OfflineAudioContext(numberOfChannels, Math.ceil(duration * sampleRate), sampleRate)
+		: null;
+	world.set(AudioEngine, { context: offlineAudioCtx });
 
 	setActive(world, scene);
 
@@ -226,35 +221,37 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		output.addVideoTrack(videoSource);
 	}
 
-	// Audio worklet streams render-quantum chunks back to the main thread so
-	// we can hand them to mediabunny in step with the visual frame loop.
-	assert(typeof SharedArrayBuffer === 'function', 'Audio export requires shared buffers in an isolated renderer');
-	await loadAudioWorklet(offlineAudioCtx.audioWorklet);
+	assert(typeof SharedArrayBuffer === 'function', 'Export requires shared buffers in an isolated renderer');
+	const sharedUint32Array = new Uint32Array(new SharedArrayBuffer(4));
+	let sinkNode: AudioWorkletNode | null = null;
 
-	const sharedBuffer = new SharedArrayBuffer(4);
-	const sharedUint32Array = new Uint32Array(sharedBuffer);
-	const mixNode = offlineAudioCtx.createGain();
+	if (offlineAudioCtx) {
+		// Audio worklet streams render-quantum chunks back to the main thread so
+		// we can hand them to mediabunny in step with the visual frame loop.
+		await loadAudioWorklet(offlineAudioCtx.audioWorklet);
 
-	const sinkNode = new AudioWorkletNode(offlineAudioCtx, 'sink', {
-		channelCount: numberOfChannels,
-		channelCountMode: 'explicit',
-		numberOfInputs: 1,
-		numberOfOutputs: 1,
-		outputChannelCount: [numberOfChannels],
-		processorOptions: {
-			buffer: sharedUint32Array,
-		},
-	});
+		sinkNode = new AudioWorkletNode(offlineAudioCtx, 'sink', {
+			channelCount: numberOfChannels,
+			channelCountMode: 'explicit',
+			numberOfInputs: 1,
+			numberOfOutputs: 1,
+			outputChannelCount: [numberOfChannels],
+			processorOptions: {
+				buffer: sharedUint32Array,
+			},
+		});
 
-	mixNode.connect(sinkNode);
-	sinkNode.connect(offlineAudioCtx.destination);
+		const mixNode = offlineAudioCtx.createGain();
+		mixNode.connect(sinkNode);
+		sinkNode.connect(offlineAudioCtx.destination);
 
-	// connect the scene bus to the mix node
-	if (audioEnabled) {
+		// connect the scene bus to the mix node
 		const sceneBus = new AudioBus(world, scene);
 		scene.add(AudioBusHandle);
 		scene.set(AudioBusHandle, sceneBus);
 		sceneBus.connect(mixNode);
+
+		sinkNode.port.onmessage = onAudioChunk;
 	}
 
 	let sampleIndex = 0;
@@ -262,7 +259,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 	const allAudioReceived = Promise.withResolvers<void>();
 
-	sinkNode.port.onmessage = event => {
+	function onAudioChunk(event: MessageEvent) {
 		if (output?.state === 'canceled') {
 			return;
 		}
@@ -288,7 +285,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 		});
 
 		sampleIndex += sampleCount;
-	};
+	}
 
 	const progressQueue = createProgressQueue(config.onProgress);
 	// Progress is user-interface telemetry, not part of the frame contract. Sending
@@ -356,7 +353,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 			let audioRenderingDone = false;
 			let audioRenderingCompleted: Promise<AudioBuffer> | null = null;
-			if (audioEnabled) {
+			if (offlineAudioCtx) {
 				audioRenderingCompleted = offlineAudioCtx.startRendering();
 				audioRenderingCompleted.then(() => { audioRenderingDone = true; });
 			}
@@ -431,7 +428,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 				await audioRenderingCompleted;
 
-				sinkNode.port.postMessage(null);
+				sinkNode?.port.postMessage(null);
 				await allAudioReceived.promise;
 			}
 
@@ -475,6 +472,12 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			};
 		} finally {
 			cleanupSignal?.();
+			if (sinkNode) {
+				// An open port keeps the node alive, and with it the whole context.
+				sinkNode.port.onmessage = null;
+				sinkNode.port.close();
+				sinkNode.disconnect();
+			}
 		}
 	};
 

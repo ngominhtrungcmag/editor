@@ -7,7 +7,7 @@ import {
 	applyFrameClockToWorld, applyCompositionToWorld, assertCompositionDefinition,
 	isReadinessCancelledError, resolveWorldComposition,
 	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
-	Composition, Silent, Workarea, Playback,
+	Composition, Silent, Playback,
 	RenderSurface, AudioEngine,
 } from '@orbital/runtime';
 
@@ -15,7 +15,7 @@ import type { WaitUntilReadyOptions } from '@orbital/runtime';
 
 import { captureScene, normalizeSceneTransform, resolverSystem, warmupAssets } from './encoder';
 import { hashPngBytes } from './frame-hash';
-import { scaleSize } from './utils';
+import { encodeRange, hasOwnTiming, scaleSize } from './utils';
 import { encodeImage, encodePng } from './png';
 
 import type { World } from 'koota';
@@ -51,6 +51,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 
 	const scene = captureScene(world);
 	const sceneId = scene.id();
+	const ownTiming = hasOwnTiming(world, { composition: config.composition });
 
 	// Block invalid composition contracts before warming up assets or rendering frames.
 	if (config.composition !== undefined) {
@@ -106,11 +107,9 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	const frameRate = composition.fps;
 	const sceneWidth = composition.width;
 	const sceneHeight = composition.height;
-	const sceneEnd = composition.durationInFrames;
 
 	// Frame 0 is the export's frame 0: the workarea's first frame.
-	const workarea = scene.get(Workarea);
-	const workareaStart = workarea ? Math.max(0, Math.min(sceneEnd, workarea.start)) : 0;
+	const { start: workareaStart } = encodeRange(scene, composition, ownTiming);
 
 	setActive(world, scene);
 	playback.playing[sceneId] = true;
