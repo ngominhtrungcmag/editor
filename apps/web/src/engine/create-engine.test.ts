@@ -76,6 +76,24 @@ it('mounts keyboard listeners once and preserves editable-target behavior', asyn
 		expect(press('Enter', {}, control)).toBe(false);
 		window.dispatchEvent(new Event('pointerdown'));
 		expect(press(' ', { metaKey: false }, control)).toBe(false);
+
+		// Cmd+C passes through to the browser when text is selected, and is
+		// intercepted when the selection is empty/collapsed.
+		document.activeElement = null;
+		keys.pressed.clear();
+		(window as unknown as { getSelection: () => { isCollapsed: boolean; toString: () => string } }).getSelection = () => ({
+			isCollapsed: false,
+			toString: () => 'copied text',
+		});
+		expect(press('c')).toBe(true);
+		expect(keys.pressed.has('c')).toBe(false);
+
+		(window as unknown as { getSelection: () => { isCollapsed: boolean; toString: () => string } }).getSelection = () => ({
+			isCollapsed: true,
+			toString: () => '',
+		});
+		expect(press('c')).toBe(false);
+		expect(keys.pressed.has('c')).toBe(true);
 	} finally {
 		engine.dispose();
 	}

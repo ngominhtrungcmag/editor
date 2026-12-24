@@ -19,7 +19,15 @@ if (import.meta.env.PROD && !isRendererTelemetryDisabled()) {
   })
 }
 
-document.addEventListener('contextmenu', (e) => e.preventDefault())
+document.addEventListener('contextmenu', (e) => {
+  const target = e.target instanceof Element
+    ? e.target
+    : (e.target instanceof Node ? e.target.parentElement : null);
+  if (target?.closest('.agent-chat-transcript, input, textarea, [contenteditable="true"], [contenteditable=""]')) {
+    return;
+  }
+  e.preventDefault();
+})
 
 if (window.desktop) {
   document.documentElement.dataset.platform = window.desktop.platform;

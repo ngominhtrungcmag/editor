@@ -193,9 +193,9 @@ export function EditorPage() {
         toast.warning('Unsaved edits', {
           id: recoveryToast,
           duration: Infinity,
-          description: 'Some changes could not be saved. You can keep them or discard unsaved source edits and retry the other writes.',
-          cancel: { label: 'Keep edits', onClick: () => {} },
-          action: { label: 'Discard source edits', onClick: () => load(true) },
+          description: 'Some changes in the editor could not be saved. Keep your current edits on the canvas, or discard them to reload the latest files from disk.',
+          cancel: { label: 'Keep editor edits', onClick: () => {} },
+          action: { label: 'Discard & reload from disk', onClick: () => load(true) },
         });
         return;
       }

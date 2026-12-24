@@ -19,6 +19,7 @@ import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-insta
 import { applyMcp, healMcpRegistrations, mcpStatus } from "./mcp-install";
 import { configureAnalytics, countCanvasEdits, startAnalytics, track } from "./analytics";
 import { setupAppMenu } from "./menu";
+import { attachContextMenu } from "./context-menu";
 import { clipboardPaths } from "./clipboard";
 import { credentialVault } from "./credentials";
 import { registerCredentialIpc } from "./credentials/ipc";
@@ -371,6 +372,7 @@ function createWindow(): BrowserWindow {
   memoryMonitor?.sample("window-created");
 
   captureConsole(mainWindow);
+  attachContextMenu(mainWindow);
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
     console.error(`[renderer] did-fail-load ${errorCode} ${errorDescription} ${validatedURL}`);
   });

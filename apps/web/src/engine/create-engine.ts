@@ -65,6 +65,12 @@ function isEditable(target: EventTarget | null): boolean {
 		|| (target instanceof HTMLElement && target.isContentEditable);
 }
 
+function hasTextSelection(): boolean {
+	if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return false;
+	const selection = window.getSelection();
+	return selection !== null && !selection.isCollapsed && selection.toString().length > 0;
+}
+
 const KEYBOARD_CONTROLS = 'button, a[href], summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="combobox"], [role="slider"]';
 
 function toTimelineTimebase(fps: number): TimelineTimebase {
@@ -255,8 +261,11 @@ class Engine {
 		if (isEditable(event.target)) return;
 		if (this.isFocusKey(event)) return;
 
-		const keys = this.world.get(Keys)!;
 		const key = event.key.toLowerCase();
+		// Let the browser/OS copy selected text (e.g. in the agent chat transcript).
+		if (key === 'c' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && hasTextSelection()) return;
+
+		const keys = this.world.get(Keys)!;
 		const isMod = event.key === 'Meta' || event.key === 'Control';
 
 		keys.held.add(key);
