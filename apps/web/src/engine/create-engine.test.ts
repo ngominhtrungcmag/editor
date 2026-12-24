@@ -13,7 +13,7 @@ vi.mock('somoto', () => ({ toast: { error: vi.fn() } }));
 afterEach(() => vi.unstubAllGlobals());
 
 it('mounts keyboard listeners once and preserves editable-target behavior', async () => {
-	vi.stubGlobal('window', Object.assign(new EventTarget(), { __orbitalWindowUi: true }));
+	vi.stubGlobal('window', Object.assign(new EventTarget(), { __orbitalWindowUi: true, matchMedia: () => new EventTarget() }));
 	const document = { activeElement: null as object | null, execCommand: vi.fn(), fonts: new EventTarget() };
 	vi.stubGlobal('document', document);
 	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
@@ -85,7 +85,7 @@ it('mounts keyboard listeners once and preserves editable-target behavior', asyn
 });
 
 it('sets, reads, and validates CompositionDefinition on Engine', async () => {
-	vi.stubGlobal('window', new EventTarget());
+	vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => new EventTarget() }));
 	vi.stubGlobal('document', { activeElement: null, fonts: new EventTarget() });
 	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
 	vi.stubGlobal('DOMMatrix', class {});
@@ -138,7 +138,7 @@ it('sets, reads, and validates CompositionDefinition on Engine', async () => {
 
 it('slows down when idle, and draws every frame again on input or playback', async () => {
 	let rafCallback: ((ts: number) => void) | undefined;
-	vi.stubGlobal('window', new EventTarget());
+	vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => new EventTarget() }));
 	vi.stubGlobal('document', { activeElement: null, fonts: new EventTarget(), visibilityState: 'visible' });
 	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
 	for (const name of ['DOMMatrix', 'DOMRect', 'Path2D', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLElement', 'HTMLCanvasElement']) {
@@ -196,7 +196,7 @@ it('slows down when idle, and draws every frame again on input or playback', asy
 
 it('reports buffering diagnostics and holds the last frame instead of rendering a black frame', async () => {
 	let rafCallback: ((ts: number) => void) | undefined;
-	vi.stubGlobal('window', new EventTarget());
+	vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => new EventTarget() }));
 	vi.stubGlobal('document', { activeElement: null, fonts: new EventTarget(), visibilityState: 'visible' });
 	vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
 	vi.stubGlobal('DOMMatrix', class {});
