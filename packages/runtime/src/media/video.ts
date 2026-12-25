@@ -716,11 +716,18 @@ type VideoTrackCacheEntry = {
 };
 
 let videoTrackCache = new WeakMap<VideoAsset['handle'], VideoTrackCacheEntry>();
-const videoTrackEntries = new Set<VideoTrackCacheEntry>();
+// Teardown needs to enumerate live inputs without rooting every resolved track.
+const videoTrackEntries = new Set<WeakRef<VideoTrackCacheEntry>>();
+const releasedEntries = new FinalizationRegistry<WeakRef<VideoTrackCacheEntry>>(
+	ref => videoTrackEntries.delete(ref),
+);
 
 /** Release demuxer inputs retained by the renderer-wide track cache. */
 export function clearVideoTrackCache() {
-	for (const entry of videoTrackEntries) {
+	for (const ref of videoTrackEntries) {
+		releasedEntries.unregister(ref);
+		const entry = ref.deref();
+		if (!entry) continue;
 		entry.disposed = true;
 		entry.input?.dispose();
 		entry.input = null;
@@ -735,6 +742,7 @@ export function getVideoTrack(source: VideoAsset) {
 	if (cached) return cached.promise;
 
 	const entry: VideoTrackCacheEntry = { promise: Promise.resolve(null) as Promise<InputVideoTrack | null>, input: null, disposed: false };
+	const ref = new WeakRef(entry);
 	const promise = (async () => {
 		const blob = await getAssetFile(source);
 		const input = new Input({
@@ -757,7 +765,8 @@ export function getVideoTrack(source: VideoAsset) {
 		}
 	})().catch(() => {
 		if (videoTrackCache.get(handle) === entry) videoTrackCache.delete(handle);
-		videoTrackEntries.delete(entry);
+		videoTrackEntries.delete(ref);
+		releasedEntries.unregister(ref);
 		entry.input?.dispose();
 		entry.input = null;
 		return null;
@@ -765,7 +774,8 @@ export function getVideoTrack(source: VideoAsset) {
 
 	entry.promise = promise;
 	videoTrackCache.set(handle, entry);
-	videoTrackEntries.add(entry);
+	videoTrackEntries.add(ref);
+	releasedEntries.register(entry, ref, ref);
 	return promise;
 }
 
