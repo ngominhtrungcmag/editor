@@ -38,12 +38,13 @@ const TIMEOUTS: Record<string, number> = {
  * session per call; a command makes one or two, and the process exits when
  * it settles.
  */
-export async function call<N extends ToolName>(name: N, input: ToolInput<N>): Promise<ToolOutput<N>> {
+export async function call<N extends ToolName>(name: N, input: ToolInput<N>, signal?: AbortSignal): Promise<ToolOutput<N>> {
   const byok = isByokCall(name, input);
   if (byok) rejectCloudOnly(input as Record<string, unknown>);
   const client = byok ? await connectByok() : await connect();
   try {
     const result = await client.callTool({ name, arguments: input as Record<string, unknown> }, undefined, {
+      signal,
       timeout: TIMEOUTS[name] ?? 60_000,
     });
     if (result.isError) {

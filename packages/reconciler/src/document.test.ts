@@ -2,14 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, MotionBlur, Position, Trim, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
+import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, MotionBlur, Position, Trim, VideoDecoderHandle, batchMountChildren, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
 import { IsExcluded } from 'koota';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createRuntimeDocument, getRuntimeDocument } from './document';
 import { useTicker, withDocument } from './renderer';
 
-import type { SceneNode } from '@orbital/runtime';
+import type { SceneNode, VideoDecoderInstance } from '@orbital/runtime';
 import type { Entity } from 'koota';
 
 // The runtime's render module constructs an identity matrix at import time.
@@ -172,11 +172,15 @@ it('releases disposed hosts and leaves excluded entities and the next mount inta
 	doc.insertNode(group, child);
 	doc.insertNode(doc.stage, sibling);
 	previouslyDestroyed.entity.destroy();
+	const dispose = vi.fn();
+	child.entity.add(VideoDecoderHandle);
+	child.entity.set(VideoDecoderHandle, { dispose: () => dispose() } as VideoDecoderInstance);
 	const hosts = store(world, Host);
 	// The destroyed one is gone already: the stage, the excluded node and three elements are left.
 	expect(hosts.filter(Boolean)).toHaveLength(5);
 
 	doc.dispose();
+	expect(dispose).toHaveBeenCalledTimes(1);
 	expect(hosts.filter(Boolean)).toEqual([excluded]);
 	expect(excluded.entity.get(Host)).toBe(excluded);
 	expect(doc.stage.entity.isAlive()).toBe(true);
@@ -291,4 +295,30 @@ it('keeps cuts and ticker frames on the output\'s frames with motion blur', () =
 	scene.entity.set(Computed, { localTime: 12 * 16 + 7 });
 	doc.advanceTicker();
 	expect(withDocument(doc, () => useTicker().frame())).toBe(12);
+});
+
+it('appends a large sibling list without revisiting indexed children', () => {
+	const parent = doc.createElement('Group');
+	doc.insertNode(doc.stage, parent);
+	const first = doc.createElement('Rect');
+	doc.insertNode(parent, first);
+	const read = vi.fn(() => true);
+	Object.defineProperty(first, 'native', { configurable: true, get: read });
+	const children = [first];
+	batchMountChildren(world, () => {
+		for (let i = 1; i <= 1000; i++) {
+			const child = doc.createElement('Rect');
+			if (i === 1000) child.entity.add(Delay({ value: 600 }));
+			doc.insertNode(parent, child);
+			children.push(child);
+			expect(child.entity.get(ItemIndex)?.value).toBe(i);
+		}
+	});
+	expect(read).not.toHaveBeenCalled();
+	Object.defineProperty(first, 'native', { value: true });
+	expectChildren(parent, ...children);
+	expect(parent.entity.get(Computed)?.end).toBe(children[1000].entity.get(Computed)?.end);
+	const next = doc.createElement('Rect');
+	doc.insertNode(parent, next, first);
+	expectChildren(parent, next, ...children);
 });

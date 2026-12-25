@@ -31,6 +31,20 @@ import { requestTextFonts } from '../fonts/utils';
 
 import type { Entity, Trait, World } from 'koota';
 
+const disposingDocuments = new WeakSet<World>();
+
+/** All document entities are leaving. Keep resource cleanup active but skip
+ * rebuilding sibling lists and parent bounds that will immediately disappear. */
+export function disposeDocumentEntities(world: World, destroy: () => void): void {
+	if (disposingDocuments.has(world)) return destroy();
+	disposingDocuments.add(world);
+	try {
+		destroy();
+	} finally {
+		disposingDocuments.delete(world);
+	}
+}
+
 /**
  * Wire the runtime invariants into a world. Returns a disposer (worlds are
  * normally destroyed outright, but tests recycling the 16-world budget can
@@ -65,7 +79,7 @@ export function observeWorld(world: World): () => void {
 	// child would stay in the lists it was in.
 	subs.push(world.onRemove(ChildOf('*'), (child, parent) => {
 		disconnectAudioBus(world, child);
-		if (!world.has(parent)) return;
+		if (disposingDocuments.has(world) || !world.has(parent)) return;
 		rebuildCaches(world, child, parent, child);
 		evictFromCaches(world, child, parent);
 		reactToChildDetached(world, child);
@@ -144,6 +158,7 @@ export function observeWorld(world: World): () => void {
 	}));
 
 	subs.push(world.onRemove(AssetId, (entity) => {
+		if (disposingDocuments.has(world)) return;
 		reactToAssetChange(world, entity, AssetId);
 	}));
 
@@ -159,6 +174,7 @@ export function observeWorld(world: World): () => void {
 	}));
 
 	subs.push(world.onRemove(SourceFrameRate, (entity) => {
+		if (disposingDocuments.has(world)) return;
 		reactToAssetChange(world, entity, SourceFrameRate);
 	}));
 
@@ -171,6 +187,7 @@ export function observeWorld(world: World): () => void {
 		subs.push(world.onAdd(trait, propagateAndBubble));
 		subs.push(world.onChange(trait, propagateAndBubble));
 		subs.push(world.onRemove(trait, (entity) => {
+			if (disposingDocuments.has(world)) return;
 			propagateTimeRangeDown(world, entity, trait);
 			bubbleTimeRangeUp(world, entity);
 		}));

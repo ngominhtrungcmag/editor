@@ -16,9 +16,41 @@ import { isStage, isNodeEntity } from '../queries/predicates';
 import { childrenOf } from '../world/children';
 import { getParentNode } from '../queries/hierarchy';
 import { sortByFrame, sortByItemIndex } from '../utils/sort';
+import { bubbleTimeRangeUp, propagateTimeRangeDown } from './timing';
 import { resetAnimatedValues } from '../systems/motion';
 
 import type { Entity, World } from 'koota';
+
+// The JSX mount is synchronous. For wide parents, sort the completed list
+// once instead of copying and sorting every prefix on attach and index writes.
+const mounting = new WeakMap<World, Set<Entity>>();
+
+export function isMountingChildren(world: World): boolean {
+	return mounting.has(world);
+}
+
+export function batchMountChildren<T>(world: World, mount: () => T): T {
+	if (mounting.has(world)) return mount();
+	const pending = new Set<Entity>();
+	mounting.set(world, pending);
+	try {
+		const result = mount();
+		const cache = store(world, Cache);
+		for (const parent of pending) {
+			if (!world.has(parent) || !parent.has(Cache)) continue;
+			cache.children[parent.id()] = childrenOf(world, parent).filter(isNodeEntity).sort(sortByItemIndex);
+		}
+		// Parent bounds can depend on the newly attached descendants.
+		for (const parent of pending) {
+			if (!world.has(parent)) continue;
+			propagateTimeRangeDown(world, parent);
+			bubbleTimeRangeUp(world, parent);
+		}
+		return result;
+	} finally {
+		mounting.delete(world);
+	}
+}
 
 /**
  * Refresh the parent's Cache lists that the attached/detached entity
@@ -33,11 +65,19 @@ export function rebuildCaches(world: World, entity: Entity, parent: Entity | nul
 
 	const cache = store(world, Cache);
 	const pid = parent.id();
-	const children = childrenOf(world, parent).filter(e => e !== exclude);
-	const collect = (match: (e: Entity) => boolean) => children.filter(match);
+	let children: Entity[] | undefined;
+	const collect = (match: (e: Entity) => boolean) => {
+		children ??= childrenOf(world, parent).filter(e => e !== exclude);
+		return children.filter(match);
+	};
 
 	if (entity.has(Geometry) || entity.has(Group) || entity.has(AdjustmentLayer)) {
-		cache.children[pid] = collect(isNodeEntity).sort(sortByItemIndex);
+		const pending = mounting.get(world);
+		if (pending && (pending.has(parent) || (cache.children[pid]?.length ?? 0) >= 128)) {
+			pending.add(parent);
+		} else {
+			cache.children[pid] = collect(isNodeEntity).sort(sortByItemIndex);
+		}
 	}
 
 	if (entity.has(ClipPath)) {

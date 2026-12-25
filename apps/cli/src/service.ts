@@ -210,7 +210,7 @@ export function createOrbitalService(deps: OrbitalServiceDeps = {}): OrbitalServ
       }
 
       const output = await executeWithTimeoutAndCancel(
-        () => callFn(toolName, parsed.data as ToolInput<N>),
+        (signal) => callFn(toolName, parsed.data as ToolInput<N>, signal),
         { timeoutMs, signal: deps.signal },
       );
 

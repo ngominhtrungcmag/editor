@@ -170,7 +170,7 @@ describe("createCliProgram non-interactive check, capture, and render", () => {
     expect(mockCall).toHaveBeenNthCalledWith(2, "export", {
       id: "scene-1",
       path: expect.stringMatching(/out\.mp4$/),
-    });
+    }, expect.any(AbortSignal));
     expect(JSON.parse(out[1]!)).toMatchObject({
       schemaVersion: 1,
       command: "render",
@@ -202,14 +202,16 @@ describe("createCliProgram non-interactive check, capture, and render", () => {
 
     // 2. Timeout -> RENDER_ERROR (3)
     out.length = 0;
+    const pending = vi.fn(() => new Promise(() => {}));
     const timeoutProgram = createCliProgram({
-      call: (() => new Promise(() => {})) as never,
+      call: pending as never,
       stdout: (line) => out.push(line),
       setExitCode: (code) => { exitCode = code; },
     });
     await timeoutProgram.parseAsync(["node", "orbital", "render", "scene-1", "--timeout", "10", "--json"], {
       from: "node",
     });
+    expect(pending).toHaveBeenCalledWith("export", expect.anything(), expect.objectContaining({ aborted: true }));
     expect(exitCode).toBe(CLI_EXIT_CODES.RENDER_ERROR);
     expect(JSON.parse(out[0]!)).toMatchObject({
       schemaVersion: 1,
@@ -272,7 +274,7 @@ describe("createCliProgram non-interactive check, capture, and render", () => {
       expect(mockCall).toHaveBeenCalledWith("export", {
         id: "scene-1",
         path: expect.stringMatching(/out\.mp4$/),
-      });
+      }, expect.any(AbortSignal));
       expect(JSON.parse(out[0]!)).toMatchObject({
         schemaVersion: 1,
         command: "render",

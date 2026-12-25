@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Tickers } from '@orbital/runtime';
+import { batchMountChildren, Tickers } from '@orbital/runtime';
 
 import { createRuntimeDocument } from './document';
 import { evaluate } from './evaluate';
@@ -40,7 +40,7 @@ export function mount(code: string, world: World): Mount {
 
 	let dispose: () => void;
 	try {
-		dispose = renderProject(component, document);
+		dispose = batchMountChildren(world, () => renderProject(component, document));
 	} catch (error) {
 		document.dispose();
 		throw error;

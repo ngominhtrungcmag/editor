@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { Active, AdjustmentLayer, Animation, AnimationPhase, AnimationType, appendChild, AssetId, Audio, Background, bindAsset, BlendMode, BlendModeType, Blur, Caption, CaptionAlign, CAPTION_PRESET_FILLS, CAPTION_PRESET_STYLES, CaptionType, Chars, ClipHeight, ClipsContent, Computed, Constraint, ConstraintCache, ConstraintType, CornerRadius, clampPointCount, createEntity, DEFAULT_BACKGROUND, Color, ColorStop, Delay, Effect, EffectType, EvenOdd, Expanded, FontStyle, FramePromises, FrameRate, getActiveEntity, Loop, LoadRequest, Mask, ClipPath, Geometry, GeometryType, getEntityTree, getParentEntity, getParentNode, Hidden, Host, isText, ItemIndex, KeepAspectRatio, Keyframe, KeyframeTrack, LINEAR_GRADIENT_DEFAULTS, LinearGradient, MixedCornerRadius, Mode, MotionBlur, Muted, Name, Offset, Opacity, Pivot, Paint, PaintType, parseColor, parsePath, PathTrim, PendingSource, PendingSync, Playback, PlaybackRate, PointCount, Position, ELLIPTICAL_GRADIENT_DEFAULTS, EllipticalGradient, removeChild, RenderSurface, resizeEntity, Scale, ScaleMode, ScaleModeType, secondsToFrames, snapToMs, getAsset, getEntityChildren, Group, Sequential, Shader, Size, Stage, Root, Rotation, Scene, Selected, Shadow, Source, SourceFrameRate, setCameraMatrix, setPlayhead, setTimelineView, Stroke, StrokeCap, StrokeDash, StrokeJoin, StrokeStyle, store, SyncRequest, TextAlign, TextBaseline, TextCase, TextRange, TextStyle, Transition, TransitionType, Trim, UniformScale, VectorPath, ViewBox, Volume, Workarea } from '@orbital/runtime';
+import { Active, AdjustmentLayer, Animation, AnimationPhase, AnimationType, appendChild, AssetId, Audio, Background, bindAsset, BlendMode, BlendModeType, Blur, Caption, CaptionAlign, CAPTION_PRESET_FILLS, CAPTION_PRESET_STYLES, CaptionType, Chars, ClipHeight, ClipsContent, Computed, Constraint, ConstraintCache, ConstraintType, CornerRadius, clampPointCount, createEntity, disposeDocumentEntities, isMountingChildren, DEFAULT_BACKGROUND, Color, ColorStop, Delay, Effect, EffectType, EvenOdd, Expanded, FontStyle, FramePromises, FrameRate, getActiveEntity, Loop, LoadRequest, Mask, ClipPath, Geometry, GeometryType, getEntityTree, getParentEntity, getParentNode, Hidden, Host, isText, ItemIndex, KeepAspectRatio, Keyframe, KeyframeTrack, LINEAR_GRADIENT_DEFAULTS, LinearGradient, MixedCornerRadius, Mode, MotionBlur, Muted, Name, Offset, Opacity, Pivot, Paint, PaintType, parseColor, parsePath, PathTrim, PendingSource, PendingSync, Playback, PlaybackRate, PointCount, Position, ELLIPTICAL_GRADIENT_DEFAULTS, EllipticalGradient, removeChild, RenderSurface, resizeEntity, Scale, ScaleMode, ScaleModeType, secondsToFrames, snapToMs, getAsset, getEntityChildren, Group, Sequential, Shader, Size, Stage, Root, Rotation, Scene, Selected, Shadow, Source, SourceFrameRate, setCameraMatrix, setPlayhead, setTimelineView, Stroke, StrokeCap, StrokeDash, StrokeJoin, StrokeStyle, store, SyncRequest, TextAlign, TextBaseline, TextCase, TextRange, TextStyle, Transition, TransitionType, Trim, UniformScale, VectorPath, ViewBox, Volume, Workarea } from '@orbital/runtime';
 import { DEFAULT_MASK_SMOOTHING } from '@orbital/assets';
 import { LOOP_ATTR, parseTime, SOURCE_ATTR } from '@orbital/jsx';
 import { createSignal } from 'solid-js';
@@ -93,6 +93,8 @@ function textParts(node: SceneNode): (SceneNode & { readonly element: Text })[] 
 	return node.children.filter(isDomText);
 }
 
+const nativeCounts = new WeakMap<SceneNode, number>();
+
 /**
  * Re-derives `Chars` from the text nodes `node` currently holds. Only a text
  * entity has any to read: anywhere else a text node is a placeholder the
@@ -115,6 +117,7 @@ function detach(node: SceneNode): void {
 
 	const at = parent.children.indexOf(node);
 	if (at !== -1) parent.children.splice(at, 1);
+	if (node.native) nativeCounts.delete(parent);
 	node.parent = null;
 	syncChars(parent);
 }
@@ -1815,8 +1818,11 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			}
 		}
 
-		let index = 0;
-		for (const sibling of parent.children) {
+		// During initial mount each new child is appended. Only moves and
+		// removals need a full pass to close gaps in native sibling indices.
+		const count = anchor === undefined && isMountingChildren(this.world) ? nativeCounts.get(parent) : undefined;
+		let index = count ?? 0;
+		for (const sibling of count === undefined ? parent.children : [node]) {
 			if (!sibling.native) continue;
 			// A scene pruned for capture still occupies its slot in the host tree.
 			const value = index++;
@@ -1826,6 +1832,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			sibling.entity.add(ItemIndex);
 			sibling.entity.set(ItemIndex, { value });
 		}
+		nativeCounts.set(parent, index);
 	}
 
 	private destroySubtree(node: SceneNode, keepTree = false): void {
@@ -1839,6 +1846,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 		}
 		if (!keepTree) {
 			node.children.length = 0;
+			nativeCounts.delete(node);
 			node.parent = null;
 		}
 		node.element?.remove();
@@ -2001,16 +2009,18 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 		const mounted = documents.get(this.world);
 		if (mounted && mounted !== this) return;
 
-		for (const entity of this.world.entities) {
-			if (!entity.isAlive() || entity.has(IsExcluded) || entity === this.stage.entity) continue;
-			const element = entity.get(Host)?.element;
+		disposeDocumentEntities(this.world, () => {
+			for (const entity of this.world.entities) {
+				if (!entity.isAlive() || entity.has(IsExcluded) || entity === this.stage.entity) continue;
+				const element = entity.get(Host)?.element;
 
-			if (element instanceof HTMLImageElement) {
-				attempt(() => URL.revokeObjectURL(element.src));
+				if (element instanceof HTMLImageElement) {
+					attempt(() => URL.revokeObjectURL(element.src));
+				}
+				attempt(() => element?.remove());
+				attempt(() => entity.destroy());
 			}
-			attempt(() => element?.remove());
-			attempt(() => entity.destroy());
-		}
+		});
 
 		// A parent can destroy descendants before the entity snapshot reaches them.
 		const hosts = store(this.world, Host);
