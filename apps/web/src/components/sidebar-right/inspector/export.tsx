@@ -347,8 +347,8 @@ function ExportInspector(props: ExportInspectorProps) {
           }}
         >
           <SelectTrigger>
-            <SelectValue>
-              {TEMPLATE_BY_ID.get(templateId())?.name ?? "Custom"}
+            <SelectValue<string>>
+              {(state) => TEMPLATE_BY_ID.get(state.selectedOption())?.name ?? "Custom"}
             </SelectValue>
           </SelectTrigger>
           <SelectPortal>
