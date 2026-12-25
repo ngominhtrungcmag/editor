@@ -42,4 +42,57 @@ describe('timeline IR', () => {
       durationFrames: 90,
     })
   })
+
+  it('reports duplicate ids, range errors, track mismatches and duration warnings', () => {
+    const broken = structuredClone(fixture)
+    broken.assets.push({ id: 'camera-a', path: '', kind: 'video' })
+    broken.scenes[0]!.tracks[0]!.clips[0] = {
+      ...broken.scenes[0]!.tracks[0]!.clips[0]!,
+      trackId: 'other-track', sourceInFrame: 20, sourceOutFrame: 10, durationFrames: 0,
+    }
+    const codes = validateTimeline(broken).map((diagnostic) => diagnostic.code)
+    expect(codes).toEqual(expect.arrayContaining([
+      'DUPLICATE_ASSET', 'EMPTY_ASSET_PATH', 'TRACK_MISMATCH', 'INVALID_CLIP_RANGE',
+    ]))
+  })
+
+  it('imports invalid EDL events as diagnostics and keeps valid events', () => {
+    const result = importCmx3600([
+      'TITLE: Mixed',
+      '001  A      V     00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00 C',
+      '002  A      V     invalid 00:00:01:00 00:00:01:00 00:00:02:00 C',
+    ].join('\n'), { fps: 30 })
+    expect(result.document.scenes[0]!.tracks[0]!.clips).toHaveLength(1)
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'INVALID_EDL_EVENT', severity: 'error' }),
+    ]))
+  })
+
+  it('exports only video and overlay tracks in timeline order', () => {
+    const document = structuredClone(fixture)
+    document.scenes[0]!.tracks.push({
+      id: 'audio-1', kind: 'audio', clips: [{ ...fixture.scenes[0]!.tracks[0]!.clips[0]!, id: 'audio-cut', trackId: 'audio-1', startFrame: 0 }],
+    })
+    document.scenes[0]!.tracks.push({
+      id: 'overlay-1', kind: 'overlay', clips: [{ ...fixture.scenes[0]!.tracks[0]!.clips[0]!, id: 'overlay-cut', trackId: 'overlay-1', startFrame: 90 }],
+    })
+    const edl = exportCmx3600(document)
+    expect(edl).toContain('001')
+    expect(edl).toContain('002')
+    expect(edl).not.toContain('audio-cut')
+  })
+
+  it('rejects an unknown scene when exporting', () => {
+    expect(() => exportCmx3600(fixture, 'missing')).toThrow('Scene "missing" not found.')
+  })
+
+  it('reports unsupported schema and invalid document dimensions', () => {
+    const broken = structuredClone(fixture)
+    broken.schemaVersion = 99 as never
+    broken.fps = 0
+    broken.width = 0
+    broken.height = 1.5
+    const codes = validateTimeline(broken).map((diagnostic) => diagnostic.code)
+    expect(codes).toEqual(expect.arrayContaining(['UNSUPPORTED_VERSION', 'INVALID_FPS', 'INVALID_WIDTH', 'INVALID_HEIGHT']))
+  })
 })

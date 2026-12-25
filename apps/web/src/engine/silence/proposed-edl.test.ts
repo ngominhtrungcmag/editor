@@ -50,4 +50,19 @@ describe('proposeSilenceEdl', () => {
 		const edl = proposeSilenceEdl({ clipId: '', startFrame: 10, endFrame: 10, fps: 30, silences: [] });
 		expect(edl.entries).toEqual([{ clipId: '', startFrame: 10, endFrame: 10, decision: 'review', reason: 'invalid' }]);
 	});
+
+	it('clamps silence outside the clip and keeps the whole clip when no valid silence remains', () => {
+		const clamped = proposeSilenceEdl({ clipId: 'clip-d', startFrame: 10, endFrame: 40, fps: 10, silences: [[-5, 1], [5, 9]] });
+		expect(clamped.entries).toEqual([
+			{ clipId: 'clip-d', startFrame: 10, endFrame: 20, decision: 'remove', reason: 'silence' },
+			{ clipId: 'clip-d', startFrame: 20, endFrame: 40, decision: 'keep', reason: 'speech' },
+		]);
+		const empty = proposeSilenceEdl({ clipId: 'clip-e', startFrame: 0, endFrame: 20, fps: 30, silences: [[1, 1]] });
+		expect(empty.entries).toEqual([{ clipId: 'clip-e', startFrame: 0, endFrame: 20, decision: 'keep', reason: 'speech' }]);
+	});
+
+	it('returns only entries explicitly overridden to keep', () => {
+		const edl = proposeSilenceEdl({ clipId: 'clip-f', startFrame: 0, endFrame: 60, fps: 30, silences: [[1, 1.5]] });
+		expect(keptEdlEntries(edl, new Map([[0, 'remove'], [1, 'keep']])).map((entry) => entry.startFrame)).toEqual([30, 45]);
+	});
 });

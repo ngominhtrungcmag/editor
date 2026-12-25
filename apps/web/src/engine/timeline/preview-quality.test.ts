@@ -19,4 +19,15 @@ describe('choosePreviewPolicy', () => {
     expect(policy.width).toBeLessThanOrEqual(1919);
     expect(policy.height).toBeLessThanOrEqual(1079);
   });
+
+  it('falls back to safe dimensions for invalid inputs', () => {
+    const policy = choosePreviewPolicy({ sourceWidth: Number.NaN, sourceHeight: 0, viewportWidth: 0, viewportHeight: -1 });
+    expect(policy.width).toBe(2);
+    expect(policy.height).toBe(2);
+    expect(policy.quality).toBe('full');
+  });
+
+  it('uses quarter quality for a tight frame budget and clamps cache pressure', () => {
+    expect(choosePreviewPolicy({ sourceWidth: 1920, sourceHeight: 1080, viewportWidth: 1920, viewportHeight: 1080, frameBudgetMs: 8, cachePressure: 2 })).toMatchObject({ quality: 'quarter', allowFrameDrop: false });
+  });
 });

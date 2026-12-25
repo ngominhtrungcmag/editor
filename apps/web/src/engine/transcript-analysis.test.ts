@@ -23,4 +23,15 @@ describe('transcript analysis', () => {
 		const transcript = [{ text: 'go go', words: [word('go', 0, .1), word('go', .5, .6)] }];
 		expect(findRepeatedPhrases(transcript)).toEqual([]);
 	});
+
+	it('normalizes punctuation and supports a custom filler list', () => {
+		const transcript = [{ text: 'Like, okay', words: [word('Like,', 0, .2), word('okay', .2, .4)] }];
+		expect(findFillerWords(transcript, ['like'])).toEqual([{ wordIndex: 0, text: 'Like,', start: 0, end: .2, confidence: 1 }]);
+	});
+
+	it('finds a repeated phrase separated by an allowed gap', () => {
+		const words = ['we', 'will', 'edit', 'today', 'briefly', 'we', 'will', 'edit', 'today'].map((text, index) => word(text, index, index + .5));
+		const [match] = findRepeatedPhrases([{ text: words.map((item) => item.text).join(' '), words }], { minWords: 4, maxGapWords: 1 });
+		expect(match).toMatchObject({ phrase: 'we will edit today', first: { startWord: 0, endWord: 3 }, second: { startWord: 5, endWord: 8 } });
+	});
 });

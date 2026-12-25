@@ -66,6 +66,29 @@ describe('agent runtime contract', () => {
     ]))
   })
 
+  it('rejects duplicate ids and invalid asset policy values', () => {
+    const invalid = structuredClone(manifest)
+    invalid.scenes.push({ ...invalid.scenes[0]!, id: 's01' })
+    invalid.assets.push({ ...invalid.assets[0]!, id: 'logo', path: '' })
+    expect(validateAgentManifest(invalid)).toEqual(expect.arrayContaining([
+      'Duplicate scene id "s01".', 'Duplicate asset id "logo".', 'Asset "logo" has no path.',
+    ]))
+  })
+
+  it('ends the workflow at review when final render is not required', () => {
+    expect(nextAgentPhase('review', { ...manifest.constraints, requireFinalRender: false })).toBeNull()
+    expect(nextAgentPhase('render', manifest.constraints)).toBeNull()
+  })
+
+  it('rejects unknown manifest phases and constraint shapes at the JSON boundary', () => {
+    const invalidPhase = parseAgentManifestJson(JSON.stringify({ ...manifest, currentPhase: 'unknown' }))
+    expect(invalidPhase.manifest).toBeNull()
+    expect(invalidPhase.errors).toContain('currentPhase is invalid.')
+    const invalidConstraints = parseAgentManifestJson(JSON.stringify({ ...manifest, constraints: {} }))
+    expect(invalidConstraints.manifest).toBeNull()
+    expect(invalidConstraints.errors).toContain('constraints.localOnly must be boolean.')
+  })
+
   it('rejects semantically invalid manifests at the JSON boundary', () => {
     const parsed = parseAgentManifestJson(JSON.stringify({
       ...manifest,
@@ -77,5 +100,13 @@ describe('agent runtime contract', () => {
       'projectId must not be empty.',
       'localOnly projects cannot allow paid generation.',
     ]))
+  })
+
+  it('does not serialize a manifest that fails validation', () => {
+    expect(() => serializeAgentManifest({ ...manifest, goal: ' ' })).toThrow('goal must not be empty.')
+  })
+
+  it('returns no next phase from an invalid phase', () => {
+    expect(nextAgentPhase('invalid' as never, manifest.constraints)).toBeNull()
   })
 })

@@ -36,4 +36,20 @@ describe('transcript edit plan', () => {
 		expect(transcriptWordKey(source)).toBe('2:2.5:same');
 		expect(plan.cuts).toHaveLength(1);
 	});
+
+	it('accepts deletion words from later transcript segments and preserves source order', () => {
+		const first = word('first', 0, .2);
+		const second = word('second', 1, 1.2);
+		const third = word('third', 2, 2.2);
+		const plan = planTranscriptCuts([{ text: 'first', words: [first] }, { text: 'second third', words: [second, third] }], [third]);
+		expect(plan.cuts).toEqual([{ start: 2, end: 2.2, words: [third] }]);
+		expect(plan.keptWords).toEqual([first, second]);
+	});
+
+	it('does not let an invalid transcript word create a cut', () => {
+		const invalid = word('bad', 1, 1);
+		const valid = word('good', 2, 2.5);
+		const plan = planTranscriptCuts([{ text: 'bad good', words: [invalid, valid] }], [invalid, valid]);
+		expect(plan.cuts).toEqual([{ start: 2, end: 2.5, words: [valid] }]);
+	});
 });
