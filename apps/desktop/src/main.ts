@@ -156,7 +156,8 @@ function offerUpdate() {
   notifyUser(info);
 }
 
-if (app.isPackaged && !squirrelLaunch) {
+// Local Beta packages have no published update feed.
+if (app.isPackaged && !squirrelLaunch && !(isBeta && existsSync(join(process.resourcesPath, "local-beta")))) {
   updateElectronApp({
     repo: "ngominhtrungcmag/editor",
     onNotifyUser: function (info) {

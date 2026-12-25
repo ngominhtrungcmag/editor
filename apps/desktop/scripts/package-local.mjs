@@ -133,6 +133,7 @@ for (const helper of helperSpecs) {
 
 const appResources = join(resourcesDir, "app");
 mkdirSync(appResources, { recursive: true });
+if (channel === "beta") writeFileSync(join(resourcesDir, "local-beta"), "");
 copyRequired(join(desktopDir, "package.json"), join(appResources, "package.json"), "desktop package.json");
 // Electron reads app.getVersion() from the packaged app manifest. Keep it in
 // sync with the channel-specific version written to Info.plist so a stable
