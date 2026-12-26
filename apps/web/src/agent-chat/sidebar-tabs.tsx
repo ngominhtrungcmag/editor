@@ -9,6 +9,7 @@ import { setSidebarTab, sidebarTab, type SidebarTab } from "./store";
 const TABS: { id: SidebarTab; label: string }[] = [
   { id: "assets", label: "Assets" },
   { id: "chat", label: "Chat" },
+  { id: "blender", label: "Blender" },
 ];
 
 /** "Assets  Chat" as plain text labels, the unselected one muted. The choice persists. */

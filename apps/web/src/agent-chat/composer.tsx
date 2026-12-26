@@ -35,8 +35,12 @@ type ComposerProps = {
   model: ModelRef | null;
   onModel(ref: ModelRef): void;
   onEffort(effort: string | undefined): void;
-  videoSkill: VideoSkillSelection;
-  onVideoSkill(skill: VideoSkillSelection): void;
+  /** Left out where the box is not for a whole video; the setup chip goes with it. */
+  videoSkill?: VideoSkillSelection;
+  onVideoSkill?(skill: VideoSkillSelection): void;
+  placeholder?: string;
+  /** False where something else on screen comes first. */
+  autofocus?: boolean;
   onSend(): void;
   onStop(): void;
 };
@@ -68,7 +72,7 @@ export function Composer(props: ComposerProps) {
   // box can't take focus — so focus it the first time it is enabled.
   let focused = false;
   createEffect(() => {
-    if (focused || props.blocked !== null) return;
+    if (focused || props.autofocus === false || props.blocked !== null) return;
     focused = true;
     textarea?.focus();
   });
@@ -95,7 +99,9 @@ export function Composer(props: ComposerProps) {
       onDrop={drop.onDrop}
       onPaste={paste}
     >
-      <VideoSkillPicker value={props.videoSkill} onChange={props.onVideoSkill} onPickFiles={pickFiles} anchor={() => box} clearTop="5.5rem" />
+      <Show when={props.videoSkill}>
+        {(skill) => <VideoSkillPicker value={skill()} onChange={(next) => props.onVideoSkill?.(next)} onPickFiles={pickFiles} anchor={() => box} clearTop="5.5rem" />}
+      </Show>
 
       <Show when={props.attachments.length > 0}>
         {/* The remove buttons overhang the tiles' corners, and a scrolling
@@ -122,7 +128,7 @@ export function Composer(props: ComposerProps) {
         onKeyDown={handleKeyDown}
         onKeyUp={(event) => event.stopPropagation()}
         aria-label="Message the agent"
-        placeholder={props.blocked ?? (props.videoSkill.workflow === "none" ? "Do anything" : "Describe your video")}
+        placeholder={props.blocked ?? props.placeholder ?? (props.videoSkill && props.videoSkill.workflow !== "none" ? "Describe your video" : "Do anything")}
         disabled={props.blocked !== null}
         rows={1}
         class="max-h-40 min-h-7 w-full resize-none overflow-auto bg-transparent p-1 text-xs leading-5 text-foreground outline-none placeholder:text-muted-foreground selection:bg-selection selection:text-selection-foreground disabled:cursor-default"

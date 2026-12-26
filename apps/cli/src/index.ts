@@ -42,6 +42,13 @@ import {
   searchRegistry,
 } from "./registry";
 import { createOrbitalService, serializePlainJson, stripAnsi } from "./service";
+import {
+  buildBlenderMotionArgs,
+  importBlenderRender,
+  requireAbsoluteDirectory,
+  resolveBlenderMotionSkillDir,
+  runBlenderMotionCommand,
+} from "./blender-motion";
 
 import type { GenericTool, ToolInput, ToolName } from "@orbital/dapi";
 
@@ -241,6 +248,105 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
         emitEnvelope(envelope, opts.json);
       },
     );
+
+  const blender = program
+    .command("blender")
+    .description("Run the optional Blender Motion Graphics external renderer.");
+
+  blender
+    .command("doctor")
+    .description("Check Blender Motion Graphics dependencies without installing anything.")
+    .option("--skill-dir <path>", "path to the cloned Blender Motion Graphics skill")
+    .option("--json", "emit versioned CLI JSON envelope output")
+    .action(async (opts: { skillDir?: string; json?: boolean }) => {
+      const commandName = "blender doctor";
+      try {
+        const skillDir = resolveBlenderMotionSkillDir(opts.skillDir);
+        const command = buildBlenderMotionArgs("doctor", skillDir, skillDir);
+        const result = await runBlenderMotionCommand(command, {
+          signal: deps.signal,
+          onOutput: opts.json ? undefined : (chunk) => writeErr(chunk.trimEnd()),
+        });
+        emitEnvelope(
+          result.code === 0
+            ? createSuccessEnvelope(commandName, { action: "doctor", skillDir, output: result.output.trim().slice(-4000) })
+            : createErrorEnvelope(commandName, "render_error", "BLENDER_DOCTOR_FAILED", result.output.trim() || "Blender doctor failed.", "Install the missing dependencies only after user confirmation."),
+          opts.json,
+        );
+      } catch (error) {
+        emitEnvelope(createErrorEnvelope(commandName, "input_error", "BLENDER_SKILL_NOT_CONFIGURED", (error as Error).message, "Pass --skill-dir <path> or set ORBITAL_BLENDER_SKILL."), opts.json);
+      }
+    });
+
+  blender
+    .command("create")
+    .description("Create a Blender film workspace from the external skill template.")
+    .argument("<name>", "film name")
+    .option("--where <path>", "parent directory for the film workspace", ".")
+    .option("--skill-dir <path>", "path to the cloned Blender Motion Graphics skill")
+    .option("--json", "emit versioned CLI JSON envelope output")
+    .action(async (name: string, opts: { where?: string; skillDir?: string; json?: boolean }) => {
+      const commandName = "blender create";
+      try {
+        const skillDir = resolveBlenderMotionSkillDir(opts.skillDir);
+        const where = requireAbsoluteDirectory(opts.where ?? ".", "Film parent directory");
+        const command = buildBlenderMotionArgs("create", skillDir, where, undefined, name);
+        const result = await runBlenderMotionCommand(command, { signal: deps.signal });
+        const data = { action: "create", skillDir, where, name, code: result.code, output: result.output.trim().slice(-4000) };
+        emitEnvelope(result.code === 0 ? createSuccessEnvelope(commandName, data) : createErrorEnvelope(commandName, "render_error", "BLENDER_CREATE_FAILED", result.output.trim() || "Film workspace creation failed."), opts.json);
+      } catch (error) {
+        emitEnvelope(createErrorEnvelope(commandName, "input_error", "BLENDER_CREATE_INPUT", (error as Error).message), opts.json);
+      }
+    });
+
+  blender
+    .command("import")
+    .description("Copy a completed Blender render into an Orbital project's assets directory.")
+    .argument("<film-dir>", "Blender film workspace")
+    .argument("<project-dir>", "Orbital project directory")
+    .option("--source <path>", "rendered file relative to the film workspace", "out/full/film.mov")
+    .option("--asset <path>", "asset path relative to the project's assets directory")
+    .option("--json", "emit versioned CLI JSON envelope output")
+    .action(async (filmDir: string, projectDir: string, opts: { source?: string; asset?: string; json?: boolean }) => {
+      const commandName = "blender import";
+      try {
+        const film = requireAbsoluteDirectory(filmDir, "Film workspace");
+        const project = requireAbsoluteDirectory(projectDir, "Orbital project");
+        const imported = await importBlenderRender(film, project, opts.source, opts.asset);
+        emitEnvelope(createSuccessEnvelope(commandName, { action: "import", ...imported }), opts.json);
+      } catch (error) {
+        emitEnvelope(createErrorEnvelope(commandName, "input_error", "BLENDER_IMPORT_INPUT", (error as Error).message), opts.json);
+      }
+    });
+
+  blender
+    .command("render")
+    .description("Render a Blender film workspace at glance, small, or full quality.")
+    .argument("<film-dir>", "Blender film workspace")
+    .option("-q, --quality <quality>", "glance, small, or full", "glance")
+    .option("--skill-dir <path>", "path to the cloned Blender Motion Graphics skill")
+    .option("--json", "emit versioned CLI JSON envelope output")
+    .action(async (filmDir: string, opts: { quality?: string; skillDir?: string; json?: boolean }) => {
+      const commandName = "blender render";
+      try {
+        const skillDir = resolveBlenderMotionSkillDir(opts.skillDir);
+        const target = requireAbsoluteDirectory(filmDir, "Film workspace");
+        const command = buildBlenderMotionArgs("render", skillDir, target, opts.quality);
+        const run = {
+          signal: deps.signal,
+          onOutput: opts.json ? undefined : (chunk: string) => writeErr(chunk.trimEnd()),
+        };
+        let result = await runBlenderMotionCommand(command, run);
+        // Only `glance` joins its own pictures; the others stop at the frames.
+        if (result.code === 0 && opts.quality !== "glance" && !deps.signal?.aborted) {
+          result = await runBlenderMotionCommand(buildBlenderMotionArgs("join", skillDir, target, opts.quality), run);
+        }
+        const data = { action: "render", skillDir, filmDir: target, quality: opts.quality, code: result.code, output: result.output.trim().slice(-4000) };
+        emitEnvelope(result.code === 0 ? createSuccessEnvelope(commandName, data) : createErrorEnvelope(commandName, "render_error", "BLENDER_RENDER_FAILED", result.output.trim().slice(-4000) || "Blender render failed.", "Inspect the render log and retry the individual shot."), opts.json);
+      } catch (error) {
+        emitEnvelope(createErrorEnvelope(commandName, "input_error", "BLENDER_RENDER_INPUT", (error as Error).message), opts.json);
+      }
+    });
 
   program
     .command("mcp")

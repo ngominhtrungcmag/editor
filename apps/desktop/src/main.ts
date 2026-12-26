@@ -16,7 +16,7 @@ import { externalUrl } from "./external-url";
 import { DapiServer } from "./dapi/server";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
-import { applyMcp, healMcpRegistrations, mcpStatus } from "./mcp-install";
+import { applyMcp, dapiBinary, healMcpRegistrations, mcpStatus } from "./mcp-install";
 import { configureAnalytics, countCanvasEdits, startAnalytics, track } from "./analytics";
 import { setupAppMenu } from "./menu";
 import { attachContextMenu } from "./context-menu";
@@ -74,6 +74,8 @@ import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
+import { checkBlender, installBlenderPackages, installBlenderSkill } from "./blender-setup";
+import { BlenderFilms } from "./blender-films";
 
 const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
@@ -83,6 +85,9 @@ const MACOS_CORNER_RADIUS = 18;
 const MACOS_BACKDROP_BLUR = 80;
 const MACOS_BACKDROP_ALPHA = 0.9;
 const MACOS_BACKDROP_GREY = { dark: 0.07, light: 0.97 };
+
+const blenderFilms = new BlenderFilms(dapiBinary);
+
 // Window Controls Overlay on Windows: as tall as the renderer's `h-10` drag
 // strip, coloured like the sidebar it sits on (`--sidebar`), with symbols in
 // `--muted-foreground` like the other title bar icons. The dark value is that
@@ -495,6 +500,17 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.CLI_STATUS, () => cliStatus());
   mainBridge.handle(MAIN_CHANNELS.CLI_INSTALL, () => installCli());
   mainBridge.handle(MAIN_CHANNELS.CLI_UNINSTALL, () => uninstallCli());
+  const blenderSkillDir = join(app.getPath("userData"), "blender", "skill");
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_CHECK, ({ skillDir }) => checkBlender([skillDir, blenderSkillDir]));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_SETUP, async ({ step }) => {
+    await (step === "skill" ? installBlenderSkill(blenderSkillDir) : installBlenderPackages());
+    return { skillDir: blenderSkillDir };
+  });
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_FILMS, ({ projectDir, extra }) => blenderFilms.list(projectDir, extra));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_CREATE, ({ projectDir, skillDir, prompt }) => blenderFilms.create(projectDir, skillDir, prompt));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_RENDER, ({ dir, skillDir, quality }) => blenderFilms.render(dir, skillDir, quality));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_STOP, ({ dir }) => blenderFilms.stop(dir));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_ADD, ({ dir, projectDir }) => blenderFilms.add(dir, projectDir));
   const trustedContents = () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
@@ -683,6 +699,7 @@ if (squirrelLaunch) {
     byok.stopRecovery();
     unwatchAll();
     stopAgentChat();
+    blenderFilms.stopAll();
     dapi.stop();
     tray.destroy();
   });

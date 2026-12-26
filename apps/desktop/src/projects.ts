@@ -1434,6 +1434,8 @@ export function watchProject(window: BrowserWindow | null, dir: string): void {
     if (path.startsWith(`${APP_DIR}/`) || path === APP_DIR) return;
     // Half a file by definition, and renamed away the moment it is whole.
     if (isTempPath(path)) return;
+    // A Blender render writes thousands of pictures here; no project reads them.
+    if (/^blender\/[^/]+\/(frames|out)\//.test(path)) return;
 
     const file = join(dir, filename);
     queue = queue

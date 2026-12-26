@@ -13,6 +13,45 @@ import type { ByokJobView, ByokProvider, ByokTarget, LogEntry, ScreenshotResult 
 import type { ProviderId } from "@orbital/ai-providers/catalog";
 import type { SourceEdit, WriteResult } from "./edit-types";
 
+export type BlenderQuality = "glance" | "small" | "full";
+
+export type BlenderCheck = {
+  /** Null until the Blender skill is on this machine. */
+  skillDir: string | null;
+  ready: boolean;
+  checks: { name: string; state: "ok" | "missing" | "note" | "optional"; text: string; fix: string }[];
+};
+
+export type BlenderVersion = {
+  /** The joined film, or null when there is none yet. */
+  path: string | null;
+  updatedAt: number;
+  /** The film's sources changed after it was rendered. */
+  stale: boolean;
+  /** Pictures on disk that still match the scenes, out of those this quality draws. */
+  done: number;
+  total: number;
+};
+
+export type BlenderFilm = {
+  dir: string;
+  name: string;
+  /** False when a folder opened from outside the project is gone. */
+  found: boolean;
+  /** 0 until the agent has written the film's clock (cut.json). */
+  shots: number;
+  seconds: number;
+  /** Full size, "1920x1080". */
+  size: string;
+  updatedAt: number;
+  versions: Record<BlenderQuality, BlenderVersion>;
+  /** The current final render was already copied into the project. */
+  added: boolean;
+  job: { quality: BlenderQuality; secondsLeft: number | null } | null;
+  /** `shot` is the one that could not be drawn, when the renderer names it. */
+  error: { quality: BlenderQuality; shot: string | null; message: string; log: string } | null;
+};
+
 export const MAIN_WIRE = {
   REQUEST: "main:request",
   RESPONSE: "main:response",
@@ -82,6 +121,13 @@ export const MAIN_CHANNELS = {
   CLI_STATUS: "cli:status",
   CLI_INSTALL: "cli:install",
   CLI_UNINSTALL: "cli:uninstall",
+  BLENDER_CHECK: "blender:check",
+  BLENDER_SETUP: "blender:setup",
+  BLENDER_FILMS: "blender:films",
+  BLENDER_CREATE: "blender:create",
+  BLENDER_RENDER: "blender:render",
+  BLENDER_STOP: "blender:stop",
+  BLENDER_ADD: "blender:add",
   CREDENTIALS_STATUS: "credentials:status",
   CREDENTIALS_SAVE: "credentials:save",
   CREDENTIALS_ENABLE: "credentials:enable",
@@ -623,6 +669,16 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.CLI_STATUS]: { request: void; response: CliStatus };
   [MAIN_CHANNELS.CLI_INSTALL]: { request: void; response: CliInstallResult };
   [MAIN_CHANNELS.CLI_UNINSTALL]: { request: void; response: CliUninstallResult };
+  [MAIN_CHANNELS.BLENDER_CHECK]: { request: { skillDir?: string }; response: BlenderCheck };
+  [MAIN_CHANNELS.BLENDER_SETUP]: { request: { step: "skill" | "packages" }; response: { skillDir: string } };
+  /** `extra` are film folders the user opened from outside the project. */
+  [MAIN_CHANNELS.BLENDER_FILMS]: { request: { projectDir: string; extra: string[] }; response: BlenderFilm[] };
+  [MAIN_CHANNELS.BLENDER_CREATE]: { request: { projectDir: string; skillDir: string; prompt: string }; response: { dir: string } };
+  /** Starts the render and answers at once; BLENDER_FILMS reports how it goes. */
+  [MAIN_CHANNELS.BLENDER_RENDER]: { request: { dir: string; skillDir: string; quality: BlenderQuality }; response: void };
+  [MAIN_CHANNELS.BLENDER_STOP]: { request: { dir: string }; response: void };
+  /** Copies the final render into the project's assets, always under a new name. */
+  [MAIN_CHANNELS.BLENDER_ADD]: { request: { dir: string; projectDir: string }; response: { output: unknown } };
   [MAIN_CHANNELS.OAUTH_STATUS]: { request: void; response: OAuthSessionStatus };
   [MAIN_CHANNELS.OAUTH_CLEAR]: { request: void; response: OAuthSessionStatus };
   [MAIN_CHANNELS.SYNC_QUEUE_SNAPSHOT]: { request: void; response: SyncQueueSnapshot };

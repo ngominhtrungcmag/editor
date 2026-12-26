@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Assets } from "./assets";
+import { BlenderPanel } from "@/agent-chat/blender-panel";
 import { ChatPanel, sidebarTab } from "@/agent-chat";
 import { useLayout } from "@/context/layout";
 import { useEditorApi } from "@/dapi";
@@ -26,11 +27,14 @@ export function SidebarLeft() {
         <ElectronHeader />
         <ProjectHeader />
       </Show>
-      <div classList={{ contents: sidebarTab() === "assets", hidden: sidebarTab() === "chat" }}>
+      <div classList={{ contents: sidebarTab() === "assets", hidden: sidebarTab() !== "assets" }}>
         <Assets />
       </div>
       <Show when={sidebarTab() === "chat"}>
         <ChatPanel />
+      </Show>
+      <Show when={sidebarTab() === "blender"}>
+        <BlenderPanel />
       </Show>
     </div>
   );

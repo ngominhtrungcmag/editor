@@ -16,3 +16,8 @@ Skill evon:ui-ux đọc file này trước khi dựng. Sửa tay được; file 
 ## Màn đã dựng
 - Chat và Trang chủ, Video setup: một chip trên ô nhập, bấm mở bảng thiết lập. Mặc định tắt; mở bảng chưa bật, chọn một mục mới bật.
 - Chat và Trang chủ, Enhance prompt: nút icon cạnh nút thêm file. Kết quả thay bản nháp, có Undo, không tự gửi.
+- Tab Blender (cạnh Assets và Chat): danh sách cảnh 3D, bấm vào ra chi tiết. Mỗi lúc chỉ một nút chính ở chân cột: Render quick preview, Render final, Add to timeline.
+  - Luồng: Set up → mô tả cảnh → agent viết ngay trong tab → xem nháp → render bản cuối → đưa vào timeline.
+  - Ô soạn là `Composer` của tab Chat (chọn model, mức suy nghĩ, Enhance, Stop). Mỗi cảnh một cuộc chat riêng, đổi qua lại bằng "Shot" và "Agent" ở đầu cảnh.
+  - Màn đơn giản không hiện đường dẫn, log hay lệnh; log nằm sau nút Show log.
+  - Đưa lại vào timeline thì thêm bản mới (`-v2`), không ghi đè.
