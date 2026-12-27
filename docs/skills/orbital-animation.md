@@ -36,6 +36,9 @@ Prefer elements with keyframes when they can do the job: the user can move and r
 Write `storyboard.md` in the project: one sentence of story, then a table of beats with time, what the viewer sees, camera and sound.
 
 - One change per film: someone wants something, something gives, the last picture answers the first.
+- Find one idea that belongs to the look and the story, and let it carry the film: in cut paper, a star that falls leaves a star-shaped hole in the sky and is put back into it.
+- Give every beat its own change in at least two of these: pose, expression, framing, light. Two beats that would capture as the same picture are one beat.
+- Move the camera for a reason: wide to place the subject, closer for the emotional beat, wide again to let go.
 - Show the subject moving in the first second. Hold the last picture for at least a second.
 - For a film longer than about 15 seconds, let the user pick a direction before you build, unless they gave a script or asked for no stops.
 
@@ -55,6 +58,9 @@ In `12-cartoon.tsx` keep "Tools" and "Looks", and replace "Character", "World" a
 - **Weight.** Wind up before a move, travel on an arc, squash on landing, settle with a spring, and let what is hit react. Tails, ears and cloth follow late.
 - **Feet stay put.** Drive the walk cycle from distance covered, not from time, or the feet slide.
 - **Depth.** At least three layers at different camera depths.
+- **Acting.** Eyes and head lead, the body follows. Change the face at each turn of the story: curious, surprised, tender, glad.
+- **Light tells the story.** A glowing thing lights what is near it, the face, the ground, the closest leaves, and that light travels with it.
+- **Contact.** Hands, paws and mouths touch what they hold; nothing floats beside them.
 - **Alive when still.** Breathing, a blink, a slow tail: a hold is never a frozen picture.
 
 Built-in looks: `cut-paper`, `sketchbook`, `rubber-hose` (a 1930s print) and `pixel`. Describe a look by its craft, not by a studio, channel or game the user does not own.
@@ -96,6 +102,7 @@ The project folder holds `index.tsx` and `storyboard.md`. Report the beats, the 
 `check` sees a drawn film as one surface: it cannot tell a good picture from an empty one. Look at the captures.
 
 - Capture every beat, and for each fast move the wind-up, the middle and the landing.
+- Put the beats side by side: each one reads as a different picture, and the story is clear without words.
 - The character has the same shape, colors and proportions in every frame.
 - For a cut, capture the frame before it, the cut and the frame after. A scene ends before its `end`, so ask for the last frame, not the end time.
 - For 9:16, read every title, number and label at phone size without zooming.

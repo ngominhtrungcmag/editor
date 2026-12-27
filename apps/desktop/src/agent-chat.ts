@@ -10,7 +10,7 @@ import { dapiBinary } from "./mcp-install";
 
 import type { UtilityProcess } from "electron";
 
-type AgentChatOptions = { dataDir: string; mcpUrl: string | null; version: string };
+type AgentChatOptions = { dataDir: string; mcpUrl: string | null; instructions: string; version: string };
 
 const DEV_ORIGIN = "http://localhost:5173";
 const RESTART_DELAYS_MS = [1000, 2000, 5000, 10_000];
@@ -48,6 +48,7 @@ function spawn(): void {
         token,
         dataDir: options!.dataDir,
         mcp: options!.mcpUrl ? { name: "diffusion", url: options!.mcpUrl, cli: editorCli() } : null,
+        instructions: options!.instructions,
         version: options!.version,
         allowedOrigins: app.isPackaged ? ["file://", "null"] : ["file://", "null", DEV_ORIGIN],
       },

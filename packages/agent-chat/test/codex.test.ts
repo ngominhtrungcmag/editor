@@ -26,6 +26,13 @@ describe("codexModels", () => {
     expect(defaultModel).toBe("gpt-a");
   });
 
+  it("defaults to high where offered, whatever Codex advertises", () => {
+    const { models } = codexModels([
+      { id: "gpt-astra", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "high" }], defaultReasoningEffort: "low" },
+    ]);
+    expect(models[0]!.defaultEffort).toBe("high");
+  });
+
   it("falls back to the static models, which have no efforts", () => {
     const { models } = codexModels([]);
     expect(models.length).toBeGreaterThan(0);

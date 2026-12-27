@@ -13,6 +13,7 @@ import type { IUpdateInfo } from "update-electron-app";
 import { makeUserNotifier, updateElectronApp } from "update-electron-app";
 import { tempPathFor } from "./atomic";
 import { externalUrl } from "./external-url";
+import { instructions } from "./dapi/docs";
 import { NoteStore } from "./dapi/notes";
 import { DapiServer } from "./dapi/server";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
@@ -731,6 +732,8 @@ if (squirrelLaunch) {
       configureAgentChat({
         dataDir: join(app.getPath("userData"), "agent-chat"),
         mcpUrl: url,
+        // Also in the system prompt: Codex defers MCP servers and pi has none, so the server's own copy may go unread.
+        instructions: instructions(docsDir()),
         version: app.getVersion(),
       }),
     );

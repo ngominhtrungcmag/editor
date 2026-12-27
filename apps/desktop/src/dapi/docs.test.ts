@@ -39,6 +39,7 @@ describe("instructions", () => {
     if (!existsSync(repoDocs)) return;
     const text = instructions(repoDocs);
     expect(text).toContain(repoDocs);
+    expect(text).toContain("## Quality bar");
     expect(text).not.toContain("dapi://");
     expect(text).not.toContain("\\`");
   });

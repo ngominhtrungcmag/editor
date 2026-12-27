@@ -124,16 +124,23 @@ export type CodexModelRow = {
   defaultReasoningEffort?: string;
 };
 
+/**
+ * What Default means in the picker. Codex advertises "low" for some models
+ * (GPT Astra), which hands over a first draft of a film; "high" where offered.
+ */
+const DEFAULT_EFFORT = "high";
+
 /** The picker's models and efforts from `model/list`; the static fallback (no rows) has no efforts. */
 export function codexModels(rows: CodexModelRow[]): Pick<HarnessInfo, "models" | "defaultModel"> {
   const models = rows
     .filter((row) => !row.hidden && (row.id || row.model))
     .map((row) => {
       const efforts = (row.supportedReasoningEfforts ?? []).flatMap((entry) => (entry.reasoningEffort ? [entry.reasoningEffort] : []));
+      const defaultEffort = efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : row.defaultReasoningEffort;
       return {
         id: (row.id ?? row.model)!,
         label: row.displayName ?? (row.id ?? row.model)!,
-        ...(efforts.length ? { efforts, ...(row.defaultReasoningEffort ? { defaultEffort: row.defaultReasoningEffort } : {}) } : {}),
+        ...(efforts.length ? { efforts, ...(defaultEffort ? { defaultEffort } : {}) } : {}),
       };
     });
   const defaultModel = rows.find((row) => row.isDefault)?.id ?? models[0]?.id;
