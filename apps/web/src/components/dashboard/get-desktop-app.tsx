@@ -42,7 +42,11 @@ export function DashboardGetDesktopApp() {
           class="flex shrink-0 items-center gap-4 border-t border-border bg-background px-6 py-4"
         >
           <div class="flex min-w-0 flex-1 items-center gap-3">
-            <img src="/mark-macos-small.png" alt="" class="size-8 shrink-0" />
+            <img
+              src={`${import.meta.env.BASE_URL}${APP_CHANNEL === "beta" ? "mark-beta.png" : "mark-macos-small.png"}`}
+              alt=""
+              class="size-8 shrink-0"
+            />
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <p class="text-xs font-450 leading-4 text-foreground">Get desktop app</p>
               <p class="text-xxs leading-3.5 text-muted-foreground">

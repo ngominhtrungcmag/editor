@@ -92,7 +92,11 @@ function ProUpgradeContent() {
   return (
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-1">
-        <img src="/mark-macos-small.png" alt="Orbital Studio Logo Mark" class="size-12" />
+        <img
+          src={`${import.meta.env.BASE_URL}${APP_CHANNEL === "beta" ? "mark-beta.png" : "mark-macos-small.png"}`}
+          alt={`${APP_CHANNEL === "beta" ? "Orbital Studio Beta" : "Orbital Studio"} Logo Mark`}
+          class="size-12"
+        />
         <h2 class="mt-2 text-sm leading-5 font-450 text-foreground">
           Upgrade Orbital Studio
         </h2>

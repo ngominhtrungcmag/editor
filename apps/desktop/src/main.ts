@@ -213,6 +213,7 @@ const windows = new WindowHost({
 });
 
 const tray = new AppTray({
+  beta: isBeta,
   visible: () => windows.visible(),
   active: () => windows.active(),
   project: () => lastProject,

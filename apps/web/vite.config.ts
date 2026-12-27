@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => {
   // Channel packaging passes ORBITAL_VERSION so the renderer shows the same
   // version as the Electron bundle. Development builds still use package.json.
   const appVersion = process.env.ORBITAL_VERSION ?? pkg.version
+  const appChannel = process.env.ORBITAL_CHANNEL === 'stable' ? 'stable' : 'beta'
 
   // The desktop app bundles this build; missing client env would silently ship with auth disabled.
   if (mode === 'desktop') {
@@ -26,15 +27,22 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    define: {
+      APP_VERSION: JSON.stringify(appVersion),
+      APP_CHANNEL: JSON.stringify(appChannel),
+    },
     plugins: [
       solid(),
       tailwindcss(),
       solidSvg({ defaultAsComponent: true }),
       typegpu(),
+      {
+        name: 'channel-brand-mark',
+        transformIndexHtml(html) {
+          return appChannel === 'beta' ? html.replaceAll('/mark.svg', '/mark-beta.png') : html
+        },
+      },
     ],
-    define: {
-      APP_VERSION: JSON.stringify(appVersion),
-    },
     server: {
       port: 5173,
       strictPort: true,

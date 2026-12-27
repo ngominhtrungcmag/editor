@@ -146,10 +146,13 @@ copyRequired(join(desktopDir, "dist"), join(appResources, "dist"), "desktop dist
 copyRequired(join(desktopDir, "web"), join(appResources, "web"), "desktop web bundle");
 copyRequired(join(desktopDir, "assets"), join(appResources, "assets"), "desktop assets");
 
-// Electron's template bundle ships with its own electron.icns. Keep the
-// existing resource name referenced by Info.plist, but replace its contents
-// with Orbital Studio's icon so local packages and the Dock use our branding.
-copyRequired(join(desktopDir, "assets", channel === "stable" ? "icon.icns" : "icon-beta.icns"), join(resourcesDir, "electron.icns"), `${productName} macOS icon`);
+// Use a channel-specific icon resource name. Reusing Electron's default
+// `electron.icns` makes macOS Launch Services more likely to retain a stale
+// icon after a local Beta bundle is replaced in /Applications.
+const iconResource = channel === "stable" ? "orbital-studio.icns" : "orbital-studio-beta.icns";
+copyRequired(join(desktopDir, "assets", channel === "stable" ? "icon.icns" : "icon-beta.icns"), join(resourcesDir, iconResource), `${productName} macOS icon`);
+plist = plist.replace(/(<key>CFBundleIconFile<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${iconResource}$2`);
+writeFileSync(plistPath, plist);
 
 for (const resource of ["cli", "runtime", "docs"]) {
   copyRequired(join(desktopDir, resource), join(resourcesDir, resource), `staged ${resource}`);

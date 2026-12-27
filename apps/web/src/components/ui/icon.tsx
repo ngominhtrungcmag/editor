@@ -27,6 +27,9 @@ export function Icon(props: IconProps) {
     <>
       {(() => {
         const className = cx("size-[25px] shrink-0", props.class);
+        if (APP_CHANNEL === "beta" && props.name.startsWith("orbital-logo")) {
+          return <img src={`${import.meta.env.BASE_URL}mark-beta.png`} alt="" class={className} />;
+        }
         if (props.name === "agent.google-antigravity") {
           return <img src={antigravityIcon} alt="" class={className} />;
         }

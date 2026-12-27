@@ -9,6 +9,7 @@
 
 declare global {
   const APP_VERSION: string;
+  const APP_CHANNEL: 'stable' | 'beta';
   interface Window {
     queryLocalFonts(query?: Record<string, any>): FontData[];
     chrome: any;

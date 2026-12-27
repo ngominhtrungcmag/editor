@@ -16,6 +16,12 @@ import busy1x from "../../../packages/desktop-host/assets/tray/busyTemplate.png"
 import busy2x from "../../../packages/desktop-host/assets/tray/busyTemplate@2x.png";
 import win1x from "../../../packages/desktop-host/assets/tray/win.png";
 import win2x from "../../../packages/desktop-host/assets/tray/win@2x.png";
+import idleBeta1x from "../../../packages/desktop-host/assets/tray/idleBetaTemplate.png";
+import idleBeta2x from "../../../packages/desktop-host/assets/tray/idleBetaTemplate@2x.png";
+import busyBeta1x from "../../../packages/desktop-host/assets/tray/busyBetaTemplate.png";
+import busyBeta2x from "../../../packages/desktop-host/assets/tray/busyBetaTemplate@2x.png";
+import winBeta1x from "../../../packages/desktop-host/assets/tray/win-beta.png";
+import winBeta2x from "../../../packages/desktop-host/assets/tray/win-beta@2x.png";
 import menuOpen1x from "../../../packages/desktop-host/assets/tray/menu/open.png";
 import menuOpen2x from "../../../packages/desktop-host/assets/tray/menu/open@2x.png";
 import menuHide1x from "../../../packages/desktop-host/assets/tray/menu/hide.png";
@@ -32,6 +38,8 @@ import menuQuit2x from "../../../packages/desktop-host/assets/tray/menu/quit@2x.
 import type { NativeImage } from "electron";
 
 export type AppTrayDeps = {
+  /** Whether this is the Beta channel, which has its own mark. */
+  beta: boolean;
   /** Whether the window is out for the user. */
   visible(): boolean;
   /** Whether a tool call is running. */
@@ -114,12 +122,13 @@ export class AppTray {
 
   /** Puts the icon up; call once the app is ready. */
   start(): void {
+    const { beta } = this.deps;
     if (process.platform === "darwin") {
       // Template images: macOS tints them to fit the menu bar.
-      this.idleIcon = image(idle1x, idle2x, true);
-      this.busyIcon = image(busy1x, busy2x, true);
+      this.idleIcon = beta ? image(idleBeta1x, idleBeta2x, true) : image(idle1x, idle2x, true);
+      this.busyIcon = beta ? image(busyBeta1x, busyBeta2x, true) : image(busy1x, busy2x, true);
     } else {
-      this.idleIcon = this.busyIcon = image(win1x, win2x, false);
+      this.idleIcon = this.busyIcon = beta ? image(winBeta1x, winBeta2x, false) : image(win1x, win2x, false);
     }
     this.tray = new Tray(this.idleIcon);
     // macOS opens the menu on click; elsewhere the menu is the right click
