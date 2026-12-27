@@ -18,6 +18,7 @@ import { listen } from "./listen";
 import { semanticListen } from "./semantic-listen";
 import { generate, job } from "./generate";
 import { timelineEvent } from "./timeline-event";
+import { outline } from "./outline";
 import { videoSkill } from "./video-skill";
 
 import { byokImport, byokTarget } from "./byok";
@@ -35,6 +36,7 @@ export const handlers: Handlers & InternalHandlers = {
   export: exportScene,
   timeline_event: timelineEvent,
   video_skill: videoSkill,
+  outline,
   fonts,
   screenshot,
   probe,

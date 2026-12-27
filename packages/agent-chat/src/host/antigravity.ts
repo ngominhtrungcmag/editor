@@ -17,7 +17,7 @@ import { JsonRpcPeer, RpcError } from "./jsonrpc";
 import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
 
 import type { ChildProcess } from "node:child_process";
-import type { HarnessInfo, Item, Question, RequestResponse } from "../protocol";
+import type { HarnessInfo, Item, Question, RequestResponse, Usage } from "../protocol";
 import type { HostEnv } from "./env";
 import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnModel, TurnOutcome } from "./harness";
 
@@ -42,6 +42,7 @@ type Update = {
   status?: string;
   rawInput?: unknown;
   rawOutput?: unknown;
+  usage?: { used?: number; size?: number; input?: number; cached?: number; output?: number };
 };
 type PermissionRequest = {
   toolCall?: { title?: string; rawInput?: unknown };
@@ -84,23 +85,42 @@ function effortConfig(result: SessionResult | null | undefined) {
   return result?.configOptions?.find(option => option.id === "effort");
 }
 
-async function openCodeModels(peer: JsonRpcPeer, result: SessionResult): Promise<Pick<HarnessInfo, "models" | "defaultModel">> {
+function openCodeModels(result: SessionResult): Pick<HarnessInfo, "models" | "defaultModel"> {
   const config = modelConfig(result);
-  const models = (config?.options ?? []).filter(option => option.value).map(option => ({ id: option.value, label: option.name || option.value }));
-  if (!models.length) throw new Error("No OpenCode 2 models available. Run opencode auth login");
-  const defaultModel = config?.currentValue ?? models[0].id;
-  const inventory: HarnessInfo["models"] = [];
-  for (const model of models) {
-    const state = model.id === defaultModel ? result : await peer.request("session/set_config_option", {
-      sessionId: result.sessionId, configId: "model", value: model.id,
-    }) as SessionResult;
-    const efforts = effortConfig(state)?.options?.map(option => option.value).filter(value => value && value !== "default");
-    inventory.push({ ...model, efforts });
-  }
-  return { models: inventory, defaultModel };
+  const models = (config?.options ?? [])
+    .filter(option => option.value)
+    .map(option => ({ id: option.value, label: option.name || option.value }));
+  if (!models.length) throw new Error("No OpenCode 2 models available. Run `opencode auth login`");
+
+  // Do not switch the probe session through every model. OpenCode projects can
+  // expose hundreds of models, and each switch is an RPC round trip that can
+  // exceed the probe timeout (and can trigger provider/network work). The
+  // selected model's effort options are refreshed in `selectModel` when a chat
+  // actually opens; the picker only needs the model inventory here.
+  const defaultModel = config?.currentValue ?? models[0]!.id;
+  const efforts = effortConfig(result)?.options
+    ?.map(option => option.value)
+    .filter(value => value && value !== "default");
+  return {
+    models: models.map(model => model.id === defaultModel && efforts?.length ? { ...model, efforts } : model),
+    defaultModel,
+  };
 }
 
 const textOf = (content: Update["content"]): string => (content?.type === "text" ? (content.text ?? "") : "");
+
+/** Converts ACP's optional usage_update payload to the chat protocol's usage shape. */
+export function acpUsage(update: Update): Usage | null {
+  if (update.sessionUpdate !== "usage_update" || !update.usage) return null;
+  const used = update.usage.used;
+  if (typeof used !== "number" || !Number.isFinite(used) || used < 0) return null;
+  return {
+    context: used,
+    input: typeof update.usage.input === "number" ? Math.max(0, update.usage.input) : 0,
+    cached: typeof update.usage.cached === "number" ? Math.max(0, update.usage.cached) : 0,
+    output: typeof update.usage.output === "number" ? Math.max(0, update.usage.output) : 0,
+  };
+}
 
 function safeStringify(value: unknown): string {
   if (typeof value === "string") return value;
@@ -285,6 +305,11 @@ class AcpSession implements HarnessSession {
     const turn = this.turn;
     if (method !== "session/update" || !turn) return;
     const update = ((params ?? {}) as { update?: Update }).update ?? {};
+    const usage = acpUsage(update);
+    if (usage) {
+      turn.emit({ type: "usage", usage });
+      return;
+    }
     switch (update.sessionUpdate) {
       case "agent_message_chunk":
       case "agent_thought_chunk": {
@@ -395,7 +420,7 @@ export class AcpHarness implements Harness {
     try {
       const { version } = await initialize(peer);
       const created = (await peer.request("session/new", { cwd, mcpServers: [] })) as SessionResult;
-      return { id: this.id, label, status: "ready", version, ...(this.id === "opencode2" ? await openCodeModels(peer, created) : antigravityModels(created)) };
+      return { id: this.id, label, status: "ready", version, ...(this.id === "opencode2" ? openCodeModels(created) : antigravityModels(created)) };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
       if (this.id === "opencode2") {

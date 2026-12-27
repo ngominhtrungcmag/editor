@@ -49,7 +49,7 @@ export const TimecodedImage = z.object({
 /** The same image once the server has written it to disk. */
 export const ImageRef = z.object({
   timecode: z.string(),
-  path: z.string().describe("absolute path of the PNG"),
+  path: z.string().describe("absolute path of the image"),
 });
 
 export const outputDirField = z

@@ -16,6 +16,20 @@ Use `npm run package:beta` for development packaging and `npm run package:stable
 for the separate stable application. Stable publication still requires the
 release evidence, signing, notarization, updater, and clean-install gates.
 
+## Spend context carefully
+
+Every request rereads the whole conversation, so fewer requests and shorter results are what save tokens.
+
+- **Batch.** Send independent tool calls together in one turn, join related shell commands into one, and make all edits to a file in one go before running `check`.
+- **Ask the shared notes first.** `notes` with `operation: "find"` before reading source, scripts or docs you did not write in this session. Reread only the files a note lists as `stale`. After reading something large or settling a decision, `save` a short digest with its `files`.
+- **Brief subagents with note keys**, not pasted files, and have them save what they learn and report back the key.
+- **Find your way with `outline`**, not by reading the project's source: it lists scenes, times, text and the file behind each. Then open only the file you will change.
+- **Read ranges, not files**, and keep logs and JSON dumps out of the conversation: filter them in the shell.
+- **Verify in one call.** After an edit, `capture` with `check: true` and only the times you changed. The picture comes back in the result: do not open its file again.
+- **Stop after three rounds of fixes.** If a review still finds problems after the third, report them and let the user decide.
+- **Give the final review to a fresh subagent** when you can start one: hand it the brief and the scene id, and ask only for ranked problems with timecodes.
+- **Keep a brief on disk.** Long conversations are compacted: write the plan and decisions to a file or a note as you go, and reread them after a compaction instead of the sources.
+
 Before starting on the work itself, read the skill page that covers it, and follow it for the rest of the session:
 
 - `skills/editor.md` (the default) — Understand and edit footage with Orbital Studio: analyze video/audio/images and compose video compositions. Use for any media analysis or video editing task.

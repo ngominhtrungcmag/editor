@@ -21,3 +21,4 @@ Skill evon:ui-ux đọc file này trước khi dựng. Sửa tay được; file 
   - Ô soạn là `Composer` của tab Chat (chọn model, mức suy nghĩ, Enhance, Stop). Mỗi cảnh một cuộc chat riêng, đổi qua lại bằng "Shot" và "Agent" ở đầu cảnh.
   - Màn đơn giản không hiện đường dẫn, log hay lệnh; log nằm sau nút Show log.
   - Đưa lại vào timeline thì thêm bản mới (`-v2`), không ghi đè.
+- Settings → MCP & CLI, Chat agents (ACP): Phương án A — khối `Installed` (Built-in / ACP / Custom, trạng thái, Switch, menu `⋮`), khối `Available from ACP Registry` (tìm kiếm + lưới 2 cột + nút Install + link `Powered by ACP` và `Edit acp.json`), và modal `Add custom ACP agent` (`Form` / `acp.json` + `Test connection`).

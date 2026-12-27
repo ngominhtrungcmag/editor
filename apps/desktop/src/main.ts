@@ -13,6 +13,7 @@ import type { IUpdateInfo } from "update-electron-app";
 import { makeUserNotifier, updateElectronApp } from "update-electron-app";
 import { tempPathFor } from "./atomic";
 import { externalUrl } from "./external-url";
+import { NoteStore } from "./dapi/notes";
 import { DapiServer } from "./dapi/server";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
@@ -33,6 +34,7 @@ import { AppleAi, registerAppleAiIpc } from "./apple-ai";
 import { LocalSpeechService, registerLocalAsrIpc } from "./local-asr";
 import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
+import { installAcpAgent, installedAcpAgents } from "./acp-installer";
 import { AppTray } from "./tray";
 import { WindowHost } from "./window-host";
 import { QuitGuard } from "./quit";
@@ -74,6 +76,7 @@ import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
+import { gpuFallbackArgs, isUnexpectedChildProcessExit } from "./gpu-recovery";
 import { checkBlender, installBlenderPackages, installBlenderSkill } from "./blender-setup";
 import { BlenderFilms } from "./blender-films";
 
@@ -177,6 +180,28 @@ const openWrites = new Map<string, { handle: FileHandle; path: string; temp: str
 let mainWindow: BrowserWindow | null = null;
 let lastProject: string | null = null;
 let memoryMonitor: MemoryMonitor | null = null;
+let startupPainted = false;
+let gpuFallbackStarted = process.argv.includes("--gpu-fallback") || process.argv.includes("--disable-gpu");
+
+/**
+ * A GPU process failure can kill the renderer before ready-to-show, leaving
+ * macOS displaying only the HTML boot splash. Retry once with Chromium's
+ * software compositor; healthy launches never take this path.
+ */
+function restartWithoutGpu(): boolean {
+  if (startupPainted || gpuFallbackStarted || !mainWindow || mainWindow.isDestroyed()) return false;
+  const args = gpuFallbackArgs(process.argv.slice(1));
+  if (!args) return false;
+  gpuFallbackStarted = true;
+  console.error("[startup] GPU renderer failed; relaunching with --disable-gpu");
+  app.relaunch({ args });
+  app.exit(0);
+  return true;
+}
+
+app.on("child-process-gone", (_event, details) => {
+  if (details.type === "GPU" && isUnexpectedChildProcessExit(details.reason)) restartWithoutGpu();
+});
 
 const windows = new WindowHost({
   create: createWindow,
@@ -242,6 +267,8 @@ const dapi = new DapiServer({
   mcpPort: mcpPortForChannel(channel),
   logs: () => logBuffer,
   docsDir: docsDir(),
+  shrinkImage: (image) => nativeImage.createFromBuffer(Buffer.from(image)).toJPEG(80),
+  notes: new NoteStore(join(app.getPath("userData"), "agent-notes.sqlite")),
   window: {
     visible: () => windows.visible(),
     show: () => windows.show(),
@@ -370,7 +397,7 @@ function createWindow(): BrowserWindow {
     options.backgroundColor = WINDOWS_OVERLAY_COLORS.dark.color;
 
     if (!app.isPackaged) {
-      options.icon = join(app.getAppPath(), "assets", "icon-dev.png");
+      options.icon = join(app.getAppPath(), "assets", isBeta ? "icon-beta.png" : "icon-dev.png");
     }
   }
 
@@ -385,6 +412,7 @@ function createWindow(): BrowserWindow {
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
     memoryMonitor?.sample(`renderer-gone:${details.reason}`);
     console.error(`[renderer] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`);
+    if (details.reason !== "clean-exit") restartWithoutGpu();
   });
   mainWindow.webContents.on("unresponsive", () => {
     memoryMonitor?.sample("renderer-unresponsive");
@@ -395,6 +423,7 @@ function createWindow(): BrowserWindow {
   applyBackdrop();
 
   mainWindow.once("ready-to-show", () => {
+    startupPainted = true;
     applyCornerRadius(MACOS_CORNER_RADIUS);
     applyBackdrop();
   });
@@ -500,6 +529,31 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.CLI_STATUS, () => cliStatus());
   mainBridge.handle(MAIN_CHANNELS.CLI_INSTALL, () => installCli());
   mainBridge.handle(MAIN_CHANNELS.CLI_UNINSTALL, () => uninstallCli());
+  mainBridge.handle(MAIN_CHANNELS.ACP_INSTALL, (request) =>
+    installAcpAgent(request, (message) => {
+      mainBridge.emit(mainWindow, MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
+        id: request.id,
+        status: "running",
+        message,
+      });
+    }).then((installed) => {
+      mainBridge.emit(mainWindow, MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
+        id: request.id,
+        status: "completed",
+        message: `${request.name} installed successfully.`,
+        progress: 100,
+      });
+      return installed;
+    }).catch((error) => {
+      mainBridge.emit(mainWindow, MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
+        id: request.id,
+        status: "failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }),
+  );
+  mainBridge.handle(MAIN_CHANNELS.ACP_INSTALLED, () => installedAcpAgents());
   const blenderSkillDir = join(app.getPath("userData"), "blender", "skill");
   mainBridge.handle(MAIN_CHANNELS.BLENDER_CHECK, ({ skillDir }) => checkBlender([skillDir, blenderSkillDir]));
   mainBridge.handle(MAIN_CHANNELS.BLENDER_SETUP, async ({ step }) => {
@@ -648,7 +702,9 @@ if (squirrelLaunch) {
     process.on("SIGINT", () => quitGuard.quit());
     await byok.restore().catch(() => console.warn("[byok] could not load fal.ai recovery"));
     if (!app.isPackaged && process.platform === "darwin") {
-      const devIcon = nativeImage.createFromPath(join(app.getAppPath(), "assets", "icon-dev.png"));
+      const devIcon = nativeImage.createFromPath(
+        join(app.getAppPath(), "assets", isBeta ? "icon-beta.png" : "icon-dev.png"),
+      );
       if (!devIcon.isEmpty()) app.dock?.setIcon(devIcon);
     }
 

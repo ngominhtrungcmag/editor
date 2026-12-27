@@ -87,6 +87,20 @@ describe("toCallToolResult", () => {
     expect(toCallToolResult({ output: {}, images: many }).content).toHaveLength(1);
     const large = [{ path: "/big.png", png: png(0, (1 << 20) + 1) }];
     expect(toCallToolResult({ output: {}, images: large }).content).toHaveLength(1);
+    expect(toCallToolResult({ output: {}, images: large }, () => new Uint8Array()).content).toHaveLength(1);
+  });
+
+  it("shrinks a large image so it still arrives, and labels it by its bytes", () => {
+    const large = [{ path: "/big.png", png: png(0, (1 << 20) + 1) }, { path: "/a.png", png: png(1) }];
+    const { content } = toCallToolResult({ output: {}, images: large }, () => Uint8Array.of(0xff, 0xd8, 0xff));
+    expect(content.slice(1)).toMatchObject([{ mimeType: "image/jpeg", data: "/9j/" }, { mimeType: "image/png" }]);
+  });
+
+  it("names a JPEG frame .jpg and keeps a capture's check beside its images", async () => {
+    const image = { timecode: "1s", png: Uint8Array.of(0xff, 0xd8), format: "jpeg" as const };
+    const report = { stats: { nodes: 1, byKind: {}, depth: 0, duration: 1 }, issues: [] };
+    const presented = await present("capture", { id: "s", output: dir }, { images: [image], check: report });
+    expect(presented.output).toEqual({ images: [{ timecode: "1s", path: join(dir, "1s.jpg") }], check: report });
   });
 });
 

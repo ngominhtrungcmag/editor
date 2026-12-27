@@ -6,12 +6,13 @@ import { z } from "zod";
 import { defineTool } from "../tool";
 import { checkSheetOptions, ImageRef, outputDirField, SceneId, sheetFields, TimecodedImage } from "../schemas";
 import { NonNegativeTime } from "../time";
+import { check } from "./check";
 
 export const capture = defineTool({
   name: "capture",
   title: "Capture frames",
   description:
-    "Render single frames of a scene to PNGs — each frame is the frame an export of that scene would encode, drawn offscreen at the scene's own size. By default the positions are merged into contact sheets: up to 12 per image, each cell labelled with its timecode (`08s10f`, zero segments dropped) and rendered as large as fits, so a few positions arrive as one high-resolution picture instead of a directory to open one by one (separate: true writes a PNG per position, at 720p height). The tool for checking composition (\"what plays at time T\": layout, overlaps, text, timing) and for verifying frames before an export. Scenes only — a single element renders inside its scene, so capture the scene at the times it plays. For a video asset's own full-resolution pixels use grab.",
+    "Render single frames of a scene to PNGs — each frame is the frame an export of that scene would encode, drawn offscreen at the scene's own size. By default the positions are merged into contact sheets: up to 12 per image, each cell labelled with its timecode (`08s10f`, zero segments dropped) and rendered as large as fits, so a few positions arrive as one high-resolution picture instead of a directory to open one by one (separate: true writes a PNG per position, at 720p height). The tool for checking composition (\"what plays at time T\": layout, overlaps, text, timing) and for verifying frames before an export. Scenes only — a single element renders inside its scene, so capture the scene at the times it plays. For a video asset's own full-resolution pixels use grab. After an edit, pass check: true with the times you changed: structure and picture are verified in one call.",
   input: z
     .object({
       id: SceneId,
@@ -34,6 +35,7 @@ export const capture = defineTool({
         .max(64)
         .optional()
         .describe("automatically sample this many representative positions across the scene workarea (default: disabled; cannot be combined with times)"),
+      check: z.boolean().optional().describe("also run `check` on the scene and return its report (default: false)"),
       output: outputDirField,
     })
     .superRefine((value, ctx) => {
@@ -42,7 +44,7 @@ export const capture = defineTool({
         ctx.addIssue({ code: "custom", path: ["sampleCount"], message: "sampleCount cannot be combined with explicit times" });
       }
     }),
-  output: z.object({ images: z.array(ImageRef) }),
-  result: z.array(TimecodedImage),
+  output: z.object({ images: z.array(ImageRef), check: check.output.optional() }),
+  result: z.union([z.array(TimecodedImage), z.object({ images: z.array(TimecodedImage), check: check.output })]),
   environment: "renderer",
 });

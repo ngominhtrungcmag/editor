@@ -54,7 +54,8 @@ export function Composer(props: ComposerProps) {
   const drop = createDropZone(attach);
   const paste = createPasteHandler(attach);
 
-  const canSend = () => !props.running && !props.blocked && props.model !== null && (props.text.trim().length > 0 || props.attachments.length > 0);
+  const canSend = () =>
+    !props.running && !props.waiting && !props.blocked && props.model !== null && (props.text.trim().length > 0 || props.attachments.length > 0);
 
   // Grows with its content, instantly, up to the cap; then it scrolls.
   const resize = () => {
@@ -128,8 +129,8 @@ export function Composer(props: ComposerProps) {
         onKeyDown={handleKeyDown}
         onKeyUp={(event) => event.stopPropagation()}
         aria-label="Message the agent"
-        placeholder={props.blocked ?? props.placeholder ?? (props.videoSkill && props.videoSkill.workflow !== "none" ? "Describe your video" : "Do anything")}
-        disabled={props.blocked !== null}
+        placeholder={props.blocked ?? (props.waiting ? "Choose an answer above to continue" : props.placeholder ?? (props.videoSkill && props.videoSkill.workflow !== "none" ? "Describe your video" : "Do anything"))}
+        disabled={props.blocked !== null || props.waiting}
         rows={1}
         class="max-h-40 min-h-7 w-full resize-none overflow-auto bg-transparent p-1 text-xs leading-5 text-foreground outline-none placeholder:text-muted-foreground selection:bg-selection selection:text-selection-foreground disabled:cursor-default"
       />
@@ -151,7 +152,7 @@ export function Composer(props: ComposerProps) {
             attachments={props.attachments}
             model={props.model}
             videoSkill={props.videoSkill}
-            disabled={props.blocked !== null}
+            disabled={props.blocked !== null || props.waiting}
             onText={props.onText}
           />
         </div>

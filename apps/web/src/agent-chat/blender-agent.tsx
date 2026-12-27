@@ -12,7 +12,7 @@ import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { useProject } from "@/context/project";
 import { mainBridge } from "@/lib/ipc";
 
-import type { Item, ModelRef } from "@orbital/agent-chat";
+import { COMPACT_COMMAND, type Item, type ModelRef } from "@orbital/agent-chat";
 
 import { attachmentPaths } from "./attachments";
 import { agentOpen, changePrompt, check, filmChats, newShotPrompt, setAgentOpen, setFilmChats, typedPrompt } from "./blender-store";
@@ -125,7 +125,9 @@ export function createBlenderAgent(options: Options) {
         film = (await mainBridge.call(MAIN_CHANNELS.BLENDER_CREATE, { projectDir: project.dir(), skillDir: skill, prompt: text })).dir;
         await options.onCreated(film);
       }
-      await ask(film, (fresh ? newShotPrompt : changePrompt)(text.trim(), film, skill), attachmentPaths(attachments), ref);
+      // Agents only read the command when it is the whole message.
+      const command = text.trim() === COMPACT_COMMAND && chatOf(film);
+      await ask(film, command ? COMPACT_COMMAND : (fresh ? newShotPrompt : changePrompt)(text.trim(), film, skill), attachmentPaths(attachments), ref);
       setDraftAttachments(from, []);
     } catch (error) {
       // Nothing typed is lost. Once the film exists the draft belongs to it, so trying again makes no second film.

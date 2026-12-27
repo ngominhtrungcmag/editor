@@ -6,10 +6,12 @@ import { TIME_FPS } from "@orbital/jsx";
 import { FrameRate, Source, Workarea, secondsToFrameIndex } from "@orbital/runtime";
 import { DapiError } from "@orbital/dapi";
 import { createCapture } from "@/engine/capture";
+import { check } from "./check";
 import { requireScene } from "../lib/scene";
 import { SheetCollector } from "../lib/sheets";
 
-import type { ToolHandler } from "../handler";
+import type { TimecodedImage, ToolArgs } from "@orbital/dapi";
+import type { ToolContext, ToolHandler } from "../handler";
 
 // Small scenes can render up to this height before applying the sheet layout.
 const SHEET_CAPTURE_HEIGHT = 1080;
@@ -73,7 +75,12 @@ function captureResult<T extends { type: "success" }>(
   return result;
 }
 
-export const capture: ToolHandler<"capture"> = async ({ id, times, sampleCount, separate, perSheet, resolution, format, quality }, ctx) => {
+export const capture: ToolHandler<"capture"> = async (args, ctx) => {
+  const images = await render(args, ctx);
+  return args.check ? { images, check: await check({ id: args.id }, ctx) } : images;
+};
+
+async function render({ id, times, sampleCount, separate, perSheet, resolution, format, quality }: ToolArgs<"capture">, ctx: ToolContext): Promise<TimecodedImage[]> {
   const reportPhase = ctx.reportPhase ?? (() => {});
   const { world, project } = ctx.requireSession();
   const scene = requireScene(world, id, "capture");
@@ -213,4 +220,4 @@ export const capture: ToolHandler<"capture"> = async ({ id, times, sampleCount, 
     encoder?.dispose?.();
     target.dispose();
   }
-};
+}

@@ -9,7 +9,7 @@
 
 import { spawn } from "node:child_process";
 
-import { HARNESS_LABELS } from "../protocol";
+import { COMPACT_AT, COMPACT_COMMAND, HARNESS_LABELS } from "../protocol";
 import { compareVersions, killTree, needsShell, parseVersion, quoteArg, resolveBinary } from "./env";
 import { JsonRpcPeer, RpcError } from "./jsonrpc";
 import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
@@ -54,6 +54,7 @@ type ThreadItem = {
 type ItemNotification = { threadId?: string; turnId?: string; item?: ThreadItem };
 type DeltaNotification = { threadId?: string; turnId?: string; itemId?: string; delta?: string };
 type TurnCompleted = { threadId?: string; turn?: { id?: string; status?: string; error?: { message?: string } | string | null } };
+type TokenUsageUpdated = { tokenUsage?: { total?: { totalTokens?: number }; last?: { totalTokens?: number; inputTokens?: number; cachedInputTokens?: number; outputTokens?: number } } };
 type ErrorNotification = { threadId?: string; turnId?: string; error?: { message?: string } | string; willRetry?: boolean };
 type UserInputRequest = {
   threadId?: string;
@@ -82,15 +83,17 @@ export function parseLocalModel(id: string): { provider: LocalProvider; name: st
   return match ? { provider: match[1] as LocalProvider, name: match[2]! } : null;
 }
 
-export function spawnArgs(mcpUrl: string | null, provider?: LocalProvider): string[] {
+export function spawnArgs(mcpUrl: string | null, provider?: LocalProvider, autoCompact = false): string[] {
   const args = ["app-server", "-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"];
+  // Codex always compacts at 90% of the model's window; this only lowers that. A local model's window is usually smaller still.
   if (provider) args.push("-c", `model_provider="${provider}"`);
+  else if (autoCompact) args.push("-c", `model_auto_compact_token_limit=${COMPACT_AT}`);
   if (mcpUrl) args.push("-c", `mcp_servers.diffusion.url="${mcpUrl}"`);
   return args;
 }
 
-function spawnAppServer(binary: string, cwd: string, env: Record<string, string>, mcpUrl: string | null, provider?: LocalProvider): ChildProcess {
-  const args = spawnArgs(mcpUrl, provider);
+function spawnAppServer(binary: string, cwd: string, env: Record<string, string>, mcpUrl: string | null, provider?: LocalProvider, autoCompact?: boolean): ChildProcess {
+  const args = spawnArgs(mcpUrl, provider, autoCompact);
   const shell = needsShell(binary);
   return spawn(shell ? `"${binary}"` : binary, shell ? args.map(quoteArg) : args, {
     cwd,
@@ -166,6 +169,8 @@ class CodexSession implements HarnessSession {
   private turn: Turn | null = null;
   private questions: QuestionBox | null = null;
   private interrupting = false;
+  /** The thread's running total as last reported: a repeat of it is not another request. */
+  private totalTokens = 0;
   private closed = false;
 
   constructor(policy: Policy, child: ChildProcess, peer: JsonRpcPeer, threadId: string, provider?: LocalProvider) {
@@ -185,7 +190,7 @@ class CodexSession implements HarnessSession {
 
   static async start(options: OpenOptions, policy: Policy, binary: string, version: string, provider?: LocalProvider): Promise<CodexSession> {
     if (options.textOnly) policy = { full: false, readOnly: true };
-    const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null, provider);
+    const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null, provider, options.autoCompact);
     const peer = new JsonRpcPeer(child);
     try {
       await initialize(peer, version);
@@ -263,11 +268,13 @@ class CodexSession implements HarnessSession {
     this.questions = new QuestionBox(emit);
     return new Promise<TurnOutcome>((resolve, reject) => {
       this.turn = { id: null, emit, resolve, items: new Map() };
-      this.peer
-        .request("turn/start", {
-          ...turnStartParams(this.threadId, text, selection, this.policy.full),
-          ...(this.policy.readOnly ? { sandboxPolicy: { type: "readOnly", networkAccess: false } } : {}),
-        })
+      const started = text === COMPACT_COMMAND
+        ? this.peer.request("thread/compact/start", { threadId: this.threadId })
+        : this.peer.request("turn/start", {
+            ...turnStartParams(this.threadId, text, selection, this.policy.full),
+            ...(this.policy.readOnly ? { sandboxPolicy: { type: "readOnly", networkAccess: false } } : {}),
+          });
+      started
         .then((result) => {
           const record = (result ?? {}) as { turn?: { id?: string }; turnId?: string };
           if (this.turn) this.turn.id ??= record.turn?.id ?? record.turnId ?? null;
@@ -378,6 +385,8 @@ class CodexSession implements HarnessSession {
       }
       case "webSearch":
         return { id, kind: "tool", name: "webSearch", title: "Search", detail: raw.query, status: completed ? "done" : "running" };
+      case "contextCompaction":
+        return completed ? { id, kind: "notice", level: "info", text: "Context compacted" } : null;
       case "error":
         return { id, kind: "notice", level: "error", text: raw.message ?? errorText(raw.error) ?? "Codex reported an error" };
       default:
@@ -413,6 +422,22 @@ class CodexSession implements HarnessSession {
           turn.emit({ type: "item.started", item });
         }
         turn.emit({ type: "item.delta", itemId, text: delta });
+        return;
+      }
+      case "turn/started": {
+        // A compaction's reply carries no turn id; interrupting it needs one.
+        if (turn) turn.id ??= ((params ?? {}) as TurnCompleted).turn?.id ?? null;
+        return;
+      }
+      case "thread/tokenUsage/updated": {
+        const { total, last } = ((params ?? {}) as TokenUsageUpdated).tokenUsage ?? {};
+        const sum = total?.totalTokens ?? 0;
+        // Outside a turn it is a resumed thread restating its past.
+        const repeated = sum === this.totalTokens;
+        this.totalTokens = sum;
+        if (!turn || !last || repeated) return;
+        const cached = last.cachedInputTokens ?? 0;
+        turn.emit({ type: "usage", usage: { context: last.totalTokens ?? 0, input: Math.max(0, (last.inputTokens ?? 0) - cached), cached, output: last.outputTokens ?? 0 } });
         return;
       }
       case "turn/completed": {

@@ -37,7 +37,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe("ChatStore", () => {
   it("lists nothing when the folder does not exist yet", async () => {
     expect(await store.list()).toEqual([]);
-    expect(await store.readTranscript("nope")).toEqual({ items: [], pending: null, turnId: null, chat: null });
+    expect(await store.readTranscript("nope")).toEqual({ items: [], pending: null, turnId: null, chat: null, usage: null });
   });
 
   it("round-trips meta atomically and lists it", async () => {

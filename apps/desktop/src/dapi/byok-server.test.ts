@@ -12,6 +12,7 @@ import { byokCatalog } from "@orbital/dapi";
 import { createProviderRegistry } from "@orbital/ai-providers";
 import { ByokGateway } from "../ai-providers/gateway";
 import { KEY, falUrls, googleOk, png, wav } from "../ai-providers/fixtures";
+import { NoteStore } from "./notes";
 import { DapiServer } from "./server";
 
 import type { FetchLike } from "@orbital/ai-providers";
@@ -42,6 +43,7 @@ beforeEach(async () => {
     version: "0",
     logs: () => [],
     docsDir: null,
+    notes: new NoteStore(join(temp, "notes.sqlite")),
     window: { hold: () => () => {} } as never,
     byok: gateway,
     aiSource: () => source,
@@ -70,11 +72,21 @@ async function tcpClient(): Promise<Client> {
 }
 
 describe("BYOK on the local TCP endpoint", () => {
+  it("serves shared notes to any session, in BYOK mode too", async () => {
+    source = "byok";
+    const [writer, reader] = [await tcpClient(), await tcpClient()];
+    await writer.callTool({ name: "notes", arguments: { operation: "save", dir: temp, key: "k", text: "camera rig" } });
+    const found = await reader.callTool({ name: "notes", arguments: { operation: "find", dir: temp, query: "camera" } });
+    expect(found.structuredContent).toMatchObject({ notes: [{ key: "k", text: "camera rig" }] });
+    expect((await writer.callTool({ name: "notes", arguments: { operation: "save", dir: temp } })).isError).toBe(true);
+  });
+
   it("reports the configured channel-specific MCP URL", () => {
     const beta = new DapiServer({
       version: "0",
       logs: () => [],
       docsDir: null,
+    notes: null as never,
       window: { hold: () => () => {} } as never,
       byok: gateway,
       mcpPort: 3275,

@@ -104,3 +104,12 @@ describe("titleFor", () => {
     expect(titleFor("   ")).toBe("New chat");
   });
 });
+
+it("adds usage up and keeps the latest context", () => {
+  const events: ChatEvent[] = [
+    { type: "usage", usage: { context: 100, input: 90, cached: 0, output: 10 } },
+    { type: "usage", usage: { context: 130, input: 20, cached: 100, output: 10 } },
+  ];
+  expect(reduceAll(emptyTranscript(), events).usage).toEqual({ context: 130, input: 110, cached: 100, output: 20 });
+  expect(events.every(isPersistedEvent)).toBe(true);
+});

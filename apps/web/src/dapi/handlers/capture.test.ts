@@ -5,9 +5,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TIME_FPS } from "@orbital/jsx";
 import { planSheet } from "@orbital/encoder";
-import { capture } from "./capture";
+import { capture as handler } from "./capture";
 
+import type { TimecodedImage, ToolArgs } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
+
+/** Without `check`, a capture is its images alone. */
+const capture = (args: ToolArgs<"capture">, ctx: ToolContext) => handler(args, ctx) as Promise<TimecodedImage[]>;
 
 const { createImageEncoder, decodePng, encodePng, createCapture } = vi.hoisted(() => {
   vi.stubGlobal("DOMMatrix", class {});
@@ -35,6 +39,7 @@ vi.mock("@orbital/runtime", async (importOriginal) => {
   };
 });
 vi.mock("@/engine/capture", () => ({ createCapture }));
+vi.mock("./check", () => ({ check: async ({ id }: { id: string }) => ({ stats: {}, issues: [{ message: id }] }) }));
 vi.mock("../lib/scene", () => ({ requireScene: () => ({}) }));
 
 class Bitmap {
@@ -136,6 +141,11 @@ describe("capture contact sheets", () => {
     expect(bitmaps).toHaveLength(6);
     for (const image of bitmaps) expect(image.close).toHaveBeenCalledOnce();
     expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("returns the scene's check with the images when asked", async () => {
+    const result = await handler({ id: "scene", times, separate: true, check: true }, ctx);
+    expect(result).toMatchObject({ images: { length: 6 }, check: { issues: [{ message: "scene" }] } });
   });
 
   it("uses standalone PNGs for separate captures", async () => {

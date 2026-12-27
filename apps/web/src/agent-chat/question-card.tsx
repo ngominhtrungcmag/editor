@@ -55,53 +55,73 @@ export function QuestionCard(props: QuestionCardProps) {
   const isPicked = (question: Question, label: string) => (chosen[question.id] ?? []).includes(label);
 
   return (
-    <div class="mx-4 mb-2 flex max-h-[50vh] shrink-0 flex-col rounded-xl border border-border bg-secondary">
-      <div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
+    <section
+      aria-label="Agent question"
+      class="mx-4 mb-2 flex max-h-[50vh] shrink-0 flex-col rounded-xl border border-border bg-secondary"
+    >
+      <div class="flex shrink-0 items-center justify-between gap-3 border-b border-border px-3 py-2.5">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="grid size-6 shrink-0 place-items-center rounded-md bg-tertiary text-tertiary-foreground">
+            <span aria-hidden="true" class="text-[11px] font-600">?</span>
+          </span>
+          <div class="min-w-0">
+            <p class="truncate text-[12px] font-500 text-foreground">Agent needs your choice</p>
+            <p class="text-[10px] text-muted-foreground">
+              {props.request.questions.length === 1 ? "Choose an option to continue" : `${props.request.questions.length} questions waiting for you`}
+            </p>
+          </div>
+        </div>
+        <span class="shrink-0 rounded bg-input px-1.5 py-0.5 text-[10px] font-450 text-muted-foreground">ACP</span>
+      </div>
+      <div class="flex min-h-0 flex-col gap-4 overflow-y-auto p-3">
         <For each={props.request.questions}>
           {(question) => (
             <fieldset class="flex flex-col gap-1.5">
-              <legend class="mb-1 flex items-center gap-1.5">
-                <span class="rounded bg-input px-1 py-px text-[10px] font-450 text-muted-foreground">{question.header || "Question"}</span>
-              </legend>
-              <p class="text-[12px] leading-5 text-foreground">{question.question}</p>
-              <For each={question.options}>
-                {(option) => (
-                  <label class="relative flex cursor-pointer items-start gap-2 rounded-md p-2 text-foreground hover:bg-secondary-hover has-[:checked]:bg-tertiary has-[:checked]:text-tertiary-foreground has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring">
-                    <input
-                      type={question.multiSelect ? "checkbox" : "radio"}
-                      name={question.id}
-                      class={question.multiSelect ? "mt-1 size-3 shrink-0 accent-primary" : "sr-only"}
-                      checked={isPicked(question, option.label)}
-                      onChange={() => pick(question, option.label)}
-                    />
-                    <span class="flex min-w-0 flex-col">
-                      <span class="text-[12px] font-450 leading-5">{option.label}</span>
-                      <Show when={option.description}>
-                        <span class="text-[11px] leading-4 whitespace-pre-line opacity-80">{option.description}</span>
-                      </Show>
-                    </span>
-                  </label>
-                )}
-              </For>
+              <legend class="mb-1 max-w-full text-[12px] leading-5 text-foreground">{question.question}</legend>
+              <Show when={question.header}>
+                <p class="order-first mb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">{question.header}</p>
+              </Show>
+              <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <For each={question.options}>
+                  {(option) => (
+                    <label class="relative flex min-h-10 cursor-pointer items-start gap-2 rounded-lg border border-border-input bg-input/60 p-2.5 text-foreground transition-colors hover:bg-secondary-hover has-[:checked]:border-ring has-[:checked]:bg-tertiary has-[:checked]:text-tertiary-foreground has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring">
+                      <input
+                        type={question.multiSelect ? "checkbox" : "radio"}
+                        name={question.id}
+                        class="mt-0.5 size-3 shrink-0 accent-primary"
+                        checked={isPicked(question, option.label)}
+                        onChange={() => pick(question, option.label)}
+                      />
+                      <span class="flex min-w-0 flex-col">
+                        <span class="text-[12px] font-450 leading-5">{option.label}</span>
+                        <Show when={option.description}>
+                          <span class="whitespace-pre-line text-[11px] leading-4 opacity-80">{option.description}</span>
+                        </Show>
+                      </span>
+                    </label>
+                  )}
+                </For>
+              </div>
               <Show when={question.allowOther || question.options.length === 0}>
-                <label class="flex items-start gap-2 rounded-md p-2 hover:bg-secondary-hover">
+                <div class="flex items-start gap-2 rounded-lg border border-border-input bg-input/60 p-2.5 has-[:focus-within]:border-ring has-[:focus-within]:ring-1 has-[:focus-within]:ring-ring">
                   <Show when={question.options.length > 0}>
                     <input
                       type={question.multiSelect ? "checkbox" : "radio"}
                       name={question.id}
-                      class="mt-1 size-3 shrink-0 accent-primary"
+                      class="mt-0.5 size-3 shrink-0 accent-primary"
                       checked={isPicked(question, OTHER)}
                       onChange={() => pick(question, OTHER)}
                     />
                   </Show>
-                  <span class="flex min-w-0 flex-1 flex-col gap-1">
+                  <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <Show when={question.options.length > 0}>
                       <span class="text-[12px] leading-5 text-foreground">Other</span>
                     </Show>
                     <input
                       type={question.secret ? "password" : "text"}
-                      class="h-7 w-full rounded-md border border-border bg-input px-2 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus:border-border-input"
-                      placeholder={question.secret ? "Enter the secret" : "Type an answer…"}
+                      aria-label={question.secret ? "Secret answer" : "Other answer"}
+                      class="h-7 w-full rounded-md border border-border bg-background px-2 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus:border-border-input"
+                      placeholder={question.secret ? "Enter the secret" : "Type a different answer…"}
                       value={other[question.id] ?? ""}
                       onFocus={() => question.options.length > 0 && !isPicked(question, OTHER) && setChosen(question.id, question.multiSelect ? [...(chosen[question.id] ?? []), OTHER] : [OTHER])}
                       onInput={(event) => {
@@ -117,21 +137,24 @@ export function QuestionCard(props: QuestionCardProps) {
                       }}
                       onKeyUp={(event) => event.stopPropagation()}
                     />
-                  </span>
-                </label>
+                  </div>
+                </div>
               </Show>
             </fieldset>
           )}
         </For>
       </div>
-      <div class="flex shrink-0 items-center justify-end gap-1 border-t border-border p-2">
-        <Button variant="secondary" onClick={props.onSkip} disabled={busy()}>
-          Skip
-        </Button>
-        <Button onClick={submit} disabled={!complete() || busy()}>
-          Submit
-        </Button>
+      <div class="flex shrink-0 items-center justify-between gap-2 border-t border-border p-2">
+        <span class="text-[10px] text-muted-foreground">You can skip and answer later</span>
+        <div class="flex shrink-0 items-center gap-1">
+          <Button variant="secondary" onClick={props.onSkip} disabled={busy()}>
+            Skip
+          </Button>
+          <Button onClick={submit} disabled={!complete() || busy()}>
+            Continue
+          </Button>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

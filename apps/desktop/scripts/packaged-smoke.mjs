@@ -29,9 +29,9 @@ function findPackagedApp() {
   throw new Error(`Could not locate packaged Orbital Studio.app under ${outDir}`);
 }
 
-async function launchCleanProfileSmoke(executablePath) {
+async function launchCleanProfileSmoke(executablePath, extraArgs = []) {
   const profileDir = mkdtempSync(join(tmpdir(), "orbital-smoke-profile-"));
-  const child = spawn(executablePath, [`--user-data-dir=${profileDir}`], {
+  const child = spawn(executablePath, [`--user-data-dir=${profileDir}`, ...extraArgs], {
     env: {
       ...process.env,
       HOME: profileDir,
@@ -167,7 +167,11 @@ async function main() {
   const contextFixtureDir = join(repoRoot, "tests/fixtures/orbital-basic");
   const contextEnvelope = runCliJson(["context", "--dir", contextFixtureDir, "--json"], "context");
 
-  const cleanProfileLaunch = await launchCleanProfileSmoke(join(appPath, `Contents/MacOS/${productName}`));
+  const executablePath = join(appPath, `Contents/MacOS/${productName}`);
+  const cleanProfileLaunch = await launchCleanProfileSmoke(executablePath);
+  // Exercise the software-compositor retry mode as a packaged regression
+  // check. The normal launch above is still the path that should use the GPU.
+  const softwareFallbackLaunch = await launchCleanProfileSmoke(executablePath, ["--disable-gpu", "--gpu-fallback"]);
 
   const report = {
     passed: true,
@@ -185,6 +189,7 @@ async function main() {
       fixtureDir: contextFixtureDir,
     },
     cleanProfileLaunch,
+    softwareFallbackLaunch,
   };
 
   console.log(JSON.stringify(report, null, 2));

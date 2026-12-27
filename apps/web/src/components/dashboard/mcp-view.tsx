@@ -2,10 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Show, Switch, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
 
 import { Button } from "@/components/ui/button";
+import { mainBridge } from "@/lib/ipc";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { Icon } from "@/components/ui/icon";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -23,7 +25,9 @@ import { byokOnly } from "@/lib/byok-mode";
 import { copyLegacyMcpConfiguration, invokeLegacyMain, isLegacyDesktop, legacyCutoverBuild } from "@/lib/desktop";
 import type { McpApplyResult, McpStatus } from "@desktop-host/main-channels";
 import { isDesktop } from "@/projects";
-import { DashboardChatAgentsSection } from "./agents-view";
+import { client } from "@/agent-chat/connection";
+import { ensureConnected } from "@/agent-chat/store";
+import { DashboardChatAgentsSection, DEFAULT_ACP_REGISTRY_AGENTS } from "./agents-view";
 
 import {
   DashboardDividedStack,
@@ -349,6 +353,45 @@ function DashboardCliSection() {
 }
 
 export function DashboardMcpView(props: { localOnly?: boolean }) {
+  const [installProgress, setInstallProgress] = createSignal<Record<string, { message: string; progress?: number }>>({});
+  const [installedAcp, { refetch: refetchInstalledAcp }] = createResource(() =>
+    isDesktop() ? mainBridge.call(MAIN_CHANNELS.ACP_INSTALLED, undefined) : Promise.resolve([]),
+  );
+  onMount(() => {
+    const stop = mainBridge.handle(MAIN_CHANNELS.ACP_INSTALL_PROGRESS, (event) => {
+      setInstallProgress((current) => {
+        const next = { ...current };
+        if (event.status === "failed") delete next[event.id];
+        else next[event.id] = { message: event.message, progress: event.progress };
+        return next;
+      });
+    });
+    onCleanup(stop);
+  });
+  const registryAgents = () =>
+    DEFAULT_ACP_REGISTRY_AGENTS.map((agent) => ({
+      ...agent,
+      installed: installedAcp()?.some((installed) => installed.id === agent.id) ?? agent.installed,
+    }));
+
+  const installRegistryAgent = async (agent: import("./acp-agent-dialog").AcpRegistryAgent) => {
+    if (!agent.packageName || !agent.command) {
+      throw new Error(`${agent.name} does not have an automated installer yet.`);
+    }
+    await mainBridge.call(MAIN_CHANNELS.ACP_INSTALL, {
+      id: agent.id,
+      name: agent.name,
+      version: agent.version,
+      packageName: agent.packageName,
+      command: agent.command,
+    });
+    await Promise.resolve(refetchInstalledAcp()).catch(() => undefined);
+    ensureConnected();
+    if (client.state === "open") {
+      await client.request("harnesses.list", { refresh: "force" }).catch(() => undefined);
+    }
+  };
+
   return (
     <DashboardScrollView>
       <Show
@@ -362,7 +405,11 @@ export function DashboardMcpView(props: { localOnly?: boolean }) {
         }
       >
         <Show when={!props.localOnly}>
-          <DashboardChatAgentsSection />
+          <DashboardChatAgentsSection
+            registryAgents={registryAgents()}
+            installProgress={(id) => installProgress()[id]}
+            onInstallRegistryAgent={installRegistryAgent}
+          />
           <DashboardAgentsSection />
         </Show>
         <DashboardMcpServerSection />

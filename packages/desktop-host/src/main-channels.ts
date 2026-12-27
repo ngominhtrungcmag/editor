@@ -121,6 +121,9 @@ export const MAIN_CHANNELS = {
   CLI_STATUS: "cli:status",
   CLI_INSTALL: "cli:install",
   CLI_UNINSTALL: "cli:uninstall",
+  ACP_INSTALL: "acp:install",
+  ACP_INSTALLED: "acp:installed",
+  ACP_INSTALL_PROGRESS: "acp:install-progress",
   BLENDER_CHECK: "blender:check",
   BLENDER_SETUP: "blender:setup",
   BLENDER_FILMS: "blender:films",
@@ -669,6 +672,14 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.CLI_STATUS]: { request: void; response: CliStatus };
   [MAIN_CHANNELS.CLI_INSTALL]: { request: void; response: CliInstallResult };
   [MAIN_CHANNELS.CLI_UNINSTALL]: { request: void; response: CliUninstallResult };
+  [MAIN_CHANNELS.ACP_INSTALL]: {
+    request: { id: string; name: string; version?: string; packageName: string; command: string; args?: string[] };
+    response: { id: string; name: string; version?: string; command: string; path: string };
+  };
+  [MAIN_CHANNELS.ACP_INSTALLED]: {
+    request: void;
+    response: { id: string; name: string; version?: string; command: string; path: string }[];
+  };
   [MAIN_CHANNELS.BLENDER_CHECK]: { request: { skillDir?: string }; response: BlenderCheck };
   [MAIN_CHANNELS.BLENDER_SETUP]: { request: { step: "skill" | "packages" }; response: { skillDir: string } };
   /** `extra` are film folders the user opened from outside the project. */
@@ -714,6 +725,12 @@ export type MainEventMap = {
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };
+  [MAIN_CHANNELS.ACP_INSTALL_PROGRESS]: {
+    id: string;
+    status: "running" | "completed" | "failed";
+    message: string;
+    progress?: number;
+  };
 };
 export type MainEventChannel = keyof MainEventMap;
 

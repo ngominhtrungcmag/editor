@@ -9,6 +9,7 @@ import { open } from "./tools/open";
 import { context } from "./tools/context";
 import { capture } from "./tools/capture";
 import { check } from "./tools/check";
+import { outline } from "./tools/outline";
 import { exportScene } from "./tools/export";
 import { logs } from "./tools/logs";
 import { screenshot } from "./tools/screenshot";
@@ -24,6 +25,7 @@ import { fonts } from "./tools/fonts";
 import { report } from "./tools/report";
 import { appWindow } from "./tools/window";
 import { timelineEvent } from "./tools/timeline-event";
+import { notes } from "./tools/notes";
 import { videoSkill } from "./tools/video-skill";
 
 /**
@@ -34,11 +36,13 @@ import { videoSkill } from "./tools/video-skill";
 export const catalog = [
   open,
   context,
+  outline,
   capture,
   check,
   exportScene,
   timelineEvent,
   videoSkill,
+  notes,
   probe,
   grab,
   transcribe,

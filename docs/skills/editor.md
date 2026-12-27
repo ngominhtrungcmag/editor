@@ -32,10 +32,10 @@ How to understand source material before editing it. Inspect only the modalities
 
 How to confirm a change actually produced what you intended. A clean save does not guarantee a correct-looking composition.
 
-- Run `check` on the scene first. It catches black frames, clips that never become visible, zero-duration or fully transparent nodes, and assets that failed to load.
+- `capture` with `check: true` verifies structure and picture in one call; prefer it to separate calls. `check` alone catches black frames, clips that never become visible, zero-duration or fully transparent nodes, and assets that failed to load.
 - Use `capture` on the scene to see what the viewer actually gets.
 - Reconcile captured frames with the brief, and the brief with these guidelines.
-- Verify after every stage, not only at the end — build the composition incrementally so a problem is caught next to the change that caused it.
+- Verify after every stage, not after every save — build the composition incrementally so a problem is caught next to the change that caused it.
 - Scale verification to the change. A small or incremental tweak the user asked for needs no visual confirmation so the user gets the result back fast and can keep iterating.
 - Fix the largest viewer-facing problem before polishing details, and recheck related moments after structural changes, since pacing, continuity, emphasis, and meaning are relational.
 - Use `screenshot` or `logs` to debug issues.

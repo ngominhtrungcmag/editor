@@ -15,6 +15,7 @@ Render single frames of a scene to PNGs — each frame is the frame an export of
 | `times` | `Time[]` | `-t, --times <time...>` | positions to capture, relative to the export's first frame, the workarea's start (0 = the export's frame 0) — seconds ("1.5"), frames ("45f"), or "MM:SS" (default: [0]) |
 | `separate` | `boolean` | `-S, --separate` | write one image per position instead of merging them into contact sheets of up to 12 cells, each labelled with its timecode |
 | `perSheet` | `integer` | `--per-sheet <n>` | positions per contact sheet, 1-12; fewer means a larger cell each (default: as many as fit) |
+| `check` | `boolean` | `--check` | also run [`check`](./check.md) on the scene and return its report (default: false) |
 | `output` | `string` | `-o, --output <dir>` | absolute directory to write the PNGs into (default: a fresh directory under the system temp dir) |
 
 ## Frames
@@ -47,10 +48,10 @@ Sheets are opaque: a scene's transparent background composites onto flat grey, a
 One JSON object with one entry per written image: a contact sheet by default, a position with `separate`.
 
 ```ts
-{ images: Array<{ timecode: string; path: string }> }   // e.g. { "images": [{ "timecode": "0f-01s15f", "path": "/tmp/dapi-capture-3f2c1a8e/0f-01s15f.png" }] }
+{ images: Array<{ timecode: string; path: string }>; check?: CheckReport }   // e.g. { "images": [{ "timecode": "0f-01s15f", "path": "/tmp/dapi-capture-3f2c1a8e/0f-01s15f.png" }] }
 ```
 
-A sheet's timecode is the span it covers; a single position's is its own. Sheets come in timeline order, and their cells in the order the positions were requested in. Over MCP, up to four images of at most a megabyte each also arrive inline.
+A sheet's timecode is the span it covers; a single position's is its own. Sheets come in timeline order, and their cells in the order the positions were requested in. Over MCP, up to four images also arrive inline; one over a megabyte arrives as a JPEG copy, and its file keeps full quality. With `check`, `check` holds the same object the [`check`](./check.md) tool returns.
 
 ## Errors
 

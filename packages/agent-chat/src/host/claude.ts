@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
-import { HARNESS_LABELS } from "../protocol";
+import { COMPACT_AT, COMPACT_COMMAND, HARNESS_LABELS } from "../protocol";
 import { compareVersions, parseVersion, resolveBinary, resolveClaudeExecutable, runOnce } from "./env";
 import { QuestionBox, collectResult, newItemId, summarizeInput, toolTitle, truncateDetail } from "./harness";
 import { ITEM_TEXT_MAX } from "../reduce";
@@ -180,6 +180,9 @@ type Turn = {
   /** What has streamed into each open text / thinking item, by id. */
   streamed: Map<string, string>;
   tools: Map<string, Extract<Item, { kind: "tool" }>>;
+  /** The prompt of the request being streamed; its output count arrives at the end. */
+  prompt: { input: number; cached: number };
+  compacted: boolean;
 };
 
 class ClaudeSession implements HarnessSession {
@@ -245,7 +248,8 @@ class ClaudeSession implements HarnessSession {
       // shows the card and hands the answers back as the tool's input.
       hooks: { PreToolUse: [{ matcher: ASK_USER_QUESTION, hooks: [this.preToolUse], timeout: QUESTION_TIMEOUT_S }] },
       canUseTool: this.canUseTool,
-      env: { ...childEnv(this.options.env, this.version), CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL: "1" },
+      // First, so what the user exported themselves wins. Neither stops a manual /compact.
+      env: { ...(this.options.autoCompact ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(COMPACT_AT) } : { DISABLE_AUTO_COMPACT: "1" }), ...childEnv(this.options.env, this.version), CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL: "1" },
       stderr: (data) => {
         this.stderr = (this.stderr + data).slice(-8192);
       },
@@ -320,7 +324,7 @@ class ClaudeSession implements HarnessSession {
     }
     this.questions = new QuestionBox(emit);
     return new Promise<TurnOutcome>((resolve) => {
-      this.turn = { emit, resolve, text, openText: [], openThinking: [], blocks: new Map(), streamed: new Map(), tools: new Map() };
+      this.turn = { emit, resolve, text, openText: [], openThinking: [], blocks: new Map(), streamed: new Map(), tools: new Map(), prompt: { input: 0, cached: 0 }, compacted: false };
       this.queue!.push(this.userMessage(text));
     });
   }
@@ -419,10 +423,26 @@ class ClaudeSession implements HarnessSession {
     if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
 
     switch (message.type) {
+      case "system": {
+        if (message.subtype !== "compact_boundary") return;
+        turn.compacted = true;
+        const { pre_tokens: before, post_tokens: after } = message.compact_metadata;
+        const text = `Context compacted: ${Math.round(before / 1000)}K${after === undefined ? "" : ` → ${Math.round(after / 1000)}K`} tokens`;
+        turn.emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "info", text } });
+        if (after !== undefined) turn.emit({ type: "usage", usage: { context: after, input: 0, cached: 0, output: 0 } });
+        return;
+      }
+
       case "stream_event": {
         const event = message.event;
         if (event.type === "message_start") {
           turn.blocks.clear();
+          const usage = event.message.usage;
+          turn.prompt = { input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0), cached: usage.cache_read_input_tokens ?? 0 };
+        } else if (event.type === "message_delta") {
+          const { input, cached } = turn.prompt;
+          const output = event.usage.output_tokens;
+          turn.emit({ type: "usage", usage: { context: input + cached + output, input, cached, output } });
         } else if (event.type === "content_block_start") {
           const block = event.content_block;
           if (block.type === "text") {
@@ -512,6 +532,10 @@ class ClaudeSession implements HarnessSession {
           });
         }
         if (message.subtype === "success" && !message.is_error) {
+          // A refused /compact ("Not enough messages…") only says so here.
+          if (turn.text === COMPACT_COMMAND && !turn.compacted && message.result) {
+            turn.emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "info", text: message.result } });
+          }
           this.finish({ status: "completed" });
         } else {
           const errors = (message as { errors?: string[] }).errors;

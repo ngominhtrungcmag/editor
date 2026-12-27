@@ -64,6 +64,12 @@ describe("spawnArgs", () => {
     expect(spawnArgs(null, "lmstudio")).toContain('model_provider="lmstudio"');
     expect(spawnArgs(null).join(" ")).not.toContain("model_provider");
   });
+
+  it("sets the compaction limit only when on, for Codex's own models", () => {
+    expect(spawnArgs(null).join(" ")).not.toContain("compact");
+    expect(spawnArgs(null, undefined, true)).toContain("model_auto_compact_token_limit=150000");
+    expect(spawnArgs(null, "ollama", true).join(" ")).not.toContain("compact");
+  });
 });
 
 describe("LocalHarness.probe", () => {

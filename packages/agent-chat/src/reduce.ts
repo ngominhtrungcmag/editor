@@ -7,7 +7,7 @@
 // enough to run per delta — item lookups are by id from the end, where
 // the open items are.
 
-import type { ChatEvent, ChatSummary, Item, PendingRequest } from "./protocol";
+import type { ChatEvent, ChatSummary, Item, PendingRequest, Usage } from "./protocol";
 
 export type Transcript = {
   items: Item[];
@@ -17,6 +17,8 @@ export type Transcript = {
   turnId: string | null;
   /** The chat summary as of the last `chat.updated`; null until one arrives. */
   chat: ChatSummary | null;
+  /** Tokens over the chat's life; null until a harness reports some. */
+  usage: Usage | null;
 };
 
 export const EMPTY_TRANSCRIPT: Transcript = Object.freeze({
@@ -24,6 +26,7 @@ export const EMPTY_TRANSCRIPT: Transcript = Object.freeze({
   pending: null,
   turnId: null,
   chat: null,
+  usage: null,
 }) as Transcript;
 
 /** Prevent a runaway model response from pinning unbounded text in every chat view. */
@@ -56,7 +59,7 @@ export function truncateItemImages(items: Item[], item: Item): Item {
 }
 
 export function emptyTranscript(): Transcript {
-  return { items: [], pending: null, turnId: null, chat: null };
+  return { items: [], pending: null, turnId: null, chat: null, usage: null };
 }
 
 function findLast(items: Item[], id: string): number {
@@ -109,6 +112,12 @@ export function reduce(state: Transcript, event: ChatEvent): Transcript {
       return { ...state, items, turnId: null, pending: null };
     }
 
+    case "usage": {
+      const { context, input, cached, output } = event.usage;
+      const total = state.usage ?? { input: 0, cached: 0, output: 0 };
+      return { ...state, usage: { context, input: total.input + input, cached: total.cached + cached, output: total.output + output } };
+    }
+
     case "request.opened":
       return { ...state, pending: event.request };
 
@@ -129,5 +138,5 @@ export function reduceAll(state: Transcript, events: Iterable<ChatEvent>): Trans
 
 /** Whether an event belongs in the on-disk log (deltas and requests do not). */
 export function isPersistedEvent(event: ChatEvent): boolean {
-  return event.type === "turn.started" || event.type === "item.completed" || event.type === "turn.completed";
+  return event.type === "turn.started" || event.type === "item.completed" || event.type === "turn.completed" || event.type === "usage";
 }

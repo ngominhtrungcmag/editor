@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { AcpHarness, AntigravityHarness, antigravityModels } from "../src/host/antigravity";
+import { AcpHarness, AntigravityHarness, acpUsage, antigravityModels } from "../src/host/antigravity";
 import { inheritedEnv } from "../src/host/env";
 
 // A fake `agy acp`: NDJSON JSON-RPC, answers every method, streams one turn.
@@ -41,6 +41,7 @@ rl.on("line", (line) => {
     update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } });
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "hel" } });
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "lo" } });
+    update({ sessionUpdate: "usage_update", usage: { used: 1200, size: 8000 } });
     update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "ls", kind: "execute", rawInput: { command: "ls" } });
     update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", rawOutput: "ok" });
     send({ id: m.id, result: { stopReason: "end_turn" } });
@@ -55,6 +56,17 @@ describe("antigravityModels", () => {
       defaultModel: "a",
     });
     expect(antigravityModels({}).models.length).toBeGreaterThan(0);
+  });
+});
+
+describe("ACP usage updates", () => {
+  it("maps an ACP usage_update to the shared usage shape", () => {
+    expect(acpUsage({ sessionUpdate: "usage_update", usage: { used: 1200, size: 8000 } })).toEqual({
+      context: 1200,
+      input: 0,
+      cached: 0,
+      output: 0,
+    });
   });
 });
 
@@ -79,6 +91,7 @@ describe("AntigravityHarness over a fake ACP child", () => {
     expect(outcome).toEqual({ status: "completed" });
     const text = events.filter((e) => e.type === "item.delta").map((e) => e.text).join("");
     expect(text).toBe("hmhello");
+    expect(events).toContainEqual({ type: "usage", usage: { context: 1200, input: 0, cached: 0, output: 0 } });
     expect(events.find((e) => e.type === "item.completed")?.item).toMatchObject({ kind: "tool", status: "done", output: "ok" });
   });
 });
@@ -89,7 +102,8 @@ it("uses OpenCode 2 config options for model discovery and switching over ACP", 
   const harness = new AcpHarness("opencode2", { binary: process.execPath, args: [script, "opencode2"] });
   const env = inheritedEnv();
   const info = await harness.probe(env, new AbortController().signal);
-  expect(info).toMatchObject({ id: "opencode2", label: "OpenCode 2", defaultModel: "a", models: [{ id: "a", efforts: ["low"] }, { id: "b", efforts: ["high"] }] });
+  expect(info).toMatchObject({ id: "opencode2", label: "OpenCode 2", defaultModel: "a", models: [{ id: "a", efforts: ["low"] }, { id: "b" }] });
+  expect(info.models?.find((model) => model.id === "b")?.efforts).toBeUndefined();
   const session = await harness.open({ cwd: tmpdir(), env, mcp: null, model: "b", emit() {} });
   try {
     expect(session.resume).toEqual({ opencode2: { sessionId: "oc" } });

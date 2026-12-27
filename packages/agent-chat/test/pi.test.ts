@@ -8,10 +8,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { inheritedEnv, resolveBinary } from "../src/host/env";
-import { PiHarness } from "../src/host/pi";
+import { PiHarness, piUsage } from "../src/host/pi";
 import type { ChatEvent } from "../src/protocol";
 
 const env = inheritedEnv();
+
+it("maps Pi message usage to the shared usage shape", () => {
+  expect(piUsage({ message: { usage: { input: 100, output: 25, cacheRead: 40 } } })).toEqual({
+    context: 165,
+    input: 100,
+    cached: 40,
+    output: 25,
+  });
+});
 
 it.skipIf(!resolveBinary("pi", env))("Pi discovers models, resumes a project and interrupts a turn", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "orbital-pi-"));

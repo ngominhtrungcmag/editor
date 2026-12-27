@@ -86,7 +86,7 @@ function follow(client: AgentChatClient, chatId: string) {
   };
   const unsubscribe = client.open(chatId, (message) => {
     if (message.type === "snapshot") {
-      transcript = { items: message.snapshot.items, pending: message.snapshot.pending, turnId: null, chat: message.snapshot.chat };
+      transcript = { items: message.snapshot.items, pending: message.snapshot.pending, turnId: null, chat: message.snapshot.chat, usage: message.snapshot.usage };
     } else {
       events.push(message.event);
       transcript = reduce(transcript, message.event);
@@ -317,6 +317,22 @@ describe("agent chat end to end", () => {
     expect(after).not.toBe(before);
     expect(after.opened.cwd).toBe("/tmp/saved/My Ad");
     expect(after.opened.resume).toEqual(before.resume);
+  });
+
+  it("reopens the session when auto-compaction is switched", async () => {
+    const client = await connect();
+    const turn = { projectId: "compact", cwd: "/tmp/compact", model: MODEL };
+    const { chatId } = await client.request("turn.send", { ...turn, text: "first" });
+    const chat = follow(client, chatId);
+    await chat.until(idle);
+    const before = fake.sessions.at(-1)!;
+    expect(before.opened.autoCompact).toBe(false);
+
+    await client.request("turn.send", { ...turn, chatId, text: "second", autoCompact: true });
+    await chat.until((t) => idle(t) && t.items.filter((item) => item.kind === "assistant").length === 2);
+    const after = fake.sessions.at(-1)!;
+    expect(after).not.toBe(before);
+    expect(after.opened).toMatchObject({ autoCompact: true, resume: before.resume });
   });
 
   it("deletes a chat and drops it from the list", async () => {

@@ -7,6 +7,7 @@ import { toolJsonSchemas, tools } from "@orbital/dapi";
 import type { AiSource } from "../main-channels";
 import { present, toCallToolResult, toErrorResult } from "./present";
 
+import type { ShrinkImage } from "./present";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { GenericTool, ToolName } from "@orbital/dapi";
 
@@ -27,7 +28,7 @@ export type ToolRunner = (tool: GenericTool, args: unknown, signal: AbortSignal)
  * clients get instead is the same schema in 2020-12 (see `toolJsonSchemas`);
  * `tools/call` and the validation behind it stay the SDK's.
  */
-export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false)): void {
+export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false), shrink?: ShrinkImage): void {
   for (const tool of tools) {
     session.registerTool(
       tool.name,
@@ -35,7 +36,7 @@ export function serveCatalog(session: McpServer, run: ToolRunner, source: () => 
       async (args, extra) => {
         try {
           const result = await run(tool, args, extra.signal);
-          return toCallToolResult(await present(tool.name as ToolName, args, result));
+          return toCallToolResult(await present(tool.name as ToolName, args, result), shrink);
         } catch (error) {
           return toErrorResult(error);
         }

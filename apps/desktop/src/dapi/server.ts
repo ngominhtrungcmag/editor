@@ -21,6 +21,8 @@ import type { ByokTarget, GenerationResult, LogEntry } from "@orbital/dapi";
 import type { AiSource } from "../main-channels";
 import type { ByokGateway } from "../ai-providers/gateway";
 import type { AppWindow, MainContext, MainToolName } from "./handler";
+import type { NoteStore } from "./notes";
+import type { ShrinkImage } from "./present";
 import type { RendererHost } from "./renderer-calls";
 
 /**
@@ -79,6 +81,10 @@ export type DapiServerDeps = {
   };
   /** The staged docs: INSTRUCTIONS.md, their path, and the skill headers, all for every session. Null when not staged. */
   docsDir: string | null;
+  /** The notes agents share. */
+  notes: NoteStore;
+  /** Makes a picture small enough to answer with; without it, big ones are answered by path. */
+  shrinkImage?: ShrinkImage;
   /** Told about every finished call, as `tool_called` analytics props. */
   onToolCall?(props: TrackProps): void;
   /** Runs BYOK jobs, for sessions on the private socket. */
@@ -221,7 +227,7 @@ export class DapiServer {
           duration_ms: Math.round(performance.now() - startedAt),
         });
       }
-    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false));
+    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false), this.deps.shrinkImage);
     return session;
   }
 
@@ -248,7 +254,7 @@ export class DapiServer {
   }
 
   private runInMain(name: MainToolName, args: unknown, signal: AbortSignal): Promise<unknown> {
-    const ctx: MainContext = { signal, logs: this.deps.logs, version: this.deps.version, window: this.deps.window };
+    const ctx: MainContext = { signal, logs: this.deps.logs, version: this.deps.version, window: this.deps.window, notes: this.deps.notes };
     // Each handler takes its own parsed args; the map's union type cannot
     // express that pairing, so the call site widens.
     return (mainHandlers[name] as (args: unknown, ctx: MainContext) => Promise<unknown>)(args, ctx);

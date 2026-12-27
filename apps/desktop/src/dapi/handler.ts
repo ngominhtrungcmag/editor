@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { LogEntry, ToolArgs, ToolResult } from "@orbital/dapi";
+import type { NoteStore } from "./notes";
 
 /** The main window, as the `window` tool drives it. */
 export type AppWindow = {
@@ -24,10 +25,12 @@ export type MainContext = {
   version: string;
   /** The main window. */
   window: AppWindow;
+  /** The notes agents share. */
+  notes: NoteStore;
 };
 
 /** The tools that need the file system, a child process or the window itself, not a renderer. */
-export type MainToolName = "logs" | "report" | "window";
+export type MainToolName = "logs" | "notes" | "report" | "window";
 
 export type MainHandler<N extends MainToolName> = (args: ToolArgs<N>, ctx: MainContext) => Promise<ToolResult<N>>;
 

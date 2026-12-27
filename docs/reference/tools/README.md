@@ -22,7 +22,7 @@ A tool is named as MCP lists it, and the CLI spelling follows from the name:
 
 ## Results
 
-Every tool returns one JSON object, its *structured content*. Over MCP that is the result's `structuredContent`, repeated as a text block for clients that ignore structured content; the CLI prints it to stdout, unchanged. Tools that render images (`capture`, `grab`, `filmstrip`, `waveform`, `screenshot`) write PNGs to disk and return their paths; over MCP a result of at most four images, none over a megabyte, also carries them inline as image content, so a contact sheet arrives in context without opening anything.
+Every tool returns one JSON object, its *structured content*. Over MCP that is the result's `structuredContent`, repeated as a text block for clients that ignore structured content; the CLI prints it to stdout, unchanged. Tools that render images (`capture`, `grab`, `filmstrip`, `waveform`, `screenshot`) write PNGs to disk and return their paths; over MCP a result of at most four images also carries them inline as image content (one over a megabyte as a JPEG copy), so a contact sheet arrives in context without opening anything.
 
 ## Errors
 
@@ -36,9 +36,11 @@ Every tool runs inside the app. From a shell on macOS, `orbital open` launches O
 | --- | --- | --- |
 | [`open`](./open.md) | `orbital open` | Open project |
 | [`context`](./context.md) | `orbital context` | App context |
+| [`outline`](./outline.md) | `orbital outline` | Timeline outline |
 | [`capture`](./capture.md) | `orbital capture` | Capture frames |
 | [`check`](./check.md) | `orbital check` | Check structure |
 | [`export`](./export.md) | `orbital export` | Export scene |
+| [`notes`](./notes.md) | | Shared notes |
 | [`probe`](./probe.md) | `orbital probe` | Probe media |
 | [`grab`](./grab.md) | `orbital grab` | Grab frames |
 | [`transcribe`](./transcribe.md) | `orbital transcribe` | Transcribe speech |

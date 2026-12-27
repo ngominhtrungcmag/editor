@@ -501,6 +501,7 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
     .option("--sample-count <n>", field("capture", "sampleCount"), numeric)
     .option("-S, --separate", field("capture", "separate"))
     .option("--per-sheet <n>", field("capture", "perSheet"), numeric)
+    .option("--check", field("capture", "check"))
     .option("--resolution <height>", field("capture", "resolution"), numeric)
     .option("--format <format>", "capture image format: png, jpeg, or webp")
     .option("--quality <quality>", "JPEG/WebP quality from 0 to 1", numeric)
@@ -1313,6 +1314,15 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
     .option("--since <ms>", field("logs", "since"), numeric)
     .option("-c, --contains <text>", field("logs", "contains"))
     .action((opts: ToolInput<"logs">) => run("logs", opts));
+
+  program
+    .command("outline")
+    .description(describe("outline"))
+    .argument("[id]", field("outline", "id"))
+    .option("--depth <n>", field("outline", "depth"), numeric)
+    .option("-s, --start <time>", field("outline", "start"))
+    .option("-e, --end <time>", field("outline", "end"))
+    .action((id: string | undefined, opts: Omit<ToolInput<"outline">, "id">) => run("outline", { id, ...opts }));
 
   program
     .command("screenshot")

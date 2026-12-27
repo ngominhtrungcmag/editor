@@ -22,7 +22,7 @@ import type { ToolHandler } from "../handler";
 // Absolute frames, [start, end).
 type Interval = { start: number; end: number };
 
-function kindOf(entity: Entity): string {
+export function kindOf(entity: Entity): string {
   const parent = getParentEntity(entity);
   if (parent && isMaskContainer(parent)) return isClipPath(parent) ? "clip-path" : "mask";
   if (entity.has(Scene)) return "scene";

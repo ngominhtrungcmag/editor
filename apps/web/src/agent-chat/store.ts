@@ -64,6 +64,9 @@ const EMPTY_DRAFT: Draft = { text: "", attachments: [] };
 const PROBE_MAX_AGE_MS = 60_000;
 const CONNECT_TIMEOUT_MS = 4000;
 
+/** Whether agents compact a long chat by themselves. Off until the user turns it on; takes effect with the next message. */
+export const [autoCompact, setAutoCompact] = createStoredSignal(settings.define<boolean>("agentChat.autoCompact", false));
+
 const [state, setState] = createStore<State>({
   connection: "closed",
   harnesses: [],
@@ -274,7 +277,7 @@ export function openChat(chatId: string): void {
 function applySnapshot(snapshot: ChatSnapshot): void {
   queue.delete(snapshot.chat.id);
   batch(() => {
-    setState("chats", snapshot.chat.id, { items: snapshot.items, pending: snapshot.pending, turnId: null, chat: snapshot.chat });
+    setState("chats", snapshot.chat.id, { items: snapshot.items, pending: snapshot.pending, turnId: null, chat: snapshot.chat, usage: snapshot.usage });
     upsertSummary(snapshot.chat);
   });
 }
@@ -366,6 +369,7 @@ export async function send(options: SendOptions): Promise<string> {
       text: options.text,
       ...(options.attachments.length ? { attachments: options.attachments } : {}),
       model: options.model,
+      ...(autoCompact() ? { autoCompact: true } : {}),
       ...(documentGeneration ? { documentGeneration } : {}),
     };
     const { chatId } = await client.request("turn.send", params);

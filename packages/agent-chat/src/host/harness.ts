@@ -41,6 +41,7 @@ export type OpenOptions = {
   privateAcp?: boolean;
   /** A one-off text reply: no tools and no saved session, as far as the harness can turn them off. */
   textOnly?: boolean;
+  autoCompact?: boolean;
   /** The first turn's emitter: for notices about how the session came up. */
   emit: Emit;
 };

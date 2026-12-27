@@ -57,6 +57,22 @@ export type ItemKind = Item["kind"];
 
 export type TurnStatus = "completed" | "interrupted" | "failed";
 
+/** Where auto-compaction starts, in tokens of context, once the user has turned it on. */
+export const COMPACT_AT = 150_000;
+
+/** Sent as a message, compacts the chat now (Claude Code and Codex). */
+export const COMPACT_COMMAND = "/compact";
+
+/** Tokens. `context` is what the next request rereads; the others count what was processed. */
+export type Usage = {
+  context: number;
+  /** Prompt tokens that were new to the cache. */
+  input: number;
+  /** Prompt tokens reread from the cache. */
+  cached: number;
+  output: number;
+};
+
 export type ChatEvent =
   | { type: "turn.started"; turnId: string; model: string; user: Item }
   | { type: "item.started"; item: Item }
@@ -65,6 +81,8 @@ export type ChatEvent =
   /** The full, final item; replaces whatever was started under that id. */
   | { type: "item.completed"; item: Item }
   | { type: "turn.completed"; turnId: string; status: TurnStatus; error?: string }
+  /** One model request: `context` replaces the last one, the counts add up. */
+  | { type: "usage"; usage: Usage }
   | { type: "request.opened"; request: PendingRequest }
   | { type: "request.resolved"; requestId: string; outcome: "answered" | "skipped" | "cancel" }
   | { type: "chat.updated"; chat: ChatSummary };
@@ -99,6 +117,7 @@ export type ChatSnapshot = {
   seq: number;
   /** A question the harness is waiting on, so a late client can still answer it. */
   pending: PendingRequest | null;
+  usage: Usage | null;
 };
 
 export type MethodMap = {
@@ -116,6 +135,8 @@ export type MethodMap = {
       text: string;
       attachments?: string[];
       model: ModelRef;
+      /** Compact by itself near `COMPACT_AT` (Claude Code and Codex); off when absent. */
+      autoCompact?: boolean;
     };
     result: { chatId: string };
   };

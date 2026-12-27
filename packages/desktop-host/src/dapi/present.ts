@@ -16,9 +16,12 @@ import type { GenerationResult, TimecodedImage, ToolArgs, ToolName, ToolOutput, 
 /** A file the tool wrote, kept in memory only long enough to decide whether to inline it. */
 export type WrittenImage = { path: string; png: Uint8Array };
 
+/** Re-encodes a picture too big to inline as a smaller JPEG. */
+export type ShrinkImage = (image: Uint8Array) => Uint8Array;
+
 export type Presented = { output: unknown; images: WrittenImage[] };
 
-/** More than this, or any image larger than INLINE_MAX_BYTES, and the caller gets paths only. */
+/** More than this, or any image still larger than INLINE_MAX_BYTES once shrunk, and the caller gets paths only. */
 const INLINE_MAX_IMAGES = 4;
 const INLINE_MAX_BYTES = 1 << 20;
 
@@ -39,7 +42,7 @@ function tempDir(): string {
 export async function present(name: ToolName, args: unknown, result: unknown): Promise<Presented> {
   switch (name) {
     case "capture":
-      return presentImages(result as ToolResult<"capture">, (args as ToolArgs<"capture">).output, "capture");
+      return presentCapture(result as ToolResult<"capture">, (args as ToolArgs<"capture">).output);
     case "grab":
       return presentImages(result as ToolResult<"grab">, (args as ToolArgs<"grab">).output, "grab");
     case "filmstrip":
@@ -60,6 +63,12 @@ export async function present(name: ToolName, args: unknown, result: unknown): P
   }
 }
 
+async function presentCapture(result: ToolResult<"capture">, output: string | undefined): Promise<Presented> {
+  if (Array.isArray(result)) return presentImages(result, output, "capture");
+  const { output: images, images: written } = await presentImages(result.images, output, "capture");
+  return { output: { ...(images as object), check: result.check }, images: written };
+}
+
 // Frames and contact sheets arrive in the same shape: each image is stamped
 // with its timecode (`08s10f`, or `0f-08s10f` for a sheet), which is the
 // filename too.
@@ -68,8 +77,8 @@ async function presentImages(images: TimecodedImage[], output: string | undefine
   await mkdir(dir, { recursive: true });
   const written: WrittenImage[] = [];
   const refs: ToolOutput<"capture">["images"] = [];
-  for (const { timecode, png } of images) {
-    const path = join(dir, `${timecode}.png`);
+  for (const { timecode, png, format } of images) {
+    const path = join(dir, `${timecode}.${format === "jpeg" ? "jpg" : (format ?? "png")}`);
     await writeFile(path, png);
     written.push({ path, png });
     refs.push({ timecode, path });
@@ -189,13 +198,18 @@ function screenshotFilename(taken: Date, attempt: number): string {
   return `${APP_SLUG}_${date}_${time}${attempt > 1 ? `-${attempt}` : ""}.png`;
 }
 
-/** The MCP result: the output as text and structured content, plus the images when they are few and small. */
-export function toCallToolResult({ output, images }: Presented): CallToolResult {
+function mimeType(image: Uint8Array): string {
+  if (image[0] === 0xff && image[1] === 0xd8) return "image/jpeg";
+  return image[0] === 0x52 && image[1] === 0x49 ? "image/webp" : "image/png";
+}
+
+/** The MCP result: the output as text and structured content, plus the images when they are few. The files keep full quality. */
+export function toCallToolResult({ output, images }: Presented, shrink?: ShrinkImage): CallToolResult {
   const content: CallToolResult["content"] = [{ type: "text", text: JSON.stringify(output) }];
-  const inline = images.length <= INLINE_MAX_IMAGES && images.every((image) => image.png.byteLength <= INLINE_MAX_BYTES);
-  if (inline) {
-    for (const { png } of images) {
-      content.push({ type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" });
+  if (images.length <= INLINE_MAX_IMAGES) {
+    const inline = images.map(({ png }) => (shrink && png.byteLength > INLINE_MAX_BYTES ? shrink(png) : png));
+    if (inline.every((image) => image.byteLength > 0 && image.byteLength <= INLINE_MAX_BYTES)) {
+      for (const image of inline) content.push({ type: "image", data: Buffer.from(image).toString("base64"), mimeType: mimeType(image) });
     }
   }
   return { content, structuredContent: output as Record<string, unknown> };

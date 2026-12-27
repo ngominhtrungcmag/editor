@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useProject } from "@/context/project";
 import { downloadDesktopApp } from "@/lib/desktop-app";
 
-import type { ModelRef } from "@orbital/agent-chat";
+import { COMPACT_COMMAND, type ModelRef } from "@orbital/agent-chat";
 
 import { attachmentPaths } from "./attachments";
 import { Composer } from "./composer";
@@ -114,10 +114,24 @@ export function ChatPanel() {
     setPickedIn(key());
   };
 
+  const handleCompact = () => {
+    const id = chatId();
+    const ref = model();
+    if (!id || !ref) return;
+    send({ projectId: project.id(), cwd: project.dir(), chatId: id, text: COMPACT_COMMAND, attachments: [], model: ref }).catch((error: Error) =>
+      toast.error("Could not compact", { description: error.message }),
+    );
+  };
+
   const handleSend = () => {
     const ref = model();
     const { text, attachments } = current();
     if (!ref || (!text.trim() && attachments.length === 0)) return;
+    // Agents only read the command when it is the whole message.
+    if (text.trim() === COMPACT_COMMAND && chatId() && attachments.length === 0) {
+      setDraftText(key(), "");
+      return handleCompact();
+    }
     const sendKey = key();
     // Keep attachment previews alive until the request succeeds. A failed send
     // restores the same draft objects so the user can retry without re-picking
@@ -163,6 +177,10 @@ export function ChatPanel() {
         <HeaderActions
           projectId={project.id()}
           chatId={chatId()}
+          usage={transcript().usage}
+          harness={summary()?.harness}
+          running={running()}
+          onCompact={handleCompact}
           onNewChat={() => setActiveChat(project.id(), null)}
           onOpenChat={(id) => setActiveChat(project.id(), id)}
         />

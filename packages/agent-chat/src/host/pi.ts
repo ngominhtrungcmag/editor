@@ -8,11 +8,24 @@ import { createInterface } from "node:readline";
 import { HARNESS_LABELS } from "../protocol";
 import { killTree, resolveBinary, which } from "./env";
 import { collectResult, newItemId, summarizeInput } from "./harness";
-import type { HarnessInfo, Item } from "../protocol";
+import type { HarnessInfo, Item, Usage } from "../protocol";
 import type { HostEnv } from "./env";
 import type { Harness, HarnessSession, OpenOptions, TurnOutcome } from "./harness";
 
 type PiModel = { provider: string; id: string; name: string; reasoning?: boolean };
+
+type PiUsageEvent = { message?: { usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number } } };
+
+/** Converts Pi's message usage to the chat protocol's usage shape. */
+export function piUsage(event: PiUsageEvent): Usage | null {
+  const raw = event.message?.usage;
+  if (!raw) return null;
+  const input = typeof raw.input === "number" ? Math.max(0, raw.input) : 0;
+  const cached = typeof raw.cacheRead === "number" ? Math.max(0, raw.cacheRead) : 0;
+  const output = typeof raw.output === "number" ? Math.max(0, raw.output) : 0;
+  if (input === 0 && cached === 0 && output === 0) return null;
+  return { context: input + cached + output, input, cached, output };
+}
 
 export class PiHarness implements Harness {
   readonly id = "pi";
@@ -21,7 +34,7 @@ export class PiHarness implements Harness {
     const base = { id: "pi" as const, label: HARNESS_LABELS.pi, models: [] };
     const binary = resolveBinary("pi", env);
     if (!binary) return { ...base, status: "not-installed" };
-    const child = spawn(binary, ["--mode", "rpc", "--no-session", "-ne", "--offline"], {
+    const child = spawn(binary, ["--mode", "rpc", "--no-session", "--offline"], {
       env: env.env, signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       stdio: ["pipe", "pipe", "ignore"],
     });
@@ -55,7 +68,7 @@ export class PiHarness implements Harness {
         models.push({ id, label: model.name + " · " + model.provider, efforts,
           defaultEffort: defaultEffort && efforts?.includes(defaultEffort) ? defaultEffort : undefined });
       }
-      return { ...base, status: "ready", models, defaultModel: defaultModel ?? models[0].id };
+      return { ...base, status: "ready", models, defaultModel: defaultModel ?? models[0]!.id };
     } finally {
       lines.close();
       await killTree(child);
@@ -76,7 +89,7 @@ export class PiHarness implements Harness {
       resume: { pi: { sessionId } },
       interrupt, close: interrupt, respond() {},
       async send(text, model, emit) {
-        const child = spawn(binary, ["--mode", "json", "-p", "-ne", ...(options.textOnly ? ["--no-session", "--no-tools"] : ["--session-id", sessionId]),
+        const child = spawn(binary, ["--mode", "json", "-p", ...(options.textOnly ? ["--no-session", "--no-tools"] : ["--session-id", sessionId]),
           "--model", model.model, ...(model.effort ? ["--thinking", model.effort] : []), "--append-system-prompt", instructions], {
           cwd: options.cwd, env: { ...options.env.env, ORBITAL_CLI: cli ?? "dapi" },
         });
@@ -103,6 +116,8 @@ export class PiHarness implements Harness {
           if (event.type === "message_end" && event.message.role === "assistant") {
             const message = event.message;
             if (message.stopReason === "error") error = message.errorMessage || "Pi failed";
+            const usage = piUsage(event);
+            if (usage) emit({ type: "usage", usage });
             for (const part of message.content) {
               if (part.type === "text") emit({ type: "item.completed", item: { kind: "assistant", id: newItemId("pi"), text: part.text } });
             }

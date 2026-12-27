@@ -14,7 +14,7 @@ const { request, unsubscribe, open } = vi.hoisted(() => {
 vi.mock("@/init", () => ({ store: { define: (_key: string, initial: unknown) => ({ value: initial }) } }));
 vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => true }));
 vi.mock("@/lib/store", () => ({
-  createStoredSignal: (value: unknown) => [() => value, (next: unknown) => { value = next; }],
+  createStoredSignal: ({ value }: { value: unknown }) => [() => value, (next: unknown) => { value = next; }],
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/hooks/use-project-route", () => ({}));
@@ -24,7 +24,7 @@ vi.mock("./connection", () => ({
   client: { state: "open", request, open, connect() {}, onState() {}, onHarnesses() {} },
 }));
 
-import { activateDashboardChat, activeChatId, cancelDashboardChat, chatState, draft, forgetClearedChats, openChat, refreshChats, setActiveChat, setDraftText, stageDashboardChat, startChat } from "./store";
+import { activateDashboardChat, activeChatId, autoCompact, cancelDashboardChat, chatState, draft, forgetClearedChats, openChat, refreshChats, send, setActiveChat, setAutoCompact, setDraftText, stageDashboardChat, startChat } from "./store";
 import { videoSkillFor } from "./video-skill-state";
 import { DEFAULT_VIDEO_SKILL } from "./video-skills";
 
@@ -123,4 +123,17 @@ it("starts a dashboard chat with its video setup, and drafts only the typed text
   await startChat({ project, text: "plain", attachments: [], model, videoSkill: DEFAULT_VIDEO_SKILL });
   expect(request.mock.calls[1]![1].text).toBe("plain");
   expect(videoSkillFor("setup")).toEqual(videoSkill);
+});
+
+it("asks for auto-compaction only once it is turned on", async () => {
+  const turn = { projectId: "compact", cwd: "/compact", chatId: null, text: "hi", attachments: [], model: { harness: "claude", model: "fixture" } } as const;
+  request.mockReset().mockRejectedValue(new Error("offline"));
+  expect(autoCompact()).toBe(false);
+  await expect(send({ ...turn, attachments: [] })).rejects.toThrow("offline");
+  expect(request.mock.calls[0]![1]).not.toHaveProperty("autoCompact");
+
+  setAutoCompact(true);
+  await expect(send({ ...turn, attachments: [] })).rejects.toThrow("offline");
+  expect(request.mock.calls[1]![1].autoCompact).toBe(true);
+  setAutoCompact(false);
 });

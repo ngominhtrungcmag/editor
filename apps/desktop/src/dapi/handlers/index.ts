@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { logs } from "./logs";
+import { notes } from "./notes";
 import { report } from "./report";
 import { window } from "./window";
 
 import type { MainHandlers } from "../handler";
 
 /** Every tool main answers itself, keyed by its catalog name. */
-export const mainHandlers: MainHandlers = { logs, report, window };
+export const mainHandlers: MainHandlers = { logs, notes, report, window };

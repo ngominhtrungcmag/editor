@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { isPersistedEvent, reduce, truncateItemImages, truncateItemText, ITEM_TEXT_MAX } from "../reduce";
+import { emptyTranscript, isPersistedEvent, reduce, truncateItemImages, truncateItemText, ITEM_TEXT_MAX } from "../reduce";
 import { HARNESS_IDS, HARNESS_LABELS, isHarnessId, titleFor } from "../protocol";
 import { ENHANCE_INSTRUCTIONS, withAttachments, chatInstructions } from "./harness";
 
@@ -75,6 +75,8 @@ type Chat = {
   loaded: boolean;
   seq: number;
   session: HarnessSession | null;
+  /** What the session was opened with; a change reopens it. */
+  autoCompact: boolean;
   idleTimer: ReturnType<typeof setTimeout> | null;
   turn: { id: string; done: Promise<void>; abort: AbortController } | null;
   /** Items started in this turn and not yet completed, with their latest text. */
@@ -313,10 +315,11 @@ export class AgentHost {
   private register(meta: ChatMeta): Chat {
     const chat: Chat = {
       meta,
-      transcript: { items: [], pending: null, turnId: null, chat: null },
+      transcript: emptyTranscript(),
       loaded: false,
       seq: 0,
       session: null,
+      autoCompact: false,
       idleTimer: null,
       turn: null,
       open: new Map(),
@@ -370,7 +373,7 @@ export class AgentHost {
     await this.ensureLoaded(chat);
     this.checkChat(chat);
     chat.subscribers.add(connection);
-    return { chat: this.summary(chat), items: chat.transcript.items, seq: chat.seq, pending: chat.transcript.pending };
+    return { chat: this.summary(chat), items: chat.transcript.items, seq: chat.seq, pending: chat.transcript.pending, usage: chat.transcript.usage };
   }
 
   private async deleteChat(chatId: string, clearing = false): Promise<void> {
@@ -492,7 +495,8 @@ export class AgentHost {
 
     this.checkChat(chat);
     const previous = chat.meta;
-    const closeSession = previous.cwd !== cwd;
+    const autoCompact = params.autoCompact === true;
+    const closeSession = previous.cwd !== cwd || chat.autoCompact !== autoCompact;
     const turnId = randomUUID();
     const user: Item = { id: `u-${turnId.slice(0, 12)}`, kind: "user", text, ...(attachments.length ? { attachments } : {}) };
     const emit = this.emitter(chat, turnId);
@@ -515,6 +519,7 @@ export class AgentHost {
     emit({ type: "chat.updated", chat: this.summary(chat) });
     emit({ type: "turn.started", turnId, model: model.model, user });
 
+    chat.autoCompact = autoCompact;
     void this.runTurn(chat, turnId, withAttachments(text, attachments), model.model, model.effort, emit, abort.signal, closeSession, documentGeneration)
       .catch((error: Error) => this.log(`turn finalization failed: ${error.message}`)).finally(resolveDone);
     return { chatId: chat.meta.id };
@@ -692,6 +697,7 @@ export class AgentHost {
       env,
       signal,
       documentGeneration,
+      autoCompact: chat.autoCompact,
       emit,
     });
     chat.session = session;
