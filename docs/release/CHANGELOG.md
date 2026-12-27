@@ -1,5 +1,10 @@
 # Orbital Studio changelog
 
+## 0.216.7
+
+- Promoted the latest tested Beta code to the Stable macOS application.
+- Added the Orbital guide and quality-bar context to chat agents.
+
 ## 0.216.4-beta.1
 
 - Development baseline for the next Beta feature cycle.

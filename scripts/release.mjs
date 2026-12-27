@@ -17,6 +17,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PKGS = [
   "package.json",
   "apps/cli/package.json",
+  "apps/desktop/package.json",
   "apps/web/package.json",
 ];
 
