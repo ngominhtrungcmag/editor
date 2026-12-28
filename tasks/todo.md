@@ -1,5 +1,15 @@
 # Orbital Project File Tasks
 
+## V2
+
+- [x] Store the main document inside the project and migrate legacy folders and shortcuts.
+- [x] Use document metadata for open, compile, rename, config, library, move and Recent.
+- [x] Flush edits on Save, support Save As, collect linked media and offer Relink.
+- [x] Test invalid documents, concurrent migration, settings updates, copying, missing media and watcher suppression.
+- [ ] Verify file association and default app selection on a Windows installation.
+
+## V1 baseline (`d9abb5bd`)
+
 - [x] Task 1: Add descriptor format helpers and tests.
   - Acceptance: valid relative/absolute descriptors resolve; malformed JSON,
     unsupported versions and missing targets are rejected.

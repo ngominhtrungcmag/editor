@@ -144,11 +144,21 @@ The desktop distribution uses Electron as its only native host.
 
 ## Compositions as code
 
-Open `MyVideo.orbital` from **File → Open Project** (⌘O / Ctrl+O), double-click it in Finder or Explorer, or drop it onto Orbital Studio. From a shell, use `orbital open MyVideo.orbital`.
+Open `MyVideo/MyVideo.orbital` from **File → Open Project** (⌘O / Ctrl+O), double-click it in Finder or Explorer, or drop it onto Orbital Studio. From a shell, use `orbital open MyVideo/MyVideo.orbital`.
 
-For an existing project, use **Open Folder** or `orbital open MyVideo`. Orbital creates `MyVideo.orbital` next to the `MyVideo/` folder when the parent directory is writable. Saving a new project creates the same pair. Existing `.orbital` files are left untouched.
+**New** starts a draft. **Save** (⌘S / Ctrl+S) asks for its location once, then flushes pending edits. Orbital also saves as you edit. For an existing project, use **Open Folder** or `orbital open MyVideo`. Orbital creates a project document inside the folder, importing legacy identity, entry and export settings. Version 1 shortcuts still work and are left in place.
 
-The file contains a small JSON reference such as `{"version":1,"projectPath":"MyVideo"}`. The folder holds the JSX and media. **Copy or move both together** to keep the relative path working. Saving source changes recompiles the entry file and mounts it directly into the editor's ECS.
+```text
+MyVideo/
+  MyVideo.orbital   # identity, display name, entry, manifest path and settings
+  index.tsx         # editable composition
+  package.json      # npm scripts and dependencies, when needed
+  assets.yml        # library paths and media links
+  assets/           # local media, created as needed
+  exports/          # default render destination
+```
+
+Keep the folder together. **Save As** (⇧⌘S / Ctrl+Shift+S) opens an independent copy and keeps external links. **Collect Project** creates a copy with linked local files under `assets/` and leaves the original open. URLs still need a connection. Collect covers the media library; absolute paths written directly in JSX remain unchanged. Use **Relink** for missing files or **Replace source** in the library. Saving source changes recompiles the entry file and mounts it directly into the editor's ECS.
 
 Every element carries an `id`, which is how the write-back finds its target: a rect dragged on the canvas, a clip trimmed on the timeline, or a retyped line lands as a prop on the element that authored it.
 

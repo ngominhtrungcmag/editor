@@ -1,6 +1,6 @@
 # export
 
-Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from the scene's `diffusion.export.<id>` entry in the project's package.json (the entry the app's export panel writes); a scene without one exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.
+Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from `settings.export.<id>` in the .orbital document, written by the app's export panel. A scene without an entry exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.
 
 | | |
 | --- | --- |
@@ -18,7 +18,7 @@ Encode a scene to a video file — the same render the app's export runs, coveri
 
 The full render the app's own export runs: the scene re-rendered from a fresh mount at its own size, the workarea from start to end, video and audio, streamed to the output file as it encodes. What [`capture`](./capture.md) shows one frame of, `export` writes all of.
 
-**The settings live in the project, not on the call.** The export is made with the scene's entry in the project's `package.json` — the same entry the app's export panel writes — so a tool export reproduces the in-app one exactly, and the settings version with the project. The call decides only what to export and where to put it; a hand edit to `package.json` is picked up by the running app immediately, no reload needed.
+**Settings travel with the project.** The tool and the app's export panel share the scene's entry in the `.orbital` file. The app watches this file for edits. Legacy folders import `package.json` → `diffusion` settings on first open.
 
 Renders take as long as the scene demands: the CLI waits up to 60 minutes, and an MCP client should give the call a comparable timeout. The app shows the export's progress overlay while it runs, with a working Cancel button; one export runs at a time. Verify frames with [`capture`](./capture.md) and structure with [`check`](./check.md) before spending the render time.
 
@@ -34,11 +34,11 @@ A container decides which codecs it can hold, and an entry is usually written fo
 
 ## Settings
 
-The scene's entry under `diffusion.export.<id>` in the project's `package.json`:
+Excerpt from a `.orbital` document with `settings.export.<id>`:
 
 ```jsonc
 {
-  "diffusion": {
+  "settings": {
     "export": {
       "intro": {
         "format": "mp4",                    // mp4 | webm | ogg | mov
@@ -77,7 +77,7 @@ One JSON object once the file is written:
   height: number;
   duration: number;  // seconds encoded (the workarea's length)
   size: number;      // bytes written
-  config: {          // the settings the export was made with — the package.json
+  config: {          // the settings the export was made with — the .orbital
     format: string;  // entry (or the defaults), with the container the
     video?: {...};   // extension resolved to. Fields the entry left out are
     audio?: {...};   // absent; the encoder used its defaults for them.
@@ -85,7 +85,7 @@ One JSON object once the file is written:
 }
 ```
 
-The echoed `config` is the confirmation of what a `package.json` edit actually did: fields of the wrong type are dropped when the entry is read, so a typoed key shows up here as the default it fell back to.
+The echoed `config` confirms what a `.orbital` edit did: fields of the wrong type are dropped when the entry is read, so a typoed key shows up here as the default it fell back to.
 
 ## Errors
 

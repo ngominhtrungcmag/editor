@@ -1,4 +1,34 @@
-# Spec: Orbital Project File — V1
+# Orbital Project File — V2
+
+## File project chính
+
+`MyVideo/MyVideo.orbital` là tài liệu project JSON UTF-8 (tối đa 8 MiB). Mỗi thư mục có một tài liệu V2; tên file có thể khác tên thư mục. Đổi tên hiển thị không đổi đường dẫn hay ID. Khi di chuyển project, giữ cả thư mục.
+
+```json
+{
+  "version": 2,
+  "id": "pPvMv26W0SLgsHER4wEGQ",
+  "name": "MyVideo",
+  "entry": "index.tsx",
+  "assets": "assets.yml",
+  "settings": { "initialized": true, "export": { "intro": { "format": "mp4" } } }
+}
+```
+
+- `entry` trỏ đến file TS, TSX, JS hoặc JSX bên trong project. JSX giữ nội dung, kích thước và thời lượng các scene.
+- `assets` mặc định là `assets.yml`, một file YAML ở gốc project. Manifest giữ đường dẫn media. `settings` mặc định là `{}`; export dùng `settings.export.<sceneId>` và mặc định ghi vào `exports/`.
+- File V2 được ưu tiên hơn `package.json`. Khi mở folder cũ hoặc shortcut V1, nhập dữ liệu cũ một lần, giữ nguyên shortcut và media. Không tạo source khi người dùng yêu cầu mở một file. Báo lỗi nếu có nhiều tài liệu V2, sai phiên bản hoặc entry không hợp lệ.
+- Giữ nguyên các trường mở rộng khi cập nhật tên hoặc settings. Ghi tuần tự, thay thế file nguyên tử, không tự reload khi app ghi. Recent, Finder/Explorer, kéo thả, Open Project và CLI dùng cùng cơ chế mở.
+
+## Lưu và chuyển project
+
+- New tạo draft nội bộ. Save lần đầu chuyển draft đến thư mục người dùng chọn và giữ ID. Những lần sau Save ghi ngay các chỉnh sửa đang đợi; autosave vẫn hoạt động.
+- Save As mở bản sao có ID mới tại vị trí được chọn. Duplicate dùng thư mục cạnh bản gốc. Move giữ ID và tên hiển thị.
+- Collect Project tạo bản sao, gom file media và chuỗi ảnh đánh số được đăng ký trong manifest vào `assets/Collected/`, giữ liên kết URL và không sửa JSX. Nếu thiếu file hoặc chuỗi ảnh không hợp lệ thì báo lỗi và dọn bản sao chưa hoàn thành. Relink cho phép chọn lại file bị thiếu.
+
+## Lịch sử: V1 (commit `d9abb5bd`)
+
+Phần dưới ghi lại thiết kế V1 để đối chiếu khi chuyển đổi. V2 chỉ đọc shortcut cũ; các project mới dùng cấu trúc ở trên.
 
 ## Objective
 

@@ -1,5 +1,14 @@
 # Implementation Plan: Orbital Project File
 
+## V2 — Primary document inside the project
+
+1. Resolve `.orbital` first; import package metadata only on migration. Keep version 1 links readable and drafts private.
+2. Share identity, relative entry, settings and manifest lookup across main, renderer, Recent and CLI. Keep authored scenes in source.
+3. Flush edits on Save. Give Save As, Duplicate and Collect independent identities. Preserve external links on Save As, copy linked library files on Collect, and offer Relink on missing files.
+4. Check invalid documents, duplicate file names, concurrent writes, migration, watcher behavior, copies and moves. Verify the packaged Beta with an isolated profile.
+
+## V1 baseline (`d9abb5bd`, superseded by V2 above)
+
 Source spec: `SPEC-project-file.md`
 
 ## Overview

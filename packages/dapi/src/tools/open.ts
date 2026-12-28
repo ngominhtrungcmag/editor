@@ -14,7 +14,7 @@ export const open = defineTool({
     dir: z.string().min(1).describe("absolute path of the .orbital file to open or project folder to open or create"),
   }),
   output: z.object({
-    id: z.string().describe("package.json projectId; empty for a folder that predates ids"),
+    id: z.string().describe("stable project id from the .orbital document or draft"),
     name: z.string().describe("display name"),
     dir: z.string().describe("absolute path of the project folder"),
   }),
