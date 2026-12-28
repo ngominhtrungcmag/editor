@@ -1,0 +1,14 @@
+{
+  "CFBundleDocumentTypes": [{
+    "CFBundleTypeName": "Orbital Studio Project",
+    "CFBundleTypeRole": "Editor",
+    "CFBundleTypeExtensions": ["orbital"],
+    "LSItemContentTypes": ["studio.diffusion.orbital-project"]
+  }],
+  "UTExportedTypeDeclarations": [{
+    "UTTypeIdentifier": "studio.diffusion.orbital-project",
+    "UTTypeDescription": "Orbital Studio Project",
+    "UTTypeConformsTo": ["public.json"],
+    "UTTypeTagSpecification": { "public.filename-extension": ["orbital"] }
+  }]
+}

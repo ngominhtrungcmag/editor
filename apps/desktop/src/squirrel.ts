@@ -13,12 +13,39 @@
 // `--squirrel-firstrun` is the ordinary first launch and is not an event.
 
 import { app } from "electron";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { basename, resolve } from "node:path";
 
 import { removeShim, removeShimFromPath, writeShim } from "./cli-windows";
 import { AGENT_TARGETS } from "./mcp-config";
 import { applyMcp } from "./mcp-install";
+import { channelFromVersion, type OrbitalChannel } from "./channel";
+
+function registry(...args: string[]): string {
+  return execFileSync("reg.exe", args, { windowsHide: true, encoding: "utf8", stdio: "pipe" });
+}
+
+/** Register per user. Never replace another handler or touch Explorer's UserChoice. */
+export function registerProjectType(channel: OrbitalChannel, exe: string, remove: boolean, reg = registry): void {
+  const classes = "HKCU\\Software\\Classes";
+  const ext = `${classes}\\.orbital`;
+  const id = channel === "beta" ? "OrbitalStudioBeta.Project" : "OrbitalStudio.Project";
+  const key = `${classes}\\${id}`;
+  let current = "";
+  try {
+    current = reg("query", ext, "/ve").match(/REG_SZ\s+([^\r\n]+)/)?.[1]?.trim() ?? "";
+  } catch { /* No association yet. */ }
+  if (remove) {
+    if (current === id) reg("delete", ext, "/ve", "/f");
+    reg("delete", `${ext}\\OpenWithProgids`, "/v", id, "/f");
+    reg("delete", key, "/f");
+    return;
+  }
+  reg("add", key, "/ve", "/d", "Orbital Studio Project", "/f");
+  reg("add", `${key}\\shell\\open\\command`, "/ve", "/d", `"${exe}" "%1"`, "/f");
+  reg("add", `${ext}\\OpenWithProgids`, "/v", id, "/t", "REG_NONE", "/f");
+  if (!current) reg("add", ext, "/ve", "/d", id, "/f");
+}
 
 const EVENTS = new Set(["--squirrel-install", "--squirrel-updated", "--squirrel-uninstall", "--squirrel-obsolete"]);
 
@@ -53,6 +80,13 @@ export function handleSquirrelEvent(): boolean {
   if (!event) return false;
 
   const target = basename(process.execPath);
+  if (event !== "--squirrel-obsolete") {
+    try {
+      registerProjectType(channelFromVersion(app.getVersion()), process.execPath, event === "--squirrel-uninstall");
+    } catch (error) {
+      console.warn("Could not update the .orbital file association", error);
+    }
+  }
   switch (event) {
     case "--squirrel-install":
     case "--squirrel-updated":

@@ -6,7 +6,7 @@ import { app, dialog, shell, type BrowserWindow } from "electron";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, watch, type FSWatcher } from "node:fs";
-import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { nanoid } from "nanoid";
@@ -27,6 +27,13 @@ import { canonicalizeTagsPlugin, inspectPlugin, sourcePlugin } from "./source";
 import { channelFromVersion, mcpPortForChannel } from "./channel";
 import type { CompileResult, FsEntry, FsStat, MissingProjectChoice, ProjectInfo, SaveAction, SourceEdit, WriteResult } from "./main-channels";
 import type { SourceContext } from "./edit";
+import {
+  descriptorPathForProject,
+  isProjectFile,
+  parseProjectFile,
+  projectFileContents,
+  projectPathFromDescriptor,
+} from "./project-file";
 
 export type { MissingProjectChoice, SaveAction } from "./main-channels";
 
@@ -161,7 +168,11 @@ async function describe(dir: string): Promise<ProjectInfo | null> {
   };
 }
 
-export const getProject = (dir: string): Promise<ProjectInfo | null> => describe(dir);
+export async function getProject(dir: string, opening = false): Promise<ProjectInfo | null> {
+  const project = await describe(dir);
+  if (opening && project) await ensureProjectFile(dir);
+  return project;
+}
 
 // ---------------------------------------------------------------------------
 // Drafts
@@ -281,6 +292,61 @@ export async function pickFolder(window: BrowserWindow | null): Promise<string |
     ? await dialog.showOpenDialog(window, options)
     : await dialog.showOpenDialog(options);
   return canceled ? null : filePaths[0] ?? null;
+}
+
+/** Opens the native picker for a project descriptor. */
+export async function pickProjectFile(window: BrowserWindow | null): Promise<string | null> {
+  const options: Electron.OpenDialogOptions = {
+    title: "Open Orbital project",
+    buttonLabel: "Open",
+    defaultPath: app.getPath("videos"),
+    filters: [{ name: "Orbital project", extensions: ["orbital"] }],
+    properties: ["openFile"],
+  };
+  const { canceled, filePaths } = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  return canceled ? null : filePaths[0] ?? null;
+}
+
+/** Resolves a `.orbital` file to its project folder, validating both layers. */
+export async function openProjectFile(window: BrowserWindow | null, filePath: string): Promise<ProjectInfo> {
+  if (!isProjectFile(filePath) || !isAbsolute(filePath)) {
+    throw new Error("Choose a local .orbital project file.");
+  }
+  const descriptorPath = resolve(filePath);
+  let descriptorText: string;
+  try {
+    const info = await stat(descriptorPath);
+    if (!info.isFile() || info.size > 64 * 1024) throw new Error("Invalid descriptor");
+    descriptorText = await readFile(descriptorPath, "utf8");
+  } catch {
+    throw new Error(`Could not open "${basename(descriptorPath)}": project file could not be read.`);
+  }
+  const descriptor = parseProjectFile(descriptorText, descriptorPath);
+  const projectDir = projectPathFromDescriptor(descriptor, descriptorPath);
+  const target = await stat(projectDir).catch(() => null);
+  if (!target?.isDirectory()) {
+    throw new Error(`Could not open "${basename(descriptorPath)}": project folder not found at ${projectDir}.`);
+  }
+  // Opening a document must never scaffold an arbitrary directory.
+  const project = await describe(projectDir);
+  if (!project || !(await stat(join(projectDir, project.entry))).isFile()) throw new Error(noEntryError());
+  if (!(await confirmCloudLocation(window, projectDir, "Cancel"))) throw new Error("Cancelled: that folder is synced.");
+  app.addRecentDocument?.(descriptorPath);
+  return project;
+}
+
+/** Writes a sibling descriptor only when the user has not already made one. */
+async function ensureProjectFile(projectDir: string): Promise<void> {
+  if (isDraft(projectDir)) return;
+  const descriptorPath = descriptorPathForProject(projectDir);
+  try {
+    await writeFile(descriptorPath, projectFileContents(projectDir, descriptorPath), { flag: "wx" });
+  } catch (error) {
+    // A read-only parent must not prevent opening a project or completing a save.
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") console.warn("Could not create project file", error);
+  }
 }
 
 /**
@@ -467,7 +533,7 @@ export async function findMovedProject(dir: string, id: string): Promise<Project
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
     const candidate = join(parent, entry.name);
-    if (recordedId(await readPackage(candidate)) === id) return describe(candidate);
+    if (recordedId(await readPackage(candidate)) === id) return getProject(candidate, true);
   }
   return null;
 }
@@ -810,6 +876,7 @@ export async function initProject(window: BrowserWindow | null, dir: string): Pr
     throw new Error(`The project folder must be an absolute path (got "${dir}").`);
   }
   const existing = await stat(dir).catch(() => null);
+  if (isProjectFile(dir) && !existing?.isDirectory()) return openProjectFile(window, dir);
   if (existing && !existing.isDirectory()) {
     throw new Error(`${dir} exists but is not a folder.`);
   }
@@ -821,6 +888,7 @@ export async function initProject(window: BrowserWindow | null, dir: string): Pr
   await ensureRecord(dir);
   const project = await describe(dir);
   if (!project) throw new Error(noEntryError());
+  await ensureProjectFile(dir);
   return project;
 }
 
@@ -881,6 +949,7 @@ export async function duplicateProject(dir: string): Promise<ProjectInfo> {
   });
   const project = await describe(target);
   if (!project) throw new Error("Failed to duplicate the project.");
+  await ensureProjectFile(target);
   return project;
 }
 
@@ -894,7 +963,9 @@ export async function duplicateProject(dir: string): Promise<ProjectInfo> {
 export async function saveProject(dir: string, target: string): Promise<ProjectInfo> {
   if (!isDraft(dir)) throw new Error("This project is saved already.");
   await moveFolder(dir, target);
-  return renameProject(target, basename(target));
+  const project = await renameProject(target, basename(target));
+  await ensureProjectFile(target);
+  return project;
 }
 
 /**
@@ -907,6 +978,7 @@ export async function moveProject(dir: string, target: string): Promise<ProjectI
   await moveFolder(dir, target);
   const project = await describe(target);
   if (!project) throw new Error("Failed to move the project.");
+  await ensureProjectFile(target);
   return project;
 }
 

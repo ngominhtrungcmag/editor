@@ -32,7 +32,7 @@ import { DashboardSearchPanel } from "./search-bar";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { Icon } from "../ui/icon";
 import { track } from "@/lib/analytics";
-import { isDesktop, isLegacyDesktop, openProjectWithPicker, projectKey, type ProjectInfo } from "@/projects";
+import { isDesktop, isLegacyDesktop, openFolderWithPicker, openProjectWithPicker, projectKey, type ProjectInfo } from "@/projects";
 
 import type { ProjectScope, ProjectSortOption } from "./types";
 
@@ -141,12 +141,13 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
     }
   };
 
-  const handleOpenFolder = async () => {
+  const handleOpen = async (pick: typeof openProjectWithPicker) => {
     if (picking()) return;
     setPicking(true);
 
     try {
-      await openProjectWithPicker(scopeCollectionId(props.scope));
+      const project = await pick(scopeCollectionId(props.scope));
+      if (project) navigate(projectRoute(projectKey(project)), { state: returnHere() });
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
     } finally {
@@ -168,7 +169,10 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
         controls={
           <div class="flex items-center gap-2">
             <Show when={isDesktop() && props.scope.kind !== "drafts"}>
-              <Button variant="secondary" disabled={picking()} onClick={handleOpenFolder}>
+              <Button variant="ghost" disabled={picking()} onClick={() => handleOpen(openFolderWithPicker)}>
+                Open folder...
+              </Button>
+              <Button variant="secondary" disabled={picking()} onClick={() => handleOpen(openProjectWithPicker)}>
                 Open project...
               </Button>
             </Show>

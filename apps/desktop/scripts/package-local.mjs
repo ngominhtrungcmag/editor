@@ -11,7 +11,9 @@ const packageVersion = JSON.parse(readFileSync(join(desktopDir, "package.json"),
 const channel = process.env.ORBITAL_CHANNEL === "stable" ? "stable" : "beta";
 const productName = channel === "stable" ? "Orbital Studio" : "Orbital Studio Beta";
 const bundleId = channel === "stable" ? "studio.diffusion.editor" : "studio.diffusion.editor.beta";
-const appVersion = process.env.ORBITAL_VERSION ?? (channel === "stable" ? packageVersion.replace(/-.+$/, "") : packageVersion);
+const requestedVersion = process.env.ORBITAL_VERSION ?? packageVersion;
+const appVersion = channel === "stable" ? requestedVersion.replace(/-.+$/, "")
+  : requestedVersion.includes("-") ? requestedVersion : `${requestedVersion}-beta.0`;
 const appDir = join(outDir, `${productName}-${process.platform}-${process.arch}`, `${productName}.app`);
 
 function requirePath(path, label) {
@@ -84,7 +86,6 @@ if (!plist.includes("<key>CFBundleURLTypes</key>")) {
   ].join("\n");
   plist = plist.replace(/\n<\/dict>\s*<\/plist>\s*$/, `\n${urlTypes}\n</dict>\n</plist>\n`);
 }
-writeFileSync(plistPath, plist);
 
 // Electron's own packager renames the helper applications together with the
 // top-level executable. Keep the local package identical so Activity Monitor,
@@ -153,6 +154,10 @@ const iconResource = channel === "stable" ? "orbital-studio.icns" : "orbital-stu
 copyRequired(join(desktopDir, "assets", channel === "stable" ? "icon.icns" : "icon-beta.icns"), join(resourcesDir, iconResource), `${productName} macOS icon`);
 plist = plist.replace(/(<key>CFBundleIconFile<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${iconResource}$2`);
 writeFileSync(plistPath, plist);
+const projectTypes = JSON.parse(readFileSync(join(desktopDir, "assets", "project-types.json"), "utf8"));
+for (const [key, value] of Object.entries(projectTypes)) {
+  execFileSync("/usr/bin/plutil", ["-replace", key, "-json", JSON.stringify(value), plistPath]);
+}
 
 for (const resource of ["cli", "runtime", "docs"]) {
   copyRequired(join(desktopDir, resource), join(resourcesDir, resource), `staged ${resource}`);

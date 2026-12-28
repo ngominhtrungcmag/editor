@@ -24,6 +24,7 @@ import {
   isWindowsDesktop,
   listProjects,
   openProjectWithPicker,
+  openFolderWithPicker,
   projectKey,
   projectsRevision,
 } from "@/projects";
@@ -68,15 +69,18 @@ export function useFileCommands() {
     }
   };
 
-  const openProject = async () => {
+  const openWith = async (pick: typeof openProjectWithPicker) => {
     try {
-      const opened = await openProjectWithPicker();
+      const opened = await pick();
       if (!opened || isLegacyDesktop()) return;
       navigate(projectRoute(projectKey(opened)), { state: location.state });
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
     }
   };
+
+  const openProject = () => openWith(openProjectWithPicker);
+  const openFolder = () => openWith(openFolderWithPicker);
 
   const duplicate = async () => {
     try {
@@ -87,7 +91,7 @@ export function useFileCommands() {
     }
   };
 
-  return { newProject, openProject, duplicate };
+  return { newProject, openProject, openFolder, duplicate };
 }
 
 export function FileMenu() {
@@ -165,8 +169,11 @@ export function FileMenu() {
           <DropdownMenuShortcut>⌘N</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={commands.openProject}>
-          Open...
-          <DropdownMenuShortcut>⌘O</DropdownMenuShortcut>
+          Open Project...
+          <DropdownMenuShortcut>{isWindowsDesktop() ? "Ctrl+O" : "⌘O"}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={commands.openFolder}>
+          Open Folder...
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Open recent</DropdownMenuSubTrigger>

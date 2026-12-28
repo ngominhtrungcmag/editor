@@ -52,6 +52,8 @@ import {
   findMovedProject,
   initProject,
   pickFolder,
+  pickProjectFile,
+  openProjectFile,
   pickSaveLocation,
   renameProject,
   resolveProject,
@@ -72,6 +74,7 @@ import {
   writeManifest,
   writeProject,
 } from "./projects";
+import { isProjectFile, projectFileFromArgv } from "./project-file";
 import type { DeepLinkChannel } from "./main-channels";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
@@ -225,6 +228,7 @@ const tray = new AppTray({
 // Deep links that arrived before the renderer could take them, keyed by the
 // channel they belong to so auth and checkout never drain each other's link.
 const pendingDeepLinks = new Map<DeepLinkChannel, string>();
+let pendingProjectFile: string | null = null;
 
 // Renderer console mirror, served to the CLI via LOGS_GET. Lives in main so
 // it survives reloads and captures everything the devtools console shows
@@ -310,6 +314,21 @@ function findProtocolUrl(argv: string[]): string | null {
 
 function isHiddenLaunch(argv: string[]): boolean {
   return argv.includes("--hidden");
+}
+
+function deliverProjectFile(filePath: string): void {
+  if (!isProjectFile(filePath)) return;
+  // Keep the request until the renderer takes it, including during a reload.
+  pendingProjectFile = filePath;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainBridge.emit(mainWindow, MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED, undefined);
+  }
+}
+
+function takePendingProjectFile(): string | null {
+  const path = pendingProjectFile;
+  pendingProjectFile = null;
+  return path;
 }
 
 // The channel-specific protocol's auth and checkout hosts route separately.
@@ -475,12 +494,14 @@ if (squirrelLaunch) {
 
   const quitGuard = new QuitGuard(windows);
 
-  app.on("second-instance", (_event, argv) => {
+  app.on("second-instance", (_event, argv, cwd) => {
+    const projectFile = projectFileFromArgv(argv, cwd);
+    if (projectFile) deliverProjectFile(projectFile);
     const url = findProtocolUrl(argv);
     if (url) {
       deliverDeepLink(url);
     }
-    if (!isHiddenLaunch(argv)) {
+    if (projectFile || !isHiddenLaunch(argv)) {
       windows.show();
     }
   });
@@ -489,6 +510,13 @@ if (squirrelLaunch) {
     event.preventDefault();
     deliverDeepLink(url);
     windows.show();
+  });
+
+  app.on("open-file", (event, filePath) => {
+    if (!isProjectFile(filePath)) return;
+    event.preventDefault();
+    deliverProjectFile(filePath);
+    if (app.isReady()) void windows.show();
   });
 
   mainBridge.handle(MAIN_CHANNELS.APP_OPEN_EXTERNAL, ({ url }) => {
@@ -590,7 +618,10 @@ if (squirrelLaunch) {
     appUrl,
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, () => pickFolder(mainWindow));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir }) => getProject(dir));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FILE, () => pickProjectFile(mainWindow));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_OPEN_FILE, ({ filePath }) => openProjectFile(mainWindow, filePath));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE, () => takePendingProjectFile());
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir, opening }) => getProject(dir, opening));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }) => initProject(mainWindow, dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_RESOLVE, ({ dir }) => resolveProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_FIND_MOVED, ({ dir, id }) => findMovedProject(dir, id));
@@ -710,18 +741,28 @@ if (squirrelLaunch) {
       if (!devIcon.isEmpty()) app.dock?.setIcon(devIcon);
     }
 
-    setupAppMenu(() => {
-      void windows.show().then(() => {
-        const window = windows.current();
-        if (window) mainBridge.emit(window, MAIN_CHANNELS.APP_SETTINGS, undefined);
-      });
-    });
+    setupAppMenu(
+      () => {
+        void windows.show().then(() => {
+          const window = windows.current();
+          if (window) mainBridge.emit(window, MAIN_CHANNELS.APP_SETTINGS, undefined);
+        });
+      },
+      async () => {
+        const filePath = await pickProjectFile(mainWindow);
+        if (!filePath) return;
+        deliverProjectFile(filePath);
+        await windows.show();
+      },
+    );
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(true));
     session.defaultSession.setPermissionCheckHandler(() => true);
     session.defaultSession.setDevicePermissionHandler(() => true);
 
     const url = findProtocolUrl(process.argv);
     if (url) deliverDeepLink(url);
+    const projectFile = projectFileFromArgv(process.argv);
+    if (projectFile) deliverProjectFile(projectFile);
 
     dapi.start();
     byok.startRecovery(() => aiSource.get() === "byok", () =>
@@ -747,7 +788,7 @@ if (squirrelLaunch) {
     tray.start();
 
     // Opened by a person (Finder, Dock, Start menu): show the editor
-    if (!isHiddenLaunch(process.argv)) {
+    if (pendingProjectFile || !isHiddenLaunch(process.argv)) {
       windows.show();
     }
   });

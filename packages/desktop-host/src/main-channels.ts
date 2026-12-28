@@ -91,6 +91,9 @@ export const MAIN_CHANNELS = {
   FILE_WRITE_ABORT: "file:write-abort",
   LOGS_GET: "logs:get",
   PROJECTS_PICK_FOLDER: "projects:pick-folder",
+  PROJECTS_PICK_FILE: "projects:pick-file",
+  PROJECTS_OPEN_FILE: "projects:open-file",
+  PROJECTS_TAKE_OPEN_FILE: "projects:take-open-file",
   PROJECTS_GET: "projects:get",
   PROJECTS_INIT: "projects:init",
   PROJECTS_RESOLVE: "projects:resolve",
@@ -167,6 +170,7 @@ export const MAIN_CHANNELS = {
   LOCAL_SPEECH_CHANGED: "local-speech:changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
+  PROJECTS_OPEN_REQUESTED: "projects:open-requested",
 } as const;
 
 /**
@@ -556,8 +560,20 @@ export type MainRequestMap = {
     request: void;
     response: string | null;
   };
+  [MAIN_CHANNELS.PROJECTS_PICK_FILE]: {
+    request: void;
+    response: string | null;
+  };
+  [MAIN_CHANNELS.PROJECTS_OPEN_FILE]: {
+    request: { filePath: string };
+    response: ProjectInfo;
+  };
+  [MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE]: {
+    request: void;
+    response: string | null;
+  };
   [MAIN_CHANNELS.PROJECTS_GET]: {
-    request: { dir: string };
+    request: { dir: string; opening?: boolean };
     response: ProjectInfo | null;
   };
   [MAIN_CHANNELS.PROJECTS_INIT]: {
@@ -723,6 +739,7 @@ export type MainEventMap = {
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
   [MAIN_CHANNELS.LOCAL_SPEECH_CHANGED]: boolean;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
+  [MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED]: undefined;
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };
   [MAIN_CHANNELS.ACP_INSTALL_PROGRESS]: {

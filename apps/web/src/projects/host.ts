@@ -88,7 +88,25 @@ export async function pickProjectFolder(): Promise<string | null> {
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, undefined);
 }
 
+export async function openProjectFile(filePath: string, collectionId?: string): Promise<ProjectInfo> {
+	if (!isDesktop()) throw new Error('Opening a project file requires the desktop app.');
+	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_OPEN_FILE, { filePath });
+	await remember(project, collectionId);
+	return project;
+}
+
+export async function takePendingProjectFile(): Promise<string | null> {
+	if (!isDesktop()) return null;
+	return mainBridge.call(MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE, undefined);
+}
+
 export async function openProjectWithPicker(collectionId?: string): Promise<ProjectInfo | null> {
+	if (!isDesktop()) return null;
+	const path = await mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_FILE, undefined);
+	return path ? openProjectFile(path, collectionId) : null;
+}
+
+export async function openFolderWithPicker(collectionId?: string): Promise<ProjectInfo | null> {
 	const dir = await pickProjectFolder();
 	return dir ? openProjectFolder(dir, collectionId) : null;
 }
@@ -124,7 +142,7 @@ export async function listProjects(): Promise<ProjectRecord[]> {
  * project. For the moment before a project on the list is opened.
  */
 export async function checkProject(project: ProjectInfo): Promise<ProjectInfo | null> {
-	const current = await getProject(project.dir);
+	const current = await mainBridge.call(MAIN_CHANNELS.PROJECTS_GET, { dir: project.dir, opening: true });
 	if (current) await updateProjectRecord(current);
 	return current;
 }

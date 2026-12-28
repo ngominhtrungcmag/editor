@@ -65,6 +65,7 @@ describe("drafts", () => {
     expect(await readdir(draftsRoot())).toEqual([]);
     const pkg = JSON.parse(await readFile(join(target, "package.json"), "utf8"));
     expect(pkg.projectId).toBe(draft.id);
+    expect(JSON.parse(await readFile(`${target}.orbital`, "utf8"))).toEqual({ version: 1, projectPath: "My Ad" });
   });
 
   it("lands a write asked for before the save in the saved folder", async () => {
@@ -98,5 +99,6 @@ describe("drafts", () => {
     const moved = await moveProject(saved.dir, target);
     expect(moved).toMatchObject({ id: draft.id, dir: target, name: "Ad Folder", displayName: "My Ad", draft: false });
     expect(await readdir(root)).not.toContain("My Ad");
+    expect(JSON.parse(await readFile(`${target}.orbital`, "utf8"))).toEqual({ version: 1, projectPath: "Ad Folder" });
   });
 });
