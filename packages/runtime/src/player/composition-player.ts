@@ -19,6 +19,7 @@ import {
 } from '../contract';
 import { clamp } from '../math/common';
 import { getActiveEntity } from '../actions/frame';
+import { startPlayback, stopPlayback } from '../actions/playback';
 import { isScene } from '../queries/predicates';
 import {
   collectWorldReadinessDiagnostics,
@@ -260,9 +261,9 @@ export function createCompositionPlayer(options: CompositionPlayerOptions): Comp
 
   const syncWorldPlayback = (playing: boolean): void => {
     const scene = resolveScene();
-    if (scene && scene.has(Playback)) {
-      store(world, Playback).playing[scene.id()] = playing;
-    }
+    if (!scene || !scene.has(Playback)) return;
+    if (playing) startPlayback(world, scene);
+    else stopPlayback(world, scene);
   };
 
   const play = (): void => {

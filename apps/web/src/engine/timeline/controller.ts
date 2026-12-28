@@ -21,6 +21,8 @@ import {
 	buildTimelineLayers,
 	getSelection,
 	getTimelineView,
+	startPlayback,
+	stopPlayback,
 	store,
 	type CompositionPlayer,
 	type FrameClockSample,
@@ -329,7 +331,7 @@ export function createTimelineController(world: World, player?: CompositionPlaye
 		}
 		const scene = getTimelineScene(world);
 		if (scene !== null && scene.has(Playback)) {
-			store(world, Playback).playing[scene.id()] = true;
+			startPlayback(world, scene);
 		}
 	};
 
@@ -340,7 +342,7 @@ export function createTimelineController(world: World, player?: CompositionPlaye
 		}
 		const scene = getTimelineScene(world);
 		if (scene !== null && scene.has(Playback)) {
-			store(world, Playback).playing[scene.id()] = false;
+			stopPlayback(world, scene);
 		}
 	};
 

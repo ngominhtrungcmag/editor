@@ -111,15 +111,37 @@ function resumeAudioContext(world: World): void {
 	}
 }
 
+/** Stops other scenes before a scene starts, so one editor has one scene clock. */
+function stopOtherScenes(world: World, scene: Entity): void {
+	if (!scene.has(Scene)) return;
+
+	for (const other of world.query(Scene)) {
+		if (other !== scene && other.has(Playback) && other.get(Playback)!.playing) {
+			other.set(Playback, { playing: false, speed: 1 });
+		}
+	}
+}
+
+/** Starts `scene` at 1x and stops any other scene that was playing. */
+export function startPlayback(world: World, scene: Entity): void {
+	if (!scene.has(Playback)) return;
+
+	rewindIfParked(world, scene, 1);
+	stopOtherScenes(world, scene);
+	scene.set(Playback, { playing: true, speed: 1 });
+	resumeAudioContext(world);
+}
+
 /** Starts or stops `scene` at 1x — what the play toggle and space do. */
 export function togglePlayback(world: World, scene: Entity): void {
 	const playback = scene.get(Playback);
 	if (!playback) return;
 
-	if (!playback.playing) rewindIfParked(world, scene, 1);
-
-	scene.set(Playback, { playing: !playback.playing, speed: 1 });
-	resumeAudioContext(world);
+	if (playback.playing) {
+		scene.set(Playback, { playing: false, speed: 1 });
+	} else {
+		startPlayback(world, scene);
+	}
 }
 
 /** Stops `scene` wherever it is, at whatever speed it was going — K. */
@@ -149,6 +171,7 @@ export function shuttlePlayback(world: World, scene: Entity, direction: 1 | -1):
 
 	rewindIfParked(world, scene, direction);
 
+	stopOtherScenes(world, scene);
 	scene.set(Playback, { playing: true, speed: direction * rung });
 	resumeAudioContext(world);
 }
