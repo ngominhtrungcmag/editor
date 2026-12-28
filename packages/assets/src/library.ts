@@ -69,6 +69,7 @@ export class AssetLibrary {
 	private declared = new Set<string>();
 	/** Every asset by id: the library's, and transient ones resolved from outside it. */
 	private readonly map = new Map<string, Asset>();
+	private readonly offline = new Set<string>();
 	private readonly onRename: LibraryOptions['onRename'];
 	private readonly onRelink: LibraryOptions['onRelink'];
 	private inflight = new Map<string, Promise<Asset>>();
@@ -93,6 +94,11 @@ export class AssetLibrary {
 	/** Library assets, newest first; transient ones excluded. Same as `assets()`. */
 	public list(): Asset[] {
 		return this.assets();
+	}
+
+	/** Unavailable local files found by the most recent manifest load. */
+	public missingMedia(): Asset[] {
+		return this.list().filter((asset) => this.offline.has(asset.source));
 	}
 
 	/** The library's assets as of now, straight from the map. */
@@ -174,6 +180,7 @@ export class AssetLibrary {
 	private async loadManifest(): Promise<void> {
 		await this.flush();
 		const manifest = normalizeManifest(await this.fs.readManifest());
+		this.offline.clear();
 		this.declared = new Set(manifest.folders);
 
 		const next = new Map<string, Asset>();
@@ -219,6 +226,7 @@ export class AssetLibrary {
 		// The recorded mtime is a File's `lastModified`, whole milliseconds; a
 		// host's stat may carry the fraction, which is no change.
 		const stat = await this.fs.stat(record.source);
+		if (!stat) this.offline.add(record.source);
 		if (!stat || (record.stat && stat.size === record.stat.size && Math.floor(stat.mtime) === record.stat.mtime)) {
 			return this.attach(record);
 		}
@@ -473,6 +481,7 @@ export class AssetLibrary {
 	 */
 	public async relink(asset: Asset, source: string): Promise<Asset> {
 		const next = await this.describeSource(source, { path: asset.path, createdAt: asset.createdAt });
+		this.offline.delete(source);
 		const from = asset.id;
 		const prefix = exactIdPrefix(from);
 		if (prefix) {

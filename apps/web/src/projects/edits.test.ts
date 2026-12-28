@@ -11,7 +11,7 @@ import type { ProjectInfo, WriteResult } from './host';
 
 const call = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/ipc', () => ({ mainBridge: { call } }));
-vi.mock('@/lib/db', () => ({ moveProjectRecord: vi.fn(), rememberProject: vi.fn() }));
+vi.mock('@/lib/db', () => ({ moveProjectRecord: vi.fn(), rememberProject: vi.fn(), getProjectRecord: vi.fn() }));
 vi.mock('@/engine/editor', () => ({ getDocumentEditor: () => ({ restamp: vi.fn() }) }));
 vi.mock('somoto', () => ({ toast: { error: vi.fn() } }));
 
@@ -45,6 +45,26 @@ afterEach(async () => {
 });
 
 const edit = (value: number) => writer.push({ kind: 'prop', source: 'index.tsx#clip', name: 'width', value });
+
+it('flushes pending edits on explicit Save without moving the project', async () => {
+	const { flushProjectEdits } = await import('./host');
+	call.mockResolvedValueOnce({ skipped: [] });
+	edit(100);
+	await flushProjectEdits(dir);
+	expect(call).toHaveBeenCalledExactlyOnceWith(MAIN_CHANNELS.PROJECTS_WRITE, expect.objectContaining({ dir }));
+});
+
+it('flushes source edits before collecting and keeps the original writer on its own folder', async () => {
+	const { duplicateProject } = await import('./host');
+	call.mockResolvedValueOnce({ skipped: [] }).mockResolvedValueOnce(project).mockResolvedValueOnce({ skipped: [] });
+	edit(100);
+	await duplicateProject(dir, target, true);
+	expect(call).toHaveBeenNthCalledWith(1, MAIN_CHANNELS.PROJECTS_WRITE, expect.objectContaining({ dir }));
+	expect(call).toHaveBeenNthCalledWith(2, MAIN_CHANNELS.PROJECTS_DUPLICATE, { dir, target, collect: true });
+	edit(200);
+	await writer.drain();
+	expect(call).toHaveBeenNthCalledWith(3, MAIN_CHANNELS.PROJECTS_WRITE, expect.objectContaining({ dir }));
+});
 
 function requestClose() {
 	const waitUntil = vi.fn<(promise: Promise<void>) => void>();

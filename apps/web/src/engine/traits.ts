@@ -151,7 +151,7 @@ export const PointerEvents = trait({ queue: () => [] as CanvasPointerEvent[] });
 export const AssetSelection = trait({ ids: () => [] as string[], folders: () => [] as string[] });
 
 /**
- * The config of the project on disk (its package.json `diffusion` field),
+ * The settings of the project on disk (its .orbital `settings` field),
  * attached while a project is open; see `./project-config`. The handle only,
  * like Library: the values are its own reactive state.
  */

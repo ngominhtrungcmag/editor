@@ -59,7 +59,7 @@ class EditWriter {
 	public constructor(dir: string, world: World) {
 		this.dir = dir;
 		this.world = world;
-		this.unregisterSave = registerProjectEditSaver(dir, (save) => this.saveWithEdits(save));
+		this.unregisterSave = registerProjectEditSaver(dir, (save, copy) => this.saveWithEdits(save, copy), this.drain);
 	}
 
 	/** Records an edit; the write follows once edits stop arriving. */
@@ -141,13 +141,13 @@ class EditWriter {
 		}
 	};
 
-	private async saveWithEdits(save: () => Promise<ProjectInfo>): Promise<ProjectInfo> {
+	private async saveWithEdits(save: () => Promise<ProjectInfo>, copy = false): Promise<ProjectInfo> {
 		do {
 			await this.drain();
 		} while (this.saving);
 		this.saving = save()
 			.then((project) => {
-				this.dir = project.dir;
+				if (!copy) this.dir = project.dir;
 				return project;
 			})
 			.finally(() => { this.saving = undefined; });
