@@ -61,7 +61,7 @@ export function ProjectMenu() {
       handleOpenDashboard();
     } else if (event.shiftKey && key === "s") {
       event.preventDefault();
-      fileCommands.duplicate();
+      void fileCommands.copyProject("copy");
     } else if (!event.shiftKey && key === "n") {
       event.preventDefault();
       fileCommands.newProject();

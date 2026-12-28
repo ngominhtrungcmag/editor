@@ -18,7 +18,7 @@ vi.mock("electron", () => ({
   ipcMain: { on: () => { } },
 }));
 
-const { initProject } = await import("./projects");
+const { getProject, initProject, openProjectFile } = await import("./projects");
 
 let root: string;
 
@@ -37,7 +37,11 @@ describe("initProject", () => {
     expect(project.id).toMatch(/^[\w-]{21}$/);
     expect(project.name).toBe("fresh");
     expect(project.entry).toBe("index.tsx");
-    expect((await readdir(dir)).sort()).toEqual(["index.tsx", "package.json"]);
+    expect((await readdir(dir)).sort()).toEqual(["fresh.orbital", "index.tsx", "package.json"]);
+    expect(await readdir(root)).toEqual(["fresh"]);
+    expect(JSON.parse(await readFile(join(dir, "fresh.orbital"), "utf8"))).toEqual({
+      version: 2, id: project.id, name: "fresh", entry: "index.tsx", assets: "assets.yml", settings: {},
+    });
     const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     expect(pkg).toMatchObject({ projectId: project.id, displayName: "fresh", main: "index.tsx" });
   });
@@ -50,7 +54,8 @@ describe("initProject", () => {
     const again = await initProject(null, dir);
     expect(again.id).toBe(JSON.parse(before).projectId);
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe(before);
-    expect((await readdir(dir)).sort()).toEqual(["index.tsx", "notes.txt", "package.json"]);
+    expect((await readdir(dir)).sort()).toEqual(["index.tsx", "kept.orbital", "notes.txt", "package.json"]);
+    expect(JSON.parse(await readFile(join(dir, "kept.orbital"), "utf8")).id).toBe(again.id);
   });
 
   it("keeps what a package.json already says and only adds the record fields", async () => {
@@ -64,16 +69,83 @@ describe("initProject", () => {
     expect(pkg.main).toBe("main.tsx");
     expect(pkg.scripts).toEqual({ build: "x" });
     expect(pkg.projectId).toBe(project.id);
-    expect((await readdir(dir)).sort()).toEqual(["main.tsx", "package.json"]);
+    expect((await readdir(dir)).sort()).toEqual(["main.tsx", "package.json", "partial.orbital"]);
   });
 
-  it("leaves a JavaScript project entirely alone", async () => {
+  it("gives a JavaScript project an identity without adding a package.json", async () => {
     const dir = join(root, "js");
     await mkdir(dir);
     await writeFile(join(dir, "index.jsx"), "export default () => null;\n");
     const project = await initProject(null, dir);
-    expect(project.id).toBe("");
-    expect(await readdir(dir)).toEqual(["index.jsx"]);
+    expect(project.id).toBeTruthy();
+    expect((await readdir(dir)).sort()).toEqual(["index.jsx", "js.orbital"]);
+    expect(JSON.parse(await readFile(join(dir, "js.orbital"), "utf8")).entry).toBe("index.jsx");
+  });
+
+  it("does not overwrite an existing sibling project descriptor", async () => {
+    const dir = join(root, "preserved");
+    await writeFile(join(root, "preserved.orbital"), '{"version":1,"projectPath":"custom"}\n');
+
+    await initProject(null, dir);
+
+    expect(await readFile(join(root, "preserved.orbital"), "utf8")).toBe(
+      '{"version":1,"projectPath":"custom"}\n',
+    );
+  });
+
+  it("opens the project named by a descriptor and rejects a missing target", async () => {
+    const dir = join(root, "linked");
+    await initProject(null, dir);
+    const descriptor = join(root, "linked.orbital");
+    await writeFile(descriptor, JSON.stringify({ version: 1, projectPath: "linked" }));
+
+    expect(await openProjectFile(null, descriptor)).toMatchObject({ dir });
+    expect(await initProject(null, descriptor)).toMatchObject({ dir });
+
+    await rm(dir, { recursive: true, force: true });
+    await expect(openProjectFile(null, descriptor)).rejects.toThrow(/project folder not found/);
+  });
+
+  it("migrates a project opened from Recent while keeping metadata lookups read-only", async () => {
+    const dir = join(root, "recent");
+    await mkdir(dir);
+    await writeFile(join(dir, "index.tsx"), "export default () => null");
+    await getProject(dir);
+    expect(await readdir(root)).toEqual(["recent"]);
+    await getProject(dir, true);
+    expect(await readdir(dir)).toContain("recent.orbital");
+  });
+
+  it("never turns a missing project file into a folder when opened via the CLI", async () => {
+    await expect(initProject(null, join(root, "missing.orbital"))).rejects.toThrow(/could not be read/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("reports a missing descriptor clearly", async () => {
+    await expect(openProjectFile(null, join(root, "missing.orbital"))).rejects.toThrow(
+      /project file could not be read/,
+    );
+  });
+
+  it("never scaffolds an unrelated directory named by a descriptor", async () => {
+    const file = join(root, "example.orbital");
+    const dir = join(root, "unrelated");
+    await mkdir(dir);
+    await writeFile(file, JSON.stringify({ version: 1, projectPath: "unrelated" }));
+    await expect(openProjectFile(null, file)).rejects.toThrow(/entry/i);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("preserves an old shortcut when migrating its target in place", async () => {
+    const file = join(root, "shortcut.orbital");
+    const dir = join(root, "film");
+    await mkdir(dir);
+    await writeFile(join(dir, "index.jsx"), "export default () => null");
+    await writeFile(file, JSON.stringify({ version: 1, projectPath: dir }));
+    expect(await openProjectFile(null, file)).toMatchObject({ dir, entry: "index.jsx" });
+    expect(await readdir(root)).not.toContain("film.orbital");
+    expect(await readdir(dir)).toContain("film.orbital");
+    expect(await readFile(file, "utf8")).toBe(JSON.stringify({ version: 1, projectPath: dir }));
   });
 
   it("refuses a relative path and a path that is a file", async () => {

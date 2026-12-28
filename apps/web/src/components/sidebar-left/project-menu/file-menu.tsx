@@ -24,6 +24,8 @@ import {
   isWindowsDesktop,
   listProjects,
   openProjectWithPicker,
+  openFolderWithPicker,
+  pickSaveLocation,
   projectKey,
   projectsRevision,
 } from "@/projects";
@@ -32,6 +34,7 @@ import { AssetId, ChildOf, Name, Root, Scene, getActiveEntity, sortByItemIndex }
 import { assetName } from "@orbital/assets";
 import { useQuery, useWorld } from "@orbital/koota-solid";
 import { useLibrary } from "@/engine/library";
+import { useProjectConfig } from "@/engine/project-config";
 import { useAssetSelection } from "@/engine/hooks";
 import { pickAndImport } from "@/engine/asset-actions";
 import { projectRoute } from "@/hooks/use-project-route";
@@ -56,6 +59,8 @@ export function useFileCommands() {
   const navigate = useNavigate();
   const location = useLocation();
   const project = useProject();
+  const library = useLibrary();
+  const config = useProjectConfig();
 
   const newProject = async () => {
     try {
@@ -68,9 +73,9 @@ export function useFileCommands() {
     }
   };
 
-  const openProject = async () => {
+  const openWith = async (pick: typeof openProjectWithPicker) => {
     try {
-      const opened = await openProjectWithPicker();
+      const opened = await pick();
       if (!opened || isLegacyDesktop()) return;
       navigate(projectRoute(projectKey(opened)), { state: location.state });
     } catch (e) {
@@ -78,16 +83,27 @@ export function useFileCommands() {
     }
   };
 
-  const duplicate = async () => {
+  const openProject = () => openWith(openProjectWithPicker);
+  const openFolder = () => openWith(openFolderWithPicker);
+
+  const copyProject = async (mode: "duplicate" | "copy" | "collect") => {
+    const dir = project.dir();
+    if (!dir) return;
+    const collect = mode === "collect";
     try {
-      const copy = await duplicateProject(project.dir(), true);
-      if (copy && !isLegacyDesktop()) navigate(projectRoute(copy.id), { state: location.state });
+      const target = mode === "duplicate" ? undefined : await pickSaveLocation(dir, `${project.name()} ${collect ? "Collected" : "Copy"}`, mode);
+      if (target === null || dir !== project.dir()) return;
+      await Promise.all([library()?.flush(true), config()?.flush()]);
+      const copy = await duplicateProject(dir, target, collect);
+      if (collect) {
+        toast.success("Project collected", { description: copy.dir, action: { label: "Show folder", onClick: () => void revealPath(copy.dir) } });
+      } else if (!isLegacyDesktop()) navigate(projectRoute(copy.id), { state: location.state });
     } catch (e) {
-      toast.error("Failed to duplicate project", { description: (e as Error).message });
+      toast.error(collect ? "Could not collect project" : "Could not save a copy", { description: (e as Error).message });
     }
   };
 
-  return { newProject, openProject, duplicate };
+  return { newProject, openProject, openFolder, copyProject };
 }
 
 export function FileMenu() {
@@ -165,8 +181,11 @@ export function FileMenu() {
           <DropdownMenuShortcut>⌘N</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={commands.openProject}>
-          Open...
-          <DropdownMenuShortcut>⌘O</DropdownMenuShortcut>
+          Open Project...
+          <DropdownMenuShortcut>{isWindowsDesktop() ? "Ctrl+O" : "⌘O"}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={commands.openFolder}>
+          Open Folder...
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Open recent</DropdownMenuSubTrigger>
@@ -181,13 +200,19 @@ export function FileMenu() {
       <DropdownMenuSeparator />
 
       <DropdownMenuGroup>
-        <DropdownMenuItem onSelect={handleSave} disabled={!project.draft()}>
-          Save...
-          <DropdownMenuShortcut>⌘S</DropdownMenuShortcut>
+        <DropdownMenuItem onSelect={handleSave} disabled={!project.dir()}>
+          {project.draft() ? "Save..." : "Save"}
+          <DropdownMenuShortcut>{isWindowsDesktop() ? "Ctrl+S" : "⌘S"}</DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={commands.duplicate}>
-          Duplicate...
-          <DropdownMenuShortcut>⇧⌘S</DropdownMenuShortcut>
+        <DropdownMenuItem onSelect={() => commands.copyProject("copy")}>
+          Save As...
+          <DropdownMenuShortcut>{isWindowsDesktop() ? "Ctrl+Shift+S" : "⇧⌘S"}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => commands.copyProject("duplicate")}>
+          Duplicate
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => commands.copyProject("collect")}>
+          Collect Project...
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={handleMove} disabled={project.draft()}>
           Move to...

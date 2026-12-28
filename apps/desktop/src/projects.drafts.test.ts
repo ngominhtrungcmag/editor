@@ -7,7 +7,7 @@
 // and names it after the folder they chose.
 
 import { tmpdir } from "node:os";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,6 +56,16 @@ describe("drafts", () => {
     expect(copy.dir).toBe(join(draftsRoot(), copy.id));
   });
 
+  it("saves a draft as an independent document while keeping the draft openable", async () => {
+    const draft = await createProject();
+    const target = join(root, "First edit");
+    const copy = await duplicateProject(draft.dir, target);
+    expect(copy).toMatchObject({ draft: false, dir: target, displayName: "First edit" });
+    expect(copy.id).not.toBe(draft.id);
+    expect(await readdir(target)).toContain("First edit.orbital");
+    expect(await readdir(draftsRoot())).toEqual([draft.id]);
+  });
+
   it("saves a draft by moving it and naming it after the folder", async () => {
     const draft = await createProject();
     const target = join(root, "Saved", "My Ad");
@@ -65,6 +75,7 @@ describe("drafts", () => {
     expect(await readdir(draftsRoot())).toEqual([]);
     const pkg = JSON.parse(await readFile(join(target, "package.json"), "utf8"));
     expect(pkg.projectId).toBe(draft.id);
+    expect(JSON.parse(await readFile(join(target, "My Ad.orbital"), "utf8"))).toMatchObject({ version: 2, id: draft.id, name: "My Ad" });
   });
 
   it("lands a write asked for before the save in the saved folder", async () => {
@@ -77,6 +88,15 @@ describe("drafts", () => {
     await writing;
     expect(await readManifest(target)).toEqual(manifest);
     expect(await readdir(draftsRoot())).toEqual([]);
+  });
+
+  it("keeps the draft in place if its document cannot be created", async () => {
+    const draft = await createProject();
+    const target = join(root, "Film");
+    await writeFile(join(draft.dir, "broken.orbital"), "{");
+    await expect(saveProject(draft.dir, target)).rejects.toThrow(/invalid JSON/);
+    expect(await readdir(draftsRoot())).toEqual([draft.id]);
+    expect(await readdir(root)).not.toContain("Film");
   });
 
   it("refuses a folder that exists, and a project that is not a draft", async () => {
@@ -98,5 +118,7 @@ describe("drafts", () => {
     const moved = await moveProject(saved.dir, target);
     expect(moved).toMatchObject({ id: draft.id, dir: target, name: "Ad Folder", displayName: "My Ad", draft: false });
     expect(await readdir(root)).not.toContain("My Ad");
+    expect(JSON.parse(await readFile(join(target, "My Ad.orbital"), "utf8"))).toMatchObject({ version: 2, id: draft.id, name: "My Ad" });
+    expect((await readdir(target)).filter((file) => file.endsWith(".orbital"))).toEqual(["My Ad.orbital"]);
   });
 });

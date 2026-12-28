@@ -1,6 +1,6 @@
 # Project module
 
-A project is a folder: a real npm package whose entry file (`package.json` `main`, `index.tsx` by default) default-exports a Solid component rendering a [`<stage>`](./stage.md).
+A saved project has a `.orbital` document in its root folder. Its `entry` file (`index.tsx` by default) default-exports a Solid component rendering a [`<stage>`](./stage.md).
 
 ```tsx
 export default function Project() {
@@ -23,14 +23,15 @@ The component receives no props. [`open`](../tools/open.md) opens the folder —
 | Path | What it is |
 | ---- | ---------- |
 | `index.tsx` | The entry. Its default export renders the composition. |
-| `package.json` | The project record, including `projectId` (its identity, kept across renames), `displayName`, and `main`. Existing project scripts can reference the legacy Electron CLI. |
+| `MyVideo.orbital` | Version 2 project record: `id`, `name`, relative `entry`, `assets` manifest filename and `settings`. Keep one document per project root. |
+| `package.json` | npm dependencies, scripts and legacy metadata used when migrating a folder. |
 | `tsconfig.json` | Types for the composition tags, through `jsxImportSource`. |
 | `assets.yml` | The asset library (see [media.md](./media.md#the-library)). |
 | `assets/` | The library's files: symlinks to media brought in from elsewhere, plus what the app produced itself. Media imported through the app is linked where it lies, never copied. |
 | `cache/` | Derived data (thumbnails, waveforms). Disposable. |
 | `README.md` | What the folder holds and how to work in it — including, for agents, where to find this reference. |
 
-Everything is written once and is yours from then on. The reference itself is not copied into the project: it ships with the app, and the MCP server's instructions give agents the path of the installed version's `docs/`.
+The editor writes project settings to `.orbital`, library changes to the manifest and composition edits to source. The reference ships with the app; the MCP server's instructions give agents the path of the installed version's `docs/`.
 
 ## Ids
 

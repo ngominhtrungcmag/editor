@@ -4,8 +4,9 @@
 
 import { Router, HashRouter, Route, useLocation, useNavigate } from '@solidjs/router';
 import { ColorModeProvider } from '@kobalte/core';
-import { Show, createEffect, createMemo, onCleanup, type JSX } from 'solid-js';
+import { Show, createEffect, createMemo, onCleanup, onMount, type JSX } from 'solid-js';
 import { Toaster } from "@/components/ui/sonner";
+import { toast } from "somoto";
 
 import { AuthProvider, useAuth } from '@/context/auth';
 import { CommandsProvider } from '@/context/commands';
@@ -27,6 +28,8 @@ import { LoginPage } from '@/pages/login';
 import { AuthCallbackPage } from '@/pages/auth-callback';
 import { NotFoundPage } from '@/pages/not-found';
 import { DashboardPage } from '@/pages/dashboard';
+import { openProjectFile, projectKey, takePendingProjectFile } from '@/projects';
+import { projectRoute } from '@/hooks/use-project-route';
 
 function AuthGate(props: { children: JSX.Element }) {
   const auth = useAuth();
@@ -88,6 +91,47 @@ function AppMenuNavigation() {
   return null;
 }
 
+function ProjectFileLaunch() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const open = async (path?: string) => {
+    try {
+      const filePath = path ?? await takePendingProjectFile();
+      if (!filePath) return;
+      const project = await openProjectFile(filePath);
+      navigate(projectRoute(projectKey(project)), { state: location.state });
+    } catch (error) {
+      toast.error("Could not open project file", { description: (error as Error).message });
+    }
+  };
+
+  onMount(() => {
+    if (!window.desktop) return;
+    const unsubscribe = mainBridge.handle(MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED, () => void open());
+    const handleDrop = (event: DragEvent) => {
+      const file = Array.from(event.dataTransfer?.files ?? []).find((item) => /\.orbital$/i.test(item.name));
+      const filePath = file && window.desktop?.getPathForFile(file);
+      if (!filePath) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void open(filePath);
+    };
+    const handleDragOver = (event: DragEvent) => {
+      // Chromium hides file names until drop. Let media targets handle the same drag.
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    document.addEventListener("drop", handleDrop, true);
+    document.addEventListener("dragover", handleDragOver, true);
+    void open();
+    onCleanup(() => {
+      unsubscribe();
+      document.removeEventListener("drop", handleDrop, true);
+      document.removeEventListener("dragover", handleDragOver, true);
+    });
+  });
+  return null;
+}
+
 function ReportRendering() {
   const rendering = createMemo(() => renderOverlay() !== null);
   let reported = Promise.resolve();
@@ -124,6 +168,7 @@ function App() {
             <CommandsProvider>
               {props.children}
               <AppMenuNavigation />
+              <ProjectFileLaunch />
               <CommandPalette />
               <ReloadWindowCommand />
               <BootSplash />

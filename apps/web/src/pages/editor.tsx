@@ -25,6 +25,7 @@ import { getDocumentEditor } from '@/engine/editor';
 import { getEditHistory } from '@/engine/history';
 import { setInspectEntries } from '@/engine/inspect';
 import { attachLibrary, isLibraryFile } from '@/engine/library';
+import { replaceAssetSource } from '@/engine/asset-actions';
 import { attachProjectConfig, isProjectConfigFile } from '@/engine/project-config';
 import { loadProjectBundle, rememberProjectBundle } from '@/lib/db';
 import { isCacheFile } from '@orbital/assets';
@@ -123,8 +124,30 @@ export function EditorPage() {
 
     // The library first: a mounted project's `src` values name its assets.
     const library = attachLibrary(world, dir);
-    // The project's own settings (package.json `diffusion`), next to the scene.
-    let config = attachProjectConfig(world, dir);
+    const config = attachProjectConfig(world, dir, false);
+    project.setFlush(async () => { await Promise.all([library.flush(true), config.flush()]); });
+    const mediaToast = `missing-media:${dir}`;
+    const reportMissing = () => {
+      if (disposed) return;
+      const missing = library.missingMedia();
+      const first = missing[0];
+      if (!first) { toast.dismiss(mediaToast); return; }
+      toast.warning(missing.length === 1 ? 'Media file missing' : `${missing.length} media files missing`, {
+        id: mediaToast,
+        duration: Infinity,
+        description: first.path,
+        cancel: { label: 'Later', onClick: () => {} },
+        action: { label: 'Relink', onClick: async () => {
+          try {
+            if (disposed || !await replaceAssetSource(library, first) || disposed) return;
+            await library.flush(true);
+            reportMissing();
+          } catch (error) {
+            toast.error('Could not save media link', { description: (error as Error).message });
+          }
+        } },
+      });
+    };
 
     const unmount = (discardEdits = false): void => {
       // Before the entities go: what the editor changed is still owed to the
@@ -163,10 +186,9 @@ export function EditorPage() {
 
     const loadEditorProject = async (current: number, discardEdits = false): Promise<void> => {
       const isCurrent = () => !disposed && current === generation;
-      const compiling = loadProjectFromDisk(dir, writer, discardEdits, isCurrent, async () => {
+      const result = await loadProjectFromDisk(dir, writer, discardEdits, isCurrent, async () => {
         await Promise.all([library.load(), config.load()]);
       });
-      const loading = library.load();
 
       // First open only: keep the last mounted bundle as a fallback while the
       // current source compiles, but do not mount it before that compile has
@@ -186,7 +208,7 @@ export function EditorPage() {
         }
       };
 
-      const [result] = await Promise.all([compiling, loading]);
+      if (current === 1 && isCurrent() && result !== 'unsaved-edits' && result?.ok) reportMissing();
       if (!result || !isCurrent()) return;
       if (result === 'unsaved-edits') {
         await mountCachedFallback();
@@ -236,24 +258,24 @@ export function EditorPage() {
     // the last path of a burst would answer for one of them and drop the rest.
     const unwatch = watchProject(dir, (paths) => {
       const changed = paths.filter((path) => !isCacheFile(path));
-      const source = changed.filter((path) => !isLibraryFile(path));
-      const reload = source.length > 0;
-      if (changed.some(isLibraryFile)) library.load();
-      if (!reload) return;
-      // package.json is the config and the record (`main`, `displayName`)
-      // in one, so a hand edit to it reloads both; the app's own config
-      // writes never reach here (main keeps them from the watcher).
+      const source = changed.filter((path) => !isLibraryFile(path) && !/^[^/]+\.ya?ml$/i.test(path));
+      if (!source.length) {
+        if (changed.length) void library.load().catch((error) => toast.error('Could not reload media', { description: error.message }));
+        return;
+      }
+      // A document edit can change the entry, name, settings or asset manifest.
       if (source.some(isProjectConfigFile)) {
-        config?.load();
-        project.refresh();
+        void project.refresh().catch((error) => toast.error('Could not refresh project', { description: error.message }));
       }
       load();
     });
 
     onCleanup(() => {
       disposed = true;
+      project.setFlush();
+      toast.dismiss(mediaToast);
       captureProjectCover(dir, engine.snapshot());
-      refreshProject(dir);
+      void refreshProject(dir).catch((error) => console.warn('Could not refresh project', error));
       unwatch();
       unmount();
       config?.dispose();

@@ -2,10 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The project's config in the app: what is about the project rather than the
-// composition (how its scenes are exported, for a start), kept in the
-// `diffusion` field of its package.json — the project record — rather than
-// in the JSX, which says what the composition is. Attached to the world for
+// Saved projects keep export settings in the .orbital document. Drafts and
+// legacy folders use package.json until migration. Attached to the world for
 // the project on disk, like the library: the world holds the handle, the
 // handle holds the values as signals for the panels to read, and writes go
 // to the file. Nothing here is the runtime's business (a headless world is
@@ -33,9 +31,6 @@ import { ProjectConfig as ProjectConfigTrait } from './traits';
 import type { VideoCodec, AudioCodec } from 'mediabunny';
 import type { Entity, World } from 'koota';
 import type { Accessor } from 'solid-js';
-
-/** The file the config lives in, relative to the project. */
-export const PROJECT_CONFIG_FILE = 'package.json';
 
 export type ContainerFormat = 'mp4' | 'webm' | 'ogg' | 'mov';
 
@@ -242,7 +237,7 @@ export class ProjectConfig {
 		}
 	}
 
-	private flush = async (): Promise<void> => {
+	public flush = async (): Promise<void> => {
 		while (this.writing || this.pending) {
 			if (!this.writing) {
 				const next = this.pending!;
@@ -291,7 +286,7 @@ export function attachProjectConfig(world: World, dir: string, load = true): Pro
 
 /** Whether a changed project file holds the config. */
 export function isProjectConfigFile(path: string): boolean {
-	return path === PROJECT_CONFIG_FILE;
+	return path === 'package.json' || /^[^/]+\.orbital$/i.test(path);
 }
 
 /** The world's project config, or undefined until a project attaches one. */

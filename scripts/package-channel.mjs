@@ -11,13 +11,14 @@ if (requested !== "stable" && requested !== "beta") {
 }
 
 const packageVersion = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+const betaVersion = packageVersion.includes("-") ? packageVersion : `${packageVersion}-beta.0`;
 const stableVersion = process.env.ORBITAL_VERSION ?? packageVersion.replace(/-.+$/, "");
 if (!/^\d+\.\d+\.\d+$/.test(stableVersion)) throw new Error(`Invalid package version: ${packageVersion}`);
 
 const env = {
   ...process.env,
   ORBITAL_CHANNEL: requested,
-  ORBITAL_VERSION: requested === "stable" ? stableVersion : packageVersion,
+  ORBITAL_VERSION: requested === "stable" ? stableVersion : betaVersion,
 };
 execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "package", "--workspace=@orbital/desktop"], {
   cwd: root,

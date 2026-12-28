@@ -17,7 +17,7 @@ import {
 	updateProjectRecord,
 } from '@/lib/db';
 
-import type { CompileResult, MissingProjectChoice, ProjectInfo, SourceEdit, WriteResult } from '@desktop-host/main-channels';
+import type { CompileResult, MissingProjectChoice, ProjectInfo, SaveAction, SourceEdit, WriteResult } from '@desktop-host/main-channels';
 import type { ProjectRecord } from '@/lib/db';
 
 export type { CompileResult, MissingProjectChoice, ProjectInfo, ProjectRecord, SourceEdit, WriteResult };
@@ -88,7 +88,25 @@ export async function pickProjectFolder(): Promise<string | null> {
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, undefined);
 }
 
+export async function openProjectFile(filePath: string, collectionId?: string): Promise<ProjectInfo> {
+	if (!isDesktop()) throw new Error('Opening a project file requires the desktop app.');
+	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_OPEN_FILE, { filePath });
+	await remember(project, collectionId);
+	return project;
+}
+
+export async function takePendingProjectFile(): Promise<string | null> {
+	if (!isDesktop()) return null;
+	return mainBridge.call(MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE, undefined);
+}
+
 export async function openProjectWithPicker(collectionId?: string): Promise<ProjectInfo | null> {
+	if (!isDesktop()) return null;
+	const path = await mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_FILE, undefined);
+	return path ? openProjectFile(path, collectionId) : null;
+}
+
+export async function openFolderWithPicker(collectionId?: string): Promise<ProjectInfo | null> {
 	const dir = await pickProjectFolder();
 	return dir ? openProjectFolder(dir, collectionId) : null;
 }
@@ -124,7 +142,7 @@ export async function listProjects(): Promise<ProjectRecord[]> {
  * project. For the moment before a project on the list is opened.
  */
 export async function checkProject(project: ProjectInfo): Promise<ProjectInfo | null> {
-	const current = await getProject(project.dir);
+	const current = await mainBridge.call(MAIN_CHANNELS.PROJECTS_GET, { dir: project.dir, opening: true });
 	if (current) await updateProjectRecord(current);
 	return current;
 }
@@ -207,7 +225,7 @@ export async function createProject(collectionId?: string): Promise<ProjectInfo>
  * `name` filled in: the folder it will become, or null when the user cancels.
  * Moves nothing yet.
  */
-export async function pickSaveLocation(dir: string, name: string, action: 'save' | 'move' = 'save'): Promise<string | null> {
+export async function pickSaveLocation(dir: string, name: string, action: SaveAction = 'save'): Promise<string | null> {
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_PICK_SAVE, { dir, name, startIn: saveFolder(), action });
 }
 
@@ -215,14 +233,20 @@ export async function pickSaveLocation(dir: string, name: string, action: 'save'
 const parentOf = (path: string): string => path.replace(/[\\/]+[^\\/]*[\\/]*$/, '') || path;
 
 type ProjectSave = () => Promise<ProjectInfo>;
-const editSavers = new Map<string, (save: ProjectSave) => Promise<ProjectInfo>>();
+type SaveWithEdits = (save: ProjectSave, copy?: boolean) => Promise<ProjectInfo>;
+const editSavers = new Map<string, { run: SaveWithEdits; flush: () => Promise<void> }>();
 
 /** Lets the live editor serialize a native save with its source writes. */
-export function registerProjectEditSaver(dir: string, saveWithEdits: (save: ProjectSave) => Promise<ProjectInfo>): () => void {
-	editSavers.set(dir, saveWithEdits);
+export function registerProjectEditSaver(dir: string, run: SaveWithEdits, flush: () => Promise<void>): () => void {
+	const saver = { run, flush };
+	editSavers.set(dir, saver);
 	return () => {
-		if (editSavers.get(dir) === saveWithEdits) editSavers.delete(dir);
+		if (editSavers.get(dir) === saver) editSavers.delete(dir);
 	};
+}
+
+export async function flushProjectEdits(dir: string): Promise<void> {
+	await editSavers.get(dir)?.flush();
 }
 
 /**
@@ -233,7 +257,7 @@ export function registerProjectEditSaver(dir: string, saveWithEdits: (save: Proj
  */
 export async function saveProject(dir: string, target: string): Promise<ProjectInfo> {
 	const save = () => mainBridge.call(MAIN_CHANNELS.PROJECTS_SAVE, { dir, target });
-	const project = await (editSavers.get(dir)?.(save) ?? save());
+	const project = await (editSavers.get(dir)?.run(save) ?? save());
 	await moveProjectRecord(dir, project.dir);
 	await remember(project);
 	storeSaveFolder(parentOf(project.dir));
@@ -247,7 +271,7 @@ export async function saveProject(dir: string, target: string): Promise<ProjectI
  */
 export async function moveProject(dir: string, target: string): Promise<ProjectInfo> {
 	const move = () => mainBridge.call(MAIN_CHANNELS.PROJECTS_MOVE, { dir, target });
-	const project = await (editSavers.get(dir)?.(move) ?? move());
+	const project = await (editSavers.get(dir)?.run(move) ?? move());
 	await moveProjectRecord(dir, project.dir);
 	await remember(project);
 	storeSaveFolder(parentOf(project.dir));
@@ -280,7 +304,7 @@ export async function resolveProject(ref: string): Promise<ProjectInfo | null> {
 /**
  * Opens the folder `dir` as a project, making it one first when it is not:
  * the folder is created if missing and, when nothing in it can be an entry,
- * given an `index.tsx` holding an empty stage — and nothing else. Put on the
+ * given an `index.tsx` holding an empty stage and a project record. Put on the
  * list, so it stays reachable by name or id across relaunches, filed in
  * `collectionId` when it is new to the list and one is given. How
  * `orbital open <path>` lands anywhere on disk.
@@ -309,19 +333,18 @@ export async function renameProject(dir: string, displayName: string): Promise<P
 }
 
 /**
- * Copies the project in `dir` next to itself and returns the copy (a new id),
+ * Copies the project in `dir` to a chosen folder or a sibling with a new id,
  * on the list in the collection the original is in.
  */
-export async function duplicateProject(dir: string, _openCopy = false): Promise<ProjectInfo | null> {
+export async function duplicateProject(dir: string, target?: string, collect = false): Promise<ProjectInfo> {
 	if (!dir) throw new Error('No project folder.');
 
-	const duplicate = async () => {
-		const original = await getProjectRecord(dir);
-		const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_DUPLICATE, { dir });
-		if (project) await remember(project, original?.collectionId);
-		return project;
-	};
-	return duplicate();
+	const original = await getProjectRecord(dir);
+	const copy = () => mainBridge.call(MAIN_CHANNELS.PROJECTS_DUPLICATE, { dir, target, collect });
+	const project = await (editSavers.get(dir)?.run(copy, true) ?? copy());
+	await remember(project, original?.collectionId);
+	if (target) storeSaveFolder(parentOf(project.dir));
+	return project;
 }
 
 /** Takes the project off the list. Electron also moves the folder to the Trash. */
@@ -351,7 +374,7 @@ export function writeProject(dir: string, edits: SourceEdit[]): Promise<WriteRes
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_WRITE, { dir, edits });
 }
 
-/** The project's config (the `diffusion` field of its package.json), unparsed; null when absent. */
+/** The project's settings, unparsed; null when absent. */
 export function readProjectConfig(dir: string): Promise<unknown> {
 	return mainBridge.call(MAIN_CHANNELS.PROJECTS_CONFIG_READ, { dir });
 }

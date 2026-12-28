@@ -9,8 +9,8 @@ import { SceneId } from "../schemas";
 export const ExportFormat = z.enum(["mp4", "webm", "ogg", "mov"]);
 export const RenderPreset = z.enum(["preview", "draft", "final"]);
 
-// The settings shape mirrors the scene's `diffusion.export.<id>` entry in the
-// project's package.json (see the web app's engine/project-config). Codecs
+// The settings shape mirrors the scene's `settings.export.<id>` entry in the
+// .orbital document (see the web app's engine/project-config). Codecs
 // are strings on the wire; the app validates them against what the encoder
 // accepts.
 export const ExportSettings = z.object({
@@ -39,7 +39,7 @@ export const exportScene = defineTool({
   name: "export",
   title: "Export scene",
   description:
-    "Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from the scene's `diffusion.export.<id>` entry in the project's package.json (the entry the app's export panel writes); a scene without one exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.",
+    "Encode a scene to a video file — the same render the app's export runs, covering the scene's workarea. Settings come from `settings.export.<id>` in the .orbital document, written by the app's export panel. A scene without an entry exports with the defaults (1080p H.264 MP4, AAC audio). The output path's extension picks the container, overriding the configured format; a codec the container cannot hold is swapped for the container's own (Opus for WebM and Ogg audio, VP9 for WebM video). Returns the written path and the settings used. One export runs at a time; progress shows in the app. Only export when asked to: capture is the tool for checking a composition.",
   input: z.object({
     id: SceneId,
     preset: RenderPreset.optional().describe("render speed preset: preview is fastest, draft is review quality, final preserves the project export settings"),
@@ -68,7 +68,7 @@ export const exportScene = defineTool({
     duration: z.number().describe("seconds"),
     size: z.number().describe("bytes"),
     config: ExportSettings.describe(
-      "the settings the export was made with — the package.json entry (or the defaults), with the container the extension resolved to",
+      "the settings the export was made with — the .orbital entry (or the defaults), with the container the extension resolved to",
     ),
   }),
   environment: "renderer",

@@ -223,6 +223,19 @@ describe("watchProject", () => {
     expect(changed).toEqual([]);
   });
 
+  it("reports external document changes but suppresses its own settings writes", async () => {
+    const file = join(dir, "Film.orbital");
+    const doc = { version: 2, id: "film", name: "Film", entry: "index.tsx" };
+    await writeFile(file, JSON.stringify(doc));
+    await waitFor("Film.orbital");
+    changed = [];
+    await writeConfig(dir, { initialized: true });
+    await settle();
+    expect(changed).toEqual([]);
+    await writeFile(file, JSON.stringify({ ...doc, name: "Edited" }));
+    await waitFor("Film.orbital");
+  });
+
   // A slider in the export settings writes the config on every move, so the
   // next write is claimed before the event for the last one is answered.
   it("says nothing about config writes that overlap, and keeps the last", async () => {
