@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import {
   descriptorPathForProject,
   parseProjectFile,
-  projectFileContents,
   projectFileFromArgv,
   projectPathFromDescriptor,
 } from "./project-file";
@@ -32,18 +31,18 @@ describe("project file descriptors", () => {
 
   it.each([
     ["invalid JSON", "{"],
-    ["unsupported version", '{"version":2,"projectPath":"./MyVideo"}'],
+    ["unsupported version", '{"version":99,"projectPath":"./MyVideo"}'],
     ["missing path", '{"version":1}'],
     ["NUL path", JSON.stringify({ version: 1, projectPath: "a\0b" })],
   ])("rejects %s", (_name, text) => {
     expect(() => parseProjectFile(text, file)).toThrow();
   });
 
-  it("creates a sibling descriptor path and portable contents", () => {
-    expect(descriptorPathForProject(join(root, "MyVideo"))).toBe(file);
-    expect(projectFileContents(join(root, "MyVideo"), file)).toBe(
-      '{\n  "version": 1,\n  "projectPath": "MyVideo"\n}\n',
-    );
+  it("roots the project at the document location regardless of its filename", () => {
+    const folder = join(root, "MyVideo");
+    expect(descriptorPathForProject(folder)).toBe(join(folder, "MyVideo.orbital"));
+    const doc = { version: 2, id: "id", name: "Film", entry: "src/film.jsx", settings: {}, assets: "assets.yml" };
+    expect(projectPathFromDescriptor(parseProjectFile(JSON.stringify(doc), file), file)).toBe(root);
   });
 
   it("uses the launching instance's working directory and ignores flags and URLs", () => {

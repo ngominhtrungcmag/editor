@@ -6,18 +6,19 @@ import { app, dialog, shell, type BrowserWindow } from "electron";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, watch, type FSWatcher } from "node:fs";
-import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, link, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { nanoid } from "nanoid";
 import { mcpUrl } from "@orbital/dapi";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { isSequenceListing } from "../../../packages/assets/src/sequence-listing";
 
 import type { PluginItem, TransformOptions } from "@babel/core";
 import type { BuildOptions, Plugin } from "esbuild";
 
 import { countCodeChange } from "./analytics";
-import { isTempPath, TEMP_PREFIX, writeFileAtomic } from "./atomic";
+import { isTempPath, TEMP_PREFIX, tempPathFor, writeFileAtomic } from "./atomic";
 import { windowsCloudSyncKind } from "./cloud-sync-windows";
 import { mainBridge } from "./main-manager";
 import { MAIN_CHANNELS } from "./main-channels";
@@ -28,11 +29,17 @@ import { channelFromVersion, mcpPortForChannel } from "./channel";
 import type { CompileResult, FsEntry, FsStat, MissingProjectChoice, ProjectInfo, SaveAction, SourceEdit, WriteResult } from "./main-channels";
 import type { SourceContext } from "./edit";
 import {
+  DEFAULT_MANIFEST,
   descriptorPathForProject,
+  findDocument,
   isProjectFile,
-  parseProjectFile,
+  PROJECT_FILE_VERSION,
   projectFileContents,
   projectPathFromDescriptor,
+  readProjectFile,
+  validateEntry,
+  type ProjectDocument,
+  type StoredDocument,
 } from "./project-file";
 
 export type { MissingProjectChoice, SaveAction } from "./main-channels";
@@ -89,10 +96,12 @@ type PackageJson = {
 
 async function readPackage(dir: string): Promise<PackageJson | null> {
   try {
-    return JSON.parse(await readFile(join(dir, "package.json"), "utf8")) as PackageJson;
-  } catch {
-    return null;
+    const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+    if (pkg && typeof pkg === "object" && !Array.isArray(pkg)) return pkg;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
   }
+  throw new Error(`Could not read package.json in "${basename(dir)}". Check the file and try again.`);
 }
 
 async function writePackage(dir: string, pkg: PackageJson): Promise<void> {
@@ -112,28 +121,11 @@ async function writePackage(dir: string, pkg: PackageJson): Promise<void> {
 // other (the app renames the one, the user moves the other). Neither can be
 // the project's identity, so the record carries an id that nothing renames —
 // it is what the app's URLs point at, and what the editor keys the open world
-// by. Top level rather than inside `diffusion`, which `writeConfig` replaces
-// whole. A `nanoid()`: 21 url-safe characters, so it takes no encoding to be
-// a path segment.
+// by. Saved projects keep it in the document, drafts in their package record.
 
 /** The id a record carries, or "" for a folder that predates them. */
 const recordedId = (pkg: PackageJson | null): string =>
   typeof pkg?.projectId === "string" ? pkg.projectId.trim() : "";
-
-/**
- * The project's id, minting and recording one when the folder has none: a
- * folder made before ids existed, or by hand, gets one the first time the app
- * opens it (see `resolveProject`).
- */
-async function ensureProjectId(dir: string): Promise<string> {
-  const pkg = await readPackage(dir);
-  const existing = recordedId(pkg);
-  if (existing) return existing;
-
-  const id = nanoid();
-  await writePackage(dir, { ...(pkg ?? packageJson(basename(dir), basename(dir))), projectId: id });
-  return id;
-}
 
 /** package.json `main` when it names a JSX/TS/JS file that exists, else the default lookup. */
 async function findEntry(dir: string, pkg?: PackageJson | null): Promise<string | undefined> {
@@ -150,16 +142,19 @@ async function findEntry(dir: string, pkg?: PackageJson | null): Promise<string 
 const noEntryError = (): string =>
   `No entry found in this folder (package.json "main" or ${ENTRY_FILES.join(" / ")}).`;
 
-async function describe(dir: string): Promise<ProjectInfo | null> {
-  const pkg = await readPackage(dir);
-  const entry = await findEntry(dir, pkg);
+async function describe(dir: string, document?: StoredDocument | null): Promise<ProjectInfo | null> {
+  const stored = document === undefined ? await findDocument(dir) : document;
+  const pkg = stored ? null : await readPackage(dir);
+  const entry = stored?.data.entry ?? await findEntry(dir, pkg);
   if (!entry) return null;
+  if (stored) await validateEntry(dir, entry);
   const name = basename(dir);
   const [folder, file] = await Promise.all([stat(dir), stat(join(dir, entry))]);
+  if (!file.isFile()) return null;
   return {
-    id: recordedId(pkg),
+    id: stored?.data.id ?? recordedId(pkg),
     name,
-    displayName: pkg?.displayName?.trim() || name,
+    displayName: stored?.data.name ?? (pkg?.displayName?.trim() || name),
     dir,
     entry,
     modifiedAt: file.mtime.toISOString(),
@@ -169,9 +164,7 @@ async function describe(dir: string): Promise<ProjectInfo | null> {
 }
 
 export async function getProject(dir: string, opening = false): Promise<ProjectInfo | null> {
-  const project = await describe(dir);
-  if (opening && project) await ensureProjectFile(dir);
-  return project;
+  return opening ? resolveProject(dir) : describe(dir);
 }
 
 // ---------------------------------------------------------------------------
@@ -224,8 +217,12 @@ async function saveProblem(dir: string, target: string): Promise<string | null> 
   if (await exists(target)) {
     return `"${basename(target)}" already exists in ${basename(dirname(target))}. Choose another name.`;
   }
-  const inside = relative(resolve(dir), resolve(target));
-  if (!inside.startsWith("..") && !isAbsolute(inside)) return "A project can't be saved inside itself.";
+  // Resolve the nearest existing ancestor before creating any directories. A
+  // linked parent can otherwise cause a recursive copy back into the source.
+  let parent = dirname(target);
+  while (parent !== dirname(parent) && !(await exists(parent))) parent = dirname(parent);
+  const inside = relative(await realpath(dir), await realpath(parent));
+  if (inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return "A project can't be saved inside itself.";
   if (isDraft(target)) return "Choose a folder outside the drafts folder.";
   return null;
 }
@@ -248,8 +245,8 @@ export async function pickSaveLocation(
   const start = startIn && (await stat(startIn).catch(() => null))?.isDirectory() ? startIn : await defaultSaveFolder();
   const folder = name.replace(UNSAFE_NAME, "-").trim() || basename(dir);
   const options: Electron.SaveDialogOptions = {
-    title: action === "move" ? "Move project" : "Save project",
-    buttonLabel: action === "move" ? "Move" : "Save",
+    title: { save: "Save project", move: "Move project", copy: "Save project as", collect: "Collect project" }[action],
+    buttonLabel: action === "move" ? "Move" : action === "collect" ? "Collect" : "Save",
     defaultPath: join(start, folder),
     properties: ["createDirectory", "showOverwriteConfirmation"],
   };
@@ -261,7 +258,8 @@ export async function pickSaveLocation(
     if (canceled || !filePath) return null;
     options.defaultPath = filePath;
 
-    const problem = await saveProblem(dir, filePath);
+    const target = action !== "move" && isProjectFile(filePath) ? filePath.slice(0, -".orbital".length) : filePath;
+    const problem = await saveProblem(dir, target);
     if (problem) {
       const message: Electron.MessageBoxOptions = {
         type: "warning",
@@ -272,7 +270,7 @@ export async function pickSaveLocation(
       else await dialog.showMessageBox(message);
       continue;
     }
-    if (await confirmCloudLocation(window, filePath, "Choose another folder")) return filePath;
+    if (await confirmCloudLocation(window, target, "Choose another folder")) return target;
   }
 }
 
@@ -315,38 +313,46 @@ export async function openProjectFile(window: BrowserWindow | null, filePath: st
     throw new Error("Choose a local .orbital project file.");
   }
   const descriptorPath = resolve(filePath);
-  let descriptorText: string;
-  try {
-    const info = await stat(descriptorPath);
-    if (!info.isFile() || info.size > 64 * 1024) throw new Error("Invalid descriptor");
-    descriptorText = await readFile(descriptorPath, "utf8");
-  } catch {
-    throw new Error(`Could not open "${basename(descriptorPath)}": project file could not be read.`);
-  }
-  const descriptor = parseProjectFile(descriptorText, descriptorPath);
+  const descriptor = await readProjectFile(descriptorPath);
   const projectDir = projectPathFromDescriptor(descriptor, descriptorPath);
   const target = await stat(projectDir).catch(() => null);
   if (!target?.isDirectory()) {
     throw new Error(`Could not open "${basename(descriptorPath)}": project folder not found at ${projectDir}.`);
   }
   // Opening a document must never scaffold an arbitrary directory.
-  const project = await describe(projectDir);
-  if (!project || !(await stat(join(projectDir, project.entry))).isFile()) throw new Error(noEntryError());
   if (!(await confirmCloudLocation(window, projectDir, "Cancel"))) throw new Error("Cancelled: that folder is synced.");
+  const project = await resolveProject(projectDir);
+  if (!project) throw new Error(noEntryError());
   app.addRecentDocument?.(descriptorPath);
   return project;
 }
 
-/** Writes a sibling descriptor only when the user has not already made one. */
-async function ensureProjectFile(projectDir: string): Promise<void> {
-  if (isDraft(projectDir)) return;
-  const descriptorPath = descriptorPathForProject(projectDir);
+/** Publish the complete document exclusively, preserving even a namesake V1 shortcut. */
+async function createDocument(dir: string, data: ProjectDocument, destination = dir): Promise<string> {
+  let path = join(dir, basename(descriptorPathForProject(destination)));
+  for (let i = 2; await exists(path); i++) path = join(dir, `${basename(destination)}-${i}.orbital`);
+  const text = projectFileContents(data, path);
+  const temp = tempPathFor(path);
+  await writeFile(temp, text, { flag: "wx" });
   try {
-    await writeFile(descriptorPath, projectFileContents(projectDir, descriptorPath), { flag: "wx" });
-  } catch (error) {
-    // A read-only parent must not prevent opening a project or completing a save.
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") console.warn("Could not create project file", error);
+    noteContent(path, text);
+    try {
+      await link(temp, path);
+    } catch (error) {
+      // Removable volumes such as exFAT may not support hard links.
+      if (!["EPERM", "ENOTSUP", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      await writeFile(path, text, { flag: "wx" });
+    }
+  } finally {
+    await unlink(temp).catch(() => {});
   }
+  return path;
+}
+
+async function saveDocument({ path, data }: StoredDocument): Promise<void> {
+  const text = projectFileContents(data, path);
+  noteContent(path, text);
+  await writeFileAtomic(path, text);
 }
 
 /**
@@ -533,7 +539,9 @@ export async function findMovedProject(dir: string, id: string): Promise<Project
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
     const candidate = join(parent, entry.name);
-    if (recordedId(await readPackage(candidate)) === id) return getProject(candidate, true);
+    // A broken or inaccessible neighboring project must not block recovery.
+    const project = await describe(candidate).catch(() => null);
+    if (project?.id === id) return getProject(candidate, true);
   }
   return null;
 }
@@ -566,11 +574,44 @@ export async function askAboutMissingProject(
  * app to that id's URL. What the app calls when it opens a project; null
  * when `dir` holds none.
  */
-export async function resolveProject(dir: string): Promise<ProjectInfo | null> {
-  const project = await describe(dir);
-  if (!project || project.id) return project;
-  await ensureProjectId(dir);
-  return describe(dir);
+async function openFolder(dir: string, initialize: boolean): Promise<ProjectInfo | null> {
+  const stored = await findDocument(dir);
+  if (stored) return describe(dir, stored);
+  return serializeRecord(dir, async () => {
+    const existing = await findDocument(dir);
+    if (existing) return describe(dir, existing);
+    if (initialize) await ensureRecord(dir);
+    const project = await describe(dir, null);
+    if (!project || project.draft) return project;
+    const data = await documentFromProject(project);
+    try {
+      await createDocument(dir, data);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST") {
+        const winner = await findDocument(dir);
+        if (winner) return describe(dir, winner);
+      }
+      if (project.id && (code === "EACCES" || code === "EROFS" || code === "EPERM")) return project;
+      throw error;
+    }
+    return { ...project, id: data.id, entry: data.entry };
+  });
+}
+
+async function documentFromProject(project: ProjectInfo): Promise<ProjectDocument> {
+  const settings = (await readPackage(project.dir))?.[CONFIG_FIELD];
+  const entry = project.entry.replace(/^\.\//, "");
+  await validateEntry(project.dir, entry);
+  return {
+    version: PROJECT_FILE_VERSION, id: project.id || nanoid(), name: project.displayName, entry,
+    assets: MANIFEST_FILE,
+    settings: settings && typeof settings === "object" && !Array.isArray(settings) ? settings as Record<string, unknown> : {},
+  };
+}
+
+export function resolveProject(dir: string): Promise<ProjectInfo | null> {
+  return openFolder(dir, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -697,7 +738,8 @@ a new session.
 | Path | What it is |
 | ---- | ---------- |
 | \`index.tsx\` | The entry. Its default export renders the composition. |
-| \`package.json\` | The project record: \`projectId\` (its identity, kept across renames), \`displayName\` (the name shown in the app), \`main\` (the entry), \`diffusion\` (how each scene is exported, and whether the stage has ever had anything on it), and the diffusion commands as scripts. |
+| \`*.orbital\` | Open this file in Orbital Studio. It holds the saved project's id, name, entry, asset manifest path and export settings. |
+| \`package.json\` | npm scripts, type dependencies and legacy metadata. |
 | \`tsconfig.json\` | Types for the composition tags, through \`jsxImportSource\`. |
 | \`assets.yml\` | The asset library: for every asset its library path, where its bytes are, and what it was found to be. Written by the app; hand edits are read on the next load. |
 | \`assets/\` | The library's files: put one here and it is taken in while the app watches, and the app writes its own here too. Media imported through the app is linked where it lies instead, never copied. |
@@ -845,10 +887,8 @@ export async function scaffold(dir: string, displayName = basename(dir)): Promis
 }
 
 /**
- * The part of the scaffold every project needs: an entry file, and the
- * package.json record (`projectId`, `displayName`, `main`) the app remembers
- * the folder by. Nothing a folder already has is touched. Returns the entry,
- * or undefined for a JavaScript project, which is left entirely alone.
+ * Prepare a legacy folder or draft for opening. TypeScript entries get npm
+ * metadata and scripts; JavaScript entries can work without an npm package.
  */
 async function ensureRecord(dir: string, displayName = basename(dir)): Promise<string | undefined> {
   let entry = await findEntry(dir);
@@ -864,12 +904,11 @@ async function ensureRecord(dir: string, displayName = basename(dir)): Promise<s
 /**
  * Makes `dir` openable as a project, writing as little as that takes: the
  * folder if it does not exist, an `index.tsx` holding an empty stage when
- * nothing in it can be an entry, and the package.json record the app
- * remembers the folder by. Nothing else — no tsconfig, README, or
+ * nothing in it can be an entry, and the project document. No tsconfig, README, or
  * .gitignore, which come with a project created from the dashboard (see
  * `scaffold`); a folder opened from anywhere on disk stays the user's. A
  * folder that is already a project comes back untouched. How
- * `diffusion open <path>` opens a folder.
+ * `orbital open <path>` opens a folder.
  */
 export async function initProject(window: BrowserWindow | null, dir: string): Promise<ProjectInfo> {
   if (!isAbsolute(dir)) {
@@ -885,10 +924,8 @@ export async function initProject(window: BrowserWindow | null, dir: string): Pr
   }
 
   await mkdir(dir, { recursive: true });
-  await ensureRecord(dir);
-  const project = await describe(dir);
+  const project = await openFolder(dir, true);
   if (!project) throw new Error(noEntryError());
-  await ensureProjectFile(dir);
   return project;
 }
 
@@ -918,39 +955,113 @@ export async function createProject(): Promise<ProjectInfo> {
  * the project goes by is untouched either way.
  */
 export async function renameProject(dir: string, displayName: string): Promise<ProjectInfo> {
-  const pkg = (await readPackage(dir)) ?? packageJson(basename(dir), displayName);
-  await writePackage(dir, { ...pkg, displayName: displayName.trim() || basename(dir) });
-
-  const project = await describe(dir);
-  if (!project) throw new Error("Not a project folder.");
-  return project;
+  return serializeRecord(dir, async () => {
+    const name = displayName.trim() || basename(dir);
+    const stored = await findDocument(dir);
+    if (stored) {
+      stored.data.name = name;
+      await saveDocument(stored);
+    } else {
+      const pkg = (await readPackage(dir)) ?? packageJson(basename(dir), name);
+      await writePackage(dir, { ...pkg, displayName: name });
+    }
+    const project = await describe(dir, stored);
+    if (!project) throw new Error("Not a project folder.");
+    return project;
+  });
 }
 
 /**
  * Copies the folder next to itself as `<name>-copy` (numbered when taken); a
  * draft's copy is a draft too, named after its own id.
  */
-export async function duplicateProject(dir: string): Promise<ProjectInfo> {
-  const source = await describe(dir);
+export async function duplicateProject(dir: string, destination?: string, collect = false): Promise<ProjectInfo> {
+  if (destination !== undefined) {
+    if (!isAbsolute(destination)) throw new Error("Choose an absolute project destination.");
+    const problem = await saveProblem(dir, destination);
+    if (problem) throw new Error(problem);
+  }
+  await settleWrites(dir);
+  const source = await resolveProject(dir);
   if (!source) throw new Error("Not a project folder.");
 
   const id = nanoid();
   const root = dirname(dir);
-  const target = source.draft ? join(root, id) : join(root, await freeFolder(root, `${source.name}-copy`));
+  const target = destination ?? (source.draft ? join(root, id) : join(root, await freeFolder(root, `${source.name}-copy`)));
 
-  await cp(dir, target, { recursive: true, errorOnExist: true, force: false });
-  // The record came along with everything else, id included, and two folders
-  // answering to one id is the thing the id exists to prevent.
-  const pkg = await readPackage(target);
-  await writePackage(target, {
-    ...(pkg ?? packageJson(basename(target), source.displayName)),
-    projectId: id,
-    displayName: `${source.displayName} (Copy)`,
-  });
-  const project = await describe(target);
-  if (!project) throw new Error("Failed to duplicate the project.");
-  await ensureProjectFile(target);
-  return project;
+  const stored = await findDocument(dir);
+  const name = destination ? basename(target) : `${source.displayName} (Copy)`;
+  await mkdir(dirname(target), { recursive: true });
+  await mkdir(target); // Claim a new directory before writing or cleaning up any copy.
+  try {
+    for (const item of await readdir(dir)) {
+      const from = join(dir, item);
+      if (from === stored?.path || item === ".git" || item === "cache" || isTempPath(item)) continue;
+      await cp(from, join(target, item), {
+        recursive: true, errorOnExist: true, force: false, preserveTimestamps: true, verbatimSymlinks: true,
+      });
+    }
+    if (stored) await createDocument(target, { ...stored.data, id, name });
+    // Keep the legacy id distinct too, without creating a package for a document-only project.
+    const pkg = await readPackage(target);
+    if (!stored || recordedId(pkg)) {
+      await writePackage(target, { ...(pkg ?? packageJson(basename(target), name)), projectId: id, displayName: name });
+    }
+    const project = await resolveProject(target);
+    if (!project) throw new Error("Failed to duplicate the project.");
+    if (collect) await collectMedia(dir, target);
+    return project;
+  } catch (error) {
+    await rm(target, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Only rewrite the copy's library. JSX continues to address clips by their library paths. */
+async function collectMedia(dir: string, target: string): Promise<void> {
+  const manifest = await readManifest(dir);
+  if (!manifest || typeof manifest !== "object" || !("assets" in manifest) || !Array.isArray(manifest.assets)) return;
+  const media = join(target, "assets");
+  const copied = new Map<string, string>();
+  let folder: string | undefined;
+  for (const asset of manifest.assets) {
+    if (typeof asset?.source !== "string" || /^https?:\/\//i.test(asset.source)) continue;
+    const source = sourcePath(dir, asset.source);
+    const info = await stat(source).catch(() => null);
+    if (!info) throw new Error(`Missing media: ${asset.source}. Relink it before collecting.`);
+    if (!isAbsolute(asset.source)) {
+      const inside = relative(await realpath(dir), await realpath(source));
+      if (!inside.startsWith(`..${sep}`) && !isAbsolute(inside)) continue;
+    }
+    if (!copied.has(source)) {
+      if (!folder) {
+        await mkdir(media, { recursive: true });
+        if ((await lstat(media)).isSymbolicLink()) throw new Error("Cannot collect into a linked assets directory.");
+        folder = await freeFolder(media, "Collected");
+        await mkdir(join(media, folder));
+      }
+      const name = basename(source);
+      let filename = name;
+      for (let i = 2; await exists(join(media, folder, filename)); i++) filename = `${i}-${name}`;
+      const output = join(media, folder, filename);
+      const options = { dereference: true, preserveTimestamps: true, force: false, errorOnExist: true };
+      if (info.isFile()) {
+        await cp(source, output, options);
+      } else if (info.isDirectory() && asset.type === "SEQUENCE") {
+        const frames = (await readdir(source, { withFileTypes: true })).filter((item) => !item.name.startsWith("."));
+        if (!frames.every((frame) => frame.isFile()) || !isSequenceListing(frames.map((frame) => frame.name))) {
+          throw new Error(`Invalid image sequence: ${asset.source}`);
+        }
+        await mkdir(output);
+        for (const frame of frames) await cp(join(source, frame.name), join(output, frame.name), options);
+      } else {
+        throw new Error(`Collect requires a local media file: ${asset.source}`);
+      }
+      copied.set(source, `assets/${folder}/${filename}`);
+    }
+    asset.source = copied.get(source);
+  }
+  if (copied.size) await writeManifest(target, manifest);
 }
 
 /**
@@ -962,10 +1073,23 @@ export async function duplicateProject(dir: string): Promise<ProjectInfo> {
  */
 export async function saveProject(dir: string, target: string): Promise<ProjectInfo> {
   if (!isDraft(dir)) throw new Error("This project is saved already.");
-  await moveFolder(dir, target);
-  const project = await renameProject(target, basename(target));
-  await ensureProjectFile(target);
-  return project;
+  await settleWrites(dir);
+  const draft = await describe(dir);
+  if (!draft) throw new Error(noEntryError());
+  // Materialize the document before moving. If a write fails the draft is
+  // still at the location the editor and Recent know about.
+  const stored = await findDocument(dir);
+  const data = stored?.data ?? await documentFromProject(draft);
+  const name = basename(target);
+  const path = stored ? null : await createDocument(dir, { ...data, name }, target);
+  try {
+    await moveFolder(dir, target);
+  } catch (error) {
+    if (path) await unlink(path).catch(() => {});
+    throw error;
+  }
+  if (stored) return renameProject(target, name);
+  return { ...draft, dir: target, id: data.id, name, displayName: name, draft: false };
 }
 
 /**
@@ -975,10 +1099,10 @@ export async function saveProject(dir: string, target: string): Promise<ProjectI
  */
 export async function moveProject(dir: string, target: string): Promise<ProjectInfo> {
   if (isDraft(dir)) throw new Error("Save the draft instead of moving it.");
+  if (!await resolveProject(dir)) throw new Error(noEntryError());
   await moveFolder(dir, target);
-  const project = await describe(target);
+  const project = await resolveProject(target);
   if (!project) throw new Error("Failed to move the project.");
-  await ensureProjectFile(target);
   return project;
 }
 
@@ -996,7 +1120,7 @@ async function moveFolder(dir: string, target: string): Promise<void> {
   } catch (error) {
     // Another volume: there is no moving a folder there, only copying it.
     if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
-    await cp(dir, target, { recursive: true, errorOnExist: true, force: false });
+    await cp(dir, target, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
     await rm(dir, { recursive: true, force: true });
   }
 }
@@ -1006,7 +1130,7 @@ async function moveFolder(dir: string, target: string): Promise<void> {
  * A folder that is already gone counts as deleted, so the project can still come off the list.
  */
 export async function deleteProject(dir: string): Promise<string> {
-  const id = recordedId(await readPackage(dir));
+  const id = (await findDocument(dir))?.data.id ?? recordedId(await readPackage(dir));
   unwatchProject(dir);
   if (await exists(dir)) {
     await shell.trashItem(dir);
@@ -1099,12 +1223,14 @@ const sourceContext = (dir: string): SourceContext => ({
 });
 
 export async function compileProject(dir: string): Promise<CompileResult> {
-  const entry = await findEntry(dir);
-  if (!entry) return { ok: false, error: noEntryError() };
-
-  // Fills in the package.json record for folders that predate it; the rest
-  // of the scaffold is the dashboard's (see `initProject`).
-  await ensureRecord(dir);
+  let entry: string;
+  try {
+    const project = await describe(dir);
+    if (!project) return { ok: false, error: noEntryError() };
+    entry = project.entry;
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
 
   // Projects from before generation was removed declare assets the JSX can
   // no longer load; they are pointed at what those declarations produced.
@@ -1197,7 +1323,11 @@ async function settleWrites(dir: string): Promise<void> {
 // Assets
 
 /** The asset manifest's file name. */
-export const MANIFEST_FILE = "assets.yml";
+export const MANIFEST_FILE = DEFAULT_MANIFEST;
+
+async function manifestPath(dir: string): Promise<string> {
+  return join(dir, (await findDocument(dir))?.data.assets ?? MANIFEST_FILE);
+}
 
 /**
  * A `source` of the asset library as an absolute path: absolute already, or
@@ -1214,7 +1344,7 @@ function sourcePath(dir: string, source: string): string {
 export async function readManifest(dir: string): Promise<unknown> {
   let text: string;
   try {
-    text = await readFile(join(dir, MANIFEST_FILE), "utf8");
+    text = await readFile(await manifestPath(dir), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -1230,7 +1360,7 @@ export async function readManifest(dir: string): Promise<unknown> {
 export async function writeManifest(dir: string, manifest: unknown): Promise<void> {
   const finish = startWrite(dir);
   try {
-    const path = join(dir, MANIFEST_FILE);
+    const path = await manifestPath(dir);
     const text = `# Orbital Studio asset library. Edited by the app; hand edits are read on the next load.
 ${stringifyYaml(manifest, { lineWidth: 0 })}`;
     noteContent(path, text);
@@ -1243,28 +1373,20 @@ ${stringifyYaml(manifest, { lineWidth: 0 })}`;
 // ---------------------------------------------------------------------------
 // Config
 
-/** The package.json field the project's config lives under. */
+/** Legacy folders and internal drafts keep their settings here until saved. */
 const CONFIG_FIELD = "diffusion";
 
-/** The project's config (package.json `diffusion`), or null when there is none. */
 export async function readConfig(dir: string): Promise<unknown> {
+  const stored = await findDocument(dir);
+  if (stored) return Object.keys(stored.data.settings).length ? stored.data.settings : null;
   const pkg = await readPackage(dir);
   return pkg?.[CONFIG_FIELD] ?? null;
 }
 
-/** Settles when the config write last asked for is done, by project. */
+/** Name, migration and settings updates must each see the preceding change. */
 const configWrites = new Map<string, Promise<void>>();
 
-/**
- * Replaces the project's config in its package.json (removes the field for
- * null), leaving the rest of the record alone. The watcher is told to keep
- * quiet about it, like the manifest: the app already shows these values.
- *
- * One at a time, in the order asked: each reads the record the last one left,
- * and the file ends up holding the config the app was given last rather than
- * whichever write happened to finish last.
- */
-export async function writeConfig(dir: string, config: unknown): Promise<void> {
+async function serializeRecord<T>(dir: string, update: () => Promise<T>): Promise<T> {
   const previous = configWrites.get(dir);
   let release!: () => void;
   const done = new Promise<void>((resolve) => (release = resolve));
@@ -1272,17 +1394,28 @@ export async function writeConfig(dir: string, config: unknown): Promise<void> {
 
   try {
     await previous;
-    const pkg = (await readPackage(dir)) ?? packageJson(basename(dir), basename(dir));
-    const next: PackageJson = { ...pkg };
-    if (config === null || config === undefined) delete next[CONFIG_FIELD];
-    else next[CONFIG_FIELD] = config;
-    await writePackage(dir, next);
+    return await update();
   } finally {
     release();
     if (configWrites.get(dir) === done) {
       configWrites.delete(dir);
     }
   }
+}
+
+export async function writeConfig(dir: string, config: unknown): Promise<void> {
+  return serializeRecord(dir, async () => {
+    const stored = await findDocument(dir);
+    if (stored) {
+      stored.data.settings = (config ?? {}) as Record<string, unknown>;
+      await saveDocument(stored);
+      return;
+    }
+    const pkg = (await readPackage(dir)) ?? packageJson(basename(dir), basename(dir));
+    if (config == null) delete pkg[CONFIG_FIELD];
+    else pkg[CONFIG_FIELD] = config;
+    await writePackage(dir, pkg);
+  });
 }
 
 /** Entries of a directory; [] when it is missing or not a directory. */
