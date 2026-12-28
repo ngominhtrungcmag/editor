@@ -1,6 +1,6 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, renameSync, writeFileSync, lstatSync, readdirSync, readlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, renameSync, writeFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,7 +22,7 @@ function requirePath(path, label) {
 
 function copyRequired(source, target, label) {
   requirePath(source, label);
-  cpSync(source, target, { recursive: true, force: true });
+  cpSync(source, target, { recursive: true, force: true, verbatimSymlinks: true });
 }
 
 if (process.platform !== "darwin") {
@@ -32,24 +32,22 @@ if (process.platform !== "darwin") {
 requirePath(electronApp, "installed Electron.app");
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(dirname(appDir), { recursive: true });
-// Electron's macOS bundle contains framework symlinks. Dereference them so a
-// package never points back to this checkout's node_modules.
-execFileSync("/bin/cp", ["-R", "-L", electronApp, appDir], { stdio: "inherit" });
+// macOS signing expects the versioned framework layout, including Current.
+execFileSync("/bin/cp", ["-R", "-P", electronApp, appDir], { stdio: "inherit" });
 
-function assertNoAbsoluteSymlinks(root) {
+const bundlePrefix = realpathSync(appDir) + sep;
+function assertInternalSymlinks(root) {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const path = join(root, entry.name);
-    const stat = lstatSync(path);
-    if (stat.isSymbolicLink()) {
-      const target = readlinkSync(path);
-      if (target.startsWith("/")) throw new Error(`Packaged bundle contains absolute symlink: ${path}`);
-      continue;
+    if (entry.isSymbolicLink()) {
+      if (readlinkSync(path).startsWith("/") || !realpathSync(path).startsWith(bundlePrefix)) {
+        throw new Error(`Packaged bundle contains non-portable symlink: ${path}`);
+      }
+    } else if (entry.isDirectory()) {
+      assertInternalSymlinks(path);
     }
-    if (stat.isDirectory()) assertNoAbsoluteSymlinks(path);
   }
 }
-
-assertNoAbsoluteSymlinks(appDir);
 
 const contentsDir = join(appDir, "Contents");
 const macOsDir = join(contentsDir, "MacOS");
@@ -166,4 +164,5 @@ if (existsSync(join(desktopDir, "dist", "tools"))) {
   copyRequired(join(desktopDir, "dist", "tools"), join(resourcesDir, "tools"), "local ASR helper");
 }
 
+assertInternalSymlinks(appDir);
 console.log(JSON.stringify({ packagedPath: appDir, platform: process.platform, arch: process.arch }, null, 2));

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,6 +17,16 @@ const appExecutable = join(
 );
 
 describe("packaged application launch", () => {
+  it.skipIf(process.platform !== "darwin" || !existsSync(appExecutable))("keeps the Electron framework version links inside the bundle", () => {
+    const framework = join(appExecutable, "..", "..", "Frameworks", "Electron Framework.framework");
+    const current = join(framework, "Versions", "Current");
+    expect(readlinkSync(current)).toBe("A");
+    expect(readlinkSync(join(framework, "Resources"))).toBe("Versions/Current/Resources");
+    expect(realpathSync(join(framework, "Electron Framework"))).toBe(join(realpathSync(framework), "Versions/A/Electron Framework"));
+    const runtime = join(appExecutable, "..", "..", "Resources", "runtime", "node_modules");
+    expect(realpathSync(join(runtime, ".bin", "esbuild"))).toBe(join(realpathSync(runtime), "esbuild/bin/esbuild"));
+  });
+
   it.skipIf(process.platform !== "darwin" || !existsSync(appExecutable))("ships the project file type in the intended channel", () => {
     const contents = join(appExecutable, "..", "..");
     const manifest = JSON.parse(readFileSync(join(contents, "Resources/app/package.json"), "utf8"));
