@@ -1,4 +1,13 @@
-# Orbital Studio Beta Release Evidence (`0.216.1-beta.5`)
+# Orbital Studio Beta Release Evidence
+
+## 0.216.8-beta.1 — 2026-12-29
+
+- **Scope:** source pre-release and local macOS arm64 install. Public installer and auto-update distribution remain on hold pending Developer ID signing, notarization and a live updater check. No Stable release.
+- **Build:** `npm run package:beta`, `Orbital Studio Beta.app`, `studio.diffusion.editor.beta`, `diffusion-beta`, separate Beta profile. The local package was ad hoc signed and passed `codesign --verify --deep --strict` before and after staging outside the checkout.
+- **Checks:** 1,291 tests passed, 1 skipped. Workspace typechecks passed. Lint: 0 errors, 9 warnings. Packaged CLI checks and clean-profile launches in normal and software graphics modes passed. An isolated Electron session opened a V2 document, compiled its custom entry and saved a new copy with a distinct ID.
+- **Migration:** keep the entire project folder together. The editor imports legacy settings into the new document. Save As preserves file links; Collect Project gathers local library media. Windows installation and Explorer file associations remain unverified on hardware.
+
+## Historical evidence: 0.216.1-beta.5
 
 - **Date**: `2026-12-20`
 - **Product / Package**: `Orbital Studio` (`@orbital/desktop`)
