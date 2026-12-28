@@ -11,6 +11,16 @@ import { createCliProgram } from "./index";
 import { createOrbitalService, serializePlainJson, stripAnsi } from "./service";
 
 describe("orbital CLI & shared service (S6-01)", () => {
+  it("sends a relative .orbital path to the editor and reports the resolved project folder", async () => {
+    const cwd = tmpdir();
+    const dir = join(cwd, "My Film");
+    const call = vi.fn(async () => ({ id: "project-id", name: "My Film", dir }));
+    const service = createOrbitalService({ call: call as never, cwd });
+    const opened = await service.open({ path: "My Film/My Film.orbital" });
+    expect(call.mock.calls[0]).toMatchObject(["open", { dir: join(dir, "My Film.orbital") }, expect.anything()]);
+    expect(opened).toMatchObject({ status: "ok", data: { id: "project-id", dir } });
+  });
+
   it("exposes program name orbital and all 6 core commands in --help", () => {
     const program = createCliProgram();
     expect(program.name()).toBe("orbital");

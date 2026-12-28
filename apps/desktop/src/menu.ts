@@ -16,7 +16,7 @@ export function changelogDialogOptions() {
   };
 }
 
-export function setupAppMenu(openSettings: () => void) {
+export function setupAppMenu(openSettings: () => void, openProject: () => void) {
   // The app submenu is a macOS convention. Elsewhere the same role menus sit
   // behind Alt (the window hides the bar) and exist for their accelerators:
   // reload, devtools, zoom, quit.
@@ -57,7 +57,14 @@ export function setupAppMenu(openSettings: () => void) {
   }
 
   template.push(
-    { role: "fileMenu" },
+    {
+      label: "File",
+      submenu: [
+        { label: "Open Project…", accelerator: "CommandOrControl+O", click: openProject },
+        { type: "separator" },
+        process.platform === "darwin" ? { role: "close" } : { role: "quit" },
+      ],
+    },
     { role: "editMenu" },
     { role: "viewMenu" },
     { role: "windowMenu" },

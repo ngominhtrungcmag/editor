@@ -220,7 +220,7 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
   program
     .command("open")
     .description(
-      `Launch ${APP_NAME} (or surface the running instance) and, given a path, open that folder as a project, creating the project files if the folder is not one yet. Prints the project's id, display name, and folder. Run this once before commands that need an open project.`,
+      `Launch ${APP_NAME} (or surface the running instance) and open a .orbital file or project folder. A new folder is initialized as a project. Prints the project's id, display name, and folder. Run this once before commands that need an open project.`,
     )
     .argument(
       "[path]",

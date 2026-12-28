@@ -1,5 +1,12 @@
 # Orbital Studio changelog
 
+## 0.216.8-beta.1
+
+- Open the `.orbital` document inside a project folder. Legacy folders and version 1 shortcuts migrate on first open.
+- Save As creates an independent project. Collect Project copies linked library files and image sequences. Relink reconnects missing local files.
+- Validate save destinations and draft documents before moving files. Preserve malformed legacy package metadata for recovery.
+- Preserve versioned macOS framework links during local packaging.
+
 ## 0.216.7
 
 - Promoted the latest tested Beta code to the Stable macOS application.

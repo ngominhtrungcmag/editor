@@ -31,6 +31,19 @@ function memoryFS(): ProjectFS & { files: Map<string, Blob> } {
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
+it('reports missing local media after loading, clearing it when the source returns', async () => {
+	const fs = memoryFS();
+	const clip = { id: 'clip', source: '/external/clip.mov', path: 'clip.mov', type: 'VIDEO', mimeType: 'video/quicktime' };
+	fs.readManifest = async () => ({ version: 1, assets: [clip, { ...clip, id: 'remote', source: 'https://example.com/film.mov', path: 'film.mov' }] });
+	const library = new AssetLibrary(fs);
+	await library.load();
+	expect(library.missingMedia().map(asset => asset.source)).toEqual([clip.source]);
+	fs.files.set(clip.source, new Blob());
+	await library.load();
+	expect(library.missingMedia()).toEqual([]);
+	await library.dispose();
+});
+
 function trackedFS() {
 	const fs = memoryFS();
 	let manifest: unknown = null;

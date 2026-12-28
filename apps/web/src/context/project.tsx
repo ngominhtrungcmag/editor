@@ -13,28 +13,26 @@
 import { createContext, createMemo, createSignal, onCleanup, onMount, useContext, type Accessor, type JSX } from 'solid-js';
 import { toast } from 'somoto';
 
-import { moveProject, pickSaveLocation, refreshProject, renameProject, saveProject } from '@/projects';
+import { flushProjectEdits, moveProject, pickSaveLocation, refreshProject, renameProject, saveProject } from '@/projects';
 
 import type { ProjectInfo } from '@/projects';
 
 export type ProjectContextValue = {
-	/** package.json `projectId`: what the project is, whatever it is called. */
+	/** Stable document identity, independent of its name. */
 	id: Accessor<string>;
 	/** Absolute project folder; empty while a draft's folder is being moved. */
 	dir: Accessor<string>;
 	/** Whether the project is a draft: in the app's drafts folder until it is saved. */
 	draft: Accessor<boolean>;
-	/** package.json `displayName`: what the user calls it. */
+	/** Display name in the project record. */
 	name: Accessor<string>;
 	/** Renames the project — the record; the folder keeps its name. */
 	rename: (displayName: string) => Promise<void>;
 	/** Re-reads the record, for when something else wrote it. */
 	refresh: () => Promise<void>;
-	/**
-	 * Saves a draft: asks where, and moves its folder there. False when there
-	 * was nothing to save (not a draft, a save already running) or the user
-	 * cancelled.
-	 */
+	/** Register the library and settings writes owned by the mounted editor. */
+	setFlush: (flush?: () => Promise<void>) => void;
+	/** Flushes edits, asking for a location on the first save. */
 	save: () => Promise<boolean>;
 	/**
 	 * Moves a saved project: asks where, and moves its folder there. False
@@ -58,6 +56,9 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	const [moving, setMoving] = createSignal(false);
 	// One save or move at a time: both move the folder.
 	let saving = false;
+	let flushFiles: (() => Promise<void>) | undefined;
+	const setFlush = (flush?: () => Promise<void>) => { flushFiles = flush; };
+	const flush = async () => { await Promise.all([flushProjectEdits(dir()), flushFiles?.()]); };
 
 	// Memos, not plain reads: a refresh that found nothing new must not look
 	// like a change.
@@ -76,13 +77,13 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	};
 
 	const save = async (): Promise<boolean> => {
-		if (!draft() || saving) return false;
+		if (saving) return false;
 		saving = true;
 		const saveDraft = async () => {
 			const from = info().dir;
 			const target = await pickSaveLocation(from, info().displayName);
 			if (!target) return false;
-
+			await flush();
 			setMoving(true);
 			try {
 				setInfo(await saveProject(from, target));
@@ -92,6 +93,11 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 			return true;
 		};
 		try {
+			if (!draft()) {
+				await flush();
+				toast.success('Project saved');
+				return true;
+			}
 			return await saveDraft();
 		} finally {
 			saving = false;
@@ -105,7 +111,7 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 			const from = info().dir;
 			const target = await pickSaveLocation(from, info().name, 'move');
 			if (!target) return false;
-
+			await flush();
 			setMoving(true);
 			try {
 				setInfo(await moveProject(from, target));
@@ -121,7 +127,7 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 		}
 	};
 
-	/** ⌘S saves a draft. A saved project is written as it is edited, so there it does nothing. */
+	/** Explicit Save also drains debounced edits on an autosaved document. */
 	const handleShortcut = async (event: KeyboardEvent) => {
 		if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
 		if (event.key.toLowerCase() !== 's') return;
@@ -139,7 +145,7 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	onCleanup(() => window.removeEventListener('keydown', handleShortcut));
 
 	return (
-		<ProjectContext.Provider value={{ id, dir, draft, name, rename, refresh, save, move }}>
+		<ProjectContext.Provider value={{ id, dir, draft, name, rename, refresh, save, move, setFlush }}>
 			{props.children}
 		</ProjectContext.Provider>
 	);

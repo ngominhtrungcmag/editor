@@ -182,32 +182,7 @@ export async function probeMedia(file: Blob, mimeType: string): Promise<ProbeRes
 	throw new Error(`Unsupported file type: ${mimeType}`);
 }
 
-const FRAME_NAME = /^(.*?)(\d+)\.(png|jpe?g|webp|gif|avif|bmp)$/i;
-
-/**
- * Whether a directory listing looks like an image sequence: two or more
- * numbered image files sharing one prefix and extension (`frame_0001.png`,
- * `frame_0002.png`, …) and nothing else. A folder of unrelated stills is a
- * folder, not a clip.
- */
-export function isSequenceListing(names: string[]): boolean {
-	const files = names.filter((name) => !name.startsWith('.'));
-	if (files.length < 2) return false;
-	let prefix: string | undefined;
-	let extension: string | undefined;
-	for (const name of files) {
-		const match = FRAME_NAME.exec(name);
-		if (!match) return false;
-		const [, stem, , ext] = match;
-		if (prefix === undefined) {
-			prefix = stem;
-			extension = ext!.toLowerCase();
-		} else if (stem !== prefix || ext!.toLowerCase() !== extension) {
-			return false;
-		}
-	}
-	return true;
-}
+export { isSequenceListing } from './sequence-listing';
 
 /** The frames of a sequence in play order: natural sort, so 2 comes before 10. */
 export function sortFrames<T extends { name: string }>(frames: T[]): T[] {

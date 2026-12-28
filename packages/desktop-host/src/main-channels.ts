@@ -91,6 +91,9 @@ export const MAIN_CHANNELS = {
   FILE_WRITE_ABORT: "file:write-abort",
   LOGS_GET: "logs:get",
   PROJECTS_PICK_FOLDER: "projects:pick-folder",
+  PROJECTS_PICK_FILE: "projects:pick-file",
+  PROJECTS_OPEN_FILE: "projects:open-file",
+  PROJECTS_TAKE_OPEN_FILE: "projects:take-open-file",
   PROJECTS_GET: "projects:get",
   PROJECTS_INIT: "projects:init",
   PROJECTS_RESOLVE: "projects:resolve",
@@ -167,27 +170,24 @@ export const MAIN_CHANNELS = {
   LOCAL_SPEECH_CHANGED: "local-speech:changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
+  PROJECTS_OPEN_REQUESTED: "projects:open-requested",
 } as const;
 
-/**
- * A project folder, wherever it lives: a real npm package with a JSX entry.
- * Its package.json is the project record: `projectId` is what the project
- * is, `displayName` the human name, `main` the entry file.
- */
+/** Resolved .orbital document, with legacy package metadata for drafts and unmigrated folders. */
 export type ProjectInfo = {
   /**
-   * package.json `projectId`: the project's identity, and the segment its URL
+   * Document `id`: the project's identity, and the segment its URL
    * carries. Empty for a folder that predates ids and has not been opened
    * since — `PROJECTS_RESOLVE` is what gives one out.
    */
   id: string;
   /** Folder name. The user can move or rename it, so it is not the identity. */
   name: string;
-  /** Human name from package.json `displayName` (falls back to the folder name). */
+  /** Document name (falls back to the legacy display name or folder name). */
   displayName: string;
   /** Absolute path of the project folder. */
   dir: string;
-  /** Entry file relative to `dir`: package.json `main`, else index.tsx/ts/jsx/js. */
+  /** Entry file relative to `dir`, from the document or legacy entry lookup. */
   entry: string;
   /** mtime of the entry file, ISO string. */
   modifiedAt: string;
@@ -306,8 +306,8 @@ export type EditorId = "vscode" | "cursor" | "zed";
 
 export type EditorInfo = { id: EditorId; label: string };
 
-/** What the save picker is asked for: saving a draft, or moving a saved project. */
-export type SaveAction = "save" | "move";
+/** The operation that will use the folder chosen in the save picker. */
+export type SaveAction = "save" | "move" | "copy" | "collect";
 
 /** What the user wants done about a project whose folder can't be found. */
 export type MissingProjectChoice = "locate" | "remove" | "cancel";
@@ -556,8 +556,20 @@ export type MainRequestMap = {
     request: void;
     response: string | null;
   };
+  [MAIN_CHANNELS.PROJECTS_PICK_FILE]: {
+    request: void;
+    response: string | null;
+  };
+  [MAIN_CHANNELS.PROJECTS_OPEN_FILE]: {
+    request: { filePath: string };
+    response: ProjectInfo;
+  };
+  [MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE]: {
+    request: void;
+    response: string | null;
+  };
   [MAIN_CHANNELS.PROJECTS_GET]: {
-    request: { dir: string };
+    request: { dir: string; opening?: boolean };
     response: ProjectInfo | null;
   };
   [MAIN_CHANNELS.PROJECTS_INIT]: {
@@ -602,7 +614,7 @@ export type MainRequestMap = {
     response: ProjectInfo;
   };
   [MAIN_CHANNELS.PROJECTS_DUPLICATE]: {
-    request: { dir: string };
+    request: { dir: string; target?: string; collect?: boolean };
     response: ProjectInfo;
   };
   [MAIN_CHANNELS.PROJECTS_DELETE]: { request: { dir: string }; response: void };
@@ -628,7 +640,7 @@ export type MainRequestMap = {
     request: { dir: string; manifest: unknown };
     response: void;
   };
-  // The project's config: the `diffusion` field of its package.json, as
+  // The project's config: the `settings` field of its .orbital file, as
   // parsed (null when absent). The renderer owns its shape; see
   // `engine/project-config` in the web app.
   [MAIN_CHANNELS.PROJECTS_CONFIG_READ]: {
@@ -723,6 +735,7 @@ export type MainEventMap = {
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
   [MAIN_CHANNELS.LOCAL_SPEECH_CHANGED]: boolean;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
+  [MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED]: undefined;
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };
   [MAIN_CHANNELS.ACP_INSTALL_PROGRESS]: {

@@ -144,7 +144,21 @@ The desktop distribution uses Electron as its only native host.
 
 ## Compositions as code
 
-A project is a folder of that JSX: `open` a folder once (`diffusion open <dir>` from a shell), then edit the files. Saving recompiles the entry file and mounts it directly into the editor's ECS.
+Open `MyVideo/MyVideo.orbital` from **File → Open Project** (⌘O / Ctrl+O), double-click it in Finder or Explorer, or drop it onto Orbital Studio. From a shell, use `orbital open MyVideo/MyVideo.orbital`.
+
+**New** starts a draft. **Save** (⌘S / Ctrl+S) asks for its location once, then flushes pending edits. Orbital also saves as you edit. For an existing project, use **Open Folder** or `orbital open MyVideo`. Orbital creates a project document inside the folder, importing legacy identity, entry and export settings. Version 1 shortcuts still work and are left in place.
+
+```text
+MyVideo/
+  MyVideo.orbital   # identity, display name, entry, manifest path and settings
+  index.tsx         # editable composition
+  package.json      # npm scripts and dependencies, when needed
+  assets.yml        # library paths and media links
+  assets/           # local media, created as needed
+  exports/          # default render destination
+```
+
+Keep the folder together. **Save As** (⇧⌘S / Ctrl+Shift+S) opens an independent copy and keeps external links. **Collect Project** creates a copy with linked local files under `assets/` and leaves the original open. URLs still need a connection. Collect covers the media library; absolute paths written directly in JSX remain unchanged. Use **Relink** for missing files or **Replace source** in the library. Saving source changes recompiles the entry file and mounts it directly into the editor's ECS.
 
 Every element carries an `id`, which is how the write-back finds its target: a rect dragged on the canvas, a clip trimmed on the timeline, or a retyped line lands as a prop on the element that authored it.
 
@@ -205,7 +219,7 @@ Each command is the MCP tool of the same name: `diffusion grab` is `grab`, `--pe
 
 | Command | Purpose |
 | --- | --- |
-| `diffusion open` | Launch the app and open (or create) a project folder, anywhere on disk |
+| `orbital open` | Launch the app and open a `.orbital` file or open or create a project folder |
 | `diffusion context` | Summary of app state |
 | `diffusion capture` | Render frames of a scene, as an export would, to a labelled contact sheet or one PNG per position |
 | `diffusion check` | Check a node's subtree for structural mistakes (black-frame gaps, never-visible nodes, failed sources) and report subtree stats |

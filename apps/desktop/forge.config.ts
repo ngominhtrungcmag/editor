@@ -16,7 +16,9 @@ import type { MakerSquirrelConfig } from '@electron-forge/maker-squirrel';
 
 const { version: packageVersion } = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8'));
 const channel = process.env.ORBITAL_CHANNEL === 'stable' ? 'stable' : 'beta';
-const version = process.env.ORBITAL_VERSION ?? (channel === 'stable' ? packageVersion.replace(/-.+$/, '') : packageVersion);
+const requestedVersion = process.env.ORBITAL_VERSION ?? packageVersion;
+const version = channel === 'stable' ? requestedVersion.replace(/-.+$/, '')
+  : requestedVersion.includes('-') ? requestedVersion : `${requestedVersion}-beta.0`;
 const productName = channel === 'stable' ? 'Orbital Studio' : 'Orbital Studio Beta';
 const bundleId = channel === 'stable' ? 'studio.diffusion.editor' : 'studio.diffusion.editor.beta';
 const iconBase = channel === 'stable' ? './assets/icon' : './assets/icon-beta';
@@ -38,6 +40,7 @@ const config: ForgeConfig = {
       'application-manifest': join(__dirname, 'assets', 'app.manifest'),
     },
     protocols: [{ name: productName, schemes: [channel === 'stable' ? 'diffusion' : 'diffusion-beta'] }],
+    extendInfo: JSON.parse(readFileSync(join(__dirname, 'assets', 'project-types.json'), 'utf8')),
     prune: false,
     ignore: (path) =>
       path !== '' &&
@@ -99,6 +102,8 @@ const config: ForgeConfig = {
     }),
   ],
   hooks: {
+    // Electron derives the runtime channel from the manifest copied by Forge.
+    readPackageJson: async (_config, manifest) => ({ ...manifest, version }),
     prePackage: async () => {
       if (process.platform === 'win32' && !process.env.SKIP_SIGN && !sign) {
         throw new Error(

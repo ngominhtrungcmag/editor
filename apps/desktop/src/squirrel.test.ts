@@ -10,11 +10,33 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { quit: () => {} } }));
 
-const { squirrelEvent } = await import("./squirrel");
+const { squirrelEvent, registerProjectType } = await import("./squirrel");
 
 const exe = "C:\\Users\\me\\AppData\\Local\\DiffusionStudio\\app-1.0.0\\Diffusion Studio.exe";
 
 describe("squirrelEvent", () => {
+  it("registers the first installed handler for .orbital and removes only its own keys", () => {
+    const reg = vi.fn((..._args: string[]) => "");
+    const ext = "HKCU\\Software\\Classes\\.orbital";
+    registerProjectType("stable", exe, false, reg);
+    expect(reg).toHaveBeenCalledWith("add", ext, "/ve", "/d", "OrbitalStudio.Project", "/f");
+    reg.mockReturnValue("    (Default)    REG_SZ    OrbitalStudio.Project\r\n");
+    registerProjectType("stable", exe, true, reg);
+    expect(reg).toHaveBeenCalledWith("delete", ext, "/ve", "/f");
+    expect(reg).not.toHaveBeenCalledWith("delete", ext, "/f");
+  });
+
+  it("quotes file arguments and leaves the other channel's default alone", () => {
+    const reg = vi.fn((..._args: string[]) => "    (Default)    REG_SZ    OrbitalStudio.Project\r\n");
+    registerProjectType("beta", exe, false, reg);
+    const calls = reg.mock.calls.map((call) => call.join(" "));
+    expect(calls.some((c) => c.includes(`OrbitalStudioBeta.Project\\shell\\open\\command`) && c.includes(`"${exe}" "%1"`))).toBe(true);
+    expect(calls.some((c) => c.includes(".orbital\\OpenWithProgids /v OrbitalStudioBeta.Project"))).toBe(true);
+    expect(calls.some((c) => c.includes(".orbital /ve") && c.startsWith("add"))).toBe(false);
+    reg.mockClear();
+    registerProjectType("beta", exe, true, reg);
+    expect(reg.mock.calls.some((c) => c.join(" ").includes(".orbital /ve") && c[0] === "delete")).toBe(false);
+  });
   it("recognises each event flag on Windows", () => {
     for (const flag of ["--squirrel-install", "--squirrel-updated", "--squirrel-uninstall", "--squirrel-obsolete"]) {
       expect(squirrelEvent([exe, flag, "1.0.0"], "win32")).toBe(flag);

@@ -99,7 +99,7 @@ export const exportScene: ToolHandler<"export"> = async ({ id, path, inputProps,
   const { world, project, engine } = ctx.requireSession();
   const scene = requireScene(world, id, "export");
 
-  // The scene's entry in the project's package.json (`diffusion.export.<id>`)
+  // The scene's entry in the .orbital document (`settings.export.<id>`)
   // — the same one the app's export panel writes — so a tool export
   // reproduces the in-app one; a scene without an entry uses the default
   // template, the way ⌘E does. `template` is only the preset's label.
