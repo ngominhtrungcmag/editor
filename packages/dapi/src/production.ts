@@ -90,7 +90,7 @@ export const ShotContract = z.object({
     const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["checks", index], message: `${check.id}: ${message}` });
     const frames = "at" in check ? inside(check.at, check.at + 1) : inside(check.from, check.to);
     if (!frames) issue(`frames must lie in the shot, ${shot.start} to ${shot.end} (end exclusive)`);
-    for (const id of [check.subject, "behind" in check ? check.behind : check.subject, "other" in check ? check.other : check.subject]) {
+    for (const id of new Set([check.subject, "behind" in check ? check.behind : check.subject, "other" in check ? check.other : check.subject])) {
       if (!subjects.has(id)) issue(`"${id}" is not one of the shot's subjects`);
     }
   }
