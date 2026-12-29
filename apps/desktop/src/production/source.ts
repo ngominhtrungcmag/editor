@@ -44,11 +44,11 @@ async function fileStamp(path: string) {
   return { regular: info.isFile(), key: [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":") };
 }
 
-export async function fileHash(path: string): Promise<string> {
+export async function fileHash(path: string, force = false): Promise<string> {
   const { key, regular } = await fileStamp(path);
   if (!regular) throw new Error("Expected a regular project file");
   const cached = cache.get(path);
-  if (cached?.key === key) return cached.hash;
+  if (!force && cached?.key === key) return cached.hash;
   const digest = createHash("sha256");
   for await (const chunk of createReadStream(path)) digest.update(chunk as Buffer);
   if ((await fileStamp(path)).key !== key) throw new Error("A file changed while hashing the project");
