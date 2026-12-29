@@ -40,6 +40,9 @@ import type { Entity, World } from 'koota';
 const WARMUP_FRAMES = 15;
 const AUDIO_LOOKAHEAD_SECONDS = 0.5;
 
+/** The last error each ticker threw, so one that fails every frame is logged once. */
+const tickErrors = new WeakMap<() => void, string>();
+
 function framePromises(world: World) {
 	return world.get(FramePromises)?.list ?? null;
 }
@@ -573,5 +576,15 @@ export function playbackSystem(world: World, { reuse = false } = {}): void {
 		}
 	}
 
-	for (const tick of world.get(Tickers) ?? []) tick();
+	for (const tick of world.get(Tickers) ?? []) {
+		try {
+			tick();
+		} catch (error) {
+			// A project's own drawing code may throw. The editor has to stay usable
+			// on that frame, but an export must fail instead of encoding it.
+			if (world.get(Mode)?.value !== 'realtime') throw error;
+			if (tickErrors.get(tick) !== String(error)) console.error('[project]', error);
+			tickErrors.set(tick, String(error));
+		}
+	}
 }

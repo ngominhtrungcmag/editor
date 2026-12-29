@@ -275,6 +275,13 @@ it('reports buffering diagnostics and holds the last frame instead of rendering 
 		rafCallback?.(32);
 		expect(clearRect).toHaveBeenCalledOnce();
 		expect(fillRect).toHaveBeenCalledOnce();
+
+		// A tick that throws still leaves the next one scheduled.
+		const tick = rafCallback!;
+		rafCallback = undefined;
+		clearRect.mockImplementationOnce(() => { throw new Error('draw failed'); });
+		expect(() => tick(48)).toThrow('draw failed');
+		expect(rafCallback).toBe(tick);
 	} finally {
 		engine.dispose();
 	}

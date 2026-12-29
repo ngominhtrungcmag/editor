@@ -2,8 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, MotionBlur, Position, Trim, VideoDecoderHandle, batchMountChildren, createRuntimeWorld, getEntityChildren, getParentEntity, removeChild, store } from '@orbital/runtime';
+import { Cache, ChildOf, Computed, Delay, FrameRate, Host, ItemIndex, Mode, MotionBlur, Position, Tickers, Trim, VideoDecoderHandle, batchMountChildren, createRuntimeWorld, getEntityChildren, getParentEntity, playbackSystem, removeChild, store } from '@orbital/runtime';
 import { IsExcluded } from 'koota';
+import { createEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createRuntimeDocument, getRuntimeDocument } from './document';
@@ -14,6 +15,8 @@ import type { Entity } from 'koota';
 
 // The runtime's render module constructs an identity matrix at import time.
 vi.hoisted(() => vi.stubGlobal('DOMMatrix', class {}));
+// Node resolves Solid's server build, whose effects never run.
+vi.mock('solid-js', () => vi.importActual<typeof import('solid-js')>('solid-js/dist/solid.js'));
 
 let world: ReturnType<typeof createRuntimeWorld>;
 let doc: ReturnType<typeof createRuntimeDocument>;
@@ -295,6 +298,40 @@ it('keeps cuts and ticker frames on the output\'s frames with motion blur', () =
 	scene.entity.set(Computed, { localTime: 12 * 16 + 7 });
 	doc.advanceTicker();
 	expect(withDocument(doc, () => useTicker().frame())).toBe(12);
+});
+
+it('keeps the editor ticking past a frame whose project code throws, and fails an export there', () => {
+	const scene = doc.createElement('Scene');
+	doc.insertNode(doc.stage, scene);
+	world.get(Tickers)!.add(() => doc.advanceTicker());
+	const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const drawn: number[] = [];
+	const goTo = (localTime: number) => {
+		scene.entity.set(Computed, { localTime });
+		playbackSystem(world);
+	};
+	const dispose = createRoot((dispose) => {
+		withDocument(doc, () => {
+			const { frame } = useTicker();
+			createEffect(() => {
+				if (frame() === 2 || frame() === 3) throw new ReferenceError('hand is not defined');
+				drawn.push(frame());
+			});
+		});
+		return dispose;
+	});
+
+	try {
+		for (const frame of [1, 2, 3, 4]) goTo(frame);
+		expect(drawn).toEqual([0, 1, 4]);
+		expect(logged).toHaveBeenCalledOnce();
+
+		world.set(Mode, { value: 'offline-video' });
+		expect(() => goTo(2)).toThrow('hand is not defined');
+	} finally {
+		dispose();
+		logged.mockRestore();
+	}
 });
 
 it('appends a large sibling list without revisiting indexed children', () => {

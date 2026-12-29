@@ -356,6 +356,9 @@ class Engine {
 	}
 
 	private readonly loop = (timestamp: number): void => {
+		// Scheduled first: a tick that throws must not end the loop, and input with it.
+		this.rafId = requestAnimationFrame(this.loop);
+
 		// Measured on skipped frames as well, so playback never starts with a jump.
 		const delta = this.lastTimestamp === null ? 0 : timestamp - this.lastTimestamp;
 		this.lastTimestamp = timestamp;
@@ -368,8 +371,6 @@ class Engine {
 			this.lastTickAt = timestamp;
 			this.tick(timestamp, delta);
 		}
-
-		this.rafId = requestAnimationFrame(this.loop);
 	}
 
 	private tick(timestamp: number, delta: number): void {
