@@ -3,12 +3,14 @@
     "approved": true,
     "gate": null,
     "requirement": null,
-    "check": null
+    "check": null,
+    "needsReviewer": false
   },
   "wrong": {
     "approved": false,
     "gate": "G1",
-    "requirement": "visual-correct",
-    "check": "subject-inside"
+    "requirement": "title-size",
+    "check": "title-size",
+    "needsReviewer": false
   }
 }

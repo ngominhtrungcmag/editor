@@ -1,7 +1,7 @@
 {
   "name": "film-harness-multi-shot-continuity",
   "projectId": "film-harness-multi-shot-continuity",
-  "displayName": "multi-shot continuity",
+  "displayName": "same yellow-blue character keeps unit scale in shot two",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

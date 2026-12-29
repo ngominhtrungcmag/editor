@@ -1,7 +1,7 @@
 {
   "name": "film-harness-camera-framing",
   "projectId": "film-harness-camera-framing",
-  "displayName": "camera framing",
+  "displayName": "full portrait remains inside the safe frame",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

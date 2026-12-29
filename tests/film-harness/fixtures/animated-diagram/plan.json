@@ -1,33 +1,33 @@
 {
   "intent": {
-    "objective": "Verify animated diagram through a rendered benchmark fixture.",
+    "objective": "arrow head terminates inside the output node",
     "audience": "film harness maintainers",
-    "narrative": "A deterministic scene demonstrates animated diagram.",
+    "narrative": "arrow head terminates inside the output node",
     "direction": {
-      "composition": "clear subject hierarchy",
-      "camera": "locked 16:9 framing",
-      "lighting": "high contrast studio light",
-      "animation": "deliberate ease"
+      "composition": "explicit subject hierarchy",
+      "camera": "fixed 16:9",
+      "lighting": "deliberate",
+      "animation": "frame-addressable"
     },
     "palette": [
-      "#10151f",
-      "#4cc9f0",
-      "#f72585",
-      "#fca311"
+      "#101820",
+      "#fca311",
+      "#2a9d8f",
+      "#f72585"
     ],
     "typography": [
       "Inter"
     ],
     "mandatory": [
       {
-        "id": "visual-correct",
+        "id": "arrow-inside-target",
         "gate": "G1",
-        "text": "The fixture visibly demonstrates animated diagram.",
+        "text": "arrow head terminates inside the output node",
         "severity": "critical"
       }
     ],
     "preferences": [
-      "deterministic offline rendering"
+      "offline deterministic rendering"
     ],
     "prohibitions": [],
     "references": [],
@@ -35,69 +35,51 @@
       "width": 1280,
       "height": 720,
       "fps": 30,
-      "durationSeconds": 4,
+      "durationSeconds": 8,
       "audio": false
     }
   },
   "shots": [
     {
-      "id": "shot-1",
-      "scene": "scene",
+      "id": "shot_1",
+      "scene": "scene-animated-diagram",
       "start": 0,
       "end": 120,
-      "purpose": "animated diagram",
+      "purpose": "arrow head terminates inside the output node",
       "subjects": [
         {
-          "id": "subject",
-          "description": "blue benchmark subject",
-          "node": "subject"
-        },
-        {
-          "id": "other",
-          "description": "pink comparison subject",
-          "node": "other"
+          "id": "diagram-arrow-head",
+          "description": "arrow head terminates inside the output node",
+          "node": "diagram-arrow-head"
         }
       ],
       "requirements": [
         {
-          "id": "shot-requirement",
+          "id": "arrow-inside-target",
           "gate": "G1",
-          "text": "The shot demonstrates animated diagram.",
+          "text": "arrow head terminates inside the output node",
           "severity": "critical"
         }
       ],
       "checks": [
         {
-          "id": "subject-visible",
-          "kind": "visible",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "severity": "critical"
-        },
-        {
-          "id": "subject-inside",
+          "id": "arrow-inside-target",
+          "subject": "diagram-arrow-head",
+          "severity": "critical",
           "kind": "inside-frame",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
           "margin": 0,
-          "severity": "major"
+          "to": 120,
+          "from": 0
         }
       ],
       "keyframes": [
         0,
-        30,
+        45,
         60,
         90,
         119
       ],
-      "continuity": [
-        {
-          "key": "palette",
-          "state": "blue and pink subjects on navy background"
-        }
-      ],
+      "continuity": [],
       "allowedDeviations": [],
       "forbidden": [],
       "references": []

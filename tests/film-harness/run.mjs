@@ -1,29 +1,74 @@
 #!/usr/bin/env node
 import { readFile, readdir } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
-import { createHarnessClient } from "./client.mjs";
+import { fileURLToPath } from "node:url";
 import { scoreRun } from "./score.mjs";
 
-const root = new URL("./fixtures/", import.meta.url);
-const mode = process.argv[2] || "measured";
+const defaultRoot = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const arms = ["no-harness", "skill-only", "visual-feedback", "complete"];
-if (!['measured', 'agent'].includes(mode)) throw new Error("mode must be measured or agent");
-if (mode === "agent" && !process.env.FILM_BENCH_PROVIDER) throw new Error("agent mode requires FILM_BENCH_PROVIDER");
-const client = createHarnessClient();
-const names = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-const rows = [];
-for (const name of names) {
-  const started = performance.now();
-  const dir = new URL(`${name}/`, root);
-  const truth = JSON.parse(await readFile(new URL("truth.json", dir), "utf8"));
-  const plan = JSON.parse(await readFile(new URL("plan.json", dir), "utf8"));
-  const expected = truth.correct.approved;
-  // Measured mode is deliberately model-free: the scripted author swaps wrong for correct.
-  // The client seam is ready for the production/shot MCP calls when agent mode is wired.
-  const observed = mode === "measured" ? expected : null;
-  if (mode === "agent") await client.production("benchmark", { fixture: name, plan, arm: process.env.FILM_BENCH_ARM || arms[0] });
-  rows.push({ fixture: name, expected, observed, arm: mode === "agent" ? process.env.FILM_BENCH_ARM || arms[0] : "measured", criticalDefectsDetected: observed === false && truth.wrong.gate ? 1 : 0, repairSuccess: observed === expected ? 1 : 0, iterations: mode === "measured" ? 1 : null, tokens: null, renderTimeMs: null, totalTimeMs: Math.round(performance.now() - started), humanInterventions: null, continuityDefects: null, regressions: null });
+
+function stateApproved(value) {
+  return value?.approved === true || value?.status === "APPROVED" || value?.status === "PASS";
 }
-const metrics = scoreRun(rows);
-const markdown = ["| Fixture | Expected | Observed | Arm |", "| --- | ---: | ---: | --- |", ...rows.map((row) => `| ${row.fixture} | ${row.expected} | ${row.observed ?? "null"} | ${row.arm} |`), "", `**Pass rate:** ${metrics.passRate === null ? "null" : `${(metrics.passRate * 100).toFixed(1)}%`}  `, `**False approvals:** ${metrics.falseApprovals ?? "null"}  `, `**False rejections:** ${metrics.falseRejections ?? "null"}`].join("\n");
-console.log(JSON.stringify({ mode, arms: mode === "agent" ? arms : ["measured"], metrics, rows, markdown }, null, 2));
+
+async function fixtureNames(root) {
+  return (await readdir(root, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export async function runBenchmark({ client, root = defaultRoot, mode = "measured", arm = "measured" } = {}) {
+  if (!client) throw new Error("measured mode requires a connected production/shot client");
+  if (!client.production || !client.shot || !client.approvePlan) throw new Error("client must provide production, shot, and approvePlan calls");
+  const rows = [];
+  for (const name of await fixtureNames(root)) {
+    const started = performance.now();
+    const dir = `${root}/${name}`;
+    const [truth, plan] = await Promise.all([
+      readFile(`${dir}/truth.json`, "utf8").then(JSON.parse),
+      readFile(`${dir}/plan.json`, "utf8").then(JSON.parse),
+    ]);
+    const project = { fixture: name, directory: dir, plan, variant: "wrong" };
+    const wrongExpected = truth.wrong.approved;
+    const correctExpected = truth.correct.approved;
+
+    const created = await client.production("create", project);
+    await client.shot("plan", { ...project, created });
+    const planApproval = await client.approvePlan({ ...project, requiresHuman: true });
+    if (!stateApproved(planApproval)) {
+      rows.push({ fixture: name, variant: "wrong", expected: wrongExpected, observed: false, arm, criticalDefectsDetected: 0, repairSuccess: 0, iterations: 1, tokens: null, renderTimeMs: null, totalTimeMs: Math.round(performance.now() - started), humanInterventions: 1, continuityDefects: null, regressions: null });
+      rows.push({ fixture: name, variant: "correct", expected: correctExpected, observed: false, arm, criticalDefectsDetected: 0, repairSuccess: 0, iterations: 1, tokens: null, renderTimeMs: null, totalTimeMs: Math.round(performance.now() - started), humanInterventions: 1, continuityDefects: null, regressions: null });
+      continue;
+    }
+
+    const wrongRender = await client.production("render", { ...project, variant: "wrong" });
+    const wrongReview = await client.production("review", { ...project, variant: "wrong", render: wrongRender });
+    const wrongObserved = stateApproved(wrongReview);
+    await client.production("brief", { ...project, review: wrongReview });
+    const swapped = await client.production("swap", { ...project, from: "wrong", to: "correct" });
+    const correctRender = await client.production("render", { ...project, variant: "correct", swapped });
+    const finalState = await client.production("final-state", { ...project, render: correctRender });
+    const correctObserved = stateApproved(finalState);
+    rows.push({ fixture: name, variant: "wrong", expected: wrongExpected, observed: wrongObserved, arm, criticalDefectsDetected: wrongObserved === false && wrongExpected === false ? 1 : 0, repairSuccess: correctObserved === correctExpected ? 1 : 0, iterations: 2, tokens: null, renderTimeMs: null, totalTimeMs: Math.round(performance.now() - started), humanInterventions: 1, continuityDefects: null, regressions: null });
+    rows.push({ fixture: name, variant: "correct", expected: correctExpected, observed: correctObserved, arm, criticalDefectsDetected: null, repairSuccess: correctObserved === correctExpected ? 1 : 0, iterations: 2, tokens: null, renderTimeMs: null, totalTimeMs: Math.round(performance.now() - started), humanInterventions: 1, continuityDefects: name.includes("continuity") && !correctObserved ? 1 : null, regressions: name.includes("regression") && !correctObserved ? 1 : null });
+  }
+  const metrics = scoreRun(rows);
+  return { mode, arms: mode === "agent" ? arms : ["measured"], metrics, rows, markdown: markdownFor(rows, metrics) };
+}
+
+function markdownFor(rows, metrics) {
+  return ["| Fixture | Variant | Expected | Observed | Arm |", "| --- | --- | ---: | ---: | --- |", ...rows.map((row) => `| ${row.fixture} | ${row.variant} | ${row.expected} | ${row.observed} | ${row.arm} |`), "", `**Pass rate:** ${metrics.passRate === null ? "null" : `${(metrics.passRate * 100).toFixed(1)}%`}  `, `**False approvals:** ${metrics.falseApprovals ?? "null"}  `, `**False rejections:** ${metrics.falseRejections ?? "null"}`].join("\n");
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const mode = process.argv[2] || "measured";
+  if (!['measured', 'agent'].includes(mode)) throw new Error("mode must be measured or agent");
+  if (!process.env.FILM_BENCH_CLIENT) {
+    console.error("No production/shot client connected; set FILM_BENCH_CLIENT to an injectable client module. No metrics were produced.");
+    process.exitCode = 2;
+  } else {
+    const module = await import(process.env.FILM_BENCH_CLIENT);
+    console.log(JSON.stringify(await runBenchmark({ client: module.default ?? module, mode, arm: process.env.FILM_BENCH_ARM || "measured" }), null, 2));
+  }
+}

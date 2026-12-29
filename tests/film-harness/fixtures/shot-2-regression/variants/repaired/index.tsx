@@ -1,0 +1,3 @@
+import { createMemo } from "solid-js";
+import { useTicker } from "@orbital/jsx";
+export default function shot_2_regression_repaired() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-shot-2-regression"><scene name="shot-2-regression" width={1280} height={720} fill="#101820" active id="scene-shot-2-regression"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-shot-2-regression"/><group x={900} y={300} scale={1} id="regression-shot-two"><ellipse x={0} y={0} width={120} height={120} fill="#06d6a0"/></group><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-shot-2-regression">shot-2-regression</text></scene></stage>; }

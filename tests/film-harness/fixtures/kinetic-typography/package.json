@@ -1,7 +1,7 @@
 {
   "name": "film-harness-kinetic-typography",
   "projectId": "film-harness-kinetic-typography",
-  "displayName": "kinetic typography",
+  "displayName": "ordered kinetic words remain inside their title boxes",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

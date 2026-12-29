@@ -1,7 +1,7 @@
 {
   "name": "film-harness-hybrid-2d-3d",
   "projectId": "film-harness-hybrid-2d-3d",
-  "displayName": "hybrid 2D/3D",
+  "displayName": "2D DATA CUBE label sits below its 3D surface",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

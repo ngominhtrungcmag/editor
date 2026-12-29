@@ -1,15 +1,6 @@
 import { createMemo } from "solid-js";
 import { useTicker } from "@orbital/jsx";
-const D=120;
-export default function Fixture() {
-  const { frame } = useTicker();
-  const p=createMemo(()=>Math.min(1,Math.max(0,frame()/119)));
-  return <stage camera={[0.5,0,0,0.5,0,0]} id="stage">
-    <scene name="Benchmark" width={1280} height={720} fill="#10151f" active id="scene">
-      <text x={64} y={52} width={900} height={70} fontFamily="Inter" fontSize={46} color="#f5f7fb" id="title">BENCHMARK</text>
-      <rect x={120} y={260} width={180} height={120} fill="#10151f" id="subject"/>
-      <rect x={360} y={260} width={180} height={120} fill="#f72585" id="other"/>
-      <rect x={80} y={610} width={1120} height={8} fill="#fca311" id="track"/>
-    </scene>
-  </stage>;
-}
+import { onMount } from "solid-js";
+import * as THREE from "three";
+function ThreePart({wrong=false, surface}) { onMount(()=>{const r=new THREE.WebGLRenderer({canvas:surface.element,alpha:true,preserveDrawingBuffer:true}); r.setSize(surface.element.width,surface.element.height,false); const s=new THREE.Scene(); const c=new THREE.PerspectiveCamera(40,surface.element.width/surface.element.height,.1,100); c.position.z=5; const m=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.MeshStandardMaterial({color:0x8338ec,roughness:wrong?1:.2,metalness:wrong?0:.6})); m.rotation.y=wrong?Math.PI:0; s.add(m); const light=new THREE.DirectionalLight(0xffffff,3); light.position.set(wrong?4:-4,3,4); s.add(light); r.render(s,c);}); return null; }
+export default function hybrid_2d_3d_Wrong() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-hybrid-2d-3d"><scene name="hybrid-2d-3d" width={1280} height={720} fill="#101820" active id="scene-hybrid-2d-3d"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-hybrid-2d-3d"/><text x={760} y={40} width={180} height={44} fontSize={30} color="#fff" id="hybrid-label">DATA CUBE</text><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-hybrid-2d-3d">hybrid-2d-3d</text></scene></stage>; }

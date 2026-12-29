@@ -1,33 +1,33 @@
 {
   "intent": {
-    "objective": "Verify one-frame jump between sampled frames through a rendered benchmark fixture.",
+    "objective": "motion has no one-frame position jump",
     "audience": "film harness maintainers",
-    "narrative": "A deterministic scene demonstrates one-frame jump between sampled frames.",
+    "narrative": "motion has no one-frame position jump",
     "direction": {
-      "composition": "clear subject hierarchy",
-      "camera": "locked 16:9 framing",
-      "lighting": "high contrast studio light",
-      "animation": "deliberate ease"
+      "composition": "explicit subject hierarchy",
+      "camera": "fixed 16:9",
+      "lighting": "deliberate",
+      "animation": "frame-addressable"
     },
     "palette": [
-      "#10151f",
-      "#4cc9f0",
-      "#f72585",
-      "#fca311"
+      "#101820",
+      "#fca311",
+      "#2a9d8f",
+      "#f72585"
     ],
     "typography": [
       "Inter"
     ],
     "mandatory": [
       {
-        "id": "visual-correct",
-        "gate": "G1",
-        "text": "The fixture visibly demonstrates one-frame jump between sampled frames.",
+        "id": "max-step-motion",
+        "gate": "G2",
+        "text": "motion has no one-frame position jump",
         "severity": "critical"
       }
     ],
     "preferences": [
-      "deterministic offline rendering"
+      "offline deterministic rendering"
     ],
     "prohibitions": [],
     "references": [],
@@ -35,78 +35,51 @@
       "width": 1280,
       "height": 720,
       "fps": 30,
-      "durationSeconds": 4,
+      "durationSeconds": 8,
       "audio": false
     }
   },
   "shots": [
     {
-      "id": "shot-1",
-      "scene": "scene",
+      "id": "shot_1",
+      "scene": "scene-one-frame-jump",
       "start": 0,
       "end": 120,
-      "purpose": "one-frame jump between sampled frames",
+      "purpose": "motion has no one-frame position jump",
       "subjects": [
         {
-          "id": "subject",
-          "description": "blue benchmark subject",
-          "node": "subject"
-        },
-        {
-          "id": "other",
-          "description": "pink comparison subject",
-          "node": "other"
+          "id": "jump-subject",
+          "description": "motion has no one-frame position jump",
+          "node": "jump-subject"
         }
       ],
       "requirements": [
         {
-          "id": "shot-requirement",
-          "gate": "G1",
-          "text": "The shot demonstrates one-frame jump between sampled frames.",
+          "id": "max-step-motion",
+          "gate": "G2",
+          "text": "motion has no one-frame position jump",
           "severity": "critical"
         }
       ],
       "checks": [
         {
-          "id": "subject-visible",
-          "kind": "visible",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "severity": "critical"
-        },
-        {
-          "id": "subject-inside",
-          "kind": "inside-frame",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "margin": 0,
-          "severity": "major"
-        },
-        {
-          "id": "smooth",
+          "id": "max-step-motion",
+          "subject": "jump-subject",
+          "severity": "critical",
           "kind": "max-step",
-          "subject": "subject",
-          "from": 0,
+          "limit": 0.08,
           "to": 120,
-          "limit": 0.2,
-          "severity": "critical"
+          "from": 0
         }
       ],
       "keyframes": [
         0,
-        30,
+        45,
         60,
         90,
         119
       ],
-      "continuity": [
-        {
-          "key": "palette",
-          "state": "blue and pink subjects on navy background"
-        }
-      ],
+      "continuity": [],
       "allowedDeviations": [],
       "forbidden": [],
       "references": []

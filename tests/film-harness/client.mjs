@@ -9,5 +9,9 @@ export function createHarnessClient({ production, shot } = {}) {
       if (typeof shot !== "function") throw new Error(`shot client is not configured for ${method}`);
       return shot(method, params);
     },
+    async approvePlan(params) {
+      if (typeof production !== "function") throw new Error("production client is not configured for approve-plan");
+      return production("approve-plan", params);
+    },
   };
 }

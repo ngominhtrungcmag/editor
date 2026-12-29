@@ -1,33 +1,33 @@
 {
   "intent": {
-    "objective": "Verify camera movement through a rendered benchmark fixture.",
+    "objective": "push-in makes subject larger over time",
     "audience": "film harness maintainers",
-    "narrative": "A deterministic scene demonstrates camera movement.",
+    "narrative": "push-in makes subject larger over time",
     "direction": {
-      "composition": "clear subject hierarchy",
-      "camera": "locked 16:9 framing",
-      "lighting": "high contrast studio light",
-      "animation": "deliberate ease"
+      "composition": "explicit subject hierarchy",
+      "camera": "fixed 16:9",
+      "lighting": "deliberate",
+      "animation": "frame-addressable"
     },
     "palette": [
-      "#10151f",
-      "#4cc9f0",
-      "#f72585",
-      "#fca311"
+      "#101820",
+      "#fca311",
+      "#2a9d8f",
+      "#f72585"
     ],
     "typography": [
       "Inter"
     ],
     "mandatory": [
       {
-        "id": "visual-correct",
-        "gate": "G1",
-        "text": "The fixture visibly demonstrates camera movement.",
+        "id": "camera-moves-in",
+        "gate": "G2",
+        "text": "push-in makes subject larger over time",
         "severity": "critical"
       }
     ],
     "preferences": [
-      "deterministic offline rendering"
+      "offline deterministic rendering"
     ],
     "prohibitions": [],
     "references": [],
@@ -35,80 +35,53 @@
       "width": 1280,
       "height": 720,
       "fps": 30,
-      "durationSeconds": 4,
+      "durationSeconds": 8,
       "audio": false
     }
   },
   "shots": [
     {
-      "id": "shot-1",
-      "scene": "scene",
+      "id": "shot_1",
+      "scene": "scene-camera-movement",
       "start": 0,
       "end": 120,
-      "purpose": "camera movement",
+      "purpose": "push-in makes subject larger over time",
       "subjects": [
         {
-          "id": "subject",
-          "description": "blue benchmark subject",
-          "node": "subject"
-        },
-        {
-          "id": "other",
-          "description": "pink comparison subject",
-          "node": "other"
+          "id": "push-subject",
+          "description": "push-in makes subject larger over time",
+          "node": "push-subject"
         }
       ],
       "requirements": [
         {
-          "id": "shot-requirement",
-          "gate": "G1",
-          "text": "The shot demonstrates camera movement.",
+          "id": "camera-moves-in",
+          "gate": "G2",
+          "text": "push-in makes subject larger over time",
           "severity": "critical"
         }
       ],
       "checks": [
         {
-          "id": "subject-visible",
-          "kind": "visible",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "severity": "critical"
-        },
-        {
-          "id": "subject-inside",
-          "kind": "inside-frame",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "margin": 0,
-          "severity": "major"
-        },
-        {
-          "id": "motion",
+          "id": "camera-moves-in",
+          "subject": "push-subject",
+          "severity": "critical",
           "kind": "moves",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "dx": 0.2,
+          "dx": 0,
           "dy": 0,
-          "tolerance": 0.05,
-          "severity": "major"
+          "tolerance": 0.2,
+          "to": 120,
+          "from": 0
         }
       ],
       "keyframes": [
         0,
-        30,
+        45,
         60,
         90,
         119
       ],
-      "continuity": [
-        {
-          "key": "palette",
-          "state": "blue and pink subjects on navy background"
-        }
-      ],
+      "continuity": [],
       "allowedDeviations": [],
       "forbidden": [],
       "references": []

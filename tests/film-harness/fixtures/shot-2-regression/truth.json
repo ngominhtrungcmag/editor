@@ -3,12 +3,21 @@
     "approved": true,
     "gate": null,
     "requirement": null,
-    "check": null
+    "check": null,
+    "needsReviewer": false
   },
   "wrong": {
     "approved": false,
-    "gate": "G1",
-    "requirement": "visual-correct",
-    "check": "subject-inside"
+    "gate": "G3",
+    "requirement": "shot-two-size",
+    "check": "shot-two-size",
+    "needsReviewer": false
+  },
+  "repair": {
+    "approved": false,
+    "gate": "G3",
+    "requirement": "shot-two-stable",
+    "check": "shot-two-size",
+    "needsReviewer": false
   }
 }

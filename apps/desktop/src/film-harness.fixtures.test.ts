@@ -25,7 +25,8 @@ it("compiles every film harness fixture", async () => {
     const dir = await mkdtemp(join(tmpdir(), "film-harness-"));
     temporary.push(dir);
     await cp(source, dir, { recursive: true });
+    await cp(resolve(process.cwd(), "../../node_modules/three"), join(dir, "node_modules/three"), { recursive: true });
     const result = await compileProject(dir);
-    expect(result, entry.name).toMatchObject({ ok: true });
+    expect(result, `${entry.name}: ${JSON.stringify(result)}`).toMatchObject({ ok: true });
   }
 });

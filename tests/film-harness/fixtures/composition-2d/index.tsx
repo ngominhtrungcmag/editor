@@ -1,15 +1,3 @@
 import { createMemo } from "solid-js";
 import { useTicker } from "@orbital/jsx";
-const D=120;
-export default function Fixture() {
-  const { frame } = useTicker();
-  const p=createMemo(()=>Math.min(1,Math.max(0,frame()/119)));
-  return <stage camera={[0.5,0,0,0.5,0,0]} id="stage">
-    <scene name="Benchmark" width={1280} height={720} fill="#10151f" active id="scene">
-      <text x={64} y={52} width={900} height={70} fontFamily="Inter" fontSize={46} color="#f5f7fb" id="title">BENCHMARK</text>
-      <rect x={120} y={260} width={180} height={120} fill="#4cc9f0" id="subject"/>
-      <rect x={360} y={260} width={180} height={120} fill="#f72585" id="other"/>
-      <rect x={80} y={610} width={1120} height={8} fill="#fca311" id="track"/>
-    </scene>
-  </stage>;
-}
+export default function composition_2d() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-composition-2d"><scene name="composition-2d" width={1280} height={720} fill="#101820" active id="scene-composition-2d"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-composition-2d"/><group x={180} y={100} id="composition-subject"><ellipse x={100} y={90} width={130} height={140} fill="#f6bd60" id="composition-head"/><rect x={45} y={220} width={220} height={260} fill="#2a9d8f" id="composition-body"/></group><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-composition-2d">composition-2d</text></scene></stage>; }

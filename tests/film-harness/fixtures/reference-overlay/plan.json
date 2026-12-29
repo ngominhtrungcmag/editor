@@ -1,106 +1,101 @@
 {
   "intent": {
-    "objective": "Verify reference picture pasted as overlay through a rendered benchmark fixture.",
+    "objective": "reference PNG is a small comparison card",
     "audience": "film harness maintainers",
-    "narrative": "A deterministic scene demonstrates reference picture pasted as overlay.",
+    "narrative": "reference PNG is a small comparison card",
     "direction": {
-      "composition": "clear subject hierarchy",
-      "camera": "locked 16:9 framing",
-      "lighting": "high contrast studio light",
-      "animation": "deliberate ease"
+      "composition": "explicit subject hierarchy",
+      "camera": "fixed 16:9",
+      "lighting": "deliberate",
+      "animation": "frame-addressable"
     },
     "palette": [
-      "#10151f",
-      "#4cc9f0",
-      "#f72585",
-      "#fca311"
+      "#101820",
+      "#fca311",
+      "#2a9d8f",
+      "#f72585"
     ],
     "typography": [
       "Inter"
     ],
     "mandatory": [
       {
-        "id": "visual-correct",
+        "id": "reference-not-full-frame",
         "gate": "G1",
-        "text": "The fixture visibly demonstrates reference picture pasted as overlay.",
+        "text": "reference PNG is a small comparison card",
         "severity": "critical"
       }
     ],
     "preferences": [
-      "deterministic offline rendering"
+      "offline deterministic rendering"
     ],
     "prohibitions": [],
-    "references": [],
+    "references": [
+      {
+        "path": "references/reference.png",
+        "kind": "reference",
+        "note": "comparison image"
+      }
+    ],
     "delivery": {
       "width": 1280,
       "height": 720,
       "fps": 30,
-      "durationSeconds": 4,
+      "durationSeconds": 8,
       "audio": false
     }
   },
   "shots": [
     {
-      "id": "shot-1",
-      "scene": "scene",
+      "id": "shot_1",
+      "scene": "scene-reference-overlay",
       "start": 0,
       "end": 120,
-      "purpose": "reference picture pasted as overlay",
+      "purpose": "reference PNG is a small comparison card",
       "subjects": [
         {
-          "id": "subject",
-          "description": "blue benchmark subject",
-          "node": "subject"
-        },
-        {
-          "id": "other",
-          "description": "pink comparison subject",
-          "node": "other"
+          "id": "reference-card",
+          "description": "reference PNG is a small comparison card",
+          "node": "reference-card"
         }
       ],
       "requirements": [
         {
-          "id": "shot-requirement",
+          "id": "reference-not-full-frame",
           "gate": "G1",
-          "text": "The shot demonstrates reference picture pasted as overlay.",
+          "text": "reference PNG is a small comparison card",
           "severity": "critical"
         }
       ],
       "checks": [
         {
-          "id": "subject-visible",
-          "kind": "visible",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "severity": "critical"
-        },
-        {
-          "id": "subject-inside",
-          "kind": "inside-frame",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "margin": 0,
-          "severity": "major"
+          "id": "reference-not-full-frame",
+          "subject": "reference-card",
+          "severity": "critical",
+          "kind": "size",
+          "width": 0.14,
+          "height": 0.25,
+          "tolerance": 0.1,
+          "at": 60
         }
       ],
       "keyframes": [
         0,
-        30,
+        45,
         60,
         90,
         119
       ],
-      "continuity": [
-        {
-          "key": "palette",
-          "state": "blue and pink subjects on navy background"
-        }
-      ],
+      "continuity": [],
       "allowedDeviations": [],
       "forbidden": [],
-      "references": []
+      "references": [
+        {
+          "path": "references/reference.png",
+          "kind": "reference",
+          "note": "comparison image"
+        }
+      ]
     }
   ]
 }

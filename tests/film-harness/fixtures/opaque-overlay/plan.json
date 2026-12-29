@@ -1,33 +1,33 @@
 {
   "intent": {
-    "objective": "Verify opaque layer over scene through a rendered benchmark fixture.",
+    "objective": "foreground overlay is translucent so subject remains visible",
     "audience": "film harness maintainers",
-    "narrative": "A deterministic scene demonstrates opaque layer over scene.",
+    "narrative": "foreground overlay is translucent so subject remains visible",
     "direction": {
-      "composition": "clear subject hierarchy",
-      "camera": "locked 16:9 framing",
-      "lighting": "high contrast studio light",
-      "animation": "deliberate ease"
+      "composition": "explicit subject hierarchy",
+      "camera": "fixed 16:9",
+      "lighting": "deliberate",
+      "animation": "frame-addressable"
     },
     "palette": [
-      "#10151f",
-      "#4cc9f0",
-      "#f72585",
-      "#fca311"
+      "#101820",
+      "#fca311",
+      "#2a9d8f",
+      "#f72585"
     ],
     "typography": [
       "Inter"
     ],
     "mandatory": [
       {
-        "id": "visual-correct",
+        "id": "overlay-opacity",
         "gate": "G1",
-        "text": "The fixture visibly demonstrates opaque layer over scene.",
+        "text": "foreground overlay is translucent so subject remains visible",
         "severity": "critical"
       }
     ],
     "preferences": [
-      "deterministic offline rendering"
+      "offline deterministic rendering"
     ],
     "prohibitions": [],
     "references": [],
@@ -35,69 +35,50 @@
       "width": 1280,
       "height": 720,
       "fps": 30,
-      "durationSeconds": 4,
+      "durationSeconds": 8,
       "audio": false
     }
   },
   "shots": [
     {
-      "id": "shot-1",
-      "scene": "scene",
+      "id": "shot_1",
+      "scene": "scene-opaque-overlay",
       "start": 0,
       "end": 120,
-      "purpose": "opaque layer over scene",
+      "purpose": "foreground overlay is translucent so subject remains visible",
       "subjects": [
         {
-          "id": "subject",
-          "description": "blue benchmark subject",
-          "node": "subject"
-        },
-        {
-          "id": "other",
-          "description": "pink comparison subject",
-          "node": "other"
+          "id": "opaque-subject",
+          "description": "foreground overlay is translucent so subject remains visible",
+          "node": "opaque-subject"
         }
       ],
       "requirements": [
         {
-          "id": "shot-requirement",
+          "id": "overlay-opacity",
           "gate": "G1",
-          "text": "The shot demonstrates opaque layer over scene.",
+          "text": "foreground overlay is translucent so subject remains visible",
           "severity": "critical"
         }
       ],
       "checks": [
         {
-          "id": "subject-visible",
+          "id": "overlay-opacity",
+          "subject": "opaque-subject",
+          "severity": "critical",
           "kind": "visible",
-          "subject": "subject",
-          "from": 0,
           "to": 120,
-          "severity": "critical"
-        },
-        {
-          "id": "subject-inside",
-          "kind": "inside-frame",
-          "subject": "subject",
-          "from": 0,
-          "to": 120,
-          "margin": 0,
-          "severity": "major"
+          "from": 0
         }
       ],
       "keyframes": [
         0,
-        30,
+        45,
         60,
         90,
         119
       ],
-      "continuity": [
-        {
-          "key": "palette",
-          "state": "blue and pink subjects on navy background"
-        }
-      ],
+      "continuity": [],
       "allowedDeviations": [],
       "forbidden": [],
       "references": []
