@@ -1138,6 +1138,39 @@ function stampText(ts: TsMorphModule["ts"], path: string, text: string): string 
   return parses(parse(next)) ? next : undefined;
 }
 
+// What the editor keeps in the source about looking at it rather than about the picture (see SceneProps and
+// IdentityProps in @orbital/jsx). `active` is not here: capture reads it.
+const VIEW_PROPS = new Set(["selected", "clipHeight", "expanded"]);
+const VIEW_PROPS_OF: Record<string, Set<string>> = { stage: new Set(["camera"]), scene: new Set(["timeline", "playhead"]) };
+
+/**
+ * The source without the view state a click or a scroll in the editor writes there. Only on the built-in tags, which
+ * draw nothing from it, and only for plain values: a component of the project may do anything with a prop of that name.
+ */
+export async function withoutViewState(path: string, text: string): Promise<string> {
+  const { ts } = await loadTsMorph();
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
+  if ((file as unknown as { parseDiagnostics: unknown[] }).parseDiagnostics.length) return text;
+  const plain = (node: ts.Node): boolean => ts.isLiteralExpression(node) || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
+    || (ts.isPrefixUnaryExpression(node) && ts.isNumericLiteral(node.operand)) || (ts.isArrayLiteralExpression(node) && node.elements.every(plain));
+  const cuts: [number, number][] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+      const tag = node.tagName.getText(file);
+      if (/^[a-z]\w*$/.test(tag)) for (const attribute of node.attributes.properties) {
+        if (!ts.isJsxAttribute(attribute)) continue;
+        const name = attribute.name.getText(file);
+        const value = attribute.initializer;
+        if ((VIEW_PROPS.has(name) || VIEW_PROPS_OF[tag]?.has(name))
+          && (!value || plain(ts.isJsxExpression(value) && value.expression ? value.expression : value))) cuts.push([attribute.pos, attribute.end]);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return cuts.reverse().reduce((rest, [from, to]) => rest.slice(0, from) + rest.slice(to), text);
+}
+
 /**
  * Names every composition element in the project, so identity does not have
  * to be earned one write at a time: without an id, an element is only a
@@ -1145,7 +1178,16 @@ function stampText(ts: TsMorphModule["ts"], path: string, text: string): string 
  * a project where nothing is missing an id is not written to, which is what
  * makes this safe to run before every compile.
  */
-export async function stampProject(context: SourceContext): Promise<void> {
+export function stampProject(context: SourceContext): Promise<void> {
+  // One at a time: ids are random, so two compiles naming the same elements would overwrite each other's.
+  const run = stamping.then(() => stampFiles(context));
+  stamping = run.catch(() => {});
+  return run;
+}
+
+let stamping: Promise<void> = Promise.resolve();
+
+async function stampFiles(context: SourceContext): Promise<void> {
   for (const path of await sourceFiles(context.dir)) {
     const file = absolute(context.dir, path);
     const text = await readFile(file, "utf8").catch(() => undefined);

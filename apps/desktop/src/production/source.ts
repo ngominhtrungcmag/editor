@@ -8,6 +8,7 @@ import { readFile, readdir, readlink, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { withoutViewState } from "../edit";
 import { findDocument, isProjectFile, DEFAULT_MANIFEST } from "../project-file";
 import { projectInputs } from "../projects";
 
@@ -44,6 +45,21 @@ async function recordHash(name: string, path: string): Promise<string | null> {
     throw error;
   }
 }
+
+/** A JSX file by what it draws: a click or a scroll in the editor writes view state into it. Null for any other file. */
+async function codeHash(path: string): Promise<string | null> {
+  if (!/\.[jt]sx$/i.test(path)) return null;
+  const text = await readFile(path, "utf8");
+  const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+  const raw = digest(text);
+  const cached = code.get(path);
+  if (cached?.raw === raw) return cached.hash;
+  const hash = digest(await withoutViewState(path, text));
+  if (code.size >= 20_000) code.delete(code.keys().next().value!);
+  code.set(path, { raw, hash });
+  return hash;
+}
+const code = new Map<string, { raw: string; hash: string }>();
 
 /** The manifest the project uses, which its `.orbital` file may name. */
 async function manifestFile(root: string): Promise<string> {
@@ -126,7 +142,7 @@ export async function sourceRevision(projectDir: string): Promise<{ hash: string
       if (!assetSet.has(path) && parts.length > 1 && parts[0] === "exports" && /\.(?:mp4|mov|m4v|webm|mkv|avi|mp3|wav|m4a|aac|ogg|flac)$/i.test(name)) continue;
       if (item.isDirectory()) await walk(path, next);
       else if (item.isFile()) {
-        entries.set(name, ["file", await recordHash(name, path) ?? await fileHash(path)]);
+        entries.set(name, ["file", await recordHash(name, path) ?? await codeHash(path) ?? await fileHash(path)]);
         files.add(name);
       } else if (item.isSymbolicLink()) {
         const link = await readlink(path);

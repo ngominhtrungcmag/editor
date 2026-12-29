@@ -106,3 +106,17 @@ it("ignores what the app writes in a project's records, not what decides the pic
   const drawn = await save(document, record);
   expect(await save(document, { ...record, displayName: "Drawn" })).not.toBe(drawn);
 });
+
+it("ignores where the editor is looking, not a prop that may draw", async () => {
+  const { root } = await project();
+  const save = async (scene: string) => {
+    await writeFile(join(root, "index.tsx"), `const n = 1; const Box = (p) => <rect {...p} />; export default () => <stage id="s"${scene}</scene></stage>;\n`);
+    return (await sourceRevision(root)).hash;
+  };
+  const initial = await save(' ><scene id="a" active><rect id="r" /><Box id="b" />');
+  expect(await save(' camera={[1, 0, 0, 1, -20.5, 3]} ><scene id="a" active timeline={[42.8, -0.19, 85]} playhead="2s"><rect id="r" selected clipHeight={40} expanded /><Box id="b" />')).toBe(initial);
+  for (const other of ['<rect id="r" /><Box id="b" selected />', '<rect id="r" clipHeight={n} /><Box id="b" />', '<rect id="r" camera={[1]} /><Box id="b" />', '<rect id="r" x={1} /><Box id="b" />']) {
+    expect(await save(` ><scene id="a" active>${other}`)).not.toBe(initial);
+  }
+  expect(await save(' ><scene id="a"><rect id="r" /><Box id="b" />')).not.toBe(initial);
+});

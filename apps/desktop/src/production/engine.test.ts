@@ -99,6 +99,20 @@ it("persistently rejects wrong pixels, approves the repaired scene, and invalida
   expect(fixture.reviews).toHaveLength(2);
 });
 
+it("records a render under the source as its compile leaves it", async () => {
+  const fixture = await setup("fixed");
+  const named = async () => {
+    const text = await readFile(fixture.source, "utf8");
+    if (!text.includes("id")) await writeFile(fixture.source, `${text} id`);
+  };
+  const { frames } = fixture.deps;
+  fixture.deps.frames = async (...args) => { await named(); return frames(...args); };
+  await expect(fixture.shot("render")).rejects.toThrow(/source changed/i);
+  await writeFile(fixture.source, "fixed again");
+  fixture.deps.prepare = named;
+  expect((await fixture.shot("render")).shots).toMatchObject([{ state: "VISUAL_REVIEW" }]);
+});
+
 it("rejects a tampered stored frame and mismatched project id", async () => {
   const fixture = await setup("fixed");
   await fixture.shot("render");

@@ -22,6 +22,8 @@ export type ProductionEngineDeps = {
   confirm(message: string, detail: string): Promise<boolean>;
   decodeImage?(png: Uint8Array): { width: number; height: number; pixels: Uint8Array } | null;
   changed?(projectDir: string): void;
+  /** Writes what a compile would add to the source, so that a render does not change the revision it is recorded under. */
+  prepare?(projectDir: string): Promise<void>;
   version: string;
 };
 type ProductionArgs = { operation: string; dir: string; productionId?: string; intent?: CreativeIntent; shots?: ShotContract[]; path?: string };
@@ -323,6 +325,7 @@ export class ProductionEngine implements ProductionApi {
       return this.currentView(id);
     }
     return this.serial(id, signal, async stop => {
+      await this.deps.prepare?.(this.store.production(id).project);
       await this.fresh(id);
       checkSignal(stop);
       switch (args.operation) {
@@ -370,6 +373,7 @@ export class ProductionEngine implements ProductionApi {
       return { shots: [{ id: shot.id, state: shot.state, contract: contractOf(shot), defects, frames: [...new Set(defects.flatMap(item => item.frame === null ? [] : [item.frame]))], nodes: [...new Set(defects.flatMap(item => item.nodes))], reason: review?.reason ?? null }] };
     }
     return this.serial(id, signal, async stop => {
+      await this.deps.prepare?.(this.store.production(id).project);
       const production = await this.fresh(id);
       const shot = this.store.shot(id, shotId);
       if (production.state !== "SHOTS") throw new DapiError("invalid-input", "Approve the production plan before working on shots");

@@ -50,6 +50,7 @@ import { mainBridge } from "./main-manager";
 import { MAIN_CHANNELS } from "./main-channels";
 import {
   compileProject,
+  nameElements,
   createProject,
   deleteProject,
   duplicateProject,
@@ -351,6 +352,7 @@ const production: ProductionEngine = new ProductionEngine(new ProductionStore(jo
     const dir = openProjects.dirOf(window);
     if (window && dir) mainBridge.emit(window, MAIN_CHANNELS.PRODUCTION_CHANGED, { dir });
   },
+  prepare: nameElements,
   reviewer: createReviewer(app.getPath("userData")),
   confirm: async (message, detail) =>
     (await dialog.showMessageBox({ type: "question", message, detail, buttons: ["Confirm", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0,

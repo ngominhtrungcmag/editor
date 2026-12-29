@@ -57,6 +57,13 @@ describe("stampProject", () => {
   });
 });
 
+it("gives an element one id however many compiles run at once", async () => {
+  await writeFile(join(dir, FILE), "export default () => <rect />;\n");
+  const seen: string[] = [];
+  await Promise.all([1, 2, 3].map(() => stampProject({ dir, onWrite: (_, text) => seen.push(text) })));
+  expect(seen).toEqual([await readFile(join(dir, FILE), "utf8")]);
+});
+
 describe("applyEdits", () => {
   it("writes a prop over a literal and over an expression alike", async () => {
     await writeFile(

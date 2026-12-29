@@ -1222,6 +1222,9 @@ const sourceContext = (dir: string): SourceContext => ({
   onWrite: (file, text) => noteContent(join(dir, file), text),
 });
 
+/** Gives elements their ids ahead of a compile. Not claimed from the watcher: the editor has to load them too. */
+export const nameElements = (dir: string): Promise<void> => stampProject({ dir });
+
 export async function compileProject(dir: string): Promise<CompileResult> {
   let entry: string;
   try {
