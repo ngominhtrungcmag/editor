@@ -1,7 +1,7 @@
 {
   "name": "film-harness-composition-2d",
   "projectId": "film-harness-composition-2d",
-  "displayName": "2D subject sits on the left third with the head inside frame",
+  "displayName": "Lookout",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

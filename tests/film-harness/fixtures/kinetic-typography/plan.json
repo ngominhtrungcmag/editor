@@ -1,89 +1,17 @@
 {
   "intent": {
-    "objective": "ordered kinetic words remain inside their title boxes",
-    "audience": "film harness maintainers",
-    "narrative": "ordered kinetic words remain inside their title boxes",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "title-size",
-        "gate": "G1",
-        "text": "ordered kinetic words remain inside their title boxes",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Launch a race with two moving words.", "audience":"Race spectators",
+    "narrative":"Two words slide apart and settle above a coral line.",
+    "direction":{"type":"Heavy sans serif on violet"}, "palette":["#251945","#f65b49"], "typography":["Arial Bold"],
+    "mandatory":[{"id":"read","gate":"G3","severity":"critical","text":"At the end of the slide the line reads READY GO! from left to right."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-kinetic-typography",
-      "start": 0,
-      "end": 120,
-      "purpose": "ordered kinetic words remain inside their title boxes",
-      "subjects": [
-        {
-          "id": "type-word-two",
-          "description": "ordered kinetic words remain inside their title boxes",
-          "node": "type-word-two"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "title-size",
-          "gate": "G1",
-          "text": "ordered kinetic words remain inside their title boxes",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "title-size",
-          "subject": "type-word-two",
-          "severity": "critical",
-          "kind": "size",
-          "width": 0.22,
-          "height": 0.12,
-          "tolerance": 0.05,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"start", "scene":"launch", "start":0, "end":120, "purpose":"Let both words resolve before the race.",
+    "subjects":[{"id":"launch","node":"go","description":"Coral GO! on the right"}],
+    "requirements":[{"id":"punctuation","gate":"G3","severity":"critical","text":"From frame 40 through 119 all of GO!, including the exclamation mark, stays inside the right edge."}],
+    "checks":[{"id":"type-safe","kind":"inside-frame","subject":"launch","from":40,"to":120,"margin":0.04,"severity":"critical"}],
+    "keyframes":[0,20,40,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

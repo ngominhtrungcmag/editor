@@ -1,16 +1,4 @@
 {
-  "correct": {
-    "approved": true,
-    "gate": null,
-    "requirement": null,
-    "check": null,
-    "needsReviewer": false
-  },
-  "wrong": {
-    "approved": false,
-    "gate": "G1",
-    "requirement": "object-facing-check",
-    "check": "object-facing-check",
-    "needsReviewer": false
-  }
+  "wrong": {"approved":false,"shot":"face","gate":"G3","check":"look","needsReviewer":false},
+  "correct": {"approved":true}
 }

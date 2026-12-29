@@ -1,88 +1,17 @@
 {
   "intent": {
-    "objective": "full portrait remains inside the safe frame",
-    "audience": "film harness maintainers",
-    "narrative": "full portrait remains inside the safe frame",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "subject-inside-frame",
-        "gate": "G1",
-        "text": "full portrait remains inside the safe frame",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Show the entire face of a wristwatch.", "audience":"Watch buyers",
+    "narrative":"A watch reads three o'clock in a straight-on close-up.",
+    "direction":{"camera":"Overhead with the strap running vertically"}, "palette":["#173c45","#ffc666"], "typography":[],
+    "mandatory":[{"id":"dial","gate":"G3","severity":"critical","text":"The complete circular dial and both hands are visible against the vertical leather strap."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-camera-framing",
-      "start": 0,
-      "end": 120,
-      "purpose": "full portrait remains inside the safe frame",
-      "subjects": [
-        {
-          "id": "framing-subject",
-          "description": "full portrait remains inside the safe frame",
-          "node": "framing-subject"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "subject-inside-frame",
-          "gate": "G1",
-          "text": "full portrait remains inside the safe frame",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "subject-inside-frame",
-          "subject": "framing-subject",
-          "severity": "critical",
-          "kind": "inside-frame",
-          "margin": 0.03,
-          "to": 120,
-          "from": 0
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"product", "scene":"watch", "start":0, "end":120, "purpose":"Show the shape of the bezel.",
+    "subjects":[{"id":"bezel","node":"rim","description":"Outer gold watch rim"}],
+    "requirements":[{"id":"rim-clear","gate":"G3","severity":"critical","text":"For the whole four-second hold there is space between every edge of the frame and the gold rim."}],
+    "checks":[{"id":"safe","kind":"inside-frame","subject":"bezel","from":0,"to":120,"margin":0.05,"severity":"critical"}],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

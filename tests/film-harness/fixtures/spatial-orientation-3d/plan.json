@@ -1,88 +1,23 @@
 {
   "intent": {
-    "objective": "three.js cube faces camera",
-    "audience": "film harness maintainers",
-    "narrative": "three.js cube faces camera",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "object-facing-check",
-        "gate": "G1",
-        "text": "three.js cube faces camera",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Introduce a floating robot in a frontal portrait.", "audience":"Animation viewers",
+    "narrative":"A blue robot bobs gently in front of a circular halo.",
+    "direction":{"camera":"Look down the negative Z axis","light":"Warm upper-left key"}, "palette":["#358aa3","#ff6430"], "typography":[],
+    "mandatory":[{"id":"robot","gate":"G3","severity":"critical","text":"The blue robot faces the viewer in front of a circular blue halo."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-spatial-orientation-3d",
-      "start": 0,
-      "end": 120,
-      "purpose": "three.js cube faces camera",
-      "subjects": [
-        {
-          "id": "spatial-object",
-          "description": "three.js cube faces camera",
-          "node": "spatial-object"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "object-facing-check",
-          "gate": "G1",
-          "text": "three.js cube faces camera",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "object-facing-check",
-          "subject": "spatial-object",
-          "severity": "critical",
-          "kind": "facing",
-          "degrees": 0,
-          "tolerance": 20,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"face", "scene":"sentinel", "start":0, "end":120, "purpose":"Show both eyes and the projecting nose.",
+    "subjects":[
+      {"id":"head","node":"portrait","object3d":"sentinel","description":"Blue robot head with a conical nose"},
+      {"id":"disc","node":"portrait","object3d":"halo","description":"Circular backdrop"}
+    ],
+    "requirements":[{"id":"front","gate":"G3","severity":"critical","text":"Both cream eyes and the orange nose are visible on the near face of the blue head throughout the bob."}],
+    "checks":[
+      {"id":"look","kind":"facing","subject":"head","at":60,"degrees":0,"tolerance":8,"severity":"critical"},
+      {"id":"depth","kind":"in-front","subject":"head","behind":"disc","at":60,"severity":"critical"}
+    ],
+    "keyframes":[0,30,60,90,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

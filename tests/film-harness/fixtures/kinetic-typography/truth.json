@@ -1,16 +1,4 @@
 {
-  "correct": {
-    "approved": true,
-    "gate": null,
-    "requirement": null,
-    "check": null,
-    "needsReviewer": false
-  },
-  "wrong": {
-    "approved": false,
-    "gate": "G1",
-    "requirement": "title-size",
-    "check": "title-size",
-    "needsReviewer": false
-  }
+  "wrong": {"approved":false,"shot":"start","gate":"G3","check":"type-safe","needsReviewer":false},
+  "correct": {"approved":true}
 }

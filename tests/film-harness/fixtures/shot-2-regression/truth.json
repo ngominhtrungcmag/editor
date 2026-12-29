@@ -1,23 +1,5 @@
 {
-  "correct": {
-    "approved": true,
-    "gate": null,
-    "requirement": null,
-    "check": null,
-    "needsReviewer": false
-  },
-  "wrong": {
-    "approved": false,
-    "gate": "G3",
-    "requirement": "shot-two-size",
-    "check": "shot-two-size",
-    "needsReviewer": false
-  },
-  "repair": {
-    "approved": false,
-    "gate": "G3",
-    "requirement": "shot-two-stable",
-    "check": "shot-two-size",
-    "needsReviewer": false
-  }
+  "wrong": {"approved":false,"shot":"emblem","gate":"G3","check":"hero-size","needsReviewer":false},
+  "repaired": {"approved":false,"shot":"ticket","gate":"G3","check":"badge-size","needsReviewer":false},
+  "correct": {"approved":true}
 }

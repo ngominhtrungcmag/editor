@@ -1,3 +1,18 @@
-import { createMemo } from "solid-js";
+// SPDX-License-Identifier: MPL-2.0
 import { useTicker } from "@orbital/jsx";
-export default function wrong_timing() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-wrong-timing"><scene name="wrong-timing" width={1280} height={720} fill="#101820" active id="scene-wrong-timing"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-wrong-timing"/>{frame()>=45 && frame()<90 && <text x={250} y={300} width={780} height={100} fontSize={82} color="#e63946" id="timing-beat">NOW</text>}<text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-wrong-timing">wrong-timing</text></scene></stage>; }
+
+export default function Downbeat() {
+  const { frame } = useTicker();
+  const cue = 45;
+  return (
+    <stage id="stage1">
+      <scene id="pulse" active width={1280} height={720} workarea={[0, 4]} fill="#202034">
+        <rect id="rect1" x={180} y={460} width={920} height={12} fill="#76758a" />
+        <rect id="rect2" x={180} y={460} width={8 + 912 * Math.min(frame() / 45, 1)} height={12} fill="#ffba61" />
+        <ellipse id="ellipse1" x={1076} y={442} width={48} height={48} fill="#ffba61" />
+        <text id="beat" start={`${cue}f`} end="120f" x={290} y={214} width={700} height={200}
+          fontFamily="Arial" fontWeight="bold" fontSize={155} textAlign="center" color="#fff3cd">NOW</text>
+      </scene>
+    </stage>
+  );
+}

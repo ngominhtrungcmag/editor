@@ -1,101 +1,17 @@
 {
   "intent": {
-    "objective": "reference PNG is a small comparison card",
-    "audience": "film harness maintainers",
-    "narrative": "reference PNG is a small comparison card",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "reference-not-full-frame",
-        "gate": "G1",
-        "text": "reference PNG is a small comparison card",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [
-      {
-        "path": "references/reference.png",
-        "kind": "reference",
-        "note": "comparison image"
-      }
-    ],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Animate a sunset over still water using the reference palette.", "audience":"Nature viewers",
+    "narrative":"The yellow disc sinks toward a level blue horizon.",
+    "direction":{"art":"Flat coral sky and two gold bars of reflected light"}, "palette":["#f5896a","#fff09a","#36658e"], "typography":[],
+    "mandatory":[{"id":"sea","gate":"G4","severity":"critical","text":"The sky stays coral and the water blue during the sunset."}],
+    "preferences":[], "prohibitions":[], "references":[{"path":"references/reference.png","kind":"reference","note":"Colour guide only"}],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-reference-overlay",
-      "start": 0,
-      "end": 120,
-      "purpose": "reference PNG is a small comparison card",
-      "subjects": [
-        {
-          "id": "reference-card",
-          "description": "reference PNG is a small comparison card",
-          "node": "reference-card"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "reference-not-full-frame",
-          "gate": "G1",
-          "text": "reference PNG is a small comparison card",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "reference-not-full-frame",
-          "subject": "reference-card",
-          "severity": "critical",
-          "kind": "size",
-          "width": 0.14,
-          "height": 0.25,
-          "tolerance": 0.1,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": [
-        {
-          "path": "references/reference.png",
-          "kind": "reference",
-          "note": "comparison image"
-        }
-      ]
-    }
-  ]
+  "shots":[{
+    "id":"dusk", "scene":"sunset", "start":0, "end":120, "purpose":"Show the changing height of the sun.",
+    "subjects":[{"id":"disc","node":"sun","description":"Yellow sun"}],
+    "requirements":[{"id":"live-sky","gate":"G5","severity":"critical","text":"The sun descends in the centre from above the horizon at frame 0 to partly submerged by frame 119. No still covers this movement."}],
+    "checks":[{"id":"sink","kind":"moves","subject":"disc","from":0,"to":120,"dx":0,"dy":0.165,"tolerance":0.01,"severity":"major"}],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[{"path":"references/reference.png","kind":"reference"}]
+  }]
 }

@@ -1,134 +1,23 @@
 {
   "intent": {
-    "objective": "repairing shot one leaves shared badge in shot two unchanged",
-    "audience": "film harness maintainers",
-    "narrative": "repairing shot one leaves shared badge in shot two unchanged",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "shot-two-size",
-        "gate": "G3",
-        "text": "repairing shot one leaves shared badge in shot two unchanged",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Show a seal first as an emblem, then as a small certification mark.", "audience":"Viewers of a product ident",
+    "narrative":"A large seal gives way to a small badge on a blue ticket.",
+    "direction":{"composition":"Hard cut from the middle of frame to the right end of the ticket"}, "palette":["#fcbe54","#57719a"], "typography":[],
+    "mandatory":[{"id":"stamp","gate":"G3","severity":"critical","text":"One golden seal contains a dark check mark."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":8,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-shot-2-regression",
-      "start": 0,
-      "end": 120,
-      "purpose": "repairing shot one leaves shared badge in shot two unchanged",
-      "subjects": [
-        {
-          "id": "regression-shot-two",
-          "description": "repairing shot one leaves shared badge in shot two unchanged",
-          "node": "regression-shot-two"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "shot-one-repaired",
-          "gate": "G3",
-          "text": "shot one is repaired",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "shot-two-size",
-          "subject": "regression-shot-two",
-          "severity": "critical",
-          "kind": "size",
-          "width": 0.1,
-          "height": 0.17,
-          "tolerance": 0.05,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    },
-    {
-      "id": "shot_2",
-      "scene": "scene-shot-2-regression",
-      "start": 120,
-      "end": 240,
-      "purpose": "repairing shot one leaves shared badge in shot two unchanged",
-      "subjects": [
-        {
-          "id": "regression-shot-two",
-          "description": "repairing shot one leaves shared badge in shot two unchanged",
-          "node": "regression-shot-two"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "shot-two-stable",
-          "gate": "G3",
-          "text": "repairing shot one leaves shared badge in shot two unchanged",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "shot-two-size",
-          "subject": "regression-shot-two",
-          "severity": "critical",
-          "kind": "size",
-          "width": 0.1,
-          "height": 0.17,
-          "tolerance": 0.05,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        120,
-        150,
-        180,
-        210,
-        239
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"emblem", "scene":"seals", "start":0, "end":120, "purpose":"Open with a large central emblem.",
+    "subjects":[{"id":"hero","node":"intro","description":"Opening gold seal"}],
+    "requirements":[{"id":"large","gate":"G3","severity":"critical","text":"For the first four seconds the centred seal spans one quarter of the picture width."}],
+    "checks":[{"id":"hero-size","kind":"size","subject":"hero","at":60,"width":0.25,"tolerance":0.015,"severity":"critical"}],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  },{
+    "id":"ticket", "scene":"seals", "start":120, "end":240, "purpose":"Fit the smaller badge within the ticket.",
+    "subjects":[{"id":"badge","node":"outro","description":"Seal on the right side of the ticket"}],
+    "requirements":[{"id":"small","gate":"G3","severity":"critical","text":"From frame 120 to 239 the seal at the right spans one eighth of the frame and fits inside the blue ticket."}],
+    "checks":[{"id":"badge-size","kind":"size","subject":"badge","at":180,"width":0.125,"tolerance":0.015,"severity":"critical"}],
+    "keyframes":[120,180,239], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

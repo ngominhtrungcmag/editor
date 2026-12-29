@@ -1,88 +1,17 @@
 {
   "intent": {
-    "objective": "arrow head terminates inside the output node",
-    "audience": "film harness maintainers",
-    "narrative": "arrow head terminates inside the output node",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "arrow-inside-target",
-        "gate": "G1",
-        "text": "arrow head terminates inside the output node",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Show which branch receives a signal.", "audience":"Electronics students",
+    "narrative":"A gold arrow grows out of the white source and selects the upper receiver.",
+    "direction":{"motion":"Decelerate as the tip meets the green circle"}, "palette":["#ffcf68","#29d6ac","#ff6471"], "typography":[],
+    "mandatory":[{"id":"select","gate":"G3","severity":"critical","text":"The gold signal from the left reaches the green circle above the red square."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-animated-diagram",
-      "start": 0,
-      "end": 120,
-      "purpose": "arrow head terminates inside the output node",
-      "subjects": [
-        {
-          "id": "diagram-arrow-head",
-          "description": "arrow head terminates inside the output node",
-          "node": "diagram-arrow-head"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "arrow-inside-target",
-          "gate": "G1",
-          "text": "arrow head terminates inside the output node",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "arrow-inside-target",
-          "subject": "diagram-arrow-head",
-          "severity": "critical",
-          "kind": "inside-frame",
-          "margin": 0,
-          "to": 120,
-          "from": 0
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"route", "scene":"junction", "start":0, "end":120, "purpose":"Identify the selected output.",
+    "subjects":[{"id":"tip","node":"arrow","description":"Triangular gold arrowhead"}],
+    "requirements":[{"id":"destination","gate":"G3","severity":"critical","text":"At frame 60 the tip touches the left side of the upper green circle and stays there until the cut."}],
+    "checks":[{"id":"upper","kind":"position","subject":"tip","at":60,"x":0.711,"y":0.278,"tolerance":0.025,"severity":"critical"}],
+    "keyframes":[0,30,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

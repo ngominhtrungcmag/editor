@@ -1,88 +1,17 @@
 {
   "intent": {
-    "objective": "motion has no one-frame position jump",
-    "audience": "film harness maintainers",
-    "narrative": "motion has no one-frame position jump",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "max-step-motion",
-        "gate": "G2",
-        "text": "motion has no one-frame position jump",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Roll a red ball down a polished lane.", "audience":"Bowling students",
+    "narrative":"A ball travels steadily from one side of the lane to the other.",
+    "direction":{"motion":"Eight pixels to the right on each frame"}, "palette":["#f04e51","#e5a267"], "typography":[],
+    "mandatory":[{"id":"lane","gate":"G3","severity":"critical","text":"The lower edge of the red ball stays in contact with the lane throughout the shot."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-one-frame-jump",
-      "start": 0,
-      "end": 120,
-      "purpose": "motion has no one-frame position jump",
-      "subjects": [
-        {
-          "id": "jump-subject",
-          "description": "motion has no one-frame position jump",
-          "node": "jump-subject"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "max-step-motion",
-          "gate": "G2",
-          "text": "motion has no one-frame position jump",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "max-step-motion",
-          "subject": "jump-subject",
-          "severity": "critical",
-          "kind": "max-step",
-          "limit": 0.08,
-          "to": 120,
-          "from": 0
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"roll", "scene":"lane", "start":0, "end":120, "purpose":"Check the smoothness of the track between poses.",
+    "subjects":[{"id":"bowling","node":"ball","description":"Red bowling ball"}],
+    "requirements":[{"id":"steady","gate":"G5","severity":"critical","text":"From frame 0 through 119 the red ball advances evenly to the right just above the amber lane, without skipping forward or bouncing back."}],
+    "checks":[{"id":"stride","kind":"max-step","subject":"bowling","from":0,"to":120,"limit":0.012,"severity":"critical"}],
+    "keyframes":[0,30,60,90,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

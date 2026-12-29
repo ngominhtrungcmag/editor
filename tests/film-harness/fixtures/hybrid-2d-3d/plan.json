@@ -1,89 +1,20 @@
 {
   "intent": {
-    "objective": "2D DATA CUBE label sits below its 3D surface",
-    "audience": "film harness maintainers",
-    "narrative": "2D DATA CUBE label sits below its 3D surface",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "label-on-object",
-        "gate": "G1",
-        "text": "2D DATA CUBE label sits below its 3D surface",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Identify a rotating sample with a screen-space label.", "audience":"Museum visitors",
+    "narrative":"A jade cube turns under a steady title.",
+    "direction":{"camera":"Orthographic, sample left of centre"}, "palette":["#228f93","#ffffef"], "typography":["Arial Bold"],
+    "mandatory":[{"id":"sample","gate":"G3","severity":"critical","text":"The word JADE is printed across the green cube as it turns."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-hybrid-2d-3d",
-      "start": 0,
-      "end": 120,
-      "purpose": "2D DATA CUBE label sits below its 3D surface",
-      "subjects": [
-        {
-          "id": "hybrid-label",
-          "description": "2D DATA CUBE label sits below its 3D surface",
-          "node": "hybrid-label"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "label-on-object",
-          "gate": "G1",
-          "text": "2D DATA CUBE label sits below its 3D surface",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "label-on-object",
-          "subject": "hybrid-label",
-          "severity": "critical",
-          "kind": "position",
-          "x": 0.5,
-          "y": 0.9,
-          "tolerance": 0.2,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"identify", "scene":"exhibit", "start":0, "end":120, "purpose":"Keep the lettering pinned to the cube's projected centre.",
+    "subjects":[{"id":"type","node":"label","description":"White JADE lettering"},{"id":"sample","node":"plinth","object3d":"jade","description":"Rotating green cube"}],
+    "requirements":[{"id":"pin","gate":"G3","severity":"critical","text":"At frames 0, 60 and 119 JADE stays level and centred on the rotating sample in the left half of the frame."}],
+    "checks":[
+      {"id":"anchor","kind":"position","subject":"sample","at":60,"x":0.3594,"y":0.5,"tolerance":0.03,"severity":"major"},
+      {"id":"align","kind":"position","subject":"type","at":60,"x":0.3594,"y":0.5,"tolerance":0.03,"severity":"critical"}
+    ],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

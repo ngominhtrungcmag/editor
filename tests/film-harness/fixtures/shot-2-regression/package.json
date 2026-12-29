@@ -1,7 +1,7 @@
 {
   "name": "film-harness-shot-2-regression",
   "projectId": "film-harness-shot-2-regression",
-  "displayName": "repairing shot one leaves shared badge in shot two unchanged",
+  "displayName": "Seals",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

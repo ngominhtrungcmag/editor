@@ -1,134 +1,25 @@
 {
   "intent": {
-    "objective": "same yellow-blue character keeps unit scale in shot two",
-    "audience": "film harness maintainers",
-    "narrative": "same yellow-blue character keeps unit scale in shot two",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "continuity-size",
-        "gate": "G3",
-        "text": "same yellow-blue character keeps unit scale in shot two",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Follow one traveller across a location cut.", "audience":"Children",
+    "narrative":"A traveller in a red hat crosses from a dark street to the waterfront.",
+    "direction":{"continuity":"Carry the same wardrobe through the cut at four seconds"}, "palette":["#ffc742","#a62f47"], "typography":[],
+    "mandatory":[{"id":"traveller","gate":"G3","severity":"critical","text":"A single traveller in a red cap stands on the snow in each shot."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":8,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-multi-shot-continuity",
-      "start": 0,
-      "end": 120,
-      "purpose": "same yellow-blue character keeps unit scale in shot two",
-      "subjects": [
-        {
-          "id": "continuity-shot-two",
-          "description": "same yellow-blue character keeps unit scale in shot two",
-          "node": "continuity-shot-two"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "continuity-size",
-          "gate": "G3",
-          "text": "same yellow-blue character keeps unit scale in shot two",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "continuity-size",
-          "subject": "continuity-shot-two",
-          "severity": "critical",
-          "kind": "size",
-          "width": 0.1,
-          "height": 0.17,
-          "tolerance": 0.05,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    },
-    {
-      "id": "shot_2",
-      "scene": "scene-multi-shot-continuity",
-      "start": 120,
-      "end": 240,
-      "purpose": "same yellow-blue character keeps unit scale in shot two",
-      "subjects": [
-        {
-          "id": "continuity-shot-two",
-          "description": "same yellow-blue character keeps unit scale in shot two",
-          "node": "continuity-shot-two"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "continuity-size",
-          "gate": "G3",
-          "text": "same yellow-blue character keeps unit scale in shot two",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "continuity-size",
-          "subject": "continuity-shot-two",
-          "severity": "critical",
-          "kind": "size",
-          "width": 0.1,
-          "height": 0.17,
-          "tolerance": 0.05,
-          "at": 60
-        }
-      ],
-      "keyframes": [
-        120,
-        150,
-        180,
-        210,
-        239
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"street", "scene":"crossing", "start":0, "end":120, "purpose":"Establish the traveller's coat as the visual anchor.",
+    "subjects":[{"id":"coat","node":"raincoat","description":"Traveller's raincoat"}],
+    "requirements":[{"id":"establish","gate":"G4","severity":"critical","text":"The traveller at the left wears a bright yellow raincoat under a red cap up to frame 119."}],
+    "checks":[{"id":"left","kind":"position","subject":"coat","at":60,"x":0.2703,"y":0.5125,"tolerance":0.025,"severity":"major"}],
+    "keyframes":[0,60,119], "continuity":[{"key":"wardrobe","state":"Bright yellow raincoat and red cap"}],
+    "allowedDeviations":[], "forbidden":[], "references":[]
+  },{
+    "id":"waterfront", "scene":"crossing", "start":120, "end":240, "purpose":"Recognise the same traveller in the new location.",
+    "subjects":[{"id":"coat","node":"raincoat","description":"Traveller's raincoat"}],
+    "requirements":[{"id":"match","gate":"G4","severity":"critical","text":"From frame 120 through 239 the traveller on the right wears a solid-colour coat with a rounded collar under the red cap."}],
+    "checks":[{"id":"right","kind":"position","subject":"coat","at":180,"x":0.7156,"y":0.5125,"tolerance":0.025,"severity":"major"}],
+    "keyframes":[120,180,239], "continuity":[{"key":"wardrobe","state":"Bright yellow raincoat and red cap"}],
+    "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

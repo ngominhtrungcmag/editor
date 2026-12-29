@@ -1,6 +1,40 @@
-import { createMemo } from "solid-js";
-import { useTicker } from "@orbital/jsx";
-import { onMount } from "solid-js";
+// SPDX-License-Identifier: MPL-2.0
+import { createEffect, onCleanup, onMount } from "solid-js";
+import { useTicker, type SceneNode } from "@orbital/jsx";
 import * as THREE from "three";
-function ThreePart({wrong=false, surface}) { onMount(()=>{const r=new THREE.WebGLRenderer({canvas:surface.element,alpha:true,preserveDrawingBuffer:true}); r.setSize(surface.element.width,surface.element.height,false); const s=new THREE.Scene(); const c=new THREE.PerspectiveCamera(40,surface.element.width/surface.element.height,.1,100); c.position.z=5; const m=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.MeshStandardMaterial({color:0x8338ec,roughness:wrong?1:.2,metalness:wrong?0:.6})); m.rotation.y=wrong?Math.PI:0; s.add(m); const light=new THREE.DirectionalLight(0xffffff,3); light.position.set(wrong?4:-4,3,4); s.add(light); r.render(s,c);}); return null; }
-export default function lighting_material_Wrong() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-lighting-material"><scene name="lighting-material" width={1280} height={720} fill="#101820" active id="scene-lighting-material"><ThreePart surface={surface} wrong={true}/><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-lighting-material"/><surface x={0} y={0} width={960} height={540} ref={surface} id="lit-object"/><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-lighting-material">lighting-material</text></scene></stage>; }
+
+export default function Glaze() {
+  const { frame } = useTicker();
+  let surface: SceneNode | undefined;
+  onMount(() => {
+    const canvas = surface!.element!;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(canvas.width, canvas.height, false);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(39, 16 / 9, 0.1, 30);
+    camera.position.z = 6;
+    const glaze = new THREE.MeshStandardMaterial({ color: 0xe57828, roughness: 0.27, metalness: 0.15 });
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1.55, 64, 48), glaze);
+    sphere.name = "amber";
+    const key = new THREE.DirectionalLight(0xfff4de, 3.6);
+    key.position.set(5, 3, 4);
+    scene.add(sphere, key, new THREE.AmbientLight(0xfff7ee, 0.25));
+    // Register surface, scene and camera here for the production inspector.
+    createEffect(() => {
+      sphere.rotation.y = frame() / 120;
+      renderer.render(scene, camera);
+    });
+    onCleanup(() => {
+      sphere.geometry.dispose();
+      glaze.dispose();
+      renderer.dispose();
+    });
+  });
+  return (
+    <stage id="stage1">
+      <scene id="glaze" active width={1280} height={720} workarea={[0, 4]} fill="#203148">
+        <surface id="studio" ref={surface} width={1280} height={720} />
+      </scene>
+    </stage>
+  );
+}

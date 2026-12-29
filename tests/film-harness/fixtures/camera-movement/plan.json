@@ -1,90 +1,20 @@
 {
   "intent": {
-    "objective": "push-in makes subject larger over time",
-    "audience": "film harness maintainers",
-    "narrative": "push-in makes subject larger over time",
-    "direction": {
-      "composition": "explicit subject hierarchy",
-      "camera": "fixed 16:9",
-      "lighting": "deliberate",
-      "animation": "frame-addressable"
-    },
-    "palette": [
-      "#101820",
-      "#fca311",
-      "#2a9d8f",
-      "#f72585"
-    ],
-    "typography": [
-      "Inter"
-    ],
-    "mandatory": [
-      {
-        "id": "camera-moves-in",
-        "gate": "G2",
-        "text": "push-in makes subject larger over time",
-        "severity": "critical"
-      }
-    ],
-    "preferences": [
-      "offline deterministic rendering"
-    ],
-    "prohibitions": [],
-    "references": [],
-    "delivery": {
-      "width": 1280,
-      "height": 720,
-      "fps": 30,
-      "durationSeconds": 8,
-      "audio": false
-    }
+    "objective":"Move closer to the moon above a ridge.", "audience":"Planetarium visitors",
+    "narrative":"The moon grows as a small red satellite drifts toward the right edge.",
+    "direction":{"camera":"Continuous optical push centred on the sky"}, "palette":["#182249","#fff1b2","#ff7862"], "typography":[],
+    "mandatory":[{"id":"push","gate":"G5","severity":"critical","text":"By the final frame the moon appears half again as large as at the opening."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
   },
-  "shots": [
-    {
-      "id": "shot_1",
-      "scene": "scene-camera-movement",
-      "start": 0,
-      "end": 120,
-      "purpose": "push-in makes subject larger over time",
-      "subjects": [
-        {
-          "id": "push-subject",
-          "description": "push-in makes subject larger over time",
-          "node": "push-subject"
-        }
-      ],
-      "requirements": [
-        {
-          "id": "camera-moves-in",
-          "gate": "G2",
-          "text": "push-in makes subject larger over time",
-          "severity": "critical"
-        }
-      ],
-      "checks": [
-        {
-          "id": "camera-moves-in",
-          "subject": "push-subject",
-          "severity": "critical",
-          "kind": "moves",
-          "dx": 0,
-          "dy": 0,
-          "tolerance": 0.2,
-          "to": 120,
-          "from": 0
-        }
-      ],
-      "keyframes": [
-        0,
-        45,
-        60,
-        90,
-        119
-      ],
-      "continuity": [],
-      "allowedDeviations": [],
-      "forbidden": [],
-      "references": []
-    }
-  ]
+  "shots":[{
+    "id":"zoom", "scene":"approach", "start":0, "end":120, "purpose":"Make the direction of the push legible.",
+    "subjects":[{"id":"satellite","node":"satellite","description":"Small red satellite to the right of the moon"},{"id":"moon","node":"moon","description":"Pale yellow disc"}],
+    "requirements":[{"id":"outward","gate":"G5","severity":"critical","text":"From frame 0 to 119 the red satellite moves right by a tenth of the frame as the camera pushes toward the moon."}],
+    "checks":[
+      {"id":"start-size","kind":"size","subject":"moon","at":0,"width":0.2125,"tolerance":0.01,"severity":"major"},
+      {"id":"radial","kind":"moves","subject":"satellite","from":0,"to":120,"dx":0.1,"dy":0,"tolerance":0.015,"severity":"critical"}
+    ],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
 }

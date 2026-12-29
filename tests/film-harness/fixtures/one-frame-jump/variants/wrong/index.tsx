@@ -1,3 +1,17 @@
-import { createMemo } from "solid-js";
+// SPDX-License-Identifier: MPL-2.0
 import { useTicker } from "@orbital/jsx";
-export default function one_frame_jump_Wrong() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-one-frame-jump"><scene name="one-frame-jump" width={1280} height={720} fill="#101820" active id="scene-one-frame-jump"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-one-frame-jump"/><ellipse x={120+frame()*4+(frame()===61?260:0)} y={320} width={120} height={120} fill="#fca311" id="jump-subject"/><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-one-frame-jump">one-frame-jump</text></scene></stage>; }
+
+export default function Bowling() {
+  const { frame } = useTicker();
+  const x = () => 100 + frame() * 8 + (frame() === 61 ? 280 : 0);
+  return (
+    <stage id="stage1">
+      <scene id="lane" active width={1280} height={720} workarea={[0, 4]} fill="#234054">
+        <rect id="rect1" y={410} width={1280} height={310} fill="#e5a267" />
+        <rect id="rect2" y={470} width={1280} height={10} fill="#b6744a" />
+        <ellipse id="ball" x={x()} y={266} width={144} height={144} fill="#f04e51" />
+        <ellipse id="ellipse1" x={x() + 32} y={293} width={30} height={23} fill="#ffb599" />
+      </scene>
+    </stage>
+  );
+}

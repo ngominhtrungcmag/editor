@@ -1,7 +1,7 @@
 {
   "name": "film-harness-lighting-material",
   "projectId": "film-harness-lighting-material",
-  "displayName": "glossy sphere has left key light",
+  "displayName": "Glaze",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

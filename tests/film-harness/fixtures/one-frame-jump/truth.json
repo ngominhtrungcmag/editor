@@ -1,16 +1,4 @@
 {
-  "correct": {
-    "approved": true,
-    "gate": null,
-    "requirement": null,
-    "check": null,
-    "needsReviewer": false
-  },
-  "wrong": {
-    "approved": false,
-    "gate": "G2",
-    "requirement": "max-step-motion",
-    "check": "max-step-motion",
-    "needsReviewer": false
-  }
+  "wrong": {"approved":false,"shot":"roll","gate":"G5","check":"stride","needsReviewer":false},
+  "correct": {"approved":true}
 }

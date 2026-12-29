@@ -1,16 +1,4 @@
 {
-  "correct": {
-    "approved": true,
-    "gate": null,
-    "requirement": null,
-    "check": null,
-    "needsReviewer": false
-  },
-  "wrong": {
-    "approved": false,
-    "gate": "G2",
-    "requirement": "beat-visible-at-45",
-    "check": "beat-visible-at-45",
-    "needsReviewer": false
-  }
+  "wrong": {"approved":false,"shot":"beat","gate":"G5","requirement":"onset","needsReviewer":true},
+  "correct": {"approved":true}
 }

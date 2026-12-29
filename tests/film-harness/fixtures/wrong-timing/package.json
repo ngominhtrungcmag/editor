@@ -1,7 +1,7 @@
 {
   "name": "film-harness-wrong-timing",
   "projectId": "film-harness-wrong-timing",
-  "displayName": "NOW beat is visible at frame 45",
+  "displayName": "Pulse",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

@@ -1,7 +1,7 @@
 {
   "name": "film-harness-spatial-orientation-3d",
   "projectId": "film-harness-spatial-orientation-3d",
-  "displayName": "three.js cube faces camera",
+  "displayName": "Sentinel",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

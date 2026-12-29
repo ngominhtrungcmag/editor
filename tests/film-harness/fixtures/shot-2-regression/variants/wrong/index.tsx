@@ -1,3 +1,26 @@
-import { createMemo } from "solid-js";
-import { useTicker } from "@orbital/jsx";
-export default function shot_2_regression_Wrong() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-shot-2-regression"><scene name="shot-2-regression" width={1280} height={720} fill="#101820" active id="scene-shot-2-regression"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-shot-2-regression"/><group x={900} y={300} scale={1.5} id="regression-shot-two"><ellipse x={0} y={0} width={120} height={120} fill="#06d6a0"/></group><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-shot-2-regression">shot-2-regression</text></scene></stage>; }
+// SPDX-License-Identifier: MPL-2.0
+function Seal(props: { x: number; large: boolean }) {
+  const diameter = 160;
+  return (
+    <group id="group1" x={props.x} y={360}>
+      <ellipse id="ellipse1" x={-diameter / 2} y={-diameter / 2} width={diameter} height={diameter} fill="#fcbe54" />
+      <path id="path1" x={-48} y={-36} width={96} height={72} d="M0 38 L16 22 L37 43 L81 0 L96 16 L37 72 Z" fill="#27264b" />
+    </group>
+  );
+}
+
+export default function Approval() {
+  return (
+    <stage id="stage1">
+      <scene id="seals" active width={1280} height={720} workarea={[0, 8]} fill="#27264b">
+        <group id="intro" start={0} end={4}>
+          <Seal x={640} large={true} />
+        </group>
+        <rect id="rect1" start={4} end={8} x={180} y={220} width={920} height={280} cornerRadius={42} fill="#57719a" />
+        <group id="outro" start={4} end={8}>
+          <Seal x={940} large={false} />
+        </group>
+      </scene>
+    </stage>
+  );
+}

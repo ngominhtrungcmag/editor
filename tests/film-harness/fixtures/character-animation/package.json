@@ -1,7 +1,7 @@
 {
   "name": "film-harness-character-animation",
   "projectId": "film-harness-character-animation",
-  "displayName": "walking body and arm share the same animated position",
+  "displayName": "Skate",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

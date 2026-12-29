@@ -1,7 +1,7 @@
 {
   "name": "film-harness-reference-overlay",
   "projectId": "film-harness-reference-overlay",
-  "displayName": "reference PNG is a small comparison card",
+  "displayName": "Sunset",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

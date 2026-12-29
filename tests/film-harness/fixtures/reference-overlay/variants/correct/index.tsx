@@ -1,3 +1,16 @@
-import { createMemo } from "solid-js";
+// SPDX-License-Identifier: MPL-2.0
 import { useTicker } from "@orbital/jsx";
-export default function reference_overlay() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-reference-overlay"><scene name="reference-overlay" width={1280} height={720} fill="#101820" active id="scene-reference-overlay"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-reference-overlay"/><image src="references/reference.png" x={980} y={130} width={180} height={180} id="reference-card"/><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-reference-overlay">reference-overlay</text></scene></stage>; }
+
+export default function Sunset() {
+  const { frame } = useTicker();
+  return (
+    <stage id="stage1">
+      <scene id="sunset" active width={1280} height={720} workarea={[0, 4]} fill="#f5896a">
+        <ellipse id="sun" x={480} y={70 + frame()} width={320} height={320} fill="#fff09a" />
+        <rect id="rect1" y={418} width={1280} height={302} fill="#36658e" />
+        <rect id="rect2" x={520} y={468} width={240} height={14} fill="#ffd689" />
+        <rect id="rect3" x={560} y={517} width={160} height={11} fill="#ffd689" />
+      </scene>
+    </stage>
+  );
+}

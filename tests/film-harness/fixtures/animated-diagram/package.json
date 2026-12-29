@@ -1,7 +1,7 @@
 {
   "name": "film-harness-animated-diagram",
   "projectId": "film-harness-animated-diagram",
-  "displayName": "arrow head terminates inside the output node",
+  "displayName": "Junction",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

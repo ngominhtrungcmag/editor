@@ -1,16 +1,4 @@
 {
-  "correct": {
-    "approved": true,
-    "gate": null,
-    "requirement": null,
-    "check": null,
-    "needsReviewer": false
-  },
-  "wrong": {
-    "approved": false,
-    "gate": "G2",
-    "requirement": "limb-attached",
-    "check": "limb-attached",
-    "needsReviewer": false
-  }
+  "wrong": {"approved":false,"shot":"glide","gate":"G5","check":"glide-arm","needsReviewer":false},
+  "correct": {"approved":true}
 }

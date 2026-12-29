@@ -1,6 +1,44 @@
-import { createMemo } from "solid-js";
-import { useTicker } from "@orbital/jsx";
-import { onMount } from "solid-js";
+// SPDX-License-Identifier: MPL-2.0
+import { createEffect, onCleanup, onMount } from "solid-js";
+import { useTicker, type SceneNode } from "@orbital/jsx";
 import * as THREE from "three";
-function ThreePart(props: { wrong?: boolean; surface: any }) { const wrong = props.wrong ?? false; const surface = props.surface; onMount(()=>{const r=new THREE.WebGLRenderer({canvas:surface.element,alpha:true,preserveDrawingBuffer:true}); r.setSize(surface.element.width,surface.element.height,false); const s=new THREE.Scene(); const c=new THREE.PerspectiveCamera(40,surface.element.width/surface.element.height,.1,100); c.position.z=5; const m=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.MeshStandardMaterial({color:0x8338ec,roughness:wrong?1:.2,metalness:wrong?0:.6})); m.rotation.y=wrong?Math.PI:0; s.add(m); const light=new THREE.DirectionalLight(0xffffff,3); light.position.set(wrong?4:-4,3,4); s.add(light); r.render(s,c);}); return null; }
-export default function hybrid_2d_3d() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-hybrid-2d-3d"><scene name="hybrid-2d-3d" width={1280} height={720} fill="#101820" active id="scene-hybrid-2d-3d"><surface x={230} y={30} width={500} height={480} ref={surface} id="hybrid-object"/><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-hybrid-2d-3d"/><text x={330} y={490} width={300} height={44} fontSize={30} color="#fff" id="hybrid-label">DATA CUBE</text><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-hybrid-2d-3d">hybrid-2d-3d</text></scene></stage>; }
+
+export default function Exhibit() {
+  const { frame } = useTicker();
+  const labelX = 300;
+  let surface: SceneNode | undefined;
+  onMount(() => {
+    const canvas = surface!.element!;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(canvas.width, canvas.height, false);
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 1, 2000);
+    camera.position.z = 1000;
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(280, 280, 280), new THREE.MeshStandardMaterial({ color: 0x228f93 }));
+    cube.name = "jade";
+    cube.position.x = -180;
+    cube.rotation.x = 0.25;
+    const key = new THREE.DirectionalLight(0xffffff, 3);
+    key.position.set(-4, 6, 5);
+    scene.add(cube, key, new THREE.AmbientLight(0xffffff, 0.65));
+    // Register surface, scene and camera here for the production inspector.
+    createEffect(() => {
+      cube.rotation.y = 0.36 + frame() / 180;
+      renderer.render(scene, camera);
+    });
+    onCleanup(() => {
+      cube.geometry.dispose();
+      cube.material.dispose();
+      renderer.dispose();
+    });
+  });
+  return (
+    <stage id="stage1">
+      <scene id="exhibit" active width={1280} height={720} workarea={[0, 4]} fill="#182339">
+        <surface id="plinth" ref={surface} width={1280} height={720} />
+        <text id="label" x={labelX} y={316} width={320} height={88} textAlign="center" textBaseline="middle"
+          fontFamily="Arial" fontWeight="bold" fontSize={64} color="#ffffef">JADE</text>
+      </scene>
+    </stage>
+  );
+}

@@ -1,7 +1,7 @@
 {
   "name": "film-harness-opaque-overlay",
   "projectId": "film-harness-opaque-overlay",
-  "displayName": "foreground overlay is translucent so subject remains visible",
+  "displayName": "Port",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

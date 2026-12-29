@@ -1,7 +1,7 @@
 {
   "name": "film-harness-camera-movement",
   "projectId": "film-harness-camera-movement",
-  "displayName": "push-in makes subject larger over time",
+  "displayName": "Approach",
   "main": "index.tsx",
   "diffusion": {
     "initialized": true

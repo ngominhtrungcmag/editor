@@ -1,3 +1,22 @@
-import { createMemo } from "solid-js";
+// SPDX-License-Identifier: MPL-2.0
 import { useTicker } from "@orbital/jsx";
-export default function animated_diagram() { const {frame}=useTicker(); let surface; return <stage camera={[.5,0,0,.5,0,0]} id="stage-animated-diagram"><scene name="animated-diagram" width={1280} height={720} fill="#101820" active id="scene-animated-diagram"><rect x={0} y={0} width={1280} height={720} fill="#101820" id="background-animated-diagram"/><ellipse x={900} y={260} width={240} height={150} fill="#4cc9f0" id="diagram-target"/><path d="M 300 330 L 900 330 L 850 290 L 900 330 L 850 370 Z" fill="#f72585" id="diagram-arrow-head"/><text x={40} y={650} width={1100} height={40} fontSize={28} color="#fff" id="caption-animated-diagram">animated-diagram</text></scene></stage>; }
+
+export default function Junction() {
+  const { frame } = useTicker();
+  const destinationY = 200;
+  const length = () => 420 * (1 - Math.max(0, 1 - frame() / 60) ** 2);
+  return (
+    <stage id="stage1">
+      <scene id="junction" active width={1280} height={720} workarea={[0, 4]} fill="#14253d">
+        <ellipse id="ellipse1" x={118} y={260} width={200} height={200} fill="#e7e4da" />
+        <ellipse id="ellipse2" x={940} y={100} width={200} height={200} fill="#29d6ac" />
+        <rect id="rect1" x={940} y={420} width={200} height={200} fill="#ff6471" />
+        <rect id="rect2" x={318} y={351} width={153} height={18} fill="#ffcf68" />
+        <rect id="rect3" x={453} y={Math.min(360, destinationY) - 9} width={18} height={178} fill="#ffcf68" />
+        <rect id="rect4" x={462} y={destinationY - 9} width={10 + length()} height={18} fill="#ffcf68" />
+        <path id="arrow" x={460 + length()} y={destinationY - 40} width={60} height={80}
+          d="M0 0 L60 40 L0 80 Z" fill="#ffcf68" />
+      </scene>
+    </stage>
+  );
+}
