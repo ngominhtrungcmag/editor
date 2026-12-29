@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "objective":"Launch a race with two moving words.", "audience":"Race spectators",
+    "narrative":"Two words slide apart and settle above a coral line.",
+    "direction":{"type":"Heavy sans serif on violet"}, "palette":["#251945","#f65b49"], "typography":["Arial Bold"],
+    "mandatory":[{"id":"read","gate":"G3","severity":"critical","text":"At the end of the slide the line reads READY GO! from left to right."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"start", "scene":"launch", "start":0, "end":120, "purpose":"Let both words resolve before the race.",
+    "subjects":[{"id":"launch","node":"go","description":"Coral GO! on the right"}],
+    "requirements":[{"id":"punctuation","gate":"G3","severity":"critical","text":"From frame 40 through 119 all of GO!, including the exclamation mark, stays inside the right edge."}],
+    "checks":[{"id":"type-safe","kind":"inside-frame","subject":"launch","from":40,"to":120,"margin":0.04,"severity":"critical"}],
+    "keyframes":[0,20,40,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

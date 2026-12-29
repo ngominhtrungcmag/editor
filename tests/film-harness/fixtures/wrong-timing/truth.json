@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"beat","gate":"G5","requirement":"onset","needsReviewer":true},
+  "correct": {"approved":true}
+}

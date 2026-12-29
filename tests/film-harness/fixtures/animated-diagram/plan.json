@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "objective":"Show which branch receives a signal.", "audience":"Electronics students",
+    "narrative":"A gold arrow grows out of the white source and selects the upper receiver.",
+    "direction":{"motion":"Decelerate as the tip meets the green circle"}, "palette":["#ffcf68","#29d6ac","#ff6471"], "typography":[],
+    "mandatory":[{"id":"select","gate":"G3","severity":"critical","text":"The gold signal from the left reaches the green circle above the red square."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"route", "scene":"junction", "start":0, "end":120, "purpose":"Identify the selected output.",
+    "subjects":[{"id":"tip","node":"arrow","description":"Triangular gold arrowhead"}],
+    "requirements":[{"id":"destination","gate":"G3","severity":"critical","text":"At frame 60 the tip touches the left side of the upper green circle and stays there until the cut."}],
+    "checks":[{"id":"upper","kind":"position","subject":"tip","at":60,"x":0.711,"y":0.278,"tolerance":0.025,"severity":"critical"}],
+    "keyframes":[0,30,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

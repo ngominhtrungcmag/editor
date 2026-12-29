@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"harbour","gate":"G2","status":"NEEDS_HUMAN_REVIEW","defect":"blank:","requirement":"wash","needsReviewer":false},
+  "correct": {"approved":true}
+}

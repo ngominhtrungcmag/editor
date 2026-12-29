@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"start","gate":"G3","check":"type-safe","needsReviewer":false},
+  "correct": {"approved":true}
+}

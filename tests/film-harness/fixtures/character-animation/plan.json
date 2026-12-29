@@ -1,0 +1,20 @@
+{
+  "intent": {
+    "objective":"Follow a skater coasting across the ice.", "audience":"Children",
+    "narrative":"The skater glides from left to right with one arm stretched back.",
+    "direction":{"motion":"Level, constant speed glide"}, "palette":["#ca532c","#ff8045","#d2edf2"], "typography":[],
+    "mandatory":[{"id":"skater","gate":"G5","severity":"critical","text":"The orange skater travels half the picture width to the right in four seconds."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"glide", "scene":"skate", "start":0, "end":120, "purpose":"Keep the pose intact through the glide.",
+    "subjects":[{"id":"arm","node":"arm","description":"Rust coloured trailing sleeve"},{"id":"body","node":"coat","description":"Orange torso"}],
+    "requirements":[{"id":"shoulder","gate":"G5","severity":"critical","text":"The trailing sleeve stays attached at the left shoulder as the torso crosses the rink from frame 0 to 119."}],
+    "checks":[
+      {"id":"glide-body","kind":"moves","subject":"body","from":0,"to":120,"dx":0.5,"dy":0,"tolerance":0.02,"severity":"critical"},
+      {"id":"glide-arm","kind":"moves","subject":"arm","from":0,"to":120,"dx":0.5,"dy":0,"tolerance":0.02,"severity":"critical"}
+    ],
+    "keyframes":[0,30,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

@@ -16,12 +16,12 @@ One shot of the project's current film production (see [`production`](./producti
 | `productionId` | `string` | a specific production; omit it for the project's current one |
 | `shotId` | `string` | required for every operation but `list` |
 
-Unknown keys are refused. Approving a shot is a person's action in the app; no operation does it.
+Unknown keys are refused. No operation approves a shot: the app does when every gate passes, and a person decides one that waits in `NEEDS_HUMAN_REVIEW`. `render` and `review` need an approved plan.
 
 ## Output
 
-A JSON object. `render` and `review` add `images: Array<{ timecode: string; path: string }>`, the pictures written to disk; up to four also come inline.
+A JSON object with `shots`: `list` returns every shot, the others the one asked for. `get` adds `gates`; `brief` puts `defects` and `reason` on the shot. `render` and `review` add `images: Array<{ timecode: string; path: string }>`, the pictures written to disk (inline only when there are four or fewer), and `samples`, why each frame was taken; `review` adds `gates` and the reviewer's answer as `review`. Reviewing an already reviewed render returns the recorded gates.
 
 ## Errors
 
-The same as [`production`](./production.md), and when `shotId` is missing or names no shot.
+The same as [`production`](./production.md), and when `shotId` is missing or names no shot, the plan is not approved (`render`, `review`), a `REVISION` shot is rendered without a source change, a blocked shot still waits, or `review` has no render of the current source.

@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "objective":"Tint a harbour landscape as evening approaches.", "audience":"Travel viewers",
+    "narrative":"A boat waits under the sun in a calm harbour.",
+    "direction":{"colour":"Thin violet wash over teal and cream"}, "palette":["#7cd3d1","#fffae6","#454166"], "typography":[],
+    "mandatory":[{"id":"boat","gate":"G3","severity":"critical","text":"A cream sail rises above a red hull on the left side of the harbour."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"harbour", "scene":"port", "start":0, "end":120, "purpose":"Preserve the picture through the tint.",
+    "subjects":[{"id":"canvas","node":"sail","description":"Cream triangular sail"}],
+    "requirements":[{"id":"wash","gate":"G4","severity":"critical","text":"Through all four seconds the violet wash leaves the sun, sail and hull clearly distinguishable against the water and sky."}],
+    "checks":[{"id":"sail-position","kind":"position","subject":"canvas","at":60,"x":0.41,"y":0.347,"tolerance":0.02,"severity":"major"}],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

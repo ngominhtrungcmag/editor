@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { app, BrowserWindow, nativeImage, net, powerMonitor, safeStorage, session, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeImage, net, powerMonitor, safeStorage, session, shell } from "electron";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync } from "node:fs";
@@ -18,7 +18,9 @@ import { instructions } from "./dapi/docs";
 import { NoteStore } from "./dapi/notes";
 import { DapiServer } from "./dapi/server";
 import { registerProductionIpc } from "./production/ipc";
-import type { ProductionApi } from "./production/api";
+import { ProductionEngine } from "./production/engine";
+import { createReviewer } from "./production/reviewer";
+import { ProductionStore } from "./production/store";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
 import { applyMcp, dapiBinary, healMcpRegistrations, mcpStatus } from "./mcp-install";
@@ -80,8 +82,8 @@ import {
 import { isProjectFile, projectFileFromArgv } from "./project-file";
 import { OpenProjects } from "./open-projects";
 import type { DeepLinkChannel } from "./main-channels";
-import { DapiError, LOG_MESSAGE_MAX } from "@orbital/dapi";
-import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
+import { LOG_MESSAGE_MAX } from "@orbital/dapi";
+import type { ByokImportedFile, LogEntry, ProductionFramesResult, ProductionVideoFramesResult } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
 import { gpuFallbackArgs, isUnexpectedChildProcessExit } from "./gpu-recovery";
@@ -273,14 +275,26 @@ const byok = createByokGateway({
 // ready; renderer tools create the window when there is none.
 const aiSource = new AiSourceStore(join(app.getPath("userData"), "ai-source.json"));
 
-// Stands in until the production engine is wired here: the tools and IPC exist, and refuse.
-const unwired = (): never => {
-  throw new DapiError("unsupported", "Film production is not available in this build.");
-};
-const production: ProductionApi = {
-  view: unwired, run: unwired, shot: unwired, approvePlan: unwired, approveShot: unwired,
-  approveFinal: unwired, grantRetries: unwired, restoreCheckpoint: unwired, readEvidence: unwired,
-};
+// The film production harness: main renders, measures and judges; the renderer only draws what it is asked for.
+const productionDir = join(app.getPath("userData"), "production");
+const production: ProductionEngine = new ProductionEngine(new ProductionStore(join(productionDir, "production.sqlite"), join(productionDir, "artifacts")), {
+  version: app.getVersion(),
+  frames: (request, project, signal) => dapi.callRenderer("production_frames", request, signal, project) as Promise<ProductionFramesResult>,
+  videoFrames: (request, project, signal) => dapi.callRenderer("production_video_frames", request, signal, project) as Promise<ProductionVideoFramesResult>,
+  changed: (project) => {
+    // The window knows its project by the spelling it opened it with.
+    const window = openProjects.windowOf(project);
+    const dir = openProjects.dirOf(window);
+    if (window && dir) mainBridge.emit(window, MAIN_CHANNELS.PRODUCTION_CHANGED, { dir });
+  },
+  reviewer: createReviewer(app.getPath("userData")),
+  confirm: async (message, detail) =>
+    (await dialog.showMessageBox({ type: "question", message, detail, buttons: ["Confirm", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0,
+  decodeImage: (png) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(png));
+    return image.isEmpty() ? null : { ...image.getSize(), pixels: image.toBitmap() };
+  },
+});
 
 const dapi = new DapiServer({
   version: app.getVersion(),

@@ -985,6 +985,8 @@ export type ShaderPaintProps = PaintProps & {
  * instantiates it with the DOM node type it manages.
  */
 export interface SceneNode<E = HostCanvas> {
+  /** Opt in to 3D film inspection on this surface ref. */
+  inspection3D?: import("./surface-inspection").SurfaceInspection;
   /** The Koota entity the element rendered into; `entity.get`/`set` reach the runtime traits. */
   readonly entity: Entity;
   /** Native composition elements participate in the Koota scene graph. */

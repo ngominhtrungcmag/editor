@@ -1,0 +1,12 @@
+version: 1
+folders:
+  - references
+assets:
+  - id: sunset-reference
+    path: references/reference.png
+    source: references/reference.png
+    type: IMAGE
+    mimeType: image/png
+    width: 640
+    height: 360
+    createdAt: "2026-12-20T00:00:00.000Z"

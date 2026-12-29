@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"dusk","gate":"G2","defect":"full-frame:","requirement":"live-sky","needsReviewer":false},
+  "correct": {"approved":true}
+}

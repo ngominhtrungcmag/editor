@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"roll","gate":"G5","check":"stride","needsReviewer":false},
+  "correct": {"approved":true}
+}

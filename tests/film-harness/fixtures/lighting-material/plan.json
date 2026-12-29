@@ -1,0 +1,16 @@
+{
+  "intent": {
+    "objective":"Show the glaze on an amber sphere.", "audience":"Ceramics students",
+    "narrative":"A warm reflection reveals the curvature of the glaze.",
+    "direction":{"lighting":"Single upper-left soft key and low ambient fill"}, "palette":["#e57828","#203148"], "typography":[],
+    "mandatory":[{"id":"gloss","gate":"G4","severity":"critical","text":"The orange sphere has a glossy highlight and a gradual transition into shadow against the blue field."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"detail", "scene":"glaze", "start":0, "end":120, "purpose":"Demonstrate the direction of the key light.",
+    "subjects":[{"id":"sphere","node":"studio","object3d":"amber","description":"Glossy amber sphere in the centre"}],
+    "requirements":[{"id":"left-key","gate":"G4","severity":"critical","text":"At the opening, middle and last frames the brightest highlight lies on the upper left of the sphere and the right edge falls into shadow."}],
+    "checks":[], "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

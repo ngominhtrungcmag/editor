@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"waterfront","gate":"G6","continuity":"wardrobe","needsReviewer":true},
+  "correct": {"approved":true}
+}

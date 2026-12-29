@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "objective":"Synchronise a call to action with a visual cue.", "audience":"Workout participants",
+    "narrative":"An amber bar reaches a dot and NOW appears on the beat.",
+    "direction":{"timing":"Hard onset at 1.5 seconds"}, "palette":["#202034","#ffba61"], "typography":["Arial Bold"],
+    "mandatory":[{"id":"cue","gate":"G5","severity":"critical","text":"The word NOW appears exactly as the amber line reaches the dot at the right."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"beat", "scene":"pulse", "start":0, "end":120, "purpose":"Pin the first visible frame of NOW to the end of the countdown.",
+    "subjects":[{"id":"word","node":"beat","description":"Cream word NOW"}],
+    "requirements":[{"id":"onset","gate":"G5","severity":"critical","text":"The space above the line is empty at frame 44. NOW first appears there on frame 45 and stays until frame 119."}],
+    "checks":[{"id":"hold","kind":"visible","subject":"word","from":75,"to":120,"severity":"major"}],
+    "keyframes":[0,44,45,46,69,70,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

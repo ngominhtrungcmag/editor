@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-one-frame-jump",
+  "projectId": "film-harness-one-frame-jump",
+  "displayName": "Lane",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

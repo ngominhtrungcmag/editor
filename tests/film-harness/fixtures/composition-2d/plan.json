@@ -1,0 +1,21 @@
+{
+  "intent": {
+    "objective": "Frame a lookout against a setting sun.", "audience": "Travel viewers",
+    "narrative": "A sailor looks out across the water to the right.",
+    "direction": {"camera": "Locked portrait with open space to the right"},
+    "palette": ["#f6bc79", "#327880"], "typography": [],
+    "mandatory": [{"id":"gaze","gate":"G3","severity":"critical","text":"The sailor on the left looks toward the sun on the right throughout the portrait."}],
+    "preferences": [], "prohibitions": [], "references": [],
+    "delivery": {"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots": [{
+    "id":"portrait", "scene":"lookout", "start":0, "end":120, "purpose":"Give the sailor room to look across the sea.",
+    "subjects":[{"id":"face","node":"head","description":"Brown oval under the red cap"}],
+    "requirements":[{"id":"headroom","gate":"G3","severity":"critical","text":"From the first frame through frame 119 the entire cap and face sit on the left third, clear of the top edge."}],
+    "checks":[
+      {"id":"third","kind":"position","subject":"face","at":60,"x":0.333,"y":0.333,"tolerance":0.025,"severity":"critical"},
+      {"id":"uncut","kind":"inside-frame","subject":"face","from":0,"to":120,"margin":0.04,"severity":"critical"}
+    ],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

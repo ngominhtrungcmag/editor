@@ -595,7 +595,7 @@ export class ProductionStore {
       this.recordGates(db, production.id, null, jobId, gates, now);
       if (usage) db.prepare("INSERT INTO usage VALUES (?, ?, ?, ?)").run(jobId, production.id, JSON.stringify(usage), now);
       db.prepare("INSERT INTO final_reviews VALUES (?, ?, ?, ?, ?, ?)").run(jobId, production.id, revision, production.contractHash, JSON.stringify(gates), files[0]?.id ?? null);
-      this.productionState(db, production, gates.some(gate => gate.status === "NEEDS_HUMAN_REVIEW") ? "NEEDS_HUMAN_REVIEW" : gates.length === 3 ? "FINAL_REVIEW" : "BLOCKED");
+      this.productionState(db, production, gates.length === 3 ? "FINAL_REVIEW" : "BLOCKED");
       this.completeJob(db, job, "succeeded");
     });
   }
@@ -604,7 +604,7 @@ export class ProductionStore {
     this.transaction(db => {
       const production = this.production(id);
       const final = this.finalReview(id);
-      if (production.state !== "FINAL_REVIEW" || !final || final.evidenceId !== evidenceId || final.gates.length !== 3 || !final.gates.every(passes)) {
+      if (production.state !== "FINAL_REVIEW" || !final || final.evidenceId !== evidenceId || final.gates.length !== 3 || !final.gates.every(gate => passes(gate) || (gate.gate === "G6" && gate.status === "NEEDS_HUMAN_REVIEW" && !gate.defects.some(item => item.severity !== "minor")))) {
         throw new DapiError("invalid-input", "No passing final review is waiting for approval");
       }
       this.approval(db, production, null, final.job, final.gates, "user", stateHash);

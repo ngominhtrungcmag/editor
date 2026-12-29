@@ -1,0 +1,5 @@
+{
+  "wrong": {"approved":false,"shot":"emblem","gate":"G3","check":"hero-size","needsReviewer":false},
+  "repaired": {"approved":false,"shot":"ticket","gate":"G3","check":"badge-size","needsReviewer":false},
+  "correct": {"approved":true}
+}

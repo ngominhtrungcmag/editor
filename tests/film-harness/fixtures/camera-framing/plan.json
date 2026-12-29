@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "objective":"Show the entire face of a wristwatch.", "audience":"Watch buyers",
+    "narrative":"A watch reads three o'clock in a straight-on close-up.",
+    "direction":{"camera":"Overhead with the strap running vertically"}, "palette":["#173c45","#ffc666"], "typography":[],
+    "mandatory":[{"id":"dial","gate":"G3","severity":"critical","text":"The complete circular dial and both hands are visible against the vertical leather strap."}],
+    "preferences":[], "prohibitions":[], "references":[],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"product", "scene":"watch", "start":0, "end":120, "purpose":"Show the shape of the bezel.",
+    "subjects":[{"id":"bezel","node":"rim","description":"Outer gold watch rim"}],
+    "requirements":[{"id":"rim-clear","gate":"G3","severity":"critical","text":"For the whole four-second hold there is space between every edge of the frame and the gold rim."}],
+    "checks":[{"id":"safe","kind":"inside-frame","subject":"bezel","from":0,"to":120,"margin":0.05,"severity":"critical"}],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[]
+  }]
+}

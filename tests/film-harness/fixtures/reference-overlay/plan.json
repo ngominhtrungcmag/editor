@@ -1,0 +1,17 @@
+{
+  "intent": {
+    "objective":"Animate a sunset over still water using the reference palette.", "audience":"Nature viewers",
+    "narrative":"The yellow disc sinks toward a level blue horizon.",
+    "direction":{"art":"Flat coral sky and two gold bars of reflected light"}, "palette":["#f5896a","#fff09a","#36658e"], "typography":[],
+    "mandatory":[{"id":"sea","gate":"G4","severity":"critical","text":"The sky stays coral and the water blue during the sunset."}],
+    "preferences":[], "prohibitions":[], "references":[{"path":"references/reference.png","kind":"reference","note":"Colour guide only"}],
+    "delivery":{"width":1280,"height":720,"fps":30,"durationSeconds":4,"audio":false}
+  },
+  "shots":[{
+    "id":"dusk", "scene":"sunset", "start":0, "end":120, "purpose":"Show the changing height of the sun.",
+    "subjects":[{"id":"disc","node":"sun","description":"Yellow sun"}],
+    "requirements":[{"id":"live-sky","gate":"G5","severity":"critical","text":"The sun descends in the centre from above the horizon at frame 0 to partly submerged by frame 119. No still covers this movement."}],
+    "checks":[{"id":"sink","kind":"moves","subject":"disc","from":0,"to":120,"dx":0,"dy":0.165,"tolerance":0.01,"severity":"major"}],
+    "keyframes":[0,60,119], "continuity":[], "allowedDeviations":[], "forbidden":[], "references":[{"path":"references/reference.png","kind":"reference"}]
+  }]
+}

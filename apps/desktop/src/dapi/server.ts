@@ -186,8 +186,8 @@ export class DapiServer {
   }
 
   /** Calls a renderer tool, for the gateway's own needs (`byok_import`). */
-  callRenderer(tool: string, args: unknown, signal: AbortSignal = new AbortController().signal): Promise<unknown> {
-    return this.renderer.call(tool, args, signal);
+  callRenderer(tool: string, args: unknown, signal: AbortSignal = new AbortController().signal, project: string | null = null): Promise<unknown> {
+    return this.renderer.call(tool, args, signal, project);
   }
 
   /** The HTTP URL once it is being served; null when the port could not be bound. */

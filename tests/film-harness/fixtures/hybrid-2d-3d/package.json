@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-hybrid-2d-3d",
+  "projectId": "film-harness-hybrid-2d-3d",
+  "displayName": "Exhibit",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

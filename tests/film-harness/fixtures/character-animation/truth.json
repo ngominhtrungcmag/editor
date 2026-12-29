@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"glide","gate":"G5","check":"glide-arm","needsReviewer":false},
+  "correct": {"approved":true}
+}

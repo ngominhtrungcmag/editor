@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-opaque-overlay",
+  "projectId": "film-harness-opaque-overlay",
+  "displayName": "Port",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-camera-framing",
+  "projectId": "film-harness-camera-framing",
+  "displayName": "Watch",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

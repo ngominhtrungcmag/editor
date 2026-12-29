@@ -41,7 +41,7 @@ import { setVideoSkillFor } from "./video-skill-state";
 import { videoSkillPrompt, type VideoSkillSelection } from "./video-skills";
 import { atEffort, rememberEffort, withRememberedEffort, type EffortMemory } from "./effort";
 
-export type SidebarTab = "assets" | "chat" | "blender";
+export type SidebarTab = "assets" | "chat" | "blender" | "film";
 
 export type Draft = { text: string; attachments: Attachment[] };
 
@@ -534,7 +534,7 @@ export const chatRoute = (project: ProjectInfo): string => projectRoute(project.
 export const ASSETS_SIDEBAR_WIDTH = 264;
 export const CHAT_SIDEBAR_WIDTH = 340;
 
-export const leftSidebarWidth = (): number => (sidebarTab() === "chat" || sidebarTab() === "blender" ? CHAT_SIDEBAR_WIDTH : ASSETS_SIDEBAR_WIDTH);
+export const leftSidebarWidth = (): number => (sidebarTab() === "assets" ? ASSETS_SIDEBAR_WIDTH : CHAT_SIDEBAR_WIDTH);
 
 /** For the empty state: why nothing can be sent right now, or null. */
 export function blockedReason(model: ModelRef | null): string | null {

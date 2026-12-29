@@ -22,6 +22,7 @@ import { outline } from "./outline";
 import { videoSkill } from "./video-skill";
 
 import { byokImport, byokTarget } from "./byok";
+import { productionFrames, productionVideoFrames } from "./production";
 
 import type { Handlers, InternalHandlers } from "../handler";
 
@@ -48,4 +49,6 @@ export const handlers: Handlers & InternalHandlers = {
   semantic_listen: semanticListen,
   generate,
   job,
+  production_frames: productionFrames,
+  production_video_frames: productionVideoFrames,
 };

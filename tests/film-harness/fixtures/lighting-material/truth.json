@@ -1,0 +1,4 @@
+{
+  "wrong": {"approved":false,"shot":"detail","gate":"G4","requirement":"left-key","needsReviewer":true},
+  "correct": {"approved":true}
+}

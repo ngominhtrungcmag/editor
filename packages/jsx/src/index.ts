@@ -28,6 +28,7 @@ export { useAssetFile, useResolution, useTicker } from "./hooks";
 export type { Ticker } from "./hooks";
 export { INSPECT_TAG, INSPECT_TYPES, __inspect } from "./inspect";
 export type { InspectDeclaration, InspectType, InspectValue } from "./inspect";
+export type { InspectionCamera, InspectionGeometry, InspectionMaterial, InspectionObject, InspectionScene, SurfaceDiagnostic, SurfaceInspection } from "./surface-inspection";
 export type {
   AdjustmentLayerProps,
   AnimatableProperty,

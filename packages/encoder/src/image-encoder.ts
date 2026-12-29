@@ -109,7 +109,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	const sceneHeight = composition.height;
 
 	// Frame 0 is the export's frame 0: the workarea's first frame.
-	const { start: workareaStart } = encodeRange(scene, composition, ownTiming);
+	const { start: workareaStart, end: workareaEnd } = encodeRange(scene, composition, ownTiming);
 
 	setActive(world, scene);
 	playback.playing[sceneId] = true;
@@ -152,6 +152,10 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 	const renderFrames = async (
 		sink: (frame: number, canvas: HTMLCanvasElement, timecode: string) => Promise<void>,
 		frames: number[] = order,
+		hooks?: {
+			beforeFrame?: (frame: number) => void;
+			beforeDraw?: (frame: number, canvas: HTMLCanvasElement) => void;
+		},
 	): Promise<FrameRenderResult> => {
 		try {
 			if (disposed) return { type: 'canceled', status: 'cancelled' } as FrameRenderResult;
@@ -161,6 +165,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 				}
 
 				config.onPhase?.('frame');
+				hooks?.beforeFrame?.(frame);
 				// The export's tick, verbatim: apply the canonical frame clock
 				// before each systems pass so there is no accumulation drift.
 				const sample = applyFrameClockToWorld(world, sceneId, frame, workareaStart);
@@ -175,6 +180,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 				// May be changed by a system
 				normalizeSceneTransform(world, sceneId);
 				transformSystem(world);
+				hooks?.beforeDraw?.(frame, canvas);
 				renderSystem(world);
 
 				config.onPhase?.('encode');
@@ -217,6 +223,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 		resize,
 		bounds: { width: sceneWidth, height: sceneHeight },
 		composition,
+		durationInFrames: workareaEnd - workareaStart,
 	};
 }
 
