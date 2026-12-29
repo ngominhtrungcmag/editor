@@ -29,7 +29,7 @@ let restartTimer: ReturnType<typeof setTimeout> | null = null;
 let stopped = false;
 
 const waiting = new Set<() => void>();
-const reviews = new Map<string, { resolve(value: ReviewOutcome): void; reject(error: Error): void }>();
+const reviews = new Map<string, { resolve(value: ReviewOutcome): void; reject(error: Error): void; cancel(): void; signal: AbortSignal }>();
 
 function editorCli(): string | undefined {
   const bundled = dapiBinary();
@@ -70,6 +70,7 @@ function spawn(): void {
       const pending = reviews.get(message.id);
       if (!pending) return;
       reviews.delete(message.id);
+      pending.signal.removeEventListener("abort", pending.cancel);
       if (message.outcome) pending.resolve(message.outcome);
       else pending.reject(new Error(message.error ?? "Review host failed"));
     } else if (message?.type === "error") {
@@ -95,21 +96,21 @@ function spawn(): void {
 }
 
 export async function agentChatReview(request: ReviewRequest, setting: ModelRef | undefined, signal: AbortSignal): Promise<ReviewOutcome> {
+  const deadline = AbortSignal.timeout(125_000);
+  const combined = AbortSignal.any([signal, deadline]);
   const running = await agentChatEndpoint();
   if (!running || !child) return { status: "failed", reason: "unavailable", message: "Agent host is unavailable" };
   const id = randomBytes(16).toString("hex");
   return new Promise<ReviewOutcome>((resolve) => {
-    const reject = (error: Error) => resolve({ status: "failed", reason: signal.aborted ? "canceled" : "unavailable", message: error.message });
-    reviews.set(id, { resolve, reject });
-    const cancel = () => {
-      reviews.delete(id);
-      resolve({ status: "failed", reason: "canceled", message: "Review canceled" });
-    };
-    signal.addEventListener("abort", cancel, { once: true });
+    const reject = (error: Error) => resolve({ status: "failed", reason: signal.aborted ? "canceled" : deadline.aborted ? "timeout" : "unavailable", message: error.message });
+    const cancel = () => { child?.postMessage({ type: "reviewCancel", id }); reviews.delete(id); reject(new Error(deadline.aborted ? "Review timed out" : "Review canceled")); };
+    reviews.set(id, { resolve, reject, cancel, signal: combined });
+    if (combined.aborted) cancel();
+    else combined.addEventListener("abort", cancel, { once: true });
     try {
       child!.postMessage({ type: "review", id, request, setting });
     } catch (error) {
-      signal.removeEventListener("abort", cancel);
+      combined.removeEventListener("abort", cancel);
       reviews.delete(id);
       reject(error as Error);
     }

@@ -29,4 +29,6 @@ Three.js lives inside project code, out of the engine's sight, so a 3D scene opt
 
 In scope: an author, or project content, that uses the MCP tools, CLI, project files and renderer code. Out of scope: a process running as the same user with an unrestricted shell. It can edit `userData`, patch the app or drive the UI. Rehashing catches casual tampering, not a determined one.
 
+OpenCode and Antigravity ACP sessions cannot reliably disable their built-in tools and persistence, so they are never used as isolated visual reviewers. If either is the only harness or is explicitly selected, the reviewer reports that it cannot be isolated rather than running it.
+
 Project code draws the picture and therefore can lie to measurements (for example with a misleading 3D registration). The reviewer sees the real pixels, which is why measurements can fail a gate but cannot pass a visual requirement alone.

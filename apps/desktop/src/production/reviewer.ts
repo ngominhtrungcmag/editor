@@ -11,21 +11,26 @@ import type { ReviewOutcome, ReviewRequest, VisualReviewer } from "@orbital/dapi
 
 type ReviewerSetting = { harness?: ModelRef["harness"]; model?: string; effort?: string };
 
-async function settingAt(userData: string): Promise<ModelRef | undefined> {
+async function settingAt(userData: string): Promise<{ setting?: ModelRef; error?: string }> {
   let setting: ReviewerSetting;
   try {
     setting = JSON.parse(await readFile(join(userData, "production", "reviewer.json"), "utf8")) as ReviewerSetting;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { setting: undefined };
+    throw error;
   }
-  if (!setting.harness || !setting.model) return undefined;
-  return { harness: setting.harness, model: setting.model, ...(setting.effort ? { effort: setting.effort } : {}) };
+  if (!setting.harness || !setting.model) return { error: "Reviewer setting is incomplete; choose a harness and model" };
+  return { setting: { harness: setting.harness, model: setting.model, ...(setting.effort ? { effort: setting.effort } : {}) } };
 }
 
 export function createReviewer(userData: string): VisualReviewer {
   return {
     async review(request: ReviewRequest, signal: AbortSignal): Promise<ReviewOutcome> {
-      return agentChatReview(request, await settingAt(userData), signal);
+      let selected;
+      try { selected = await settingAt(userData); }
+      catch (error) { return { status: "failed", reason: "unavailable", message: `Reviewer setting could not be read: ${(error as Error).message.slice(0, 180)}` }; }
+      if (selected.error) return { status: "failed", reason: "unavailable", message: selected.error };
+      return agentChatReview(request, selected.setting, signal);
     },
   };
 }

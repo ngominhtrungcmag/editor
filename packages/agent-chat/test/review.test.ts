@@ -46,6 +46,14 @@ it("refuses a text model before sending any data", async () => {
   expect(fake.sessions).toHaveLength(0);
 });
 
+it("never uses a harness switched off by the user", async () => {
+  const disabled = new FakeHarness({ replies: [valid] });
+  const used = new FakeHarness({ replies: [valid] });
+  Object.defineProperty(used, "id", { value: "codex" });
+  expect(await review([disabled, used], inheritedEnv(), request, new AbortController().signal, undefined, 2000, new Set([disabled.id]))).toMatchObject({ reviewer: { id: "codex" } });
+  expect(disabled.sessions).toHaveLength(0);
+});
+
 it.each(["timeout", "canceled"])("closes and removes the private cwd on %s", async reason => {
   const fake = new FakeHarness({ replies: [valid], tickMs: 1000 });
   const abort = new AbortController();

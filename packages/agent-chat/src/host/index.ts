@@ -46,7 +46,8 @@ export type RunningAgentHost = {
   port: number;
   deleteChats(projectId: string): Promise<void>;
   stop(): Promise<void>;
-  visualReview(request: import("@orbital/dapi").ReviewRequest, setting?: import("../protocol").ModelRef): Promise<import("@orbital/dapi").ReviewOutcome>;
+  visualReview(id: string, request: import("@orbital/dapi").ReviewRequest, setting?: import("../protocol").ModelRef): Promise<import("@orbital/dapi").ReviewOutcome>;
+  cancelVisualReview(id: string): void;
 };
 
 export async function createAgentHost(config: AgentHostConfig): Promise<RunningAgentHost> {
@@ -79,9 +80,10 @@ export async function createAgentHost(config: AgentHostConfig): Promise<RunningA
     deleteChats(projectId) {
       return agentHost.deleteChats(projectId);
     },
-    visualReview(request, setting) {
-      return agentHost.visualReview(request, setting);
+    visualReview(id, request, setting) {
+      return agentHost.visualReview(id, request, setting);
     },
+    cancelVisualReview(id) { agentHost.cancelVisualReview(id); },
     async stop() {
       await agentHost.stop();
       await server.close();

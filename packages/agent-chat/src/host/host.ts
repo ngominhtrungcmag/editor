@@ -106,6 +106,7 @@ export class AgentHost {
   private stopping = false;
   /** Prompt rewrites in flight, so `stop` can end their processes. */
   private readonly enhancing = new Map<AbortController, Promise<unknown>>();
+  private readonly reviews = new Map<string, AbortController>();
 
   constructor(options: AgentHostOptions) {
     this.options = options;
@@ -138,6 +139,7 @@ export class AgentHost {
     this.stopping = true;
     this.probeAbort?.abort();
     for (const abort of this.enhancing.keys()) abort.abort(new HostError("internal", "The agent host is stopping"));
+    for (const abort of this.reviews.values()) abort.abort(new HostError("internal", "The agent host is stopping"));
     await Promise.allSettled(this.enhancing.values());
     const chats = [...this.chats.values()];
     await Promise.all(
@@ -155,8 +157,18 @@ export class AgentHost {
     );
   }
 
-  async visualReview(request: import("@orbital/dapi").ReviewRequest, setting?: ModelRef): Promise<import("@orbital/dapi").ReviewOutcome> {
-    return review(this.options.harnesses, await this.options.env, request, new AbortController().signal, setting);
+  async visualReview(id: string, request: import("@orbital/dapi").ReviewRequest, setting?: ModelRef): Promise<import("@orbital/dapi").ReviewOutcome> {
+    const abort = new AbortController();
+    this.reviews.set(id, abort);
+    try {
+      return await review(this.options.harnesses, await this.options.env, request, abort.signal, setting, 120_000, this.disabled);
+    } finally {
+      this.reviews.delete(id);
+    }
+  }
+
+  cancelVisualReview(id: string): void {
+    this.reviews.get(id)?.abort(new HostError("internal", "Review canceled"));
   }
 
   // ---------------------------------------------------------------------

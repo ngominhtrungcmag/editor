@@ -24,6 +24,8 @@ export type ResumeCursor = { claude: { sessionId: string } } | { codex: { thread
 
 export type McpConfig = { name: "diffusion"; url: string; cli?: string };
 
+export type ReviewCancel = (id: string) => void;
+
 /** The editor's MCP server, with every call kept to the project in `cwd` whatever else is open. */
 export function inProject(mcp: McpConfig, cwd: string): McpConfig {
   const url = new URL(mcp.url);

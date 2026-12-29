@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReviewAnswer } from "@orbital/dapi";
+import { HARNESS_LABELS } from "../protocol";
 import type { ReviewOutcome, ReviewRequest, Usage } from "@orbital/dapi";
 import type { ModelRef } from "../protocol";
 import type { HostEnv } from "./env";
@@ -17,6 +18,8 @@ For each top-level requirements entry, first describe what is visibly present, t
 Return only JSON: {"verdicts":[{"observation":"visible facts","requirementId":"id","verdict":"pass|fail|uncertain","frame":null,"region":{"x":0.5,"y":0.5,"width":0.2,"height":0.2},"repair":null,"confidence":0.9}],"otherDefects":[]}. Region and repair may be null. Other defects use the same fields except replace requirementId and verdict with severity (critical, major or minor). Limit observation and repair to 1000 characters each.`;
 
 function parse(text: string, request: ReviewRequest): ReviewAnswer | string {
+  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
+  if (fenced) text = fenced[1]!;
   let value: unknown;
   try { value = JSON.parse(text); } catch { return "Expected a JSON object without markdown"; }
   const result = ReviewAnswer.safeParse(value);
@@ -39,7 +42,7 @@ function parse(text: string, request: ReviewRequest): ReviewAnswer | string {
 
 const failed = (reason: Extract<ReviewOutcome, { status: "failed" }>["reason"], message: string): ReviewOutcome => ({ status: "failed", reason, message });
 const unavailable = failed("unavailable", "No isolated reviewer is available");
-const noVision = failed("no-vision", "The model cannot review pictures");
+const noVision = (label: string): ReviewOutcome => failed("no-vision", `${label} cannot review pictures`);
 
 async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, selection: ModelRef, version: string, signal: AbortSignal): Promise<ReviewOutcome> {
   const { model, effort } = selection;
@@ -74,17 +77,19 @@ async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, s
       replies.clear();
       const outcome = await session.send(`${correction}<data>\n${data}\n</data>`, { model, effort, images }, emit, stop);
       stop.throwIfAborted();
-      if (outcome.reason === "no-vision") return noVision;
+      if (outcome.reason === "no-vision") return noVision(HARNESS_LABELS[harness.id]);
       if (outcome.status !== "completed") throw new Error(outcome.error);
       const text = [...replies.values()].join("").trim();
-      if (text === "no-vision") return noVision;
+      if (text === "no-vision") return noVision(HARNESS_LABELS[harness.id]);
       const answer = parse(text, request);
       if (typeof answer !== "string") return { status: "reviewed", reviewer: { id: harness.id, model, version }, answer, usage };
       correction = `Validation error: ${answer}. Return corrected JSON.\n`;
     }
     return failed("malformed", correction.trim());
   } catch (error) {
-    return /(?:unsupported|not support|cannot|does not accept).*?(image|vision)|(image|vision).*?(not supported|unsupported|not allowed)/i.test(String(error)) ? noVision : unavailable;
+    const message = String(error).replace(/\b(?:\/|[A-Za-z]:\\)[^\s)]+/g, "[path]").slice(0, 240);
+    if (/(?:unsupported|not support|cannot|does not accept).*?(image|vision)|(image|vision).*?(not supported|unsupported|not allowed)/i.test(message)) return noVision(HARNESS_LABELS[harness.id]);
+    return failed("unavailable", `${HARNESS_LABELS[harness.id]} review failed: ${message}`);
   } finally {
     stop.removeEventListener("abort", close);
     close();
@@ -93,7 +98,7 @@ async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, s
   }
 }
 
-export async function review(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting?: ModelRef, timeoutMs = 120_000): Promise<ReviewOutcome> {
+export async function review(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting?: ModelRef, timeoutMs = 120_000, disabled = new Set<string>()): Promise<ReviewOutcome> {
   if (!request.images.some(image => image.kind === "render" && image.png.length)) return failed("unavailable", "Missing render samples");
   const timeout = AbortSignal.timeout(timeoutMs);
   const stop = AbortSignal.any([signal, timeout]);
@@ -101,19 +106,23 @@ export async function review(harnesses: Harness[], env: HostEnv, request: Review
   try {
     for (const harness of harnesses) {
       stop.throwIfAborted();
+      if (disabled.has(harness.id)) continue;
       if (setting && setting.harness !== harness.id) continue;
-      const info = await harness.probe(env, stop).catch(() => null);
+      const info = await harness.probe(env, AbortSignal.any([stop, AbortSignal.timeout(20_000)])).catch(() => null);
       if (info?.status !== "ready") continue;
       const models = info.models.sort((a, b) => Number(b.id === info.defaultModel) - Number(a.id === info.defaultModel));
       for (const candidate of models) {
         stop.throwIfAborted();
         if (setting && setting.model !== candidate.id) continue;
-        if (candidate.vision === false) { failure = noVision; continue; }
+        if (candidate.vision === false) { failure = noVision(HARNESS_LABELS[harness.id]); continue; }
         // ACP has no standard way to disable built-in tools and session storage.
-        if (harness.id === "opencode2" || harness.id === "antigravity") break;
-        if (setting?.effort && !candidate.efforts?.includes(setting.effort)) return unavailable;
+        if (harness.id === "opencode2" || harness.id === "antigravity") {
+          failure = failed("unavailable", `${HARNESS_LABELS[harness.id]} cannot be isolated for visual review`);
+          break;
+        }
+        if (setting?.effort && !candidate.efforts?.includes(setting.effort)) return failed("unavailable", `${HARNESS_LABELS[harness.id]} model ${candidate.id} does not support effort ${setting.effort}`);
         const selection = setting ?? { harness: harness.id, model: candidate.id };
-        const result = await inspect(harness, env, request, selection, info.version ?? "unknown", stop);
+        const result = await inspect(harness, env, request, selection, info.version ?? "unknown", AbortSignal.any([stop, AbortSignal.timeout(90_000)]));
         stop.throwIfAborted();
         if (result.status === "reviewed" || result.reason === "malformed" || setting) return result;
         failure = result;
@@ -125,6 +134,8 @@ export async function review(harnesses: Harness[], env: HostEnv, request: Review
   } catch {
     if (signal.aborted) return failed("canceled", "Review canceled");
     if (timeout.aborted) return failed("timeout", "Review timed out");
-    return unavailable;
+    return failed("unavailable", setting && (setting.harness === "opencode2" || setting.harness === "antigravity")
+      ? `${HARNESS_LABELS[setting.harness]} cannot be isolated for visual review`
+      : "No enabled isolated vision harness is available");
   }
 }

@@ -22,6 +22,7 @@ type StartMessage = { type: "start"; config: AgentHostConfig };
 type StopMessage = { type: "stop" };
 type DeleteProjectMessage = { type: "deleteProject"; projectId: string };
 type ReviewMessage = { type: "review"; id: string; request: import("@orbital/dapi").ReviewRequest; setting?: import("./protocol").ModelRef };
+type CancelReviewMessage = { type: "reviewCancel"; id: string };
 
 function parseArgs(argv: string[]): Record<string, string | true> {
   const out: Record<string, string | true> = {};
@@ -65,15 +66,16 @@ async function main(): Promise<void> {
 
   if (parentPort) {
     parentPort.on("message", ({ data }) => {
-      const message = data as StartMessage | StopMessage | DeleteProjectMessage | ReviewMessage;
+      const message = data as StartMessage | StopMessage | DeleteProjectMessage | ReviewMessage | CancelReviewMessage;
       if (message?.type === "stop") void stop();
       if (message?.type === "deleteProject") running?.deleteChats(message.projectId);
       if (message?.type === "review") {
-        running?.visualReview(message.request, message.setting).then(
+        running?.visualReview(message.id, message.request, message.setting).then(
           outcome => parentPort.postMessage({ type: "reviewResult", id: message.id, outcome }),
           error => parentPort.postMessage({ type: "reviewResult", id: message.id, error: String(error) }),
         );
       }
+      if (message?.type === "reviewCancel") running?.cancelVisualReview(message.id);
       if (message?.type !== "start") return;
       createAgentHost({ ...message.config, log: (line) => console.error(`[agent-chat] ${line}`) })
         .then((host) => {
