@@ -326,6 +326,8 @@ function getLayerIcon(world: World, layer: TimelineNode) {
   if (isPath(entity)) return "vector-path";
 
   switch (findGeometryAsset(world, entity)?.type) {
+    case 'MODEL':
+      return "model";
     case 'IMAGE':
       return "image-small";
     case 'VIDEO':

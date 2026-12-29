@@ -351,7 +351,7 @@ export class AssetLibrary {
 		const result: ImportResult = { assets: [], failed: [] };
 		await Promise.all(sources.map(async (source) => {
 			try {
-				result.assets.push(...await this.importOne(source, options));
+				result.assets.push(...await this.importOne(source, options, result.failed));
 			} catch (error) {
 				result.failed.push({ source, error: error instanceof Error ? error : new Error(String(error)) });
 			}
@@ -359,7 +359,7 @@ export class AssetLibrary {
 		return result;
 	}
 
-	private async importOne(source: string, options: ImportOptions): Promise<Asset[]> {
+	private async importOne(source: string, options: ImportOptions, failed: ImportResult['failed']): Promise<Asset[]> {
 		if (isUrlSource(source)) {
 			const response = await fetch(source);
 			if (!response.ok) throw new Error(`Failed to fetch ${source}: ${response.status}`);
@@ -378,7 +378,9 @@ export class AssetLibrary {
 		// A folder of files: a folder here, with each of them in it.
 		const folder = this.createFolder(joinPath(options.folder ?? '', options.name ?? basename(source)));
 		const children = entries.filter((entry) => !entry.name.startsWith('.')).map((entry) => joinPath(source, entry.name));
-		return (await this.import(children, { folder })).assets;
+		const nested = await this.import(children, { folder });
+		failed.push(...nested.failed);
+		return nested.assets;
 	}
 
 	/** Links a file at `source` (absolute, or project-relative) into the library. */

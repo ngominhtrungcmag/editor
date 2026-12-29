@@ -29,6 +29,9 @@ export function mimeTypeToExtension(mimeType: string): string {
     'image/heic': '.heic',
     'image/heif': '.heif',
 
+    // 3D models
+    'model/gltf-binary': '.glb',
+
     // Documents
     'application/pdf': '.pdf',
     'text/plain': '.txt',

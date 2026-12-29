@@ -23,6 +23,28 @@ A folder of pictures has a count, not a duration, so `frameRate` is what says ho
 
 `frameRate` is not [`playbackRate`](./timing.md#playback-rate), which retimes a source against the timeline whatever its natural speed is; this is what that natural speed *is*. It is unrelated to the composition's own frame rate, which the export sets.
 
+## 3D models
+
+Import a self-contained binary glTF 2.0 file or put it in `assets/`. In the inspector, drag to orbit and double-click to reset. Placing a model on the timeline creates a transparent still of its default scene. The inspector angle only affects the preview. Built-in previews require WebGL 2 and support embedded textures and Meshopt. Draco and KTX2 need separate decoders.
+
+```tsx
+<image src="models/chair.glb" width={800} height={800} />
+```
+
+For a custom camera or embedded animations, use a Three.js [surface](../../examples/06-three.tsx). Inside the mounted component, read the original file by library path or id and hold the load for capture and export. Use the loaded scene in your renderer and drive its animation mixer from the ticker.
+
+```tsx
+import { useAssetFile, useTicker } from "@orbital/jsx";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+// Inside the component
+const { hold } = useTicker();
+const model = useAssetFile("models/chair.glb")
+  .then(file => file.arrayBuffer())
+  .then(bytes => new GLTFLoader().parseAsync(bytes, ""));
+hold(model);
+```
+
 ## The library
 
 A project's assets are recorded in `assets.yml` next to its entry file: for each asset, its library `path`, where its bytes are (`source`: the absolute path of a file imported from disk — imports never move or copy files — or a project-relative path under `assets/`, whether the app wrote the bytes there or a symlink points at them), and what it was found to be. Folders are listed too, so an empty one survives a reload. Renaming or moving an asset in the panel rewrites the `src` props that named it.
@@ -53,6 +75,7 @@ The editor reads these formats. It identifies audio and video by their bytes, no
 
 | Kind | Formats |
 | --- | --- |
+| 3D model | GLB (glTF 2.0 with embedded buffers and textures) |
 | Video | MP4, MOV, WebM, Matroska, and MPEG-TS |
 | Audio | WAV, MP3, M4A, AAC, FLAC, Ogg, and AIFF |
 | Image | PNG, JPEG, WebP, GIF, SVG, and other images Chromium decodes, such as AVIF and BMP |

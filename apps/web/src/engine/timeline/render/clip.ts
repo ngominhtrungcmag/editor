@@ -194,6 +194,7 @@ function renderContent(
 	const tall = row.height > CLIP_BREAKPOINTS.sm;
 
 	switch (asset?.type) {
+		case 'MODEL':
 		case 'IMAGE':
 		case 'SEQUENCE':
 		case 'MASK':

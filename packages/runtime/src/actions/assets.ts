@@ -35,7 +35,7 @@ export function bindAsset(entity: Entity, asset: Asset): void {
 	const paint = entity.get(Paint)?.value;
 	if (paint !== PaintType.IMAGE && paint !== PaintType.VIDEO) return;
 
-	const wanted = asset.type === 'IMAGE' ? PaintType.IMAGE
+	const wanted = asset.type === 'IMAGE' || asset.type === 'MODEL' ? PaintType.IMAGE
 		: asset.type === 'VIDEO' || asset.type === 'SEQUENCE' || asset.type === 'MASK' ? PaintType.VIDEO
 		// Audio and transcripts have nothing to draw; leave the paint as authored.
 		: paint;

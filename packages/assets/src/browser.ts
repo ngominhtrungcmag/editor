@@ -19,7 +19,7 @@ export function pickFiles(options: { multiple?: boolean; accept?: string } = {})
 		const input = document.createElement('input');
 		input.type = 'file';
 		input.multiple = options.multiple ?? true;
-		input.accept = options.accept ?? 'image/*,video/*,audio/*,text/*,application/json';
+		input.accept = options.accept ?? 'image/*,video/*,audio/*,text/*,application/json,.glb,model/gltf-binary';
 		input.onchange = () => resolve(Array.from(input.files ?? []));
 		input.oncancel = () => resolve([]);
 		input.click();

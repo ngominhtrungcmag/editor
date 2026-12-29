@@ -132,7 +132,7 @@ export function useAssetMetadataRows(asset: Accessor<Asset | undefined>) {
         : null;
     const duration = timed ? formatDuration(a.duration) : null;
     const fileSize = a.stat ? formatBytes(a.stat.size) : null;
-    const format = formatMimeTypeLabel(a.mimeType);
+    const format = a.type === "MODEL" ? "GLB (glTF 2.0)" : formatMimeTypeLabel(a.mimeType);
     const channels =
       a.type === "AUDIO" || a.type === "VIDEO"
         ? formatChannels(a.channels)
@@ -145,6 +145,8 @@ export function useAssetMetadataRows(asset: Accessor<Asset | undefined>) {
     const model = generation ? modelOption(generation.model)?.name ?? generation.model : null;
 
     return [
+      { label: "Meshes", value: a.type === "MODEL" ? String(a.meshes) : null },
+      { label: "Animations", value: a.type === "MODEL" ? String(a.animations) : null },
       { label: "Dimensions", value: dimensions },
       { label: "Resolution", value: resolution },
       { label: "Aspect ratio", value: aspectRatio },

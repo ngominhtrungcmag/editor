@@ -39,6 +39,7 @@ export interface ProjectDocument<N = unknown> {
   getParentNode(node: N): N | undefined;
   getFirstChild(node: N): N | undefined;
   getNextSibling(node: N): N | undefined;
+  assetFile?(path: string): Promise<File>;
   tick?(): ProjectTick;
   hold?(work: Promise<unknown>): void;
   resolution?(): number;

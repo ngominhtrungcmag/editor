@@ -67,7 +67,7 @@ function sourceWidth(asset: Asset, size?: ThumbnailSize): number {
 
 /** Whether the asset has a picture to thumbnail: an image, a video, or a mask's matte. */
 const hasPicture = (asset: Asset): boolean =>
-  asset.mimeType.startsWith('image') || asset.mimeType.startsWith('video') || asset.mimeType === MASK_MIME_TYPE;
+  asset.type === 'MODEL' || asset.mimeType.startsWith('image') || asset.mimeType.startsWith('video') || asset.mimeType === MASK_MIME_TYPE;
 
 /**
  * The thumbnail of an image, video or mask: from the library's cache when there is
@@ -114,7 +114,7 @@ function MediaThumbnail(props: { asset: Asset; width: number; cache?: AssetCache
       <img
         src={url()!}
         alt=""
-        class="absolute inset-0 size-full object-cover select-none"
+        class={cx('absolute inset-0 size-full select-none', props.asset.type === 'MODEL' ? 'object-contain' : 'object-cover')}
       />
     </Show>
   );
@@ -187,6 +187,9 @@ export function AssetThumbnail(props: AssetThumbnailProps) {
       </Show>
       <Show when={props.asset.type === 'TRANSCRIPT'}>
         <TranscriptThumbnail />
+      </Show>
+      <Show when={props.asset.type === 'MODEL'}>
+        <span class="absolute top-1 left-1 rounded-sm bg-overlay px-1 text-xxs text-white">GLB</span>
       </Show>
       <div class="absolute inset-0 bg-transparent" />
     </div>

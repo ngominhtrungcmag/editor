@@ -53,6 +53,7 @@ export function insertAsset(world: World, asset: Asset, options: InsertAssetOpti
 						<VideoPaint src={src} />
 					</Rect>
 				);
+			case 'MODEL':
 			case 'IMAGE':
 				return (
 					<Rect name={name} keepAspectRatio {...position} {...size} {...timing}>
@@ -75,6 +76,7 @@ export function insertAsset(world: World, asset: Asset, options: InsertAssetOpti
 function sizeOf(asset: Asset): { width: number; height: number } | undefined {
 	switch (asset.type) {
 		case 'VIDEO':
+		case 'MODEL':
 		case 'IMAGE':
 		case 'SEQUENCE':
 		case 'MASK':

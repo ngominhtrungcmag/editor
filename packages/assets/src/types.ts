@@ -78,6 +78,14 @@ export interface ImageAsset extends AssetBase {
 	height: number;
 }
 
+export interface ModelAsset extends AssetBase {
+	type: 'MODEL';
+	width: number;
+	height: number;
+	meshes: number;
+	animations: number;
+}
+
 export interface AudioAsset extends AssetBase {
 	type: 'AUDIO';
 	duration: number;
@@ -133,6 +141,7 @@ export interface MaskAsset extends AssetBase {
 
 export type Asset =
 	| ImageAsset
+	| ModelAsset
 	| AudioAsset
 	| VideoAsset
 	| TranscriptAsset

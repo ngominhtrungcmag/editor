@@ -23,8 +23,12 @@ export const probe: ToolHandler<"probe"> = async ({ path }, ctx) => {
     type: asset.type,
     mimeType: asset.mimeType,
     size: (original ?? blob).size,
-    ...("width" in asset && { width: asset.width, height: asset.height }),
+    ...(asset.type !== "MODEL" && "width" in asset && { width: asset.width, height: asset.height }),
   };
+
+  if (asset.type === "MODEL") {
+    return { ...base, format: "GLB", meshes: asset.meshes, animations: asset.animations, tracks: [] };
+  }
 
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
   try {

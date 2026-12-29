@@ -6,7 +6,7 @@ import { AssetId, ImageDecoderHandle } from '../traits';
 import { getAsset, getAssetFile } from '../actions/assets';
 
 import type { Entity, World } from 'koota';
-import type { ImageAsset } from '@orbital/assets';
+import { renderModelStill, type ImageAsset, type ModelAsset } from '@orbital/assets';
 
 export type DecodedImage = ImageBitmap | HTMLImageElement;
 
@@ -32,7 +32,7 @@ export class BitmapImageDecoder implements ImageDecoder {
 	private disposed = false;
 	private initPromise: Promise<void> | null = null;
 
-	public constructor(private readonly asset: ImageAsset) {
+	public constructor(private readonly asset: ImageAsset | ModelAsset) {
 		this.assetId = asset.id;
 	}
 
@@ -48,13 +48,13 @@ export class BitmapImageDecoder implements ImageDecoder {
 		this.initPromise = (async () => {
 			try {
 				const file = await getAssetFile(this.asset);
-				const result = size
-					? await createImageBitmap(file, {
+				const result = this.asset.type === 'MODEL'
+					? await renderModelStill(file, size?.width ?? this.asset.width)
+					: await createImageBitmap(file, size ? {
 						resizeWidth: size.width,
 						resizeHeight: size.height,
 						resizeQuality: 'high',
-					})
-					: await createImageBitmap(file);
+					} : {});
 				if (this.disposed) {
 					result.close();
 					return;
@@ -165,15 +165,15 @@ export class ElementImageDecoder implements ImageDecoder {
 	}
 }
 
-function createImageDecoder(asset: ImageAsset): ImageDecoder {
-	if (asset.mimeType === 'image/svg+xml') {
+function createImageDecoder(asset: ImageAsset | ModelAsset): ImageDecoder {
+	if (asset.type === 'IMAGE' && asset.mimeType === 'image/svg+xml') {
 		return new ElementImageDecoder(asset);
 	}
 	return new BitmapImageDecoder(asset);
 }
 
 /** Choose a downscaled decode when the preview box is smaller than the source. */
-function imageDecodeSize(asset: ImageAsset, targetWidth?: number, targetHeight?: number) {
+function imageDecodeSize(asset: ImageAsset | ModelAsset, targetWidth?: number, targetHeight?: number) {
 	if ((!targetWidth && !targetHeight) || asset.width <= 0 || asset.height <= 0) return null;
 	const width = Math.max(1, targetWidth || asset.width);
 	const height = Math.max(1, targetHeight || asset.height);
@@ -283,7 +283,7 @@ export function resolveImageDecoder(
 	if (existing) existing.dispose();
 
 	const asset = getAsset(world, assetId);
-	if (!asset || asset.type !== 'IMAGE') return null;
+	if (!asset || (asset.type !== 'IMAGE' && asset.type !== 'MODEL')) return null;
 
 	const cache = getDecoderCache(world);
 	let entry = cache.get(assetId);

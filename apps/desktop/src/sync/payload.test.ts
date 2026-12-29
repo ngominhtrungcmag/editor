@@ -69,6 +69,7 @@ describe("settings and project sync payloads (S9-02)", () => {
   it("keeps media assets and oversized files local-only while syncing revisioned project source and metadata", () => {
     expect(isLocalOnlyMediaV1("assets/clip.mp4", 1024)).toBe(true);
     expect(isLocalOnlyMediaV1("assets/voice.wav", 512)).toBe(true);
+    expect(isLocalOnlyMediaV1("models/scene.GLB", 512)).toBe(true);
     expect(isLocalOnlyMediaV1("assets/hero.png", 512)).toBe(true);
     expect(isLocalOnlyMediaV1("data/large.json", V1_MAX_SYNC_FILE_BYTES + 1)).toBe(true);
     expect(isLocalOnlyMediaV1("index.tsx", 2048)).toBe(false);

@@ -1889,6 +1889,13 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 		this.destroySubtree(node);
 	}
 
+	/** Only assets already registered in this world, never an arbitrary filesystem path. */
+	public async assetFile(path: string): Promise<File> {
+		const asset = getAsset(this.world, path);
+		if (!asset || asset.transient) throw new Error(`Unknown library asset: ${path}`);
+		return asset.handle.getOriginal();
+	}
+
 	// The timeline clock behind `useTicker`. One Solid signal per document;
 	// the equality check keeps a paused scene from propagating at all.
 	private readonly ticker = createSignal<ProjectTick>(

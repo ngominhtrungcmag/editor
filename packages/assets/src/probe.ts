@@ -8,6 +8,7 @@
 import { ALL_FORMATS, BlobSource, Input, UrlSource } from 'mediabunny';
 
 import { AIFF_MIME, aiffContainer, isAiffType } from './aiff';
+import { GLB_MIME, probeGlb } from './glb';
 import { isMaskFileHead, MASK_MIME_TYPE, readMaskHeader } from './mask';
 
 import type { InputTrack } from 'mediabunny';
@@ -19,6 +20,7 @@ export const DEFAULT_SEQUENCE_FPS = 30;
 /** Type-specific fields of an asset, as found by `probeMedia`. */
 export type ProbeResult = Extract<
 	| { type: 'IMAGE'; width: number; height: number }
+	| Awaited<ReturnType<typeof probeGlb>>
 	| { type: 'AUDIO'; duration: number; sampleRate: number; channels: number }
 	| { type: 'VIDEO'; duration: number; width: number; height: number; frameRate: number; bitRate: number; sampleRate?: number; channels?: number }
 	| { type: 'TRANSCRIPT' }
@@ -42,6 +44,7 @@ export async function detectMimeType(input: Blob | string): Promise<string | nul
 	const name = typeof input === 'string' ? input.split(/[?#]/)[0]! : (input as File).name ?? '';
 	let mimeType = typeof input === 'string' ? await fetchMimeType(input) : input.type;
 
+	if (/\.glb$/i.test(name) || mimeType?.split(';')[0] === GLB_MIME) return GLB_MIME;
 	if (/\.srt$/i.test(name) || mimeType === 'application/x-subrip') return 'application/x-subrip';
 	if (/\.vtt$/i.test(name) || mimeType === 'text/vtt') return 'text/vtt';
 	if (/\.json$/i.test(name) || mimeType === 'application/json') return 'application/json';
@@ -53,7 +56,7 @@ export async function detectMimeType(input: Blob | string): Promise<string | nul
 	if (typeof input === 'string' && isAiffType(mimeType)) return AIFF_MIME;
 
 	if (typeof input !== 'string') {
-		const sniffed = await sniffImageType(input);
+		const sniffed = await sniffVisualType(input);
 		if (sniffed) return sniffed;
 		if (await sniffMaskFile(input)) return MASK_MIME_TYPE;
 		if (await aiffContainer(input)) return AIFF_MIME;
@@ -92,12 +95,10 @@ const IMAGE_BRANDS: Record<string, string> = {
 };
 
 /**
- * The image format of a blob, read from its first bytes. Images are the one
- * kind mediabunny does not sniff, so without this a picture whose name and
- * declared type say nothing (an extension-less download, an
- * `application/octet-stream` response) looks like nothing at all.
+ * Read image and GLB signatures when the name and declared type say nothing,
+ * as with extension-less downloads or application/octet-stream responses.
  */
-async function sniffImageType(input: Blob): Promise<string | null> {
+async function sniffVisualType(input: Blob): Promise<string | null> {
 	let bytes: Uint8Array;
 	try {
 		bytes = new Uint8Array(await input.slice(0, 64).arrayBuffer());
@@ -109,6 +110,7 @@ async function sniffImageType(input: Blob): Promise<string | null> {
 	const magic = (offset: number, ...signature: number[]) => signature.every((byte, index) => bytes[offset + index] === byte);
 	const ascii = (offset: number, text: string) => [...text].every((char, index) => bytes[offset + index] === char.charCodeAt(0));
 
+	if (ascii(0, 'glTF')) return GLB_MIME;
 	if (magic(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
 	if (magic(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
 	if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'image/gif';
@@ -138,6 +140,7 @@ async function sniffImageType(input: Blob): Promise<string | null> {
  * needs (a video without a video track, say).
  */
 export async function probeMedia(file: Blob, mimeType: string): Promise<ProbeResult> {
+	if (mimeType === GLB_MIME) return probeGlb(file);
 	if (mimeType.startsWith('image/')) {
 		const { width, height } = mimeType === 'image/svg+xml'
 			? await getSvgDimensions(file)

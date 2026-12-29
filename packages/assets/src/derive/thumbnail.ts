@@ -12,6 +12,7 @@ import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 
 import { MASK_MIME_TYPE, MaskFile } from '../mask';
 import { traceMask } from '../mask-outline';
+import { GLB_MIME, renderModelStill } from '../glb';
 import { getSvgDimensions } from '../probe';
 
 /** The width the asset bar shows; what the cache stores without a variant. */
@@ -28,6 +29,7 @@ const MASK_BACKGROUND = '#1a1a1a';
 
 /** A WebP thumbnail of `file`, `width` wide, or null when it is no image, video with a picture, or mask. */
 export async function deriveThumbnail(file: Blob, mimeType: string, width = DEFAULT_THUMBNAIL_WIDTH): Promise<Blob | null> {
+	if (mimeType === GLB_MIME) return encodeBitmap(await renderModelStill(file, width));
 	if (mimeType === 'image/svg+xml') return svgThumbnail(file, width);
 	if (mimeType.startsWith('image/')) return imageThumbnail(file, width);
 	if (mimeType.startsWith('video/')) return videoThumbnail(file, width);
@@ -36,7 +38,10 @@ export async function deriveThumbnail(file: Blob, mimeType: string, width = DEFA
 }
 
 async function imageThumbnail(file: Blob, width: number): Promise<Blob | null> {
-	const bitmap = await createImageBitmap(file, { resizeWidth: width, resizeQuality: 'high' });
+	return encodeBitmap(await createImageBitmap(file, { resizeWidth: width, resizeQuality: 'high' }));
+}
+
+async function encodeBitmap(bitmap: ImageBitmap): Promise<Blob | null> {
 	try {
 		const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
 		const ctx = canvas.getContext('bitmaprenderer');

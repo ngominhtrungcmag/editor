@@ -28,6 +28,11 @@ function hostOnly(name: string): never {
   );
 }
 
+/** Read the original bytes of an imported asset by library path or id. */
+export function useAssetFile(_path: string): Promise<File> {
+  return hostOnly("useAssetFile");
+}
+
 /**
  * Subscribes to the project's timeline: the playhead of the scene the mount's
  * root lives in (or is), pushed by the host once per playback tick. Each

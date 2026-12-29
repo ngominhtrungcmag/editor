@@ -67,6 +67,7 @@ const LOCAL_ONLY_MEDIA_EXTENSIONS = new Set([
   ".jpeg",
   ".webp",
   ".gif",
+  ".glb",
 ]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

@@ -11,11 +11,12 @@ import { formatDuration } from "@/utils/formatters";
 import { getAssetFile } from "@orbital/runtime";
 import { derivePeaks, assetName } from "@orbital/assets";
 import { useLibrary } from "@/engine/library";
+import { ModelPreview } from './model-preview';
 import { parseTranscriptText } from "./transcript-text";
 
 import type { Asset } from '@orbital/assets';
 
-type VisualAsset = Extract<Asset, { type: 'IMAGE' | 'VIDEO' | 'SEQUENCE' }>;
+type VisualAsset = Extract<Asset, { type: 'MODEL' | 'IMAGE' | 'VIDEO' | 'SEQUENCE' }>;
 
 const keyOf = (asset: Asset): string => `${asset.id}:${asset.stat?.mtime ?? ''}`;
 
@@ -25,7 +26,7 @@ export function AssetInfoPreview(props: { asset: Asset }) {
   let prevObjectUrl: string | undefined;
 
   const [objectUrl] = createResource(
-    () => keyOf(props.asset),
+    () => props.asset.type === 'MODEL' ? null : keyOf(props.asset),
     async () => {
       if (prevObjectUrl) {
         URL.revokeObjectURL(prevObjectUrl);
@@ -122,6 +123,9 @@ export function AssetInfoPreview(props: { asset: Asset }) {
         class="group relative w-full overflow-clip rounded-md border border-border bg-accent"
         style={{ 'aspect-ratio': aspectRatio() }}
       >
+        <Show when={props.asset.type === 'MODEL' && props.asset} keyed>
+          {model => <ModelPreview asset={model} />}
+        </Show>
         <Show when={isTranscript()}>
           <div class="absolute inset-0 bg-caption-background overflow-clip">
             <div class="absolute top-1 left-1 h-4 px-1 flex items-center bg-overlay rounded-sm">

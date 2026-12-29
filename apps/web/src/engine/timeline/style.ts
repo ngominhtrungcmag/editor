@@ -46,6 +46,7 @@ export function getClipStyle(entity: Entity, asset: Asset | null, errored = fals
 		case 'SEQUENCE':
 		case 'MASK':
 			return COLORS.clip.video;
+		case 'MODEL':
 		case 'IMAGE':
 			return COLORS.clip.image;
 		case 'AUDIO':
@@ -82,6 +83,8 @@ export function getClipFallbackName(world: World, entity: Entity): string {
 		case 'SEQUENCE':
 		case 'MASK':
 			return 'Video';
+		case 'MODEL':
+			return '3D model';
 		case 'IMAGE':
 			return 'Image';
 		case 'AUDIO':

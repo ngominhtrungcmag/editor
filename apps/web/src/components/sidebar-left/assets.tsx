@@ -930,7 +930,7 @@ export function Assets() {
   );
 }
 
-type AssetFilter = "ALL" | "VIDEO" | "IMAGE" | "AUDIO" | "TRANSCRIPT";
+type AssetFilter = "MODEL" | "ALL" | "VIDEO" | "IMAGE" | "AUDIO" | "TRANSCRIPT";
 
 const ASSET_FILTER_OPTIONS: ReadonlyArray<{
   value: AssetFilter;
@@ -939,6 +939,7 @@ const ASSET_FILTER_OPTIONS: ReadonlyArray<{
 }> = [
     { value: "ALL", label: "All", icon: "all-media-types" },
     { value: "VIDEO", label: "Video", icon: "video" },
+    { value: "MODEL", label: "3D model", icon: "model" },
     { value: "IMAGE", label: "Image", icon: "media-image" },
     { value: "AUDIO", label: "Audio", icon: "media-audio" },
     { value: "TRANSCRIPT", label: "Captions", icon: "captions-small" },

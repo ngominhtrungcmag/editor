@@ -86,6 +86,12 @@ export function use(fn: (target: unknown, arg?: unknown) => void, node: unknown,
   return renderer.use(fn, node, arg);
 }
 
+export async function useAssetFile(path: string): Promise<File> {
+  const document = doc();
+  if (!document.assetFile) throw new Error("useAssetFile: this host has no library");
+  return document.assetFile(path);
+}
+
 /**
  * The live `useTicker` — substituted for the throwing declaration in
  * @orbital/jsx (see "./runtime"), so a mounted project's import

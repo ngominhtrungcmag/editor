@@ -5,7 +5,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { aiff, decode, expectedValues, wav } from './aiff.fixture';
-import { saveAssetAs } from './browser';
+import { importFiles, saveAssetAs } from './browser';
+import { GLB_MIME, probeGlb } from './glb';
+import { triangleGlb } from './glb.fixture';
+import { detectMimeType } from './probe';
 import { hashBlob } from './hash';
 import { AssetLibrary } from './library';
 
@@ -199,5 +202,55 @@ describe('a WAV in the library', () => {
 		});
 		expect(await bytesOf(await handle.getFile())).toEqual(await bytesOf(file));
 		expect(await bytesOf(await handle.getOriginal())).toEqual(await bytesOf(file));
+	});
+});
+
+describe('binary glTF models', () => {
+	it('imports a dropped GLB, retains its original bytes and reopens it from the manifest', async () => {
+		const fs = trackedFS();
+		const glb = triangleGlb();
+		expect(await detectMimeType(glb)).toBe(GLB_MIME);
+		fs.files.set('/models/test.GLB', glb);
+		fs.pathOf = file => '/models/' + file.name;
+		const library = new AssetLibrary(fs);
+		const report = await importFiles(library, [await fs.file('/models/test.GLB')], 'models');
+		expect(report.failed).toEqual([]);
+		expect(report.assets).toMatchObject([{ type: 'MODEL', mimeType: GLB_MIME, meshes: 1, animations: 0 }]);
+		await library.dispose();
+
+		const reopened = new AssetLibrary(fs);
+		await reopened.load();
+		const model = reopened.get('models/test.GLB')!;
+		expect(model).toMatchObject({ type: 'MODEL', id: report.assets[0]!.id });
+		expect(await bytesOf(await model.handle.getOriginal())).toEqual(await bytesOf(glb));
+		await reopened.dispose();
+	});
+
+	it('scans assets and reports nested import failures without dropping supported siblings', async () => {
+		const fs = memoryFS();
+		fs.files.set('assets/models/triangle.glb', triangleGlb());
+		fs.files.set('assets/models/broken.glb', new Blob(['not a model']));
+		fs.list = async path => {
+			if (path === 'assets') return [{ kind: 'directory', name: 'models', mtime: 0, size: 0 }];
+			if (path !== 'assets/models') return [];
+			return ['triangle.glb', 'broken.glb'].map(name => ({ kind: 'file', name, mtime: 0, size: 0 }));
+		};
+		const library = new AssetLibrary(fs);
+		await library.load();
+		expect(library.list()).toMatchObject([{ type: 'MODEL', path: 'models/triangle.glb' }]);
+		await library.dispose();
+		const fresh = new AssetLibrary(fs);
+		const report = await fresh.import(['assets']);
+		expect(report.assets).toMatchObject([{ type: 'MODEL' }]);
+		expect(report.failed).toMatchObject([{ source: 'assets/models/broken.glb' }]);
+		expect(report.failed[0]!.error.message).toContain('glTF 2.0');
+		await fresh.dispose();
+	});
+
+	it('rejects truncated containers, external dependencies and wrong glTF versions', async () => {
+		await expect(probeGlb(triangleGlb().slice(0, -1))).rejects.toThrow(/length/);
+		await expect(probeGlb(triangleGlb({ buffers: [{ byteLength: 100 }] }))).rejects.toThrow(/truncated/);
+		await expect(probeGlb(triangleGlb({ images: [{ uri: 'texture.png' }] }))).rejects.toThrow(/embed/);
+		await expect(probeGlb(triangleGlb({ asset: { version: '1.0' } }))).rejects.toThrow(/glTF 2.0/);
 	});
 });

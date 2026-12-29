@@ -34,6 +34,7 @@ import {
 	setProp,
 	spread,
 	use,
+	useAssetFile,
 	useResolution,
 	useTicker,
 } from './renderer';
@@ -53,6 +54,7 @@ export const JSX_RUNTIME = {
 	setProp,
 	mergeProps,
 	use,
+	useAssetFile,
 	useResolution,
 	useTicker,
 	__inspect,

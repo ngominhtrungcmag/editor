@@ -19,7 +19,7 @@ export const probe = defineTool({
   name: "probe",
   title: "Probe media",
   description:
-    "Read the container and per-track technical metadata of a media file (local read, no credits): container format, duration, tags, and each track's codec params, without decoding. Commonly useful for a quick technical read, e.g. checking codec compatibility or duration before cutting. Packet stats (fps, bitrate) are estimated from a leading sample; images and transcripts report file-level info only.",
+    "Read the container and per-track technical metadata of a media file (local read, no credits): container format, duration, tags, and each track's codec params, without decoding. Commonly useful for a quick technical read, e.g. checking codec compatibility or duration before cutting. Packet stats (fps, bitrate) are estimated from a leading sample; GLB models report mesh and animation counts. Images and transcripts report file-level info only.",
   input: z.object({ path: AssetPath }),
   output: z.looseObject({
     id: z.string(),
@@ -32,6 +32,8 @@ export const probe = defineTool({
     height: z.number().optional(),
     format: z.string().nullable().describe("container name; null when the file could not be read as media"),
     duration: z.number().optional().describe("seconds"),
+    meshes: z.number().optional(),
+    animations: z.number().optional(),
     tags: z.record(z.string(), z.unknown()).optional(),
     tracks: z.array(Track),
   }),

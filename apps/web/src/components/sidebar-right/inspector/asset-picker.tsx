@@ -29,7 +29,7 @@ import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
 import type { Asset } from "@orbital/assets";
 import type { Entity } from "koota";
 
-type AssetFilter = "ALL" | "IMAGE" | "VIDEO";
+type AssetFilter = "MODEL" | "ALL" | "IMAGE" | "VIDEO";
 
 const ASSET_FILTER_OPTIONS: ReadonlyArray<{
   value: AssetFilter;
@@ -38,6 +38,7 @@ const ASSET_FILTER_OPTIONS: ReadonlyArray<{
 }> = [
     { value: "ALL", label: "All", icon: "all-media-types" },
     { value: "VIDEO", label: "Video", icon: "video" },
+    { value: "MODEL", label: "3D model", icon: "model" },
     { value: "IMAGE", label: "Image", icon: "media-image" },
   ];
 
@@ -64,12 +65,12 @@ export function AssetFillPicker(props: AssetFillPickerProps) {
 
   // A scene's fill is its backdrop, which nothing plays: stills only.
   const filterOptions = createMemo(() =>
-    ASSET_FILTER_OPTIONS.filter((option) => option.value === "IMAGE" || !isScene(props.node)),
+    ASSET_FILTER_OPTIONS.filter((option) => option.value !== "VIDEO" || !isScene(props.node)),
   );
 
   const availableAssets = createMemo(() =>
     (library()?.list() ?? []).filter((asset) => {
-      if (asset.type === "IMAGE") return true;
+      if (asset.type === "IMAGE" || asset.type === "MODEL") return true;
       return !isScene(props.node) && (asset.type === "VIDEO" || asset.type === "SEQUENCE");
     }),
   );

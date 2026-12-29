@@ -236,15 +236,14 @@ export function resolveStill(asset: Asset, width: number): Still | null {
 }
 
 /**
- * What a still is decoded from: the file itself, or for a mask — a file of
- * logits, not a picture — its matte rendered as one.
+ * Masks and models need a rendered view before the timeline can decode a still.
  */
 async function stillSource(asset: Asset, width: number): Promise<Blob> {
 	const file = await getAssetFile(asset);
-	if (asset.type !== 'MASK') return file;
+	if (asset.type !== 'MASK' && asset.type !== 'MODEL') return file;
 
 	const thumbnail = await deriveThumbnail(file, asset.mimeType, Math.ceil(width * window.devicePixelRatio));
-	if (!thumbnail) throw new Error('Could not render the mask');
+	if (!thumbnail) throw new Error('Could not render the thumbnail');
 	return thumbnail;
 }
 
