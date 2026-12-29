@@ -90,7 +90,7 @@ async function main() {
   if (!["measured", "agent"].includes(mode)) throw new Error("mode must be measured or agent");
   if (!process.env.FILM_BENCH_CLIENT) throw new Error("No client connected: set FILM_BENCH_CLIENT to an isolated app adapter");
   const adapter = await import(pathToFileURL(resolve(process.env.FILM_BENCH_CLIENT)).href);
-  const client = adapter.default ?? adapter;
+  const client = adapter.default ?? (adapter.createAppClient ? await adapter.createAppClient() : adapter);
   try {
     const labels = process.env.FILM_BENCH_LABELS ? await json(process.env.FILM_BENCH_LABELS) : [];
     const arms = mode === "agent" ? ["no-harness", "skill-only", "visual-feedback", "complete"] : ["measured"];

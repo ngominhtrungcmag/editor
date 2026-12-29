@@ -6,7 +6,8 @@
 // VITE_SUPABASE_URL=http://127.0.0.1:9 VITE_SUPABASE_ANON_KEY=x VITE_API_URL=http://127.0.0.1:9
 // npm run build:desktop -w @orbital/web, then run this file. Import
 // launchRenderProbe() for benchmarks: await call(tool, args), then close().
-// The returned directory is private to this instance and removed by close().
+// restart() relaunches the same private profile; close() removes it. patchMain
+// changes only the bundled test copy and receives its private directory.
 // A standalone run accepts an output directory for PNGs to inspect afterwards.
 
 import assert from "node:assert/strict";
@@ -75,7 +76,7 @@ async function connect(page) {
   };
 }
 
-export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481 } = {}) {
+export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patchMain } = {}) {
   for (const port of [mcpPort, debugPort]) assert(Number.isInteger(port) && port > 1024 && port < 65536 && port !== 3274 && port !== 3275);
   assert.notEqual(mcpPort, debugPort);
   await Promise.all([ensureFree(mcpPort), ensureFree(debugPort)]);
@@ -84,11 +85,13 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481 } = {
   const app = join(dir, "app");
   const home = join(dir, "home");
   const tmp = join(dir, "tmp");
+  const profile = join(home, "profile");
   const dist = join(app, "dist");
   let child, exited, cdp;
   let logs = "";
-  async function close() {
+  async function stopApp() {
     cdp?.close();
+    cdp = undefined;
     if (child?.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
       const timeout = AbortSignal.timeout(5_000);
@@ -98,7 +101,45 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481 } = {
       });
     }
     await exited;
+  }
+  async function close() {
+    await stopApp();
     await rm(dir, { recursive: true, force: true });
+  }
+  const pageUrl = pathToFileURL(join(app, "web/index.html")).href;
+  async function pages() {
+    const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json()).catch(() => []);
+    return targets.filter((entry) => entry.url.startsWith(pageUrl));
+  }
+  async function startApp() {
+    logs = "";
+    child = spawn(electron, [app, "--use-mock-keychain", `--remote-debugging-port=${debugPort}`, "--remote-debugging-address=127.0.0.1"], {
+      cwd: app, env: { ...process.env, ORBITAL_USER_DATA_DIR: profile, HOME: home, TMPDIR: tmp }, stdio: ["ignore", "pipe", "pipe"],
+    });
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { logs = (logs + chunk).slice(-16_384); });
+    exited = new Promise((done) => { child.once("exit", done); child.once("error", done); });
+    const stop = Date.now() + 30_000;
+    while (Date.now() < stop && child.exitCode === null) {
+      const [page] = await pages();
+      if (page) {
+        cdp = await connect(page);
+        break;
+      }
+      await delay(100);
+    }
+    assert(cdp, "Isolated Electron did not load the packaged editor");
+    const signedIn = `localStorage.getItem(${JSON.stringify(sessionKey)}) !== null`;
+    if (!await cdp.evaluate(signedIn)) {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify(session))});`,
+      });
+      await cdp.send("Page.reload");
+    }
+    while (Date.now() < stop && child.exitCode === null) {
+      if (await cdp.evaluate(`typeof window.renderProbe === "function" && document.readyState === "complete" && (document.body?.innerText.includes("Projects") || location.hash.startsWith("#/projects/"))`).catch(() => false)) return;
+      await delay(100);
+    }
+    throw new Error("Isolated renderer did not reach the dashboard or editor");
   }
   try {
     await Promise.all([mkdir(app), mkdir(home), mkdir(tmp)]);
@@ -134,41 +175,28 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481 } = {
       if (!require("electron").BrowserWindow.fromWebContents(event.sender)) throw new Error("Unexpected probe renderer");
       return dapi.renderer.call(tool, args, AbortSignal.timeout(20 * 60 * 1000), project);
     });`);
-    await writeFile(mainPath, main);
+    await writeFile(mainPath, patchMain ? await patchMain(main, { dir, profile }) : main);
     const preloadPath = join(dist, "preload.js");
     await writeFile(preloadPath, `${await readFile(preloadPath, "utf8")}
 require("electron").contextBridge.exposeInMainWorld("renderProbe", (tool, args, project) => require("electron").ipcRenderer.invoke("render-probe:call", tool, args, project));\n`);
 
-    child = spawn(electron, [app, "--use-mock-keychain", `--remote-debugging-port=${debugPort}`, "--remote-debugging-address=127.0.0.1"], {
-      cwd: app, env: { ...process.env, ORBITAL_USER_DATA_DIR: join(home, "profile"), HOME: home, TMPDIR: tmp }, stdio: ["ignore", "pipe", "pipe"],
-    });
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { logs = (logs + chunk).slice(-16_384); });
-    exited = new Promise((done) => { child.once("exit", done); child.once("error", done); });
-    const stop = Date.now() + 30_000;
-    while (Date.now() < stop && child.exitCode === null) {
-      const pages = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json()).catch(() => []);
-      const page = pages.find((entry) => entry.url.startsWith(pathToFileURL(join(app, "web/index.html")).href));
-      if (page) {
-        cdp = await connect(page);
-        break;
-      }
-      await delay(100);
-    }
-    assert(cdp, "Isolated Electron did not load the packaged editor");
-    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify(session))});`,
-    });
-    await cdp.send("Page.reload");
-    let ready = false;
-    while (Date.now() < stop && child.exitCode === null) {
-      ready = await cdp.evaluate(`typeof window.renderProbe === "function" && document.readyState === "complete" && document.body?.innerText.includes("Projects")`).catch(() => false);
-      if (ready) break;
-      await delay(100);
-    }
-    assert(ready, "Isolated renderer did not reach the project dashboard");
+    await startApp();
 
     return {
-      dir, close, evaluate: cdp.evaluate,
+      dir, profile, close,
+      async restart() {
+        await stopApp();
+        try { await startApp(); }
+        catch (error) { throw new Error(`${error.message}\n${logs}`, { cause: error }); }
+      },
+      evaluate: (expression) => cdp.evaluate(expression),
+      async evaluatePage(match, expression) {
+        const page = (await pages()).find(({ url }) => match(new URL(url)));
+        if (!page) throw new Error("No isolated editor page matches the project");
+        const connection = await connect(page);
+        try { return await connection.evaluate(expression); }
+        finally { connection.close(); }
+      },
       async call(tool, args, project = null) {
         const json = await cdp.evaluate(`window.renderProbe(${JSON.stringify(tool)}, ${JSON.stringify(args)}, ${JSON.stringify(project)}).then((data) => JSON.stringify(data, (_key, value) => ArrayBuffer.isView(value) ? { probePng: Array.from(value) } : value))`);
         return JSON.parse(json, (_key, value) => value?.probePng ? Uint8Array.from(value.probePng) : value);
