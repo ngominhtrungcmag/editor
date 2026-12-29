@@ -3,110 +3,114 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createHash } from "node:crypto";
-import { createReadStream, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { createReadStream } from "node:fs";
+import { readFile, readdir, readlink, realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 const SKIP = new Set(["node_modules", ".git", ".orbital", ".diffusion"]);
 const cache = new Map<string, { key: string; hash: string }>();
+const notFound = (error: unknown) => ["ENOENT", "ENOTDIR", "ELOOP"].includes((error as NodeJS.ErrnoException).code ?? "");
 
-type Entry = { name: string; path: string; kind: "file" | "symlink" };
-
-function plainCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
+export function insideProject(root: string, path: string): boolean {
+  const name = relative(root, path);
+  return name !== ".." && !name.startsWith(`..${sep}`) && !isAbsolute(name);
 }
 
-function isExportVideoOrAudio(name: string, root: string): boolean {
-  const parts = relative(root, name).split("/");
-  if (parts.length < 2 || parts[0] !== "exports") return false;
-  return /\.(?:mp4|mov|m4v|webm|mkv|avi|mp3|wav|m4a|aac|ogg|flac)$/i.test(name);
+export function assetPath(root: string, source: string): string | null {
+  if (/^file:/i.test(source)) return fileURLToPath(source);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(source) && !isAbsolute(source)) return null;
+  return resolve(root, source);
 }
 
-function walk(root: string): Entry[] {
-  const entries: Entry[] = [];
-  const visited = new Set<string>();
-  const visit = (directory: string) => {
-    let real: string;
-    try { real = realpathSync(directory); } catch { return; }
-    if (visited.has(real)) return;
-    visited.add(real);
-    for (const item of readdirSync(directory, { withFileTypes: true })) {
-      if (SKIP.has(item.name)) continue;
-      const path = join(directory, item.name);
-      if (isExportVideoOrAudio(path, root)) continue;
-      const name = relative(root, path);
-      if (item.isSymbolicLink()) {
-        let target: string;
-        try { target = realpathSync(path); } catch { entries.push({ name: `symlink:${name}:broken`, path, kind: "symlink" }); continue; }
-        let targetStat: ReturnType<typeof statSync>;
-        try { targetStat = statSync(target); } catch { entries.push({ name: `symlink:${name}:broken`, path, kind: "symlink" }); continue; }
-        if (targetStat.isDirectory()) {
-          if (target.startsWith(`${resolve(root)}/`)) visit(target);
-          else entries.push({ name: `symlink:${name}->${target}`, path: target, kind: "symlink" });
-        } else {
-          entries.push({ name: `symlink:${name}->${target}`, path: target, kind: "symlink" });
-        }
-      } else if (item.isDirectory()) visit(path);
-      else entries.push({ name, path, kind: "file" });
-    }
-  };
-  visit(root);
-  return entries;
-}
-
-function manifestSources(projectDir: string): string[] {
+async function manifestSources(root: string): Promise<string[]> {
   try {
-    const value = parse(readFileSync(join(projectDir, "assets.yml"), "utf8")) as unknown;
-    const sources: string[] = [];
-    const visit = (item: unknown) => {
-      if (Array.isArray(item)) { item.forEach(visit); return; }
-      if (!item || typeof item !== "object") return;
-      for (const [key, child] of Object.entries(item)) {
-        if ((key === "source" || key === "path") && typeof child === "string") sources.push(child);
-        else visit(child);
-      }
-    };
-    visit(value);
-    return sources;
-  } catch {
-    return [];
+    const text = await readFile(resolve(root, "assets.yml"), "utf8");
+    const parsed = parse(text) as { assets?: { source?: string }[] } | null;
+    return (Array.isArray(parsed?.assets) ? parsed.assets : []).flatMap(item => {
+      if (typeof item?.source !== "string") return [];
+      const path = assetPath(root, item.source);
+      return path ? [path] : [];
+    });
+  } catch (error) {
+    if (notFound(error) || error instanceof SyntaxError || (error as Error).name === "YAMLParseError") return [];
+    throw error;
   }
 }
 
-async function fileHash(path: string): Promise<string> {
-  const stat = statSync(path);
-  const key = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+async function fileStamp(path: string) {
+  const info = await stat(path, { bigint: true });
+  return { regular: info.isFile(), key: [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":") };
+}
+
+export async function fileHash(path: string): Promise<string> {
+  const { key, regular } = await fileStamp(path);
+  if (!regular) throw new Error("Expected a regular project file");
   const cached = cache.get(path);
   if (cached?.key === key) return cached.hash;
   const digest = createHash("sha256");
   for await (const chunk of createReadStream(path)) digest.update(chunk as Buffer);
-  const result = digest.digest("hex");
-  cache.set(path, { key, hash: result });
-  return result;
+  if ((await fileStamp(path)).key !== key) throw new Error("A file changed while hashing the project");
+  const hash = digest.digest("hex");
+  if (cache.size >= 4096) cache.delete(cache.keys().next().value!);
+  cache.set(path, { key, hash });
+  return hash;
 }
 
-/** node_modules is intentionally unseen; package-lock.json remains part of the source revision. */
+/** Edits inside node_modules go unseen; the lockfile is part of the revision. */
 export async function sourceRevision(projectDir: string): Promise<{ hash: string; files: string[] }> {
-  const root = resolve(projectDir);
-  const entries = walk(root);
-  const byName = new Map(entries.map((entry) => [entry.name, entry]));
-  for (const source of manifestSources(root)) {
-    const path = resolve(root, source);
-    try {
-      const stat = statSync(path);
-      if (stat.isFile() && !byName.has(source)) byName.set(source, { name: source, path, kind: "file" });
-    } catch {
-      byName.set(`missing:${source}`, { name: `missing:${source}`, path, kind: "file" });
+  const root = await realpath(projectDir);
+  const assets = await manifestSources(root);
+  const assetSet = new Set(assets);
+  const entries = new Map<string, string[]>();
+  const files = new Set<string>();
+  async function walk(directory: string, ancestors: ReadonlySet<string>) {
+    const next = new Set([...ancestors, directory]);
+    for (const item of await readdir(directory, { withFileTypes: true })) {
+      if (SKIP.has(item.name)) continue;
+      const path = resolve(directory, item.name);
+      const name = relative(root, path);
+      const parts = name.split(sep);
+      if (!assetSet.has(path) && parts.length > 1 && parts[0] === "exports" && /\.(?:mp4|mov|m4v|webm|mkv|avi|mp3|wav|m4a|aac|ogg|flac)$/i.test(name)) continue;
+      if (item.isDirectory()) await walk(path, next);
+      else if (item.isFile()) {
+        entries.set(name, ["file", await fileHash(path)]);
+        files.add(name);
+      } else if (item.isSymbolicLink()) {
+        const link = await readlink(path);
+        try {
+          const target = await realpath(path);
+          const info = await stat(target);
+          if (info.isFile()) entries.set(name, ["link-file", link, await fileHash(target)]);
+          else if (info.isDirectory()) {
+            entries.set(name, ["link-directory", link, target]);
+            if (insideProject(root, target) && !next.has(target) && !relative(root, target).split(sep).some(part => SKIP.has(part))) await walk(target, next);
+          } else entries.set(name, ["link-special", link]);
+        } catch (error) {
+          if (!notFound(error)) throw error;
+          entries.set(name, ["broken-link", link]);
+        }
+      }
     }
   }
-  const sorted = [...byName.values()].sort((left, right) => plainCompare(left.name, right.name));
-  const digest = createHash("sha256");
-  const files: string[] = [];
-  for (const entry of sorted) {
-    digest.update(entry.name).update("\0");
-    if (entry.name.startsWith("missing:")) digest.update("missing");
-    else digest.update(Buffer.from(await fileHash(entry.path), "hex"));
-    files.push(entry.name);
+  await walk(root, new Set());
+  for (const path of assets) {
+    const internal = insideProject(root, path);
+    const name = internal ? relative(root, path) : path;
+    if (internal && entries.has(name)) continue;
+    try {
+      const info = await stat(path);
+      if (info.isFile()) {
+        entries.set(internal ? name : `asset:${name}`, ["asset", await fileHash(path)]);
+        if (internal && await realpath(path) === path) files.add(name);
+      } else entries.set(`asset:${name}`, ["not-a-file"]);
+    } catch (error) {
+      if (!notFound(error)) throw error;
+      entries.set(`asset:${name}`, ["missing"]);
+    }
   }
-  return { hash: digest.digest("hex"), files };
+  const digest = createHash("sha256");
+  for (const key of [...entries.keys()].sort()) digest.update(JSON.stringify([key, entries.get(key)])).update("\n");
+  return { hash: digest.digest("hex"), files: [...files].sort() };
 }
