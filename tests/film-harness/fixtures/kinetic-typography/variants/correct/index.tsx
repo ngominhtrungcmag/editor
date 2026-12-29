@@ -3,7 +3,7 @@ import { useTicker } from "@orbital/jsx";
 
 export default function TakeOff() {
   const { frame } = useTicker();
-  const slide = () => 160 * Math.max(0, 1 - frame() / 40) ** 3;
+  const slide = () => 40 * Math.max(0, 1 - frame() / 40) ** 3;
   const launchX = 690;
   return (
     <stage id="stage1">
