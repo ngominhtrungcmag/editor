@@ -24,8 +24,7 @@ export async function planProject(client, dir, { intent, shots }) {
   return answer.humanInterventions ?? null;
 }
 
-function decision(result) {
-  const shot = result.shot ?? result;
+function decision(shot) {
   const state = shot.state ?? shot.status;
   if (state === "APPROVED" || state === "PASS") return true;
   if (state === "REVISION" || state === "FAIL") return false;
@@ -42,9 +41,10 @@ export async function inspectProject(client, dir, shots) {
     await client.shot({ operation: "render", dir, shotId });
     renders.push(performance.now() - start);
     const result = await client.shot({ operation: "review", dir, shotId });
-    const gates = result.gates ?? result.shot?.gates ?? [];
-    const approved = decision(result);
-    reviews.push({ shotId, approved, gates, state: result.shot?.state ?? result.state, usage: result.usage });
+    const shot = result.shots?.find(({ id }) => id === shotId) ?? result.shot ?? result;
+    const gates = result.gates ?? shot.gates ?? [];
+    const approved = decision(shot);
+    reviews.push({ shotId, approved, gates, state: shot.state ?? shot.status, usage: result.usage ?? result.review?.usage });
     if (approved !== true) briefs.push(await client.shot({ operation: "brief", dir, shotId }));
   }
   const status = await client.production({ operation: "status", dir });
