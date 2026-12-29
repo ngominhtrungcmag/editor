@@ -6,13 +6,11 @@
 // method throws a DapiError when it cannot; approvals confirm with the person
 // themselves, and `stateHash` names the state they were shown.
 
-import type { ToolArgs, ToolResult } from "@orbital/dapi";
-
-/** A production as the editor shows it. */
-export type ProductionView = Record<string, unknown>;
+import type { ProductionView, ToolArgs, ToolResult } from "@orbital/dapi";
 
 export type ProductionApi = {
-  view(dir: string, productionId?: string): Promise<ProductionView>;
+  /** Null when the project has no production. */
+  view(dir: string, productionId?: string): Promise<ProductionView | null>;
   run(args: ToolArgs<"production"> & { dir: string }, signal: AbortSignal): Promise<ToolResult<"production">>;
   shot(args: ToolArgs<"shot"> & { dir: string }, signal: AbortSignal): Promise<ToolResult<"shot">>;
   approvePlan(dir: string, stateHash: string, productionId?: string): Promise<ProductionView>;
