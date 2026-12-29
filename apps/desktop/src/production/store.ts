@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createReadStream, createWriteStream } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { Transform } from "node:stream";
@@ -24,6 +24,8 @@ export type ProductionRow = {
   sourceRevision: string;
   contractHash: string;
   retryBudget: number;
+  /** sha256 of each reference file as the plan was submitted, by its path. */
+  references: Record<string, string>;
 };
 
 export type ShotRow = {
@@ -55,6 +57,7 @@ type SqlProduction = {
   source_revision: string;
   contract_hash: string;
   retry_budget: number;
+  reference_hashes?: string | null;
 };
 
 type SqlShot = {
@@ -169,6 +172,7 @@ function productionRow(row: SqlProduction): ProductionRow {
     sourceRevision: row.source_revision,
     contractHash: row.contract_hash,
     retryBudget: row.retry_budget,
+    references: JSON.parse(row.reference_hashes ?? "{}") as Record<string, string>,
   };
 }
 
@@ -367,6 +371,7 @@ export class ProductionStore {
     addColumn("shot_reviews", "reviewer");
     addColumn("shot_reviews", "retryable");
     addColumn("jobs", "input_path");
+    addColumn("productions", "reference_hashes");
     const interruptedAt = new Date().toISOString();
     db.prepare("UPDATE jobs SET state = 'interrupted', updated_at = ? WHERE state = 'running'").run(interruptedAt);
     this.db = db;
@@ -399,7 +404,7 @@ export class ProductionStore {
       const id = randomUUID();
       const intentText = JSON.stringify(intent);
       const contractHash = sha256(JSON.stringify({ intent, contracts }));
-      db.prepare("INSERT INTO productions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, project, "BRIEF", intentText, sourceRevision, contractHash, retryBudget, now, now);
+      db.prepare("INSERT INTO productions (id, project, state, intent, source_revision, contract_hash, retry_budget, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, project, "BRIEF", intentText, sourceRevision, contractHash, retryBudget, now, now);
       for (const item of contracts) {
         const contract = JSON.stringify(item.contract);
         db.prepare("INSERT INTO shots VALUES (?, ?, ?, ?, ?, 0)").run(id, item.id, contract, "PLANNED", sourceRevision);
@@ -416,12 +421,12 @@ export class ProductionStore {
     });
   }
 
-  plan(id: string, contracts: ShotContract[]): void {
+  plan(id: string, contracts: ShotContract[], references: Record<string, string> = {}): void {
     this.transaction(db => {
       const production = this.production(id);
       if (production.state === "CANCELLED" || production.state === "APPROVED") throw new DapiError("invalid-input", "This production is closed");
       const now = new Date().toISOString();
-      const hash = sha256(JSON.stringify({ intent: JSON.parse(production.intent), contracts, version: randomUUID() }));
+      const hash = sha256(JSON.stringify({ intent: JSON.parse(production.intent), contracts, references, version: randomUUID() }));
       db.prepare("DELETE FROM shots WHERE production_id = ?").run(id);
       db.prepare("DELETE FROM retry_grants WHERE production_id = ?").run(id);
       db.prepare("UPDATE jobs SET state = 'failed', error = 'Plan replaced', updated_at = ? WHERE production_id = ? AND state = 'interrupted'").run(now, id);
@@ -430,7 +435,7 @@ export class ProductionStore {
         db.prepare("INSERT INTO shots VALUES (?, ?, ?, 'PLANNED', ?, 0)").run(id, item.id, contract, production.sourceRevision);
         db.prepare("INSERT INTO contract_versions VALUES (?, ?, ?, ?, ?, ?)").run(randomUUID(), id, item.id, hash, contract, now);
       }
-      db.prepare("UPDATE productions SET state = 'PLAN_REVIEW', contract_hash = ?, updated_at = ? WHERE id = ?").run(hash, now, id);
+      db.prepare("UPDATE productions SET state = 'PLAN_REVIEW', contract_hash = ?, reference_hashes = ?, updated_at = ? WHERE id = ?").run(hash, JSON.stringify(references), now, id);
       this.event(db, id, "plan_submitted", { hash, previous: production.contractHash }, now);
     });
   }
@@ -638,6 +643,11 @@ export class ProductionStore {
     const row = this.open().prepare("SELECT * FROM evidence WHERE id = ?").get(id) as EvidenceRecord | undefined;
     if (!row) throw new DapiError("not-found", `Evidence ${id} not found`);
     return row;
+  }
+
+  renderFacts(jobId: string): RenderFacts | null {
+    const row = this.open().prepare("SELECT facts FROM facts WHERE render_job = ?").get(jobId) as { facts: string } | undefined;
+    return row ? JSON.parse(row.facts) as RenderFacts : null;
   }
 
   job(id: string): JobRow {
@@ -891,6 +901,19 @@ export class ProductionStore {
     const bytes = readFileSync(path);
     if (sha256(bytes) !== expected) throw new DapiError("invalid-input", "Artifact hash mismatch");
     return bytes;
+  }
+
+  /** A copy of an export a finalize made, to be dropped unless a final review ends up holding it. */
+  noteImport(jobId: string, path: string): void {
+    this.transaction(db => this.event(db, this.job(jobId).productionId, "export_imported", { jobId, path }, new Date().toISOString()));
+  }
+
+  /** Exports no committed evidence refers to and no running job is checking. */
+  dropUnusedImports(): void {
+    const rows = this.open().prepare(`SELECT DISTINCT json_extract(data, '$.path') AS path FROM events WHERE kind = 'export_imported'
+      AND json_extract(data, '$.path') NOT IN (SELECT artifact FROM evidence)
+      AND json_extract(data, '$.path') NOT IN (SELECT json_extract(e.data, '$.path') FROM events e JOIN jobs j ON j.id = json_extract(e.data, '$.jobId') WHERE e.kind = 'export_imported' AND j.state = 'running')`).all() as { path: string }[];
+    for (const { path } of rows) if (dirname(path) === this.artifactDir) rmSync(path, { force: true });
   }
 
   checkArtifactPath(path: string, expected: string): void {
