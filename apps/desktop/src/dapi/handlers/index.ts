@@ -4,10 +4,11 @@
 
 import { logs } from "./logs";
 import { notes } from "./notes";
+import { production, shot } from "./production";
 import { report } from "./report";
 import { window } from "./window";
 
 import type { MainHandlers } from "../handler";
 
 /** Every tool main answers itself, keyed by its catalog name. */
-export const mainHandlers: MainHandlers = { logs, notes, report, window };
+export const mainHandlers: MainHandlers = { logs, notes, production, report, shot, window };

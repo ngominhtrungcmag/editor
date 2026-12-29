@@ -159,6 +159,13 @@ export const MAIN_CHANNELS = {
   SYNC_QUEUE_SNAPSHOT: "sync:queue-snapshot",
   SYNC_QUEUE_RESOLVE_CONFLICT: "sync:queue-resolve-conflict",
   SYNC_ENQUEUE_PROJECT: "sync:enqueue-project",
+  PRODUCTION_VIEW: "production:view",
+  PRODUCTION_APPROVE_PLAN: "production:approve-plan",
+  PRODUCTION_APPROVE_SHOT: "production:approve-shot",
+  PRODUCTION_APPROVE_FINAL: "production:approve-final",
+  PRODUCTION_GRANT_RETRIES: "production:grant-retries",
+  PRODUCTION_RESTORE_CHECKPOINT: "production:restore-checkpoint",
+  PRODUCTION_READ_EVIDENCE: "production:read-evidence",
 
   // Main→Renderer events
   APP_SETTINGS: "app:settings",
@@ -723,6 +730,14 @@ export type MainRequestMap = {
     request: SyncEnqueueProjectRequest;
     response: SyncEnqueueProjectResponse;
   };
+  // The film production harness. `stateHash` is from the view the person saw.
+  [MAIN_CHANNELS.PRODUCTION_VIEW]: { request: { dir: string; productionId?: string }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_APPROVE_PLAN]: { request: { dir: string; productionId?: string; stateHash: string }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_APPROVE_SHOT]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string; approve: boolean }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_APPROVE_FINAL]: { request: { dir: string; productionId?: string; stateHash: string }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_GRANT_RETRIES]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_RESTORE_CHECKPOINT]: { request: { dir: string; productionId?: string; checkpointId: string; stateHash: string }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE]: { request: { evidenceId: string }; response: { bytes: Uint8Array } };
 };
 
 export type FsEntry = {

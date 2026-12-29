@@ -58,9 +58,17 @@ export async function present(name: ToolName, args: unknown, result: unknown): P
       return presentJob(result as GenerationResult);
     case "job":
       return presentJob(result as GenerationResult);
+    case "shot":
+      return presentShot(result as ToolResult<"shot">);
     default:
       return { output: result, images: [] };
   }
+}
+
+async function presentShot({ images, ...rest }: ToolResult<"shot">): Promise<Presented> {
+  if (!images?.length) return { output: rest, images: [] };
+  const presented = await presentImages(images, undefined, "shot");
+  return { output: { ...rest, ...(presented.output as object) }, images: presented.images };
 }
 
 async function presentCapture(result: ToolResult<"capture">, output: string | undefined): Promise<Presented> {
