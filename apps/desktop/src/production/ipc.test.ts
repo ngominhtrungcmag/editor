@@ -86,10 +86,12 @@ describe("production IPC", () => {
     expect(api.approveShot).not.toHaveBeenCalled();
   });
 
-  it("reads evidence for the editor window only", async () => {
+  it("reads evidence of the project open in the editor window only", async () => {
     const { api, call, contents } = setup();
-    await expect(call(MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE, { evidenceId: "e" })).resolves.toEqual({ bytes: new Uint8Array([1]) });
-    await expect(call(MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE, { evidenceId: "e" }, { sender: contents, senderFrame: null } as unknown as IpcMainEvent)).rejects.toThrow("Untrusted");
+    await expect(call(MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE, { dir: "/film", evidenceId: "e" })).resolves.toEqual({ bytes: new Uint8Array([1]) });
+    expect(api.readEvidence).toHaveBeenCalledWith("/film", "e");
+    await expect(call(MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE, { dir: "/elsewhere", evidenceId: "e" })).rejects.toThrow("not open");
+    await expect(call(MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE, { dir: "/film", evidenceId: "e" }, { sender: contents, senderFrame: null } as unknown as IpcMainEvent)).rejects.toThrow("Untrusted");
     expect(api.readEvidence).toHaveBeenCalledTimes(1);
   });
 });

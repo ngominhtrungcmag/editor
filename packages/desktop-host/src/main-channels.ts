@@ -737,7 +737,7 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.PRODUCTION_APPROVE_FINAL]: { request: { dir: string; productionId?: string; stateHash: string }; response: Record<string, unknown> };
   [MAIN_CHANNELS.PRODUCTION_GRANT_RETRIES]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string }; response: Record<string, unknown> };
   [MAIN_CHANNELS.PRODUCTION_RESTORE_CHECKPOINT]: { request: { dir: string; productionId?: string; checkpointId: string; stateHash: string }; response: Record<string, unknown> };
-  [MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE]: { request: { evidenceId: string }; response: { bytes: Uint8Array } };
+  [MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE]: { request: { dir: string; evidenceId: string }; response: { bytes: Uint8Array } };
 };
 
 export type FsEntry = {
