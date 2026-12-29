@@ -27,12 +27,13 @@ const CAPTURE_CANCEL_GRACE_MS = 2_000;
 
 function captureDeadline(tool: string, args: unknown): number {
   if (tool === "capture") return CAPTURE_HARD_DEADLINE_MS;
-  if (tool !== "production_frames" && tool !== "production_video_frames") return 0;
+  if (tool !== "production_frames" && tool !== "production_video_frames" && tool !== "production_compare") return 0;
   if (!(CAPTURE_HARD_DEADLINE_MS > 0)) return CAPTURE_HARD_DEADLINE_MS;
-  const request = args as { frames?: unknown[]; track?: { from: number; to: number } | null } | null;
+  const request = args as { frames?: unknown[]; track?: { from: number; to: number } | null; shots?: { start: number; end: number }[] } | null;
   const pictures = Array.isArray(request?.frames) ? request.frames.length : 0;
   const span = request?.track ? request.track.to - request.track.from : 0;
-  const tracked = Number.isSafeInteger(span) ? Math.max(0, span) : 0;
+  const compared = Array.isArray(request?.shots) ? request.shots.reduce((sum, { start, end }) => sum + end - start, 0) : 0;
+  const tracked = Number.isSafeInteger(span + compared) ? Math.max(0, span + compared) : 0;
   return CAPTURE_HARD_DEADLINE_MS + Math.min(20 * 60_000, tracked * 250 + pictures * 2_000);
 }
 

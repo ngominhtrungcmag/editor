@@ -8,6 +8,7 @@ import type {
   GateId,
   GateResult,
   GateStatus,
+  PictureDifference,
   ProductionFramesResult,
   ProductionVideoFramesResult,
   Requirement,
@@ -461,9 +462,6 @@ export function judgeContinuity(facts: ContinuityFacts): GateResult {
     : judgement("NOT_APPLICABLE", "No continuity requirements or keys shared across shots");
   return gateResult("G6", facts, result, facts.requirements);
 }
-
-/** Mean absolute channel difference, 0..1: of the whole picture, and of the worst of its 16 by 9 areas. */
-export type PictureDifference = { mean: number; area: number };
 
 export function judgeFinal(facts: FinalFacts): GateResult[] {
   const { intent: { delivery }, video } = facts;

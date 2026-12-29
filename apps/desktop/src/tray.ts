@@ -36,6 +36,7 @@ import menuQuit1x from "../../../packages/desktop-host/assets/tray/menu/quit.png
 import menuQuit2x from "../../../packages/desktop-host/assets/tray/menu/quit@2x.png";
 
 import type { NativeImage } from "electron";
+import { projectLabels } from "./tray-projects";
 
 export type AppTrayDeps = {
   /** Whether this is the Beta channel, which has its own mark. */
@@ -44,8 +45,12 @@ export type AppTrayDeps = {
   visible(): boolean;
   /** Whether a tool call is running. */
   active(): boolean;
+  /** Folders with an open project, least recently used first. */
+  projects(): string[];
   /** The project the editor last had open. */
   project(): string | null;
+  /** Brings the window of `dir` out. */
+  showProject(dir: string): void;
   show(): void;
   hide(): void;
 };
@@ -146,7 +151,18 @@ export class AppTray {
     this.updateBusy();
     const visible = this.deps.visible();
     const project = this.deps.project();
+    const projects = [...this.deps.projects()].reverse();
+    const labels = projectLabels(projects);
     const status = this.busy ? "An agent is working…" : "Ready for agents";
+    const projectRows = projects.length > 0
+      ? projects.map((dir, index) => ({
+        label: labels[index]!,
+        icon: this.icon("project"),
+        click: () => this.deps.showProject(dir),
+      }))
+      : project
+        ? [{ label: `Project: ${basename(project)}`, icon: this.icon("project"), enabled: false }]
+        : [];
 
     tray.setImage(this.busy ? this.busyIcon! : this.idleIcon!);
     tray.setToolTip(`${app.name} — ${status}`);
@@ -157,9 +173,7 @@ export class AppTray {
           : { label: `Open ${app.name}`, icon: this.icon("open"), click: () => this.deps.show() },
         { type: "separator" },
         { label: status, icon: this.icon(this.busy ? "busy" : "ready"), enabled: false },
-        ...(project ?
-          [{ label: `Project: ${basename(project)}`, icon: this.icon("project"), enabled: false }]
-          : []),
+        ...projectRows,
         { type: "separator" },
         { label: `Quit ${app.name}`, icon: this.icon("quit"), click: () => app.quit() },
       ]),

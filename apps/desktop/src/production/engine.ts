@@ -9,15 +9,15 @@ import { CreativeIntent, DapiError, ReviewAnswer, ShotContract } from "@orbital/
 import { judgeContinuity, judgeFinal, judgeShot, planFrames, requirementsFor, shotState, stuck } from "./judge";
 import { assetPath, fileHash, insideProject, sourceRevision } from "./source";
 
-import type { GateResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
+import type { GateResult, PictureDifference, ProductionCompareRequest, ProductionCompareResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
 import type { ProductionApi } from "./api";
-import type { PictureDifference } from "./judge";
 import type { EvidenceRecord, NewEvidence, ProductionRow, ProductionStore, RenderFacts, ShotRow, StoredRender } from "./store";
 
 export type ProductionImage = { frame: number; png: Uint8Array };
 export type ProductionEngineDeps = {
   frames(req: ProductionFramesRequest, projectDir: string, signal: AbortSignal): Promise<ProductionFramesResult>;
   videoFrames(req: ProductionVideoFramesRequest, projectDir: string, signal: AbortSignal): Promise<ProductionVideoFramesResult>;
+  compare(req: ProductionCompareRequest, projectDir: string, signal: AbortSignal): Promise<ProductionCompareResult>;
   reviewer: VisualReviewer;
   confirm(message: string, detail: string): Promise<boolean>;
   decodeImage?(png: Uint8Array): { width: number; height: number; pixels: Uint8Array } | null;
@@ -132,7 +132,7 @@ export class ProductionEngine implements ProductionApi {
       else if (!missing.length) missing.push("Finalize the export");
     }
     const value: Omit<ProductionView, "stateHash"> = { id, state: production.state, intent: intentOf(production), sourceRevision: production.sourceRevision,
-      shots, gates, running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
+      shots, gates, final: final?.evidenceId ? { evidenceId: final.evidenceId, createdAt: this.store.evidence(final.evidenceId).created_at } : null, running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
       checkpoints: this.store.checkpoints(id), history: this.store.history(id), usage: this.store.usage(id), decisions, missing };
     return { ...value, stateHash: jsonHash({ value, contractHash: production.contractHash, finalJob: final?.job }) };
   }
