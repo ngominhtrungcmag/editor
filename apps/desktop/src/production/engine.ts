@@ -3,13 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
-import { extname, resolve } from "node:path";
+import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, extname, isAbsolute, resolve } from "node:path";
 import { CreativeIntent, DapiError, ReviewAnswer, ShotContract } from "@orbital/dapi";
-import { judgeShot, planFrames, requirementsFor, shotState, stuck } from "./judge";
+import { judgeContinuity, judgeFinal, judgeShot, planFrames, requirementsFor, shotState, stuck } from "./judge";
 import { assetPath, fileHash, insideProject, sourceRevision } from "./source";
 
-import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
+import type { GateResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
 import type { ProductionApi } from "./api";
 import type { EvidenceRecord, NewEvidence, ProductionRow, ProductionStore, RenderFacts, ShotRow, StoredRender } from "./store";
 
@@ -27,6 +27,7 @@ type ProductionArgs = { operation: string; dir: string; productionId?: string; i
 type ShotArgs = { operation: string; dir: string; productionId?: string; shotId?: string };
 
 const HEIGHT = 720;
+const REVIEW_REPEATS = 3;
 const TEXT_SOURCE = /\.(?:[cm]?[jt]sx?|jsonc?|ya?ml|css|scss|html|mdx?|svg|txt|toml|glsl|wgsl)$/i;
 const sha256 = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 const jsonHash = (value: unknown) => sha256(JSON.stringify(value));
@@ -35,6 +36,7 @@ const contractOf = (shot: ShotRow): ShotContract => JSON.parse(shot.contract) as
 const previewEvidence = (rows: EvidenceRecord[]) => rows.filter(row => row.kind === "preview-frame");
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const toolImages = (images: ProductionImage[]) => images.map(({ frame, png }) => ({ timecode: `${frame}f`, png }));
+const passed = (gate: GateResult) => gate.status === "PASS" || (gate.status === "NOT_APPLICABLE" && !!gate.reason?.trim());
 
 function checkSignal(signal: AbortSignal): void {
   if (signal.aborted) throw new DapiError("canceled", "Production operation was canceled");
@@ -90,7 +92,8 @@ export class ProductionEngine implements ProductionApi {
   }
 
   private changed(id: string): void {
-    this.deps.changed?.(this.store.production(id).project);
+    try { this.deps.changed?.(this.store.production(id).project); }
+    catch (error) { console.warn("[production] Could not announce a committed change", error); }
   }
 
   private currentView(id: string): ProductionView {
@@ -105,7 +108,7 @@ export class ProductionEngine implements ProductionApi {
       return {
         id: shot.id, state: shot.state, contract: contractOf(shot), retries: { used: retry.spent, budget: retry.budget },
         render: render ? {
-          job: render.job.id, sourceRevision: shot.sourceRevision, createdAt: records[0]?.created_at ?? render.job.startedAt,
+          job: render.job.id, sourceRevision: records[0]?.source_revision ?? shot.sourceRevision, createdAt: records[0]?.created_at ?? render.job.startedAt,
           width: render.facts.frames.width, height: render.facts.frames.height,
           pictures: records.map(row => ({ evidenceId: row.id, frame: row.frame, timeSeconds: row.time_seconds, why: render.facts.plan.find(item => item.frame === row.frame)?.why ?? null })),
         } : null,
@@ -115,14 +118,19 @@ export class ProductionEngine implements ProductionApi {
     });
     const running = this.store.running(id);
     const waiting = (job: NonNullable<typeof running>) => ({ kind: job.kind, shot: job.shotId, startedAt: job.startedAt });
-    const decisions = { approvePlan: production.state === "PLAN_REVIEW", approveFinal: false };
+    const final = this.store.finalReview(id);
+    const gates = final?.gates ?? [];
+    const decisions = { approvePlan: production.state === "PLAN_REVIEW", approveFinal: production.state === "FINAL_REVIEW" && !!final?.evidenceId && gates.length === 3 && gates.every(passed) };
     const missing = shots.filter(shot => shot.state !== "APPROVED").map(shot => `${shot.id}: ${shot.state}`);
     if (production.state === "BRIEF" || decisions.approvePlan) missing.unshift("Approve a production plan");
-    else if (production.state !== "APPROVED" && !shots.some(shot => shot.state !== "APPROVED")) missing.push("Finalize and approve the export");
+    else if (production.state !== "APPROVED" && !shots.some(shot => shot.state !== "APPROVED")) {
+      missing.push(...gates.filter(gate => !passed(gate)).map(gate => `${gate.gate}: ${gate.reason ?? gate.status}`));
+      if (!missing.length) missing.push(decisions.approveFinal ? "Approve the verified export" : "Finalize the export");
+    }
     const value: Omit<ProductionView, "stateHash"> = { id, state: production.state, intent: intentOf(production), sourceRevision: production.sourceRevision,
-      shots, gates: [], running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
+      shots, gates, running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
       checkpoints: this.store.checkpoints(id), history: this.store.history(id), usage: this.store.usage(id), decisions, missing };
-    return { ...value, stateHash: jsonHash({ value, contractHash: production.contractHash }) };
+    return { ...value, stateHash: jsonHash({ value, contractHash: production.contractHash, finalJob: final?.job }) };
   }
 
   async view(dir: string, productionId?: string): Promise<ProductionView | null> {
@@ -176,12 +184,66 @@ export class ProductionEngine implements ProductionApi {
     });
   }
 
-  async approveFinal(_dir: string, _stateHash: string, _productionId?: string): Promise<ProductionView> {
-    throw new DapiError("unsupported", "No verified final export is waiting for approval");
+  async approveFinal(dir: string, stateHash: string, productionId?: string): Promise<ProductionView> {
+    const { id } = await this.production(dir, productionId);
+    return this.serial(id, new AbortController().signal, async signal => {
+      const current = this.currentView(id);
+      const final = this.store.finalReview(id);
+      if (!current.decisions.approveFinal || !final?.evidenceId) throw new DapiError("invalid-input", "No verified final export is waiting for approval");
+      const evidence = this.store.evidence(final.evidenceId);
+      const production = await this.confirmState(id, stateHash, "Approve final export?", `The stored export ${evidence.content_hash} is the file that was checked and will be approved.`);
+      await this.checkArtifact(evidence);
+      await this.assertRevision(production, signal);
+      if (this.currentView(id).stateHash !== stateHash) throw new DapiError("busy", "The final review changed while awaiting confirmation");
+      this.store.approveFinal(id, stateHash, evidence.id);
+      this.changed(id);
+      return this.currentView(id);
+    });
   }
 
-  async restoreCheckpoint(_dir: string, _checkpointId: string, _stateHash: string, _productionId?: string): Promise<ProductionView> {
-    throw new DapiError("unsupported", "Checkpoint restoration is unavailable");
+  async restoreCheckpoint(dir: string, checkpointId: string, stateHash: string, productionId?: string): Promise<ProductionView> {
+    const { id } = await this.production(dir, productionId);
+    return this.serial(id, new AbortController().signal, async signal => {
+      const files = this.store.checkpointFiles(checkpointId, id);
+      const production = await this.confirmState(id, stateHash, "Restore checkpoint?", "Current text sources will be saved first. Files not in this checkpoint stay in your project.");
+      if (production.state === "CANCELLED") throw new DapiError("invalid-input", "This production is canceled");
+      const before = await this.snapshot(production);
+      const writes = await Promise.all(Object.entries(files).map(async ([name, data]) => ({ path: await this.checkpointPath(production.project, name), data })));
+      await this.assertRevision(production, signal);
+      this.store.checkpoint(id, null, production.sourceRevision, before);
+      this.changed(id);
+      for (const { path, data } of writes) {
+        checkSignal(signal);
+        await this.checkpointPath(production.project, path.slice(production.project.length + 1));
+        await mkdir(dirname(path), { recursive: true });
+        const temp = `${path}.${randomUUID()}.tmp`;
+        try {
+          await writeFile(temp, Buffer.from(data, "base64"), { flag: "wx" });
+          await rename(temp, path);
+        } finally {
+          await rm(temp, { force: true });
+        }
+      }
+      const extra = (await sourceRevision(production.project)).files.filter(name => !Object.hasOwn(files, name) && TEXT_SOURCE.test(extname(name)));
+      this.store.recordRestore(id, checkpointId, extra);
+      await this.fresh(id);
+      this.changed(id);
+      return this.currentView(id);
+    });
+  }
+
+  private async checkpointPath(root: string, name: string): Promise<string> {
+    const path = resolve(root, name);
+    if (isAbsolute(name) || !insideProject(root, path) || !TEXT_SOURCE.test(extname(name))) throw new DapiError("invalid-input", "Checkpoint path is outside project text sources");
+    for (let current = path; current !== root; current = dirname(current)) {
+      try {
+        const info = await lstat(current);
+        if (info.isSymbolicLink() || (current === path ? !info.isFile() : !info.isDirectory())) throw new DapiError("invalid-input", "Checkpoint path traverses a link or the wrong file type");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
+    return path;
   }
 
   async readEvidence(dir: string, evidenceId: string): Promise<Uint8Array> {
@@ -191,7 +253,9 @@ export class ProductionEngine implements ProductionApi {
   }
 
   private artifactBytes(evidence: EvidenceRecord): Uint8Array {
-    if (!evidence.render_job || this.store.job(evidence.render_job).state !== "succeeded") throw new DapiError("not-found", "Evidence has no completed job");
+    if (!evidence.render_job) throw new DapiError("not-found", "Evidence has no completed job");
+    const job = this.store.job(evidence.render_job);
+    if (job.state !== "succeeded" || job.productionId !== evidence.production_id || job.shotId !== evidence.shot_id) throw new DapiError("not-found", "Evidence has no matching completed job");
     return this.store.readArtifact(evidence.artifact, evidence.content_hash);
   }
 
@@ -224,12 +288,15 @@ export class ProductionEngine implements ProductionApi {
         case "plan": {
           const contracts = args.shots?.map(contract => ShotContract.parse(contract));
           if (!contracts?.length || new Set(contracts.map(contract => contract.id)).size !== contracts.length) throw new DapiError("invalid-input", "Plan requires uniquely named shots");
+          const production = this.store.production(id);
+          await this.references(production.project, [...intentOf(production).references, ...contracts.flatMap(contract => contract.references)]);
+          await this.assertRevision(production, stop);
           this.store.plan(id, contracts);
           this.changed(id);
           return { ...this.currentView(id), waitingForApproval: true };
         }
-        case "resume": return { ...this.currentView(id), resumed: this.store.interrupted(id) };
-        case "finalize": throw new DapiError("unsupported", "Final export review is unavailable");
+        case "resume": return this.resume(this.store.production(id), stop);
+        case "finalize": return this.finalize(this.store.production(id), args.path, stop);
         default: throw new DapiError("invalid-input", `Unknown production operation ${args.operation}`);
       }
     });
@@ -250,7 +317,7 @@ export class ProductionEngine implements ProductionApi {
       const review = this.store.reviewStatus(id, shotId);
       if (args.operation === "get") return { shots: [shot], gates: review?.results ?? [] };
       const defects = review?.results.flatMap(gate => gate.defects) ?? [];
-      return { shots: [{ ...shot, defects, reason: review?.reason ?? null }] };
+      return { shots: [{ id: shot.id, state: shot.state, contract: contractOf(shot), defects, frames: [...new Set(defects.flatMap(item => item.frame === null ? [] : [item.frame]))], nodes: [...new Set(defects.flatMap(item => item.nodes))], reason: review?.reason ?? null }] };
     }
     return this.serial(id, signal, async stop => {
       const production = await this.fresh(id);
@@ -289,8 +356,11 @@ export class ProductionEngine implements ProductionApi {
       const path = resolve(root, item.path);
       const canonical = await realpath(path);
       if (!insideProject(root, canonical)) throw new DapiError("invalid-input", "Reference must stay inside the project");
-      hashes[item.path] = await fileHash(canonical);
-      if (/\.png$/i.test(canonical)) pictures.push({ kind: "reference", label: `${item.kind}: ${item.path}`, png: await readFile(canonical) });
+      if (!/\.png$/i.test(canonical)) throw new DapiError("invalid-input", `Reference ${item.path} must be a PNG for visual review`);
+      const png = await readFile(canonical);
+      if (!png.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) throw new DapiError("invalid-input", `Reference ${item.path} is not a PNG`);
+      hashes[item.path] = sha256(png);
+      pictures.push({ kind: "reference", label: `${item.kind}: ${item.path}`, png });
     }
     return { hashes, pictures };
   }
@@ -313,16 +383,23 @@ export class ProductionEngine implements ProductionApi {
       const measured = await this.deps.frames({ ...request, frames: [], track }, production.project, signal);
       await this.assertRevision(production, signal);
       const defects = this.store.reviewStatus(id, shot.id)?.results.flatMap(gate => gate.defects) ?? [];
-      const approved = shot.state === "STALE" && latest && this.store.approvedJob(id, shot.id) === latest.job.id ? latest : null;
+    const approved = shot.state === "STALE" && latest && this.store.approvedJob(id, shot.id) === latest.job.id ? latest : null;
       if (approved) this.images(approved);
-      const plan = approved?.facts.plan ?? planFrames(contract, measured.tracks, defects);
-      const captured = await this.deps.frames({ ...request, frames: plan.map(item => item.frame), track: null }, production.project, signal);
+      const nextPlan = planFrames(contract, measured.tracks, defects);
+      let plan = approved?.facts.plan ?? nextPlan;
+      let captured = await this.deps.frames({ ...request, frames: plan.map(item => item.frame), track: null }, production.project, signal);
+      if (approved && !this.samePreview(approved, measured.tracks, captured) && JSON.stringify(plan.map(item => item.frame)) !== JSON.stringify(nextPlan.map(item => item.frame))) {
+        await this.assertRevision(production, signal);
+        plan = nextPlan;
+        captured = await this.deps.frames({ ...request, frames: plan.map(item => item.frame), track: null }, production.project, signal);
+      }
       const { images: captures, ...observations } = captured;
       const observationsForRender = { ...observations, tracks: measured.tracks, issues: [...new Map([...measured.issues, ...observations.issues].map(issue => [JSON.stringify(issue), issue])).values()] };
       const knownPictures = Object.fromEntries(this.store.evidenceForProject(production.project).map(row => [row.id, row.content_hash]));
       Object.assign(knownPictures, (await this.references(production.project, [...intentOf(production).references, ...contract.references])).hashes);
       const fullFrameHashes: Record<string, string> = Object.create(null);
       for (const image of captured.fullFrameImages) {
+        if (Object.hasOwn(fullFrameHashes, image.assetPath)) continue;
         const path = assetPath(production.project, image.assetPath);
         if (path) fullFrameHashes[image.assetPath] = await fileHash(path);
       }
@@ -353,14 +430,22 @@ export class ProductionEngine implements ProductionApi {
     }
   }
 
+  private samePreview(approved: StoredRender, tracks: ProductionFramesResult["tracks"], captured: ProductionFramesResult): boolean {
+    if (jsonHash(approved.facts.frames.tracks) !== jsonHash(tracks)) return false;
+    const samples = previewEvidence(approved.evidence);
+    const images = captured.images.filter(image => image.pass === undefined);
+    return samples.length === images.length && samples.every(row => images.some(image => image.frame === row.frame && sha256(image.png) === row.content_hash));
+  }
+
   private async reviewShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<ToolResult<"shot">> {
     const id = production.id;
     const render = this.store.latestRender(id, shot.id);
     if (!render || shot.sourceRevision !== production.sourceRevision) throw new DapiError("invalid-input", "Render the current shot revision before reviewing it");
     const images = this.images(render);
     const previous = this.store.reviewStatus(id, shot.id);
-    if (previous?.render_job === render.job.id) return { shots: [shot], images: toolImages(images), gates: previous.results, samples: render.facts.plan };
-    if (shot.state !== "VISUAL_REVIEW" && shot.state !== "MOTION_REVIEW") throw new DapiError("invalid-input", "The shot is not ready for review");
+    const repeat = previous?.render_job === render.job.id && !!previous.retryable && shot.state === "NEEDS_HUMAN_REVIEW" && this.store.reviewFailures(render.job.id) <= REVIEW_REPEATS;
+    if (previous?.render_job === render.job.id && !repeat) return { shots: [shot], images: toolImages(images), gates: previous.results, samples: render.facts.plan };
+    if (!repeat && shot.state !== "VISUAL_REVIEW" && shot.state !== "MOTION_REVIEW") throw new DapiError("invalid-input", "The shot is not ready for review");
     const contract = contractOf(shot);
     const intent = intentOf(production);
     const refs = await this.references(production.project, [...intent.references, ...contract.references]);
@@ -382,7 +467,8 @@ export class ProductionEngine implements ProductionApi {
       const checkpoint = shotState(gates) === "APPROVED" ? await this.snapshot(production) : undefined;
       await this.assertRevision(production, signal);
       const reviewer = outcome.status === "reviewed" ? `${outcome.reviewer.id}/${outcome.reviewer.model}` : null;
-      this.store.recordResults(id, shot.id, job.id, render.job.id, gates, outcome.status === "reviewed" ? outcome.usage : {}, hold, checkpoint, reviewer);
+      const retryable = outcome.status === "failed" && outcome.reason !== "no-vision" ? outcome.reason : null;
+      this.store.recordResults(id, shot.id, job.id, render.job.id, gates, outcome.status === "reviewed" ? outcome.usage : {}, hold, checkpoint, reviewer, retryable);
       this.changed(id);
       return { shots: [this.store.shot(id, shot.id)], images: toolImages(images), gates, review: outcome, samples: render.facts.plan };
     } catch (error) {
@@ -405,6 +491,157 @@ export class ProductionEngine implements ProductionApi {
     }
     return { ...outcome, answer: parsed.data };
   }
+
+  private async resume(production: ProductionRow, signal: AbortSignal): Promise<ToolResult<"production">> {
+    const resumed: string[] = [];
+    for (const job of this.store.interrupted(production.id)) {
+      const current = await this.fresh(production.id);
+      checkSignal(signal);
+      if (job.kind === "finalize" && job.path && current.state !== "CANCELLED") {
+        await this.finalize(current, job.path, signal);
+      } else if (job.shotId && current.state === "SHOTS") {
+        const shot = this.store.shot(current.id, job.shotId);
+        if (shot.state === "BLOCKED" || shot.state === "APPROVED") continue;
+        if (job.kind === "render") await this.renderShot(current, shot, signal);
+        else if (job.kind === "review" && shot.sourceRevision === current.sourceRevision) await this.reviewShot(current, shot, signal);
+        else continue;
+      } else continue;
+      if (this.store.job(job.id).state !== "interrupted") resumed.push(job.id);
+    }
+    return { ...this.currentView(production.id), resumed };
+  }
+
+  private async checkArtifact(evidence: EvidenceRecord): Promise<void> {
+    this.store.checkArtifactPath(evidence.artifact, evidence.content_hash);
+    const info = await lstat(evidence.artifact);
+    if (!info.isFile() || await fileHash(evidence.artifact, true) !== evidence.content_hash) throw new DapiError("invalid-input", "Artifact hash mismatch");
+  }
+
+  private async continuity(production: ProductionRow, shots: { contract: ShotContract; images: ProductionImage[]; offset: number }[], signal: AbortSignal) {
+    const intents = new Map<string, { shot: string; state: string; change?: string }[]>();
+    for (const { contract } of shots) for (const key of contract.continuity) {
+      const list = intents.get(key.key) ?? [];
+      list.push({ shot: contract.id, state: key.state, change: key.change });
+      intents.set(key.key, list);
+    }
+    const shared = [...intents].filter(([, states]) => new Set(states.map(state => state.shot)).size > 1);
+    const requirements: Requirement[] = shared.map(([key, states]) => ({ id: `continuity:${key}`, gate: "G4", severity: "major",
+      text: `Verify continuity of ${key} across these shots, allowing only the documented changes: ${JSON.stringify(states)}` }));
+    const keys = shared.map(([key, states]) => ({ key, shots: [...new Set(states.map(state => state.shot))], change: states.flatMap(state => state.change ?? []).join("; ") || undefined }));
+    const stamp = { sourceRevision: production.sourceRevision, createdAt: new Date().toISOString() };
+    if (!keys.length) return { gate: judgeContinuity({ keys, requirements, review: null, ...stamp }), usage: null };
+    const involved = new Set(keys.flatMap(key => key.shots));
+    const images: ReviewImage[] = shots.filter(item => involved.has(item.contract.id)).flatMap(({ contract, images, offset }) => {
+      const first = images[0]!;
+      const last = images.at(-1)!;
+      const samples = first === last ? [first] : [first, last];
+      return samples.map(image => ({ kind: "render", png: image.png, label: `Approved continuity anchor: ${contract.id}, shot frame ${image.frame}`,
+        frame: offset + image.frame - contract.start }));
+    });
+    // These are approved render pixels, so continuity can use them as evidence.
+    const outcome = await this.review({ intent: intentOf(production), shot: shots.find(item => involved.has(item.contract.id))!.contract,
+      requirements, images, measurements: "The render images are approved continuity anchors. Frame numbers refer to the final film's shot order." }, signal);
+    return { gate: judgeContinuity({ keys, requirements, review: outcome, ...stamp }), usage: outcome.status === "reviewed" ? outcome.usage : {} };
+  }
+
+  private async finalize(production: ProductionRow, path: string | undefined, signal: AbortSignal): Promise<ToolResult<"production">> {
+    const id = production.id;
+    if (!["SHOTS", "FINAL_REVIEW", "NEEDS_HUMAN_REVIEW", "BLOCKED"].includes(production.state)) throw new DapiError("invalid-input", "No approved plan is ready to finalize");
+    if (!path || !isAbsolute(path) || !(await stat(path)).isFile()) throw new DapiError("invalid-input", "Finalize requires an absolute path to a video file");
+    const rows = this.store.shots(id);
+    if (!rows.length || rows.some(shot => shot.state !== "APPROVED" || shot.sourceRevision !== production.sourceRevision)) throw new DapiError("invalid-input", "Every shot must be approved on the current source revision before finalizing");
+    let expectedFrames = 0;
+    const shots = rows.map(shot => {
+      const render = this.store.latestRender(id, shot.id);
+      if (!render || render.job.id !== this.store.approvedJob(id, shot.id)) throw new DapiError("invalid-input", `Shot ${shot.id} has no approved render`);
+      const contract = contractOf(shot);
+      const offset = expectedFrames;
+      expectedFrames += contract.end - contract.start;
+      return { contract, offset, images: this.images(render), evidence: previewEvidence(render.evidence).map(row => row.id) };
+    });
+    const job = this.store.startJob(id, null, "finalize", production.state, path);
+    this.changed(id);
+    try {
+      const continuity = await this.continuity(production, shots, signal);
+      continuity.gate.evidence = shots.flatMap(shot => shot.evidence);
+      await this.assertRevision(production, signal);
+      if (!passed(continuity.gate)) {
+        this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate], [], continuity.usage);
+        this.changed(id);
+        return this.currentView(id);
+      }
+      const artifact = await this.store.importArtifact(path, signal);
+      const plan = shots.flatMap(({ contract, images, offset }) => images.map(image => ({ shot: contract.id, frame: image.frame, videoFrame: offset + image.frame - contract.start, png: image.png })));
+      let video: ProductionVideoFramesResult;
+      let decodeError: string | null = null;
+      try {
+        // The renderer caps decoded picture size, so obtain native dimensions separately from the samples.
+        const native = await this.deps.videoFrames({ path: artifact.path, frames: [], height: Number.MAX_SAFE_INTEGER }, production.project, signal);
+        const decoded = await this.deps.videoFrames({ path: artifact.path, frames: plan.map(item => item.videoFrame), height: HEIGHT }, production.project, signal);
+        video = { ...native, images: decoded.images };
+      } catch {
+        checkSignal(signal);
+        decodeError = "The stored export could not be decoded at every approved frame";
+        video = { images: [], width: 0, height: 0, fps: 0, durationSeconds: 0, hasAudio: false };
+      }
+      const decoded = new Map(video.images.map(image => [image.frame, image.png]));
+      let missingDecoder = !this.deps.decodeImage;
+      const differences = plan.map(item => {
+        const png = decoded.get(item.videoFrame);
+        let before: Bitmap | null | undefined, after: Bitmap | null | undefined;
+        try {
+          before = this.deps.decodeImage?.(item.png);
+          after = png ? this.deps.decodeImage?.(png) : null;
+        } catch {
+          missingDecoder = true;
+        }
+        if (!before || (png && !after)) missingDecoder = true;
+        return { shot: item.shot, frame: item.frame, value: before && after ? pixelDifference(before, after) : null };
+      });
+      const gates = judgeFinal({ intent: intentOf(production), video, differences, expectedFrames, sourceRevision: production.sourceRevision, createdAt: new Date().toISOString() });
+      if (decodeError || missingDecoder) {
+        gates[0] = { ...gates[0]!, status: "BLOCKED", reason: decodeError ?? "Pixel decoder unavailable for one or more approved frames" };
+        if (decodeError) gates[1] = { ...gates[1]!, status: "BLOCKED", reason: decodeError };
+      }
+      const base = { productionId: id, shotId: null, sourceRevision: production.sourceRevision, contractHash: production.contractHash, scene: "final", renderJob: job.id,
+        engineVersion: this.deps.version, width: video.width, height: video.height, settings: JSON.stringify({ fps: video.fps }), camera: null };
+      const file: NewEvidence = { ...base, id: randomUUID(), kind: "encoded-file", frame: null, timeSeconds: null, contentHash: artifact.hash, artifact: artifact.path };
+      const frames = new Set(plan.map(item => item.videoFrame));
+      const records: NewEvidence[] = [file, ...video.images.filter(image => frames.has(image.frame) && image.png.length).map(image => {
+        const saved = this.store.artifact(image.png);
+        return { ...base, id: randomUUID(), kind: "encoded-frame", frame: image.frame, timeSeconds: Number.isFinite(video.fps) && video.fps > 0 ? image.frame / video.fps : null, contentHash: saved.hash, artifact: saved.path };
+      })];
+      const ids = records.map(record => record.id);
+      for (const gate of gates) gate.evidence = gate.gate === "G8" ? [...ids, ...shots.flatMap(shot => shot.evidence)] : [file.id];
+      if (await fileHash(artifact.path, true) !== artifact.hash) throw new DapiError("invalid-input", "Stored export changed during decoding");
+      for (const shot of shots) for (const evidenceId of shot.evidence) this.artifactBytes(this.store.evidence(evidenceId));
+      await this.assertRevision(production, signal);
+      this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate, ...gates], records, continuity.usage);
+      this.changed(id);
+      return this.currentView(id);
+    } catch (error) {
+      this.store.finishJob(job.id, "failed", message(error));
+      this.changed(id);
+      checkSignal(signal);
+      throw error;
+    }
+  }
+}
+
+type Bitmap = NonNullable<ReturnType<NonNullable<ProductionEngineDeps["decodeImage"]>>>;
+
+function pixelDifference(approved: Bitmap, final: Bitmap): number | null {
+  const valid = ({ width, height, pixels }: Bitmap) => width > 0 && height > 0 && pixels.length === width * height * 4;
+  if (!valid(approved) || !valid(final)) return null;
+  const { width, height } = approved;
+  let sum = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const first = (y * width + x) * 4;
+    const next = (Math.min(final.height - 1, Math.floor((y + 0.5) * final.height / height)) * final.width
+      + Math.min(final.width - 1, Math.floor((x + 0.5) * final.width / width))) * 4;
+    for (let channel = 0; channel < 3; channel++) sum += Math.abs(approved.pixels[first + channel]! - final.pixels[next + channel]!);
+  }
+  return sum / (width * height * 3 * 255);
 }
 
 export const unavailableReviewer: VisualReviewer = {
