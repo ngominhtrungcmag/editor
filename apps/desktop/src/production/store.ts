@@ -152,7 +152,7 @@ export class ProductionStore {
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS productions (
         id TEXT PRIMARY KEY,
-        project TEXT UNIQUE NOT NULL,
+        project TEXT NOT NULL,
         state TEXT NOT NULL,
         intent TEXT NOT NULL,
         source_revision TEXT NOT NULL,
@@ -188,6 +188,21 @@ export class ProductionStore {
         frame INTEGER,
         content_hash TEXT NOT NULL,
         artifact TEXT NOT NULL,
+        scene TEXT,
+        render_job TEXT,
+        engine_version TEXT,
+        time_seconds REAL,
+        width INTEGER,
+        height INTEGER,
+        settings TEXT,
+        camera TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS facts (
+        render_job TEXT PRIMARY KEY,
+        production_id TEXT NOT NULL,
+        shot_id TEXT NOT NULL,
+        facts TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS gate_results (
@@ -213,6 +228,9 @@ export class ProductionStore {
         source_revision TEXT NOT NULL,
         contract_hash TEXT NOT NULL,
         state TEXT NOT NULL,
+        decided_by TEXT,
+        gates TEXT,
+        state_hash TEXT,
         created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS usage (
@@ -248,7 +266,8 @@ export class ProductionStore {
         created_at TEXT NOT NULL
       );
     `);
-    db.exec("UPDATE jobs SET state = 'interrupted', updated_at = datetime('now') WHERE state = 'running'");
+    const interruptedAt = new Date().toISOString();
+    db.prepare("UPDATE jobs SET state = 'interrupted', updated_at = ? WHERE state = 'running'").run(interruptedAt);
     this.db = db;
     return db;
   }
@@ -273,6 +292,8 @@ export class ProductionStore {
 
   create(project: string, intent: unknown, sourceRevision: string, contracts: { id: string; contract: unknown }[], retryBudget = 5): ProductionRow {
     return this.transaction((db) => {
+      const existing = db.prepare("SELECT state FROM productions WHERE project = ? ORDER BY created_at DESC LIMIT 1").get(project) as { state: string } | undefined;
+      if (existing && existing.state !== "CANCELLED" && existing.state !== "APPROVED") throw new DapiError("invalid-input", "This project already has an active production");
       const now = new Date().toISOString();
       const id = randomUUID();
       const intentText = JSON.stringify(intent);
@@ -288,9 +309,15 @@ export class ProductionStore {
     });
   }
 
-  saveFacts(_productionId: string, _shotId: string, _frames: unknown): void {
-    // Facts are represented by the evidence and gate tables; this hook keeps
-    // the engine's render boundary explicit while judge integration evolves.
+  saveFacts(productionId: string, shotId: string, renderJob: string, facts: unknown): void {
+    this.transaction((db) => {
+      db.prepare("INSERT OR REPLACE INTO facts VALUES (?, ?, ?, ?, ?)").run(renderJob, productionId, shotId, JSON.stringify(facts), new Date().toISOString());
+    });
+  }
+
+  facts(productionId: string, shotId: string): unknown | null {
+    const row = this.open().prepare("SELECT facts FROM facts WHERE production_id = ? AND shot_id = ? ORDER BY created_at DESC LIMIT 1").get(productionId, shotId) as { facts: string } | undefined;
+    return row ? JSON.parse(row.facts) as unknown : null;
   }
 
   production(id: string): ProductionRow {
@@ -316,6 +343,9 @@ export class ProductionStore {
 
   setProduction(id: string, state: string): void {
     this.transaction((db) => {
+      const current = this.production(id);
+      const allowed: Record<string, readonly string[]> = { BRIEF: ["PLAN_REVIEW", "CANCELLED"], PLAN_REVIEW: ["SHOTS", "CANCELLED"], SHOTS: ["CONTINUITY_REVIEW", "FINAL_RENDER", "CANCELLED"], CONTINUITY_REVIEW: ["FINAL_RENDER", "BLOCKED", "CANCELLED"], FINAL_RENDER: ["FINAL_REVIEW", "BLOCKED", "CANCELLED"], FINAL_REVIEW: ["APPROVED", "BLOCKED", "CANCELLED"], BLOCKED: ["CANCELLED"], APPROVED: [], CANCELLED: [] };
+      if (current.state !== state && !allowed[current.state]?.includes(state)) throw new DapiError("invalid-input", `Illegal production transition ${current.state} -> ${state}`);
       db.prepare("UPDATE productions SET state = ?, updated_at = ? WHERE id = ?").run(state, new Date().toISOString(), id);
       this.event(db, id, "production_state", { state }, new Date().toISOString());
     });
@@ -352,9 +382,9 @@ export class ProductionStore {
     return (this.open().prepare("SELECT * FROM jobs WHERE production_id = ? AND state = 'interrupted' ORDER BY created_at").all(productionId) as SqlJob[]).map(jobRow);
   }
 
-  insertEvidence(record: { id: string; productionId: string; shotId: string; kind: string; sourceRevision: string; contractHash: string; frame: number; contentHash: string; artifact: string }): void {
+  insertEvidence(record: { id: string; productionId: string; shotId: string; kind: string; sourceRevision: string; contractHash: string; frame: number; contentHash: string; artifact: string; scene: string; renderJob: string; engineVersion: string; timeSeconds: number; width: number; height: number; settings: string; camera: string | null }): void {
     this.transaction((db) => {
-      db.prepare("INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(record.id, record.productionId, record.shotId, record.kind, record.sourceRevision, record.contractHash, record.frame, record.contentHash, record.artifact, new Date().toISOString());
+      db.prepare("INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(record.id, record.productionId, record.shotId, record.kind, record.sourceRevision, record.contractHash, record.frame, record.contentHash, record.artifact, record.scene, record.renderJob, record.engineVersion, record.timeSeconds, record.width, record.height, record.settings, record.camera, new Date().toISOString());
     });
   }
 
@@ -368,23 +398,35 @@ export class ProductionStore {
     return row;
   }
 
-  recordResults(productionId: string, shotId: string, gates: GateResult[], state: ShotState): void {
+  recordResults(productionId: string, shotId: string, gates: GateResult[], state: ShotState, sourceRevision?: string, contractHash?: string): void {
     this.transaction((db) => {
       const now = new Date().toISOString();
+      const required = new Set(["G0", "G1", "G2", "G3", "G4", "G5", "G7"]);
+      const seen = new Set<string>();
+      for (const gate of gates) {
+        if (seen.has(gate.gate) || !required.has(gate.gate)) throw new DapiError("invalid-input", "Malformed gate results");
+        seen.add(gate.gate);
+        if (gate.status === "PASS" && gate.sourceRevision !== sourceRevision) throw new DapiError("invalid-input", "Gate source revision does not match the render");
+        if (gate.status === "NOT_APPLICABLE" && !gate.reason) throw new DapiError("invalid-input", "NOT_APPLICABLE gates require a reason");
+      }
+      if (state === "APPROVED" && [...required].some((gate) => !seen.has(gate))) throw new DapiError("invalid-input", "Every required gate must have exactly one result");
+      if (state === "APPROVED" && gates.some((gate) => gate.status !== "PASS" && gate.status !== "NOT_APPLICABLE")) throw new DapiError("invalid-input", "Only passing gates can approve a shot");
       for (const gate of gates) {
         db.prepare("INSERT INTO gate_results VALUES (?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), productionId, shotId, gate.gate, gate.status, JSON.stringify(gate), now);
-        for (const defect of gate.defects) db.prepare("INSERT INTO defects VALUES (?, ?, ?, ?, ?)").run(defect.id, productionId, shotId, JSON.stringify(defect), now);
+        for (const defect of gate.defects) db.prepare("INSERT INTO defects VALUES (?, ?, ?, ?, ?)").run(randomUUID(), productionId, shotId, JSON.stringify({ defectId: defect.id, ...defect }), now);
       }
       const current = this.shot(productionId, shotId);
       if (current.state !== state && !transitions[current.state].includes(state)) throw new DapiError("invalid-input", `Illegal shot transition ${current.state} -> ${state}`);
       db.prepare("UPDATE shots SET state = ? WHERE production_id = ? AND id = ?").run(state, productionId, shotId);
+      if (state === "APPROVED") db.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?)").run(randomUUID(), productionId, shotId, sourceRevision ?? "", contractHash ?? "", now, null, JSON.stringify(gates), null);
       this.event(db, productionId, "gate_results", { shotId, state, gates: gates.map((gate) => gate.gate) }, now);
     });
   }
 
-  approveShot(productionId: string, shotId: string, sourceRevision: string, contractHash: string): void {
+  approveShot(productionId: string, shotId: string, sourceRevision: string, contractHash: string, decidedBy: string, gates: GateResult[], stateHash: string): void {
     this.transaction((db) => {
-      db.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, 'approved', ?)").run(randomUUID(), productionId, shotId, sourceRevision, contractHash, new Date().toISOString());
+      if (this.shot(productionId, shotId).state !== "APPROVED") throw new DapiError("invalid-input", "Shot has no recorded passing gates");
+      db.prepare("INSERT INTO approvals VALUES (?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?)").run(randomUUID(), productionId, shotId, sourceRevision, contractHash, new Date().toISOString(), decidedBy, JSON.stringify(gates), stateHash);
       this.event(db, productionId, "shot_approved", { shotId }, new Date().toISOString());
     });
   }
