@@ -21,7 +21,7 @@ export default function Exhibit() {
     const key = new THREE.DirectionalLight(0xffffff, 3);
     key.position.set(-4, 6, 5);
     scene.add(cube, key, new THREE.AmbientLight(0xffffff, 0.65));
-    // Register surface, scene and camera here for the production inspector.
+    surface!.inspection3D = { scene, camera };
     createEffect(() => {
       cube.rotation.y = 0.36 + frame() / 180;
       renderer.render(scene, camera);

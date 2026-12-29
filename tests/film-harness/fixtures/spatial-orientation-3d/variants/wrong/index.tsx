@@ -25,13 +25,13 @@ export default function Sentinel() {
       eye.position.set(x, 0.4, 0.76);
       head.add(eye);
     }
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(2.1, 64), new THREE.MeshBasicMaterial({ color: 0x385077 }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(2.75, 64), new THREE.MeshBasicMaterial({ color: 0x385077 }));
     disc.name = "halo";
     disc.position.z = -1.9;
     const key = new THREE.DirectionalLight(0xffeed0, 3);
     key.position.set(-3, 4, 5);
     scene.add(head, disc, key, new THREE.AmbientLight(0xffffff, 0.9));
-    // Register surface, scene and camera here for the production inspector.
+    surface!.inspection3D = { scene, camera };
     createEffect(() => {
       head.position.y = 0.08 * Math.sin(frame() * Math.PI / 60);
       renderer.render(scene, camera);

@@ -19,7 +19,7 @@ export default function Glaze() {
     const key = new THREE.DirectionalLight(0xfff4de, 3.6);
     key.position.set(-5, 3, 4);
     scene.add(sphere, key, new THREE.AmbientLight(0xfff7ee, 0.25));
-    // Register surface, scene and camera here for the production inspector.
+    surface!.inspection3D = { scene, camera };
     createEffect(() => {
       sphere.rotation.y = frame() / 120;
       renderer.render(scene, camera);

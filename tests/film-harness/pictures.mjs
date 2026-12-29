@@ -74,18 +74,14 @@ async function main(only) {
             const judged = judgeShot({ intent, shot, frames, review: null, sourceRevision: variant, evidence,
               fullFrameHashes: hashes, knownPictures: hashes, createdAt: new Date().toISOString() });
             gates.push(...judged.filter(gate => measured.includes(gate.gate)).map(gate => ({ ...gate, shotId: shot.id })));
-            const { images, ...rest } = frames;
+            const { images: _images, ...rest } = frames;
             measurements[shot.id] = { plan, ...rest };
           }
-          // shortcut: 3D subjects have no track yet, so their geometry and motion gates say nothing; drop when production_frames measures object3d.
-          const unmeasurable = shots.some(shot => shot.subjects.some(subject => subject.object3d));
-          const trusted = unmeasurable ? gates.filter(gate => gate.gate === "G1" || gate.gate === "G2") : gates;
-          const failing = trusted.filter(gate => gate.status === "FAIL" || gate.status === "BLOCKED" || gate.defects.length);
+          const failing = gates.filter(gate => gate.status === "FAIL" || gate.status === "BLOCKED" || gate.defects.length);
           row.failing = failing.map(gate => ({ shot: gate.shotId, gate: gate.gate, status: gate.status,
             defects: gate.defects.map(({ id, frame, measured: got, expected }) => ({ id, frame, measured: got, expected })) }));
           const target = truth[variant];
-          if (unmeasurable) row.verdict = "not measured";
-          else if (target.approved) row.verdict = failing.length ? "MISMATCH" : "ok";
+          if (target.approved) row.verdict = failing.length ? "MISMATCH" : "ok";
           else if (target.needsReviewer) row.verdict = failing.length ? "MISMATCH" : "needs reviewer";
           else row.verdict = matchesDefect(target, gates) ? "ok" : "MISMATCH";
           await writeFile(join(folder, "measurements.json"), JSON.stringify({ gates, shots: measurements }, null, 2));
