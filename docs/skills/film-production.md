@@ -31,7 +31,7 @@ When all pass, a person approves the film in the **Film** tab; an unsettled `G6`
 ## A plan that can be judged
 
 - **Numbers over prose.** Whatever a number can settle is a check, measured on the render: `visible`, `inside-frame`, `position` and `size` (0..1 of the canvas, x/y the centre), `in-front`, `no-overlap`, `moves` (displacement from first to last frame), `max-step` (largest one-frame jump), `facing` (3D only, 0 faces the camera). `visible` does not notice a 2D subject covered by another: use `in-front` or `no-overlap`.
-- **Words only for what must be seen**, one claim each, confirmable from still frames. The reviewer hears nothing and sees motion only as separate frames: put motion in checks, and expect a sound requirement to wait for a person.
+- **Words only for what must be seen**, one claim each, confirmable from still frames and with one possible reading: "sits on the left third" was once passed and once failed on the same picture, "centred on the left third line" cannot be. The reviewer hears nothing and sees motion only as separate frames: put motion in checks, and expect a sound requirement to wait for a person.
 - **Gate:** `G0` creative intent, `G3` composition and camera, `G4` style, `G5` animation and timing, `G7` audio and narrative sync.
 - `intent.mandatory` and `prohibitions` are judged on **every** shot: put only film-wide claims there, the rest in the shot.
 - `severity`: `critical` and `major` block, `minor` is only recorded.
