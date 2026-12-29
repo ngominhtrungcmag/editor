@@ -77,9 +77,9 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   const cache = store(world, Cache);
   const nodes = new Map<Entity, { quad: Quad; clips: Point[][]; visible: boolean; opacity: number; order: number }>();
   const fullFrameImages: FullFrameImage[] = [];
+  const paintRanks: { rank: number; area: number }[] = [];
   const inspections = new Set<SurfaceInspection>();
   let order = 0;
-  let topPaint = -1;
   const scheduled = (node: Entity) => !node.has(Hidden) && computed.visibility[node.id()] !== 0;
 
   function clipBounds(clip: Entity, matte = false): Point[] | undefined {
@@ -119,13 +119,12 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
     }
 
     if (visible) {
-      if (node.has(Color) || node.has(Caption)) topPaint = order++;
+      if (node.has(Color) || node.has(Caption)) order++;
       for (const paint of [node, ...cache.fills[id] ?? [], ...cache.strokes[id] ?? []]) {
         if (!paint.has(Paint) || paint.has(Hidden)) continue;
         const alpha = paint === node ? opacity : opacity * (computed.opacity[paint.id()] ?? 1);
         if (alpha <= 0) continue;
         const rank = order++;
-        topPaint = rank;
         const type = paint.get(Paint)?.value;
         if (!inspectImages || (type !== PaintType.IMAGE && type !== PaintType.VIDEO)) continue;
         const asset = getAsset(world, paint.get(AssetId)?.value ?? "");
@@ -136,9 +135,12 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
         const [x, y, dw, dh] = getScaledImageProps(paint.get(ScaleMode)?.value ?? 0, asset.width, asset.height, w, h);
         const footprint = box(Math.max(0, x) / w, Math.max(0, y) / h, Math.min(w, x + dw) / w, Math.min(h, y + dh) / h)
           .map((p) => pointOnQuad(quad, p.x, p.y));
-        if (Math.abs(signedArea(clipToAncestors(footprint))) < width * height * 0.95) continue;
+        if (Math.abs(signedArea(clipToAncestors(footprint))) < width * height * 0.8) continue;
         const name = paint.get(Source)?.value || node.get(Source)?.value;
-        if (name) fullFrameImages.push({ frame, node: name, assetPath: asset.source, order: rank, topmost: false, opacity: alpha });
+        if (name) {
+          fullFrameImages.push({ frame, node: name, assetPath: asset.source, order: rank, topmost: false, opacity: alpha });
+          paintRanks.push({ rank, area: Math.abs(signedArea(clipToAncestors(quad))) / (width * height) });
+        }
       }
     }
 
@@ -147,7 +149,7 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   }
 
   walk(scene, [box(0, 0, width, height)], true, 1);
-  for (const item of fullFrameImages) item.topmost = item.order === topPaint;
+  for (const item of fullFrameImages) item.topmost = !paintRanks.some((paint) => paint.rank > item.order && paint.area > 0.05);
 
   const samples = subjects.map((subject): SubjectSample => {
     let entity: Entity;
