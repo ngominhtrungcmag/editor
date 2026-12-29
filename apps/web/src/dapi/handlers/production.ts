@@ -8,7 +8,7 @@ import { isAbsoluteSource } from "@orbital/assets";
 import { createCapture } from "@/engine/capture";
 import { createProjectFS } from "@/projects/fs";
 import { requireScene } from "../lib/scene";
-import { check } from "./check";
+import { checkScene } from "./check";
 import { inspectFrame, boundsCanvas, uniformity } from "../lib/production-frame";
 
 import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult } from "@orbital/dapi";
@@ -25,9 +25,6 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
   const frames = new Set(requested);
   if (range) for (let frame = range.from; frame < range.to; frame++) frames.add(frame);
 
-  ctx.reportPhase?.("check");
-  const { issues } = await check({ id: args.scene }, ctx);
-  ctx.signal.throwIfAborted();
   ctx.reportPhase?.("compile");
   const capture = await createCapture(source, scene, { dir: project.dir() });
   try {
@@ -85,6 +82,8 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
         },
       });
       if (result.type !== "success") throw result.type === "error" ? result.error : new DapiError("canceled", "Capture canceled.");
+      ctx.reportPhase?.("check");
+      const { issues } = checkScene(capture.world, capture.node);
       return {
         images: args.frames.flatMap((frame) => images.get(frame)!),
         width: output.width, height: output.height, fps: encoder.composition.fps,

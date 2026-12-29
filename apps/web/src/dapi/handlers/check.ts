@@ -14,9 +14,9 @@ import {
 
 import { resolveNode } from "../lib/nodes";
 
-import type { CaptionCue, PreflightReport } from "@orbital/runtime";
+import type { CaptionCue, CompositionPlayer, PreflightReport } from "@orbital/runtime";
 import type { CheckIssue } from "@orbital/dapi";
-import type { Entity } from "koota";
+import type { Entity, World } from "koota";
 import type { ToolHandler } from "../handler";
 
 // Absolute frames, [start, end).
@@ -186,7 +186,10 @@ function buildCaptionCues(entity: Entity): CaptionCue[] {
 
 export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
   const { world, engine } = ctx.requireSession();
-  const target = resolveNode(world, id);
+  return checkScene(world, resolveNode(world, id), engine?.player);
+};
+
+export function checkScene(world: World, target: Entity, player?: CompositionPlayer) {
   const fps = world.get(FrameRate)?.value ?? 30;
 
   const computed = target.get(Computed)!;
@@ -235,8 +238,8 @@ export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
   issues.push(...state.issues);
 
   const preflight: PreflightReport | null =
-    engine?.player && (world.get(Composition) || engine.player.getState().composition)
-      ? runCompositionPreflight(engine.player, world)
+    player && (world.get(Composition) || player.getState().composition)
+      ? runCompositionPreflight(player, world)
       : null;
   const readiness = preflight ? preflight.diagnostics : collectWorldReadinessDiagnostics(world);
   const seenSourceErrors = new Set(
@@ -326,4 +329,4 @@ export const check: ToolHandler<"check"> = async ({ id }, ctx) => {
     },
     issues,
   };
-};
+}

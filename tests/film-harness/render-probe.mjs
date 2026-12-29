@@ -1,0 +1,303 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Node 22+, ffmpeg for the standalone checks. Build the desktop web entry with
+// VITE_SUPABASE_URL=http://127.0.0.1:9 VITE_SUPABASE_ANON_KEY=x VITE_API_URL=http://127.0.0.1:9
+// npm run build:desktop -w @orbital/web, then run this file. Import
+// launchRenderProbe() for benchmarks: await call(tool, args), then close().
+// The returned directory is private to this instance and removed by close().
+// A standalone run accepts an output directory for PNGs to inspect afterwards.
+
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { execFileSync, spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { resolve, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { build } from "esbuild";
+import electron from "electron";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const desktop = join(root, "apps/desktop");
+const tempRoot = "/tmp/orbital-film-render";
+const sessionKey = "sb-127-auth-token";
+const session = { access_token: "probe", refresh_token: "probe", expires_at: 4_000_000_000, user: { id: "00000000-0000-4000-8000-000000000001", email: "render-probe@example.invalid" } };
+
+function replaceOnce(source, pattern, replacement) {
+  const result = source.replace(pattern, replacement);
+  if (result === source) throw new Error(`Could not patch isolated app: ${pattern}`);
+  return result;
+}
+
+async function ensureFree(port) {
+  const server = createServer();
+  server.listen(port, "127.0.0.1");
+  await once(server, "listening");
+  await new Promise((done, fail) => server.close((error) => error ? fail(error) : done()));
+}
+
+async function connect(page) {
+  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((done, fail) => {
+    socket.addEventListener("open", done, { once: true });
+    socket.addEventListener("error", fail, { once: true });
+  });
+  const pending = new Map();
+  let next = 0;
+  socket.addEventListener("message", ({ data }) => {
+    const message = JSON.parse(data);
+    const callback = pending.get(message.id);
+    if (callback) {
+      pending.delete(message.id);
+      callback(message);
+    }
+  });
+  socket.addEventListener("close", () => {
+    for (const callback of pending.values()) callback({ error: { message: "CDP page closed" } });
+    pending.clear();
+  });
+  const send = (method, params) => new Promise((done, fail) => {
+    const id = ++next;
+    pending.set(id, (message) => message.error ? fail(new Error(message.error.message)) : done(message.result));
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  return {
+    send,
+    async evaluate(expression) {
+      const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    },
+    close: () => socket.close(),
+  };
+}
+
+export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481 } = {}) {
+  for (const port of [mcpPort, debugPort]) assert(Number.isInteger(port) && port > 1024 && port < 65536 && port !== 3274 && port !== 3275);
+  assert.notEqual(mcpPort, debugPort);
+  await Promise.all([ensureFree(mcpPort), ensureFree(debugPort)]);
+  await mkdir(tempRoot, { recursive: true, mode: 0o700 });
+  const dir = await mkdtemp(join(tempRoot, "probe-"));
+  const app = join(dir, "app");
+  const home = join(dir, "home");
+  const tmp = join(dir, "tmp");
+  const dist = join(app, "dist");
+  let child, exited, cdp;
+  let logs = "";
+  async function close() {
+    cdp?.close();
+    if (child?.exitCode === null && child.signalCode === null) {
+      child.kill("SIGTERM");
+      const timeout = AbortSignal.timeout(5_000);
+      await once(child, "exit", { signal: timeout }).catch((error) => {
+        if (error.name !== "AbortError") throw error;
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      });
+    }
+    await exited;
+    await rm(dir, { recursive: true, force: true });
+  }
+  try {
+    await Promise.all([mkdir(app), mkdir(home), mkdir(tmp)]);
+    await cp(join(desktop, "dist"), dist, { recursive: true }).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    await Promise.all([
+      cp(join(desktop, "web"), join(app, "web"), { recursive: true }),
+      cp(join(desktop, "assets"), join(app, "assets"), { recursive: true }),
+      cp(join(desktop, "package.json"), join(app, "package.json")),
+      symlink(join(root, "node_modules"), join(app, "node_modules"), "dir"),
+      build({ absWorkingDir: desktop, entryPoints: ["src/main.ts"], outfile: join(dist, "main.js"), bundle: true,
+        platform: "node", format: "cjs", loader: { ".png": "binary" }, external: ["electron", "esbuild", "@babel/core", "@babel/preset-typescript", "babel-preset-solid"] }),
+      build({ absWorkingDir: desktop, entryPoints: ["src/preload.ts"], outfile: join(dist, "preload.js"), bundle: true,
+        platform: "node", format: "cjs", external: ["electron"] }),
+    ]);
+    const mainPath = join(dist, "main.js");
+    let main = await readFile(mainPath, "utf8");
+    main = main.replace(/\b(MCP(?:_BETA)?_PORT = )327[45]\b/g, `$1${mcpPort}`);
+    assert(!/\bMCP(?:_BETA)?_PORT = 327[45]\b/.test(main));
+    main = replaceOnce(main, /\b\w+\.app\.setAsDefaultProtocolClient\(AUTH_PROTOCOL, process\.execPath, \[[\s\S]*?\]\);/, "void 0;");
+    main = replaceOnce(main, /\b\w+\.app\.setAsDefaultProtocolClient\(AUTH_PROTOCOL\);/, "void 0;");
+    main = main.replace(/\b[\w.]+\.focus\((?:\{ steal: true \})?\);/g, "void 0;");
+    main = replaceOnce(main, /\(\{ setCornerRadius: setNativeCornerRadius, setBackdrop: setNativeBackdrop \} = require\([\s\S]*?"corner_radius\.node"[\s\S]*?\)\);/, "void 0;");
+    main = replaceOnce(main, /if \(!\w+\.app\.isPackaged\) \{\s*window\d*\.loadURL\([\s\S]*?\n {2}\} else \{\s*(window\d*\.loadFile\([^\n]+\);)\s*\}/, "$1");
+    main = replaceOnce(main, /const appUrl = \w+\.app\.isPackaged \? (.+) : new URL\(DEV_URL\)\.href;/, "const appUrl = $1;");
+    main = replaceOnce(main, /const (window\d*) = new \w+\.BrowserWindow\(options\d*\);/, "$&\n  $1.setOpacity(0); $1.showInactive();");
+    main = main.replace(/(?<=\.)show\(\);/g, "showInactive();").replace(/windows\.showInactive\(/g, "windows.show(");
+    main = main.replace(/^ {4}(?:refreshCliShim|healMcpRegistrations|startAnalytics|tray\.start)\([^\n]*\);$/gm, "");
+    main = replaceOnce(main, / {4}dapi\.start\(\);/, `$&
+    require("electron").ipcMain.handle("render-probe:call", async (event, tool, args, project) => {
+      if (event.sender !== windows.current()?.webContents) throw new Error("Unexpected probe renderer");
+      return dapi.renderer.call(tool, args, AbortSignal.timeout(20 * 60 * 1000), project);
+    });`);
+    await writeFile(mainPath, main);
+    const preloadPath = join(dist, "preload.js");
+    await writeFile(preloadPath, `${await readFile(preloadPath, "utf8")}
+require("electron").contextBridge.exposeInMainWorld("renderProbe", (tool, args, project) => require("electron").ipcRenderer.invoke("render-probe:call", tool, args, project));\n`);
+
+    child = spawn(electron, [app, "--use-mock-keychain", `--remote-debugging-port=${debugPort}`, "--remote-debugging-address=127.0.0.1"], {
+      cwd: app, env: { ...process.env, ORBITAL_USER_DATA_DIR: join(home, "profile"), HOME: home, TMPDIR: tmp }, stdio: ["ignore", "pipe", "pipe"],
+    });
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { logs = (logs + chunk).slice(-16_384); });
+    exited = new Promise((done) => { child.once("exit", done); child.once("error", done); });
+    const stop = Date.now() + 30_000;
+    while (Date.now() < stop && child.exitCode === null) {
+      const pages = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json()).catch(() => []);
+      const page = pages.find((entry) => entry.url.startsWith(pathToFileURL(join(app, "web/index.html")).href));
+      if (page) {
+        cdp = await connect(page);
+        break;
+      }
+      await delay(100);
+    }
+    assert(cdp, "Isolated Electron did not load the packaged editor");
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify(session))});`,
+    });
+    await cdp.send("Page.reload");
+    let ready = false;
+    while (Date.now() < stop && child.exitCode === null) {
+      ready = await cdp.evaluate(`typeof window.renderProbe === "function" && document.readyState === "complete" && document.body?.innerText.includes("Projects")`).catch(() => false);
+      if (ready) break;
+      await delay(100);
+    }
+    assert(ready, "Isolated renderer did not reach the project dashboard");
+
+    return {
+      dir, close, evaluate: cdp.evaluate,
+      async call(tool, args, project = null) {
+        const json = await cdp.evaluate(`window.renderProbe(${JSON.stringify(tool)}, ${JSON.stringify(args)}, ${JSON.stringify(project)}).then((data) => JSON.stringify(data, (_key, value) => ArrayBuffer.isView(value) ? { probePng: Array.from(value) } : value))`);
+        return JSON.parse(json, (_key, value) => value?.probePng ? Uint8Array.from(value.probePng) : value);
+      },
+    };
+  } catch (error) {
+    await close();
+    throw new Error(`${error.message}\n${logs}`, { cause: error });
+  }
+}
+
+const fixture = `import { createEffect } from "solid-js";
+import { useResolution, useTicker } from "@diffusionstudio/jsx";
+export default function Project() {
+  let overlay;
+  const density = useResolution();
+  const { frame } = useTicker();
+  createEffect(() => {
+    const k = density();
+    const canvas = overlay.element;
+    canvas.width = Math.round(80 * k);
+    canvas.height = Math.round(32 * k);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(k, k);
+    ctx.fillStyle = "#8844ff";
+    ctx.fillRect(0, 0, 80, 32);
+    ctx.fillStyle = "#ffff00";
+    ctx.fillRect(frame() % 24, 2, Math.round(k * 12), 20);
+  });
+  return <stage><scene id="probe" active width={320} height={180} duration="5s" fill="#102030" workarea={["1s", "5s"]}>
+    <group id="parent" x={0} y={0} opacity={1} end="3s">
+      <rect id="red" x={32} y={20} width={80} height={40} fill="#ff0000" />
+    </group>
+    <rect id="cropped" x={300} y={95} width={40} height={28} fill="#22aa55" />
+    <surface id="overlay" x={192} y={128} width={80} height={32} ref={overlay} />
+  </scene></stage>;
+}`;
+
+async function writeFixture(dir) {
+  await mkdir(dir);
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "render-probe", main: "index.tsx" }));
+  await writeFile(join(dir, "index.tsx"), fixture);
+}
+
+function pixels(png, width, height) {
+  return execFileSync("ffmpeg", ["-v", "error", "-f", "png_pipe", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"], { input: png, maxBuffer: width * height * 4 + 4096 });
+}
+
+function colourBox(png, width, height, match) {
+  const rgba = pixels(png, width, height);
+  assert.equal(rgba.length, width * height * 4);
+  let left = width, right = -1, top = height, bottom = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4;
+    if (!match(rgba[i], rgba[i + 1], rgba[i + 2])) continue;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  assert(right >= left && bottom >= top, "Expected coloured pixels");
+  return { x: (left + right + 1) / (2 * width), y: (top + bottom + 1) / (2 * height), width: (right - left + 1) / width, height: (bottom - top + 1) / height };
+}
+
+async function run(output) {
+  const probe = await launchRenderProbe();
+  try {
+    const project = join(probe.dir, "project");
+    await writeFixture(project);
+    const opened = await probe.call("open", { dir: project });
+    const deadline = Date.now() + 15_000;
+    let structure;
+    while (Date.now() < deadline) {
+      structure = await probe.call("outline", {}, opened.dir).catch((error) => ({ error: error.message }));
+      if (JSON.stringify(structure).includes("index.tsx:probe")) break;
+      await delay(100);
+    }
+    assert(JSON.stringify(structure)?.includes("index.tsx:probe"), `Fixture failed to mount: ${JSON.stringify(structure)}\n${await probe.evaluate("document.body.innerText")}`);
+    const frame = 25;
+    const subject = (node) => ({ id: node, node, description: node });
+    const request = { scene: "probe", frames: [frame], track: null, subjects: [subject("red"), subject("cropped"), subject("overlay")], height: 90, passes: ["bounds"] };
+    const capture = await probe.call("capture", { id: "probe", times: [frame / 30], separate: true, resolution: 90 }, opened.dir);
+    const single = await probe.call("production_frames", request, project);
+    assert.deepEqual(single.images[0].png, capture[0].png);
+    assert.equal(single.images[1].pass, "bounds");
+    assert.notDeepEqual(single.images[0].png, single.images[1].png);
+
+    const tracking = { ...request, track: { from: 0, to: 119 } };
+    const tracked = await probe.call("production_frames", tracking, project);
+    const large = await probe.call("production_frames", { ...tracking, height: 180 }, project);
+    assert.deepEqual(tracked.images[0].png, capture[0].png);
+    assert.equal(tracked.durationInFrames, 120);
+    assert.equal(tracked.tracks[0].points.length, 119);
+    assert.equal(tracked.tracks[0].points.at(-1).visible, false);
+    const sample = tracked.tracks[0].points[frame];
+    const scanned = colourBox(tracked.images[0].png, tracked.width, tracked.height, (r, g, b) => r === 255 && g === 0 && b === 0);
+    for (const key of Object.keys(scanned)) {
+      assert(Math.abs(sample[key] - scanned[key]) < 1 / tracked.height, `Measured ${key}: ${sample[key]}; pixels: ${scanned[key]}`);
+      assert(Math.abs(sample[key] - large.tracks[0].points[frame][key]) < 1e-9, `${key} changed with output height`);
+    }
+    assert(tracked.tracks[1].points[frame].x + tracked.tracks[1].points[frame].width / 2 > 1);
+    assert(tracked.uniformity[0].share > 0.5 && tracked.uniformity[0].share < 1);
+
+    const video = join(probe.dir, "encoded.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "32x24", "-framerate", "12",
+      "-i", "pipe:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", video], {
+      input: Buffer.concat([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]].flatMap((rgb) => Array(32 * 24).fill(Buffer.from(rgb)))),
+    });
+    const decoded = await probe.call("production_video_frames", { path: video, frames: [2, 0, 1, 2], height: 24 }, project);
+    assert.equal(decoded.fps, 12);
+    assert.deepEqual(decoded.images.map(({ frame: at }) => at), [2, 0, 1, 2]);
+    for (const { frame: at, png } of decoded.images) {
+      const rgba = pixels(png, decoded.width, decoded.height);
+      assert(rgba[at] > 190 && rgba[(at + 1) % 3] < 25 && rgba[(at + 2) % 3] < 25, `Decoded frame ${at}: RGB ${[...rgba.subarray(0, 3)]}`);
+    }
+    await assert.rejects(probe.call("production_video_frames", { path: video, frames: [4], height: 24 }, project), /past the 4-frame video/);
+    if (output) {
+      await mkdir(output, { recursive: true });
+      await Promise.all([
+        writeFile(join(output, "clean.png"), tracked.images[0].png),
+        writeFile(join(output, "bounds.png"), tracked.images[1].png),
+        ...decoded.images.slice(0, 3).map(({ frame: at, png }) => writeFile(join(output, `decoded-${at}.png`), png)),
+      ]);
+    }
+    console.log("Production render probe passed: capture PNG parity, 119 tracked frames at two heights, bounds and pixel scan, exact 12 fps video frames and range error.");
+  } finally {
+    await probe.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await run(process.argv[2]);
+}
