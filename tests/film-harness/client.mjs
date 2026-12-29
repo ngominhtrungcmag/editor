@@ -24,8 +24,7 @@ export async function planProject(client, dir, { intent, shots }) {
   return answer.humanInterventions ?? null;
 }
 
-function decision(result) {
-  const shot = result.shot ?? result;
+function decision(shot) {
   const state = shot.state ?? shot.status;
   if (state === "APPROVED" || state === "PASS") return true;
   if (state === "REVISION" || state === "FAIL") return false;
@@ -33,18 +32,20 @@ function decision(result) {
   return null;
 }
 
-export async function inspectProject(client, dir, shots) {
+export async function inspectProject(client, dir, shots, onImages = async () => []) {
   const reviews = [];
   const renders = [];
   const briefs = [];
   for (const { id: shotId } of shots) {
     const start = performance.now();
-    await client.shot({ operation: "render", dir, shotId });
+    const rendered = await client.shot({ operation: "render", dir, shotId });
     renders.push(performance.now() - start);
+    const images = await onImages(rendered.images ?? [], shotId);
     const result = await client.shot({ operation: "review", dir, shotId });
     const gates = result.gates ?? result.shot?.gates ?? [];
-    const approved = decision(result);
-    reviews.push({ shotId, approved, gates, state: result.shot?.state ?? result.state, usage: result.usage });
+    const shot = result.shots?.find(item => item.id === shotId) ?? result.shot ?? result;
+    const approved = decision(shot);
+    reviews.push({ shotId, approved, gates, images, state: shot.state, usage: result.review?.usage ?? result.usage, review: result.review ?? null });
     if (approved !== true) briefs.push(await client.shot({ operation: "brief", dir, shotId }));
   }
   const status = await client.production({ operation: "status", dir });

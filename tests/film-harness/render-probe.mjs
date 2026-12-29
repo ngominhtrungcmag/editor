@@ -175,7 +175,7 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patc
       if (!require("electron").BrowserWindow.fromWebContents(event.sender)) throw new Error("Unexpected probe renderer");
       return dapi.renderer.call(tool, args, AbortSignal.timeout(20 * 60 * 1000), project);
     });`);
-    await writeFile(mainPath, patchMain ? await patchMain(main, { dir, profile }) : main);
+    await writeFile(mainPath, patchMain ? await patchMain(main, { dir, profile, dist }) : main);
     const preloadPath = join(dist, "preload.js");
     await writeFile(preloadPath, `${await readFile(preloadPath, "utf8")}
 require("electron").contextBridge.exposeInMainWorld("renderProbe", (tool, args, project) => require("electron").ipcRenderer.invoke("render-probe:call", tool, args, project));\n`);
