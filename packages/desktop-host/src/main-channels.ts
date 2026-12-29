@@ -9,7 +9,7 @@
 //
 // Tool calls from the MCP server use their own wire (DAPI_WIRE in
 // @orbital/dapi), in the other direction: main asks, the renderer answers.
-import type { ByokJobView, ByokProvider, ByokTarget, LogEntry, ScreenshotResult } from "@orbital/dapi";
+import type { ByokJobView, ByokProvider, ByokTarget, LogEntry, ProductionView, ScreenshotResult } from "@orbital/dapi";
 import type { ProviderId } from "@orbital/ai-providers/catalog";
 import type { SourceEdit, WriteResult } from "./edit-types";
 
@@ -731,12 +731,12 @@ export type MainRequestMap = {
     response: SyncEnqueueProjectResponse;
   };
   // The film production harness. `stateHash` is from the view the person saw.
-  [MAIN_CHANNELS.PRODUCTION_VIEW]: { request: { dir: string; productionId?: string }; response: Record<string, unknown> };
-  [MAIN_CHANNELS.PRODUCTION_APPROVE_PLAN]: { request: { dir: string; productionId?: string; stateHash: string }; response: Record<string, unknown> };
-  [MAIN_CHANNELS.PRODUCTION_APPROVE_SHOT]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string; approve: boolean }; response: Record<string, unknown> };
-  [MAIN_CHANNELS.PRODUCTION_APPROVE_FINAL]: { request: { dir: string; productionId?: string; stateHash: string }; response: Record<string, unknown> };
-  [MAIN_CHANNELS.PRODUCTION_GRANT_RETRIES]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string }; response: Record<string, unknown> };
-  [MAIN_CHANNELS.PRODUCTION_RESTORE_CHECKPOINT]: { request: { dir: string; productionId?: string; checkpointId: string; stateHash: string }; response: Record<string, unknown> };
+  [MAIN_CHANNELS.PRODUCTION_VIEW]: { request: { dir: string; productionId?: string }; response: ProductionView | null };
+  [MAIN_CHANNELS.PRODUCTION_APPROVE_PLAN]: { request: { dir: string; productionId?: string; stateHash: string }; response: ProductionView };
+  [MAIN_CHANNELS.PRODUCTION_APPROVE_SHOT]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string; approve: boolean }; response: ProductionView };
+  [MAIN_CHANNELS.PRODUCTION_APPROVE_FINAL]: { request: { dir: string; productionId?: string; stateHash: string }; response: ProductionView };
+  [MAIN_CHANNELS.PRODUCTION_GRANT_RETRIES]: { request: { dir: string; productionId?: string; shotId: string; stateHash: string }; response: ProductionView };
+  [MAIN_CHANNELS.PRODUCTION_RESTORE_CHECKPOINT]: { request: { dir: string; productionId?: string; checkpointId: string; stateHash: string }; response: ProductionView };
   [MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE]: { request: { dir: string; evidenceId: string }; response: { bytes: Uint8Array } };
 };
 

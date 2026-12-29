@@ -255,3 +255,42 @@ export type EvidenceKind = z.output<typeof EvidenceKind>;
 export type EvidenceRecord = z.output<typeof EvidenceRecord>;
 export type ShotState = z.output<typeof ShotState>;
 export type ProductionState = z.output<typeof ProductionState>;
+
+// What the editor shows a person. Main builds it; `stateHash` covers all of it.
+
+export type ProductionPicture = { evidenceId: string; frame: number | null; timeSeconds: number | null; why: string | null };
+
+export type ShotView = {
+  id: string;
+  contract: ShotContract;
+  state: ShotState;
+  retries: { used: number; budget: number };
+  /** Pictures of the latest finished render, in frame order; null before the first. */
+  render: { job: string; sourceRevision: string; createdAt: string; width: number; height: number; pictures: ProductionPicture[] } | null;
+  /** The verdict on `render`; null while that render waits for one. */
+  review: { gates: GateResult[]; reviewer: string | null; hold: string | null; createdAt: string } | null;
+  /** Whether a person may decide now, and which way. */
+  decisions: { approve: boolean; reject: boolean; grantRetries: boolean };
+};
+
+export type ProductionHistoryEntry = { at: string; kind: string; shot: string | null; text: string };
+
+export type ProductionView = {
+  id: string;
+  state: ProductionState;
+  intent: CreativeIntent;
+  sourceRevision: string;
+  shots: ShotView[];
+  /** G6, G8 and G9 of the whole film, once judged. */
+  gates: GateResult[];
+  running: { kind: string; shot: string | null; startedAt: string } | null;
+  interrupted: { kind: string; shot: string | null; startedAt: string }[];
+  checkpoints: { id: string; shot: string | null; sourceRevision: string; createdAt: string }[];
+  /** Newest first, at most 100. */
+  history: ProductionHistoryEntry[];
+  usage: Usage & { reviews: number; renders: number };
+  decisions: { approvePlan: boolean; approveFinal: boolean };
+  /** What still stands between this film and readiness, in plain words; empty when it is ready. */
+  missing: string[];
+  stateHash: string;
+};
