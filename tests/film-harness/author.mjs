@@ -111,8 +111,9 @@ function commandLine(harness, model, effort, url) {
       "--permission-mode", "acceptEdits", "--setting-sources", "", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}',
       "--tools", "Read,Edit,Write,Glob,Grep", "--mcp-config", JSON.stringify({ mcpServers: url ? { film: { type: "http", url } } : {} })];
   }
-  return ["-a", "never", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--skip-git-repo-check",
-    "--sandbox", "workspace-write", "--json", "--model", model, "--effort", effort, ...(url ? ["-c", `mcp_servers.film.url=${JSON.stringify(url)}`] : []), "-"];
+  return ["--standalone", "-a", "never", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--skip-git-repo-check",
+    "--sandbox", "workspace-write", "--json", "--model", model, "--effort", effort,
+    ...(url ? ["-c", "mcp.film.type=remote", "-c", `mcp.film.url=${JSON.stringify(url)}`, "-c", "mcp.film.enabled=true"] : []), "-"];
 }
 
 async function runCli({ harness, binary, model, effort, url, dir, env, signal, record }) {
@@ -157,7 +158,7 @@ export function provider(arm, client, {
   cliHome = process.env.FILM_BENCH_CLI_HOME,
 } = {}) {
   if (!ARMS.includes(arm)) throw new Error(`Unknown author arm: ${arm}`);
-  if (!["claude", "codex"].includes(harness) || !model) throw new Error("Set FILM_BENCH_AUTHOR to claude or codex and FILM_BENCH_MODEL to a fixed model");
+  if (!["claude", "codex", "opencode"].includes(harness) || !model) throw new Error("Set FILM_BENCH_AUTHOR to claude, codex or opencode and FILM_BENCH_MODEL to a fixed model");
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new Error("FILM_BENCH_TIMEOUT_MS must be a positive integer");
   return async ({ dir, plan, output }) => {
     const started = performance.now();
@@ -173,9 +174,9 @@ export function provider(arm, client, {
     if (process.platform === "win32" && harness === "claude") throw new Error("Claude author requires a native executable on this platform");
     try {
       const hydrated = await hydrateEnv();
-      const path = resolveBinary(harness, hydrated);
-      if (!path) throw new Error(`${harness} CLI is not installed`);
-      const binary = harness === "claude" ? resolveClaudeExecutable(path) : path;
+      const binary = harness === "opencode" ? (process.env.FILM_BENCH_OPENCODE ?? "/Users/ngominhtrung/.opencode/bin/opencode") : resolveBinary(harness, hydrated);
+      if (!binary) throw new Error(`${harness} CLI is not installed`);
+      const resolved = harness === "claude" ? resolveClaudeExecutable(binary) : binary;
       await mkdir(fileHome, { mode: 0o700 });
       const env = Object.fromEntries(Object.entries(hydrated.env).filter(([key]) => !/^(?:CLAUDECODE|CLAUDE_CODE_|ORBITAL_|MCP_|CODEX_|CLAUDE_CONFIG_DIR)/.test(key)));
       const home = resolve(fileHome);
@@ -186,10 +187,10 @@ export function provider(arm, client, {
         if (cliHome) await symlink(join(cliHome, ".codex", "auth.json"), join(config, "auth.json"), "file");
         env.CODEX_HOME = config;
       }
-      ({ stdout: version } = await exec(binary, ["--version"], { cwd: dir, env, signal }));
+      ({ stdout: version } = await exec(resolved, ["--version"], { cwd: dir, env, signal }));
       await configureInstructions(dir, { name: arm, plan });
       tools = await toolsFor({ arm, client, dir, plan, signal, record });
-      result = await runCli({ harness, binary, model, effort, url: tools?.url, dir, env, signal, record });
+      result = await runCli({ harness: harness === "opencode" ? "opencode" : harness, binary: resolved, model, effort, url: tools?.url, dir, env, signal, record });
     } catch (error) {
       result = { status: signal.aborted ? "timeout" : "failed", error: error.message, tokens: null, usage: null, costUsd: null };
     } finally {
