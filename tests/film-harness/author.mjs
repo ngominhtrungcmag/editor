@@ -201,7 +201,7 @@ export function provider(arm, client, {
     if (process.platform === "win32" && harness === "claude") throw new Error("Claude author requires a native executable on this platform");
     try {
       const hydrated = await hydrateEnv();
-      const binary = harness === "opencode" ? (process.env.FILM_BENCH_OPENCODE ?? "/Users/ngominhtrung/.opencode/bin/opencode") : resolveBinary(harness, hydrated);
+      const binary = harness === "opencode" ? process.env.FILM_BENCH_OPENCODE : resolveBinary(harness, hydrated);
       if (!binary) throw new Error(`${harness} CLI is not installed`);
       const resolved = harness === "claude" ? resolveClaudeExecutable(binary) : binary;
       await mkdir(fileHome, { mode: 0o700 });

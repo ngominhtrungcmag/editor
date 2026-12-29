@@ -11,7 +11,7 @@
   "shots": [{
     "id":"portrait", "scene":"lookout", "start":0, "end":120, "purpose":"Give the sailor room to look across the sea.",
     "subjects":[{"id":"face","node":"head","description":"Brown oval under the red cap"}],
-    "requirements":[{"id":"headroom","gate":"G3","severity":"critical","text":"From the first frame through frame 119 the entire cap and face sit on the left third, clear of the top edge."}],
+    "requirements":[{"id":"headroom","gate":"G3","severity":"critical","text":"From the first frame through frame 119 the face is centred on the left third line, and the entire cap and face are inside the frame, clear of the top edge."}],
     "checks":[
       {"id":"third","kind":"position","subject":"face","at":60,"x":0.333,"y":0.333,"tolerance":0.025,"severity":"critical"},
       {"id":"uncut","kind":"inside-frame","subject":"face","from":0,"to":120,"margin":0.04,"severity":"critical"}
