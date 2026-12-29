@@ -6,7 +6,7 @@ import { execFile, spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { MCP_URL, mcpUrl } from "@orbital/dapi";
-import { byokSocketPath, connectSocket, isByokCall, rejectCloudOnly, socketExists, waitForSocket } from "./byok-client";
+import { byokSocketPath, connectSocket, isByokCall, rejectCloudOnly, sessionUrl, socketExists, waitForSocket } from "./byok-client";
 import { version } from "../../../package.json";
 
 import type { ToolInput, ToolName, ToolOutput } from "@orbital/dapi";
@@ -54,6 +54,8 @@ export async function call<N extends ToolName>(name: N, input: ToolInput<N>, sig
         .join("\n");
       throw new Error(text || `${name} failed`);
     }
+    // Each call is a session of its own: later ones in this process stay in the project just opened.
+    if (name === "open") process.env.ORBITAL_PROJECT = (result.structuredContent as ToolOutput<"open">).dir;
     return result.structuredContent as ToolOutput<N>;
   } finally {
     await client.close().catch(() => { });
@@ -80,7 +82,7 @@ export async function ping(): Promise<void> {
 // request's fetch is refused, see `isAppDown`.
 async function connect(): Promise<Client> {
   const client = new Client({ name: "diffusion", version });
-  await client.connect(new StreamableHTTPClientTransport(new URL(configuredMcpUrl())));
+  await client.connect(new StreamableHTTPClientTransport(sessionUrl(configuredMcpUrl())));
   return client;
 }
 

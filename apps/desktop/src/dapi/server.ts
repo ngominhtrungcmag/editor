@@ -76,6 +76,8 @@ export type DapiServerDeps = {
   logs(): LogEntry[];
   /** The main window: where renderer tools run, and what `window` shows and hides. */
   window: AppWindow & RendererHost & {
+    /** The open project whose folder `path` is in. */
+    projectAround(path: string): string | null;
     /** Keeps the window from idling out while a call runs; returns the release. */
     hold(): () => void;
   };
@@ -128,14 +130,14 @@ export class DapiServer {
       host: MCP_HOST,
       port,
       path: MCP_PATH,
-      createSession: () => this.createSession("tcp"),
+      createSession: (query) => this.createSession("tcp", query),
     });
     // Same handler and Host allow-list; the socket's clients send the loopback Host.
     this.socketHttp = new DapiHttpServer({
       host: MCP_HOST,
       port,
       path: MCP_PATH,
-      createSession: () => this.createSession("socket"),
+      createSession: (query) => this.createSession("socket", query),
     });
   }
 
@@ -194,25 +196,31 @@ export class DapiServer {
     void this.socket?.stop();
   }
 
-  /** One MCP server over the whole catalog. The docs and skills are plain files; the instructions say where. */
-  private createSession(transport: Transport): McpServer {
+  /**
+   * One MCP server over the whole catalog. The docs and skills are plain files; the instructions say where.
+   * The URL can say which project the session works in: `?project=` settles it, as `open` does later;
+   * `?cwd=` is only where the client runs, used when that is inside an open project.
+   */
+  private createSession(transport: Transport, query = new URLSearchParams()): McpServer {
     this.instructionsText ??= instructions(this.deps.docsDir);
     // `name` is the machine identity, and matches the key we write into agent
     // configs; `title` is what a client shows a person.
     const session = new McpServer({ name: SERVER_NAME, title: "Orbital Studio", version: this.deps.version }, { instructions: this.instructionsText });
     const source = () => this.deps.aiSource?.() ?? "cloud";
-    let project: string | null = null;
+    let opened = query.get("project");
+    const cwd = query.get("cwd");
     serveCatalog(session, async (tool, args, signal) => {
       const release = this.deps.window.hold();
       const startedAt = performance.now();
       // The failure's code (`not-found`, `busy`, …), never its message: messages name the user's files.
       let error: string | undefined;
       try {
+        const project = opened ?? (cwd ? this.deps.window.projectAround(cwd) : null);
         refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true);
         if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal, project);
         if (tool.environment === "main") return await this.runInMain(tool.name as MainToolName, args, signal);
         const result = await this.renderer.call(tool.name, args, signal, project);
-        if (tool.name === "open") project = (result as { dir: string }).dir;
+        if (tool.name === "open") opened = (result as { dir: string }).dir;
         return result;
       } catch (thrown) {
         error = isDapiError(thrown) ? thrown.code : "error";

@@ -12,7 +12,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { supportsByokSocket, validateByokSocket } from "@orbital/dapi/byok-socket";
 import { APP_NAME, configuredMcpUrl, isAppDown, launchApp, ping, waitForApp } from "./cli-client";
-import { byokSocketPath, isByokCall, socketAppears, socketTransport } from "./byok-client";
+import { byokSocketPath, isByokCall, sessionUrl, socketAppears, socketTransport } from "./byok-client";
 
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 
@@ -32,7 +32,7 @@ export async function chooseUpstream(url = configuredMcpUrl()): Promise<Upstream
     }
     console.error("[diffusion mcp] BYOK socket not found: using the legacy endpoint, BYOK is unavailable");
   }
-  return { transport: new StreamableHTTPClientTransport(new URL(url)), privateSocket: false };
+  return { transport: new StreamableHTTPClientTransport(sessionUrl(url)), privateSocket: false };
 }
 
 export function forwardMessage(upstream: Upstream, stdio: Pick<StdioServerTransport, "send">, message: JSONRPCMessage): Promise<void> {

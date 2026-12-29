@@ -215,7 +215,12 @@ export function createCliProgram(deps: CliDeps = {}): Command {
 Analyze video/audio/images and compose assets.
 Use for any media analysis or video editing task. No ffmpeg needed.`,
     )
-    .version(version);
+    .version(version)
+    .option("--project <dir>", "the open project to work in, when several are open (default: $ORBITAL_PROJECT, then the one the working directory is in)")
+    .hook("preAction", () => {
+      const { project } = program.opts<{ project?: string }>();
+      if (project !== undefined) process.env.ORBITAL_PROJECT = resolve(project);
+    });
 
   program
     .command("open")

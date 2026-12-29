@@ -21,8 +21,8 @@ export type HttpServerDeps = {
   port: number;
   /** The URL path the endpoint answers on; anything else is 404. */
   path: string;
-  /** A fresh MCP server with the tools and resources registered, one per session. */
-  createSession(): McpServer;
+  /** A fresh MCP server with the tools and resources registered, one per session. `query` is that of the URL the client connected to. */
+  createSession(query: URLSearchParams): McpServer;
 };
 
 type Session = { transport: StreamableHTTPServerTransport; server: McpServer };
@@ -94,15 +94,15 @@ export class DapiHttpServer {
       }
       // No session: either an `initialize`, which the transport answers with
       // a new id, or a stray request it rejects with 400.
-      await this.open().transport.handleRequest(req, res);
+      await this.open(url.searchParams).transport.handleRequest(req, res);
     } catch (error) {
       console.error("[dapi] http request failed:", error);
       if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain" }).end("Internal error");
     }
   }
 
-  private open(): Session {
-    const server = this.deps.createSession();
+  private open(query: URLSearchParams): Session {
+    const server = this.deps.createSession(query);
     const hosts = [this.deps.host, "localhost"];
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),

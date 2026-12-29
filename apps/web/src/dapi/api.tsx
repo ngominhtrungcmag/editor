@@ -29,6 +29,17 @@ type EditorApiContextValue = {
 
 const EditorApiContext = createContext<EditorApiContextValue>();
 
+const OPEN_WAIT_MS = 20_000;
+
+/** Resolves once the editor has the project in `dir` up, so the caller's next tool finds it. One that never comes up is left to that tool to report. */
+async function opened(dir: string, signal: AbortSignal): Promise<void> {
+  const deadline = Date.now() + OPEN_WAIT_MS;
+  while (editorSession()?.project.dir() !== dir && Date.now() < deadline) {
+    signal.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 /**
  * Registers the tool handlers for as long as the app runs. Every tool is
  * reachable whether or not a project is open; the ones that need one read
@@ -47,6 +58,7 @@ export function EditorApi() {
       async openProject(dir) {
         const project = await openProjectFolder(dir);
         navigate(projectRoute(project.id || project.name));
+        await opened(project.dir, signal);
         return { id: project.id, name: project.displayName, dir: project.dir };
       },
     },

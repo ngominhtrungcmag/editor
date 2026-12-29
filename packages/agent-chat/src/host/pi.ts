@@ -91,7 +91,7 @@ export class PiHarness implements Harness {
       async send(text, model, emit) {
         const child = spawn(binary, ["--mode", "json", "-p", ...(options.textOnly ? ["--no-session", "--no-tools"] : ["--session-id", sessionId]),
           "--model", model.model, ...(model.effort ? ["--thinking", model.effort] : []), "--append-system-prompt", instructions], {
-          cwd: options.cwd, env: { ...options.env.env, ORBITAL_CLI: cli ?? "dapi" },
+          cwd: options.cwd, env: { ...options.env.env, ORBITAL_CLI: cli ?? "dapi", ...(options.mcp ? { ORBITAL_PROJECT: options.cwd } : {}) },
         });
         let cancelled = false;
         let error = "";

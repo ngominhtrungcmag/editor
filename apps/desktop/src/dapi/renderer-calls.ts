@@ -7,7 +7,6 @@ import { ipcMain } from "electron";
 import { DAPI_WIRE, DapiError } from "@orbital/dapi";
 
 import type { BrowserWindow } from "electron";
-import { resolve as resolvePath } from "node:path";
 import type { DapiCall, DapiCancel, DapiProgress, DapiReply } from "@orbital/dapi";
 
 type InFlight = {
@@ -44,9 +43,9 @@ export type RendererHost = {
  * window when a call arrives — it is only kept while something needs it — so
  * a call creates one, and waits for it to load and to reopen the project the
  * agent was working on. A window that reloads or dies fails the calls it was
- * answering. With several projects open, a call runs in the window of the
- * project its session opened, and is refused when that is not settled: a
- * guess would capture, or write into, the wrong project.
+ * answering. A call runs in the window of its session's project, and is
+ * refused when that is not open, or not settled while several are: a guess
+ * would capture, or write into, the wrong project.
  */
 export class RendererCalls {
   private readonly host: RendererHost;
@@ -77,17 +76,22 @@ export class RendererCalls {
     });
   }
 
-  /** `project` is the folder the caller's session opened, which decides between several open ones. */
+  /** `project` is the folder the caller's session works in. The call runs there or fails; without one, it runs in the only project open. */
   async call(tool: string, args: unknown, signal: AbortSignal, project: string | null = null): Promise<unknown> {
-    const { window: target, fresh } = this.target(tool, args, project);
+    // These two name their project themselves.
+    const named = tool === "open" ? (args as { dir?: unknown }).dir : tool === "byok_import" ? (args as { projectDir?: unknown }).projectDir : undefined;
+    const own = typeof named === "string" ? null : project;
+    const { window: target, fresh } = typeof named === "string" ? this.windowFor(named) : this.target(own);
     const state = this.track(target);
-    const reopen = fresh && tool !== "open" ? this.host.lastProject() : null;
+    const reopen = fresh && tool !== "open" ? (own ?? this.host.lastProject()) : null;
     const run = state.queue.then(async () => {
       if (signal.aborted) throw new DapiError("canceled", "The call was canceled.");
       const window = await this.loaded(target, reopen);
       if (window.isDestroyed()) {
         throw new Error("The app window closed before replying");
       }
+      // The window may have moved to another project while the call waited.
+      if (own && this.host.windowOf(own) !== window && this.host.openProjects().some((open) => open.window === window)) throw this.notOpen(own);
       return this.send(window, tool, args, signal);
     });
     // Keep the queue usable after either a successful or failed call. The
@@ -96,22 +100,30 @@ export class RendererCalls {
     return run;
   }
 
-  private target(tool: string, args: unknown, project: string | null): { window: BrowserWindow; fresh: boolean } {
-    // These two name their project themselves.
-    const named = tool === "open" ? (args as { dir?: unknown }).dir : tool === "byok_import" ? (args as { projectDir?: unknown }).projectDir : undefined;
-    if (typeof named === "string") {
-      const window = this.host.windowOf(named);
-      return window ? { window, fresh: false } : this.host.acquire();
-    }
+  private windowFor(project: string): { window: BrowserWindow; fresh: boolean } {
+    const window = this.host.windowOf(project);
+    return window ? { window, fresh: false } : this.host.acquire();
+  }
 
+  private target(project: string | null): { window: BrowserWindow; fresh: boolean } {
     const open = this.host.openProjects();
+    if (project) {
+      if (open.length && !this.host.windowOf(project)) throw this.notOpen(project);
+      return this.windowFor(project);
+    }
     if (open.length < 2) return open[0] ? { window: open[0].window, fresh: false } : this.host.acquire();
-    const own = project && open.find(({ dir }) => dir === resolvePath(project));
-    if (own) return { window: own.window, fresh: false };
     throw new DapiError(
       "ambiguous",
-      `Several projects are open: ${open.map(({ dir }) => dir).join(", ")}. Call \`open\` with the folder of the one you mean in this session, or close the others.`,
+      `Several projects are open: ${this.openDirs()}. Call \`open\` with the folder of the one you mean in this session; from a shell, run the command in that folder or pass --project <folder>.`,
     );
+  }
+
+  private notOpen(project: string): DapiError {
+    return new DapiError("no-project", `${project} is not open in the editor; open now: ${this.openDirs()}. Call \`open\` with the folder you mean first.`);
+  }
+
+  private openDirs(): string {
+    return this.host.openProjects().map(({ dir }) => dir).join(", ");
   }
 
   // Waits for the window to answer on. One created for the call gets the last
@@ -191,8 +203,10 @@ export class RendererCalls {
     if (known) return known;
     const state = { queue: Promise.resolve(), ready: null as Promise<BrowserWindow> | null };
     this.windows.set(window, state);
-    const fail = (why: string) => () => this.failAll(window, why);
-    window.webContents.on("did-start-loading", fail("The app reloaded before replying"));
+    // Not `did-start-loading`: moving between projects inside the page raises that too.
+    window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+      if (isMainFrame && !isSameDocument) this.failAll(window, "The app reloaded before replying");
+    });
     window.webContents.on("render-process-gone", (_event, details) => {
       const reason = details?.reason ?? "unknown";
       const exitCode = details?.exitCode ?? "unknown";

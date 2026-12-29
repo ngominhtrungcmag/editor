@@ -286,6 +286,7 @@ const dapi = new DapiServer({
     hold: () => windows.hold(),
     openProjects: () => openProjects.list(),
     windowOf: (path) => openProjects.windowOf(path),
+    projectAround: (path) => openProjects.around(path),
     lastProject: () => lastProject,
   },
   onToolCall: (props) => track("tool_called", props),

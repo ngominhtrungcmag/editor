@@ -7,6 +7,7 @@
 // socket first, and any failure is an error, not a fallback.
 
 import { lstatSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 import { request } from "node:http";
 import { Readable } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -69,8 +70,17 @@ export function socketFetch(socket: string): typeof fetch {
     });
 }
 
+/** `url` for a session in the project the user named (`--project`), or else wherever this process runs. */
+export function sessionUrl(url: string): URL {
+  const session = new URL(url);
+  const project = process.env.ORBITAL_PROJECT?.trim();
+  if (project) session.searchParams.set("project", resolvePath(project));
+  else session.searchParams.set("cwd", process.cwd());
+  return session;
+}
+
 export function socketTransport(socket: string): StreamableHTTPClientTransport {
-  return new StreamableHTTPClientTransport(new URL(`http://localhost${MCP_PATH}`), { fetch: socketFetch(socket) });
+  return new StreamableHTTPClientTransport(sessionUrl(`http://localhost${MCP_PATH}`), { fetch: socketFetch(socket) });
 }
 
 export async function connectSocket(): Promise<Client> {

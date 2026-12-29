@@ -49,7 +49,25 @@ it("runs a call in the window of the session's project, and refuses to guess bet
   expect(await result).toBe("from a");
 
   await expect(calls.call("check", {}, signal())).rejects.toMatchObject({ code: "ambiguous" });
-  await expect(calls.call("check", {}, signal(), "/closed")).rejects.toMatchObject({ code: "ambiguous" });
+  await expect(calls.call("check", {}, signal(), "/closed")).rejects.toMatchObject({ code: "no-project" });
+});
+
+it("never runs a session's call in the one other project that is open", async () => {
+  const { calls, windows: [b] } = start("/b");
+  await expect(calls.call("check", {}, signal(), "/a")).rejects.toMatchObject({ code: "no-project" });
+  expect(b!.send).not.toHaveBeenCalled();
+});
+
+it("refuses a waiting call when its window moves to another project", async () => {
+  const { calls, windows: [a] } = start("/a");
+  const first = calls.call("check", {}, signal(), "/a");
+  const second = calls.call("check", {}, signal(), "/a");
+  await vi.waitFor(() => expect(a!.send).toHaveBeenCalledTimes(1));
+  a!.dir = "/b";
+  reply(a!.send, "done");
+  expect(await first).toBe("done");
+  await expect(second).rejects.toMatchObject({ code: "no-project" });
+  expect(a!.send).toHaveBeenCalledTimes(1);
 });
 
 it("delivers a paid result to the window of its project", async () => {
@@ -90,4 +108,22 @@ it("keeps the error details the renderer sent", async () => {
   const { id } = send.mock.calls[0]![1] as { id: string };
   ipc.get(DAPI_WIRE.REPLY)!({}, { id, ok: false, error: { code: "capture-failed", message: "no", details: { failedFrame: 3 } } });
   expect(await failed).toMatchObject({ code: "capture-failed", details: { failedFrame: 3 } });
+});
+
+it("fails waiting calls when the page reloads, not when it moves between projects", async () => {
+  const { calls, windows: [a] } = start("/a");
+  const call = calls.call("open", { dir: "/a" }, signal());
+  await vi.waitFor(() => expect(a!.send).toHaveBeenCalled());
+  const { webContents } = a!.window;
+  webContents.emit("did-start-loading");
+  webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
+  webContents.emit("did-start-navigation", { isMainFrame: false, isSameDocument: false });
+  webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+  await expect(call).rejects.toThrow("reloaded");
+
+  const next = calls.call("open", { dir: "/a" }, signal());
+  await vi.waitFor(() => expect(a!.send).toHaveBeenCalledTimes(2));
+  webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
+  reply(a!.send, "opened");
+  expect(await next).toBe("opened");
 });

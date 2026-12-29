@@ -5,10 +5,20 @@
 // Which window has which project open. A project is open in one window at a
 // time: two editors over one folder would write over each other.
 
-import { dirname, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { isProjectFile } from "./project-file";
 
 import type { BrowserWindow } from "electron";
+
+// One spelling per folder: a shell reports its directory with links resolved, the editor as it was opened.
+function canonical(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return resolve(path);
+  }
+}
 
 export class OpenProjects {
   private readonly dirs = new Map<BrowserWindow, string>();
@@ -21,9 +31,15 @@ export class OpenProjects {
   /** The window that has `path` open: a project folder, or the `.orbital` file in it. */
   windowOf(path: string): BrowserWindow | null {
     const wanted = resolve(path);
-    const parent = isProjectFile(wanted) ? dirname(wanted) : wanted;
-    for (const { dir, window } of this.list()) if (dir === wanted || dir === parent) return window;
-    return null;
+    const folders = [canonical(wanted), ...(isProjectFile(wanted) ? [canonical(dirname(wanted))] : [])];
+    return this.list().find(({ dir }) => folders.includes(canonical(dir)))?.window ?? null;
+  }
+
+  /** The open project `path` is in, the innermost when they nest. */
+  around(path: string): string | null {
+    const inside = canonical(path) + sep;
+    const around = this.list().map(({ dir }) => dir).filter((dir) => inside.startsWith(canonical(dir) + sep));
+    return around.sort((a, b) => canonical(b).length - canonical(a).length)[0] ?? null;
   }
 
   list(): { dir: string; window: BrowserWindow }[] {

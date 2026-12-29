@@ -160,6 +160,7 @@ describe("agent chat end to end", () => {
     expect(list.map((entry) => entry.id)).toContain(chatId);
     expect(fake.sessions.at(-1)!.opened.instructions).toContain("/tmp/proj");
     expect(fake.sessions.at(-1)!.opened.mcp?.url).toContain("client=chat");
+    expect(new URL(fake.sessions.at(-1)!.opened.mcp!.url).searchParams.get("project")).toBe(fake.sessions.at(-1)!.opened.cwd);
   });
 
   it("enhances a prompt without a chat, the editor's tools or the project folder", async () => {

@@ -15,7 +15,7 @@ import { basename, join } from "node:path";
 
 import { emptyTranscript, isPersistedEvent, reduce, truncateItemImages, truncateItemText, ITEM_TEXT_MAX } from "../reduce";
 import { HARNESS_IDS, HARNESS_LABELS, isHarnessId, titleFor } from "../protocol";
-import { ENHANCE_INSTRUCTIONS, withAttachments, chatInstructions } from "./harness";
+import { ENHANCE_INSTRUCTIONS, withAttachments, chatInstructions, inProject } from "./harness";
 
 import type {
   ChatEvent,
@@ -692,7 +692,7 @@ export class AgentHost {
       model,
       effort,
       resume: chat.meta.resume ?? undefined,
-      mcp: this.options.mcp,
+      mcp: this.options.mcp && inProject(this.options.mcp, chat.meta.cwd),
       instructions: chatInstructions(chat.meta.cwd, this.options.instructions),
       env,
       signal,

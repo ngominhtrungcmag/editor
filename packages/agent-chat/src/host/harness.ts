@@ -24,6 +24,13 @@ export type ResumeCursor = { claude: { sessionId: string } } | { codex: { thread
 
 export type McpConfig = { name: "diffusion"; url: string; cli?: string };
 
+/** The editor's MCP server, with every call kept to the project in `cwd` whatever else is open. */
+export function inProject(mcp: McpConfig, cwd: string): McpConfig {
+  const url = new URL(mcp.url);
+  url.searchParams.set("project", cwd);
+  return { ...mcp, url: url.href };
+}
+
 export type Emit = (event: ChatEvent) => void;
 
 export type TurnModel = { model: string; effort?: string; defaultEffort?: string };

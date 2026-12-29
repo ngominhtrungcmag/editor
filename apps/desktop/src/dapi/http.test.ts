@@ -15,14 +15,16 @@ const PORT = 3200 + Math.floor(Math.random() * 500);
 const PATH = "/mcp";
 let server: DapiHttpServer;
 let sessionsCreated = 0;
+let query = new URLSearchParams();
 
 beforeAll(async () => {
   server = new DapiHttpServer({
     host: "127.0.0.1",
     port: PORT,
     path: PATH,
-    createSession() {
+    createSession(params) {
       sessionsCreated++;
+      query = params;
       const session = new McpServer({ name: "test", version: "0.0.0" }, { instructions: "Test instructions." });
       session.registerTool(
         "echo",
@@ -65,6 +67,16 @@ describe("mcp over http", () => {
     expect(sessionsCreated - before).toBe(2);
     await a.close();
     await b.close();
+  });
+
+  it("tells the session which project its URL names", async () => {
+    const url = new URL(server.url);
+    url.searchParams.set("project", "/films/Phim số 1 & 2");
+    const client = new Client({ name: "test-client", version: "0.0.0" });
+    await client.connect(new StreamableHTTPClientTransport(url));
+    expect(query.get("project")).toBe("/films/Phim số 1 & 2");
+    expect((await client.listTools()).tools).toHaveLength(1);
+    await client.close();
   });
 
   it("rejects a stale session id and a non-mcp path", async () => {
