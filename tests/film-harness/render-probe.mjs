@@ -253,7 +253,8 @@ export default function Project() {
     ctx.fillStyle = "#8844ff";
     ctx.fillRect(0, 0, 80, 32);
     ctx.fillStyle = "#ffff00";
-    ctx.fillRect(frame() % 24, 2, Math.round(k * 12), 20);
+    // Fixed in scene units: the export draws at another resolution and must compare equal.
+    ctx.fillRect(frame() % 24, 2, 12, 20);
   });
   return <stage><scene id="probe" active width={320} height={180} duration="5s" fill="#102030" workarea={["1s", "5s"]}>
     <group id="parent" x={0} y={0} opacity={1} end="3s">
@@ -329,6 +330,45 @@ async function run(output) {
     assert(tracked.tracks[1].points[frame].x + tracked.tracks[1].points[frame].width / 2 > 1);
     assert(tracked.uniformity[0].share > 0.5 && tracked.uniformity[0].share < 1);
 
+    // Every frame's hash has to survive a restart, or no approval can carry over.
+    const hashed = async (scene, subjects, to, height) => (await probe.call("production_frames", { scene, frames: [], track: { from: 0, to }, subjects, height }, project)).frameHashes;
+    const hashes = async () => ({ flat: await hashed("probe", [], 120, 720), solid: await hashed("cube-scene", [], 30, 720) });
+    const before = await hashes();
+    assert.equal(before.flat.length, 120);
+    assert.equal(before.solid.length, 30);
+    assert(new Set(before.flat.map(({ hash }) => hash)).size > 1, "A moving scene hashed to one picture");
+
+    // The workarea starts at 1 s: frame 0 is its first frame in the export and in the comparison.
+    const exported = join(probe.dir, "probe.mp4");
+    await probe.call("export", { id: "probe", path: exported, preset: "final", noAudio: true }, opened.dir);
+    const shot = { shot: "one", scene: "probe", start: 0, end: 120, offset: 0 };
+    const compared = async (shots) => {
+      const started = performance.now();
+      const result = await probe.call("production_compare", { path: exported, shots, height: 180 }, project);
+      return { ...result, elapsedMs: Math.round(performance.now() - started) };
+    };
+    const comparison = await compared([shot]);
+    assert.equal(comparison.videoFrames, 120);
+    assert.equal(comparison.frames.length, 120);
+    const worst = Math.max(...comparison.frames.map(({ difference }) => difference.area));
+    const shifted = await compared([{ ...shot, start: 12, end: 24 }]);
+    const moved = Math.max(...shifted.frames.map(({ difference }) => difference.area));
+    assert(moved > 2 * worst, `A 12-frame shift was not seen: ${moved} against ${worst}`);
+    console.log(`compare of 120 frames: ${comparison.elapsedMs} ms, worst area ${worst.toFixed(4)}, shifted ${moved.toFixed(4)}`);
+    for (const extra of [{ frames: [120] }, { track: { from: 0, to: 121 } }]) {
+      await assert.rejects(probe.call("production_frames", { ...request, frames: [], ...extra }, project), /outside the 120-frame workarea/);
+    }
+    await assert.rejects(compared([{ ...shot, end: 121 }]), /outside the 120-frame workarea/);
+
+    await probe.restart();
+    await probe.call("open", { dir: project });
+    for (const stop = Date.now() + 15_000; ; await delay(100)) {
+      const outline = await probe.call("outline", {}, opened.dir).catch(() => null);
+      if (JSON.stringify(outline)?.includes("index.tsx:probe")) break;
+      assert(Date.now() < stop, "Fixture did not mount after the restart");
+    }
+    assert.deepEqual(await hashes(), before, "Frame hashes changed across a restart");
+
     const video = join(probe.dir, "encoded.mp4");
     execFileSync("ffmpeg", ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "32x24", "-framerate", "12",
       "-i", "pipe:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", video], {
@@ -363,7 +403,7 @@ async function run(output) {
         ...decoded.images.slice(0, 3).map(({ frame: at, png }) => writeFile(join(output, `decoded-${at}.png`), png)),
       ]);
     }
-    console.log("Production render probe passed: capture PNG parity, 119 tracked frames at two heights, bounds and pixel scan, exact 12 fps video frames and range error, and a red/green 3D cube at 0°/180°.");
+    console.log("Production render probe passed: capture PNG parity, 119 tracked frames at two heights, bounds and pixel scan, equal 2D and 3D frame hashes after a restart, a non-zero workarea compared with its export, exact 12 fps video frames and range error, and a red/green 3D cube at 0°/180°.");
   } finally {
     await probe.close();
   }
