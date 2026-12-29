@@ -49,7 +49,7 @@ export const production = defineTool({
   name: "production",
   title: "Film production",
   description:
-    "A film production the app keeps and judges itself: `create` it from a creative intent, `plan` its shots, then work shot by shot with the `shot` tool; `status` reads it, `finalize` checks an exported video, `resume` picks it up after an interruption, `cancel` ends it. The app takes its own pictures and records its own verdicts. Only a person approves, in the app: no operation accepts an approval, a status or proof.",
+    "A film production the app keeps and judges itself: `create` it from a creative intent, `plan` its shots, then work shot by shot with the `shot` tool; `status` reads it, `finalize` checks an exported video, `resume` picks it up after an interruption, `cancel` ends it. The app takes its own pictures and records its own verdicts. A person approves the plan in the app's Film tab before any shot can render, and decides whatever the app cannot judge; the app approves a shot when every gate passes. No operation accepts an approval, a status or proof.",
   input: z
     .strictObject({
       operation: z.enum(["create", "plan", "status", "finalize", "resume", "cancel"]),
