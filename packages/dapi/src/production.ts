@@ -19,8 +19,8 @@ export const GateId = z.enum(["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G
 export const GateStatus = z.enum(["PASS", "FAIL", "BLOCKED", "STALE", "NEEDS_HUMAN_REVIEW", "NOT_APPLICABLE"]);
 export const Severity = z.enum(["critical", "major", "minor"]);
 
-/** Something a viewer can confirm by looking or listening; `gate` is who judges it. */
-export const Requirement = z.object({ id: Id, gate: GateId, text: Text, severity: Severity });
+/** Something a viewer can confirm by looking or listening. Only gates a reviewer judges: the app measures the others itself. */
+export const Requirement = z.object({ id: Id, gate: z.enum(["G0", "G3", "G4", "G5", "G7"]), text: Text, severity: Severity });
 
 /** `path` is inside the project. Its bytes are hashed at approval, so it can neither change nor pose as a render. */
 export const Reference = z.object({ path: z.string().min(1), kind: z.enum(["reference", "storyboard"]), note: Text.optional() });
@@ -83,7 +83,19 @@ export const ShotContract = z.object({
   allowedDeviations: z.array(Text).max(20),
   forbidden: z.array(Requirement).max(20),
   references: z.array(Reference).max(10),
-}).refine((shot) => shot.end > shot.start, { message: "end must be after start", path: ["end"] });
+}).refine((shot) => shot.end > shot.start, { message: "end must be after start", path: ["end"] }).superRefine((shot, ctx) => {
+  const subjects = new Set(shot.subjects.map(({ id }) => id));
+  const inside = (from: number, to: number) => from >= shot.start && from < to && to <= shot.end;
+  for (const [index, check] of shot.checks.entries()) {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["checks", index], message: `${check.id}: ${message}` });
+    const frames = "at" in check ? inside(check.at, check.at + 1) : inside(check.from, check.to);
+    if (!frames) issue(`frames must lie in the shot, ${shot.start} to ${shot.end} (end exclusive)`);
+    for (const id of [check.subject, "behind" in check ? check.behind : check.subject, "other" in check ? check.other : check.subject]) {
+      if (!subjects.has(id)) issue(`"${id}" is not one of the shot's subjects`);
+    }
+  }
+  for (const frame of shot.keyframes) if (!inside(frame, frame + 1)) ctx.addIssue({ code: "custom", path: ["keyframes"], message: `frame ${frame} is outside the shot` });
+});
 
 export type CreativeIntent = z.output<typeof CreativeIntent>;
 export type ShotContract = z.output<typeof ShotContract>;
