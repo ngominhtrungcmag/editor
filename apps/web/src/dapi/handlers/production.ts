@@ -54,12 +54,8 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
       const frameHashes: ProductionFramesResult["frameHashes"] = [];
       const tracks: ProductionFramesResult["tracks"] = args.subjects.map(({ id }) => ({ subject: id, found: false, points: [] }));
       const wantBounds = args.passes?.includes("bounds");
-      let currentHeight = args.height;
-      let size = output;
       let observation: ReturnType<typeof inspectFrame>;
       let lastYield = performance.now();
-      const hashHeight = Math.min(args.height, 180);
-      const tinyHeight = Math.min(args.height, Math.max(32, Math.ceil(2 * encoder.bounds.height / encoder.bounds.width)));
 
       // Request frames count from the workarea's start, as the encoder does.
       for (const frame of [...requested, ...(range ? [range.from, range.to - 1] : [])]) requireFrame(frame, encoder.durationInFrames);
@@ -69,6 +65,7 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
       const result = await encoder.renderFrames(async (frame, canvas) => {
         ctx.signal.throwIfAborted();
         recordTracks(frame, observation);
+        // Hashed at the pictures' own size: a further downscale is not bit-stable from one draw to the next on the GPU.
         if (range && frame >= range.from && frame < range.to) {
           const png = await encodePng(canvas);
           frameHashes.push({ frame, hash: hashPngBytes(png) });
@@ -87,15 +84,9 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
           lastYield = performance.now();
         }
       }, ordered, {
-        beforeFrame: (frame) => {
-          const height = requested.has(frame) ? args.height : (range ? hashHeight : tinyHeight);
-          if (height === currentHeight) return;
-          size = encoder.resize(height);
-          currentHeight = height;
-        },
         beforeDraw: (frame) => {
           // Rendering marks transition partners consumed, changing their schedule for the rest of the draw.
-          observation = inspectFrame(capture.world, capture.node, size, encoder.bounds, frame, args.subjects, requested.has(frame));
+          observation = inspectFrame(capture.world, capture.node, output, encoder.bounds, frame, args.subjects, requested.has(frame));
         },
       });
       if (result.type !== "success") throw result.type === "error" ? result.error : new DapiError("canceled", "Capture canceled.");
