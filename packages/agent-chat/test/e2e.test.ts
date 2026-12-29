@@ -170,6 +170,9 @@ describe("agent chat end to end", () => {
     expect(text).toBe("(fake-fast) <context>\nStyle: Minimal\n</context>\n\n<draft>\npromo for my app\n</draft>");
     const { opened } = fake.sessions.at(-1)!;
     expect(opened).toMatchObject({ mcp: null, textOnly: true, effort: "low" });
+    expect(opened.instructions).toContain("implementation brief");
+    expect(opened.instructions).toContain("technical, structural and visual approval separate");
+    expect(opened.instructions).toContain("reference image as a hidden full-frame overlay");
     expect(opened.cwd).not.toBe(PROJECT.cwd);
     expect(existsSync(opened.cwd)).toBe(false);
     expect(await count()).toBe(before);

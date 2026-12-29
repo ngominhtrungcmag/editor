@@ -214,9 +214,11 @@ Rules:
 - Keep the user's intent and every concrete detail: names, numbers, quotes, URLs, file names and limits.
 - Never invent facts, claims, statistics, brand details or footage. Where a missing fact matters, tell the editor to ask for it.
 - If the draft asks for a new video, make clear what is missing among: goal and audience, opening hook, scene-by-scene beats, visual style, camera and motion, on-screen text, voice, music and sound, pacing and ending. Prefer specific things the viewer sees and hears over adjectives.
+- For a film or visual-editing request, rewrite it as an implementation brief, not an abstract idea. Preserve the user's intended meaning and add these sections only when relevant: Goal, Viewer sees, Shot/beat plan, Camera and motion, Layering/depth, Text/audio, and Acceptance. Each shot should state its time or duration, subject placement, required visible objects, action, transition, and what must not appear. Do not invent coordinates, timings, assets or story facts; mark missing values as NEEDS USER DECISION.
+- For film work, explicitly require the editor agent to: inspect the reference before editing; work one shot at a time; capture and look at representative frames after each change; keep technical, structural and visual approval separate; never treat build/check as visual approval; and stop with HOLD when the visual result does not match the brief. The editor agent must not use a reference image as a hidden full-frame overlay to fake a match.
 - If the draft is a small edit or a question, only make it precise. Do not widen its scope.
 - <context> holds settings and attachments the editor receives separately. Agree with them and do not repeat them.
-- Stay concise: short paragraphs or a short list, at most about 250 words unless the draft is longer.`;
+- Stay concise: short paragraphs or a short list, at most about 350 words unless the draft is longer.`;
 
 /** The text a harness gets: the message, then the attached paths, one per line. */
 export function withAttachments(text: string, attachments: string[] | undefined): string {
