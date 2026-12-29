@@ -7,31 +7,57 @@
 // when there is no window to ask in, or its page does not answer.
 
 import { app, autoUpdater, dialog } from "electron";
+import { randomUUID } from "node:crypto";
 
 import { MAIN_CHANNELS } from "./main-channels";
 import { mainBridge } from "./main-manager";
+import type { BrowserWindow } from "electron";
 import type { WindowHost } from "./window-host";
 
 /** Longest the page may take to put its dialog up before the native one is used. */
 const SHOWN_TIMEOUT = 1500;
+/** Longest the windows may take to finish writing pending edits before quitting anyway. */
+const FLUSH_TIMEOUT = 2000;
+
+type QuitWindows = Pick<WindowHost, "visible" | "show" | "current"> & {
+  all?(): BrowserWindow[];
+  projects?(): number;
+};
+
+function isQuiet(window: BrowserWindow): boolean {
+  if (window.isDestroyed?.()) return true;
+  const contents = (window as { webContents?: { isLoading?: () => boolean } }).webContents;
+  return contents?.isLoading?.() ?? false;
+}
 
 export class QuitGuard {
-  private readonly windows: Pick<WindowHost, "visible" | "show" | "current">;
+  private readonly windows: QuitWindows;
   private allowed = false;
   private asking = false;
+  private leaving = false;
+  private done = false;
   private onShown: (() => void) | null = null;
+  private readonly pendingFlushes = new Map<string, () => void>();
 
-  constructor(windows: Pick<WindowHost, "visible" | "show" | "current">) {
+  constructor(windows: QuitWindows) {
     this.windows = windows;
     // First in line: the other listeners skip a quit that is already prevented.
     app.prependListener("before-quit", (event) => {
-      if (this.allowed || !app.isReady()) return;
+      if (this.done || !app.isReady()) return;
+      if (this.allowed && !this.leaving) return;
       event.preventDefault();
+      if (this.leaving) return;
       void this.ask();
     });
     autoUpdater.on("before-quit-for-update", () => this.allow());
     mainBridge.handle(MAIN_CHANNELS.APP_QUIT_SHOWN, () => this.onShown?.());
     mainBridge.handle(MAIN_CHANNELS.APP_QUIT, () => this.quit());
+    mainBridge.handle(MAIN_CHANNELS.APP_FLUSH_DONE, ({ id }) => {
+      const resolve = this.pendingFlushes.get(id);
+      if (!resolve) return;
+      this.pendingFlushes.delete(id);
+      resolve();
+    });
   }
 
   /** Lets the next quit through unasked: the system is shutting down, or an update installs. */
@@ -39,10 +65,50 @@ export class QuitGuard {
     this.allowed = true;
   }
 
-  /** Quits without asking. */
+  /** Quits without asking, first giving every open window a bounded moment to write pending edits. */
   quit(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    const targets = (this.windows.all?.() ?? []).filter((window) => !isQuiet(window));
+    if (targets.length === 0) {
+      this.finish();
+      return;
+    }
+    void this.flush(targets).then(() => this.finish());
+  }
+
+  private finish(): void {
+    this.done = true;
     this.allow();
     app.quit();
+  }
+
+  private async flush(windows: BrowserWindow[]): Promise<void> {
+    const ids: string[] = [];
+    const waits = windows.map((window) =>
+      new Promise<void>((resolve) => {
+        const id = randomUUID();
+        ids.push(id);
+        this.pendingFlushes.set(id, resolve);
+        mainBridge.emit(window, MAIN_CHANNELS.APP_FLUSH_REQUESTED, { id });
+      }),
+    );
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(waits),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, FLUSH_TIMEOUT);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    for (const id of ids) this.pendingFlushes.delete(id);
+  }
+
+  private detail(): string {
+    const count = this.windows.projects?.() ?? 0;
+    return count > 1
+      ? `Quitting will close ${count} projects and stop any exports or agents still working. To continue, reopen the app.`
+      : "Quitting will close the app and stop any exports or agents still working. To continue, reopen the app.";
   }
 
   private async ask(): Promise<void> {
@@ -54,7 +120,7 @@ export class QuitGuard {
       const { response } = await dialog.showMessageBox({
         type: "question",
         message: `Quit ${app.name}?`,
-        detail: "Quitting will close the app and stop any exports or agents still working. To continue, reopen the app.",
+        detail: this.detail(),
         buttons: ["Quit", "Cancel"],
         defaultId: 0,
         cancelId: 1,
@@ -76,7 +142,10 @@ export class QuitGuard {
       };
       const timeout = setTimeout(() => settle(false), SHOWN_TIMEOUT);
       this.onShown = () => settle(true);
-      mainBridge.emit(this.windows.current(), MAIN_CHANNELS.APP_QUIT_REQUESTED, { name: app.name });
+      mainBridge.emit(this.windows.current(), MAIN_CHANNELS.APP_QUIT_REQUESTED, {
+        name: app.name,
+        count: this.windows.projects?.() ?? 0,
+      });
     });
   }
 }

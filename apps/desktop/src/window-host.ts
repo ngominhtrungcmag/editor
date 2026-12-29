@@ -23,6 +23,10 @@ export type WindowHostDeps = {
   idleMs: number;
   /** Whether the window is showing, or whether calls are running, changed. */
   onChange(): void;
+  /** The user closed the window (not quitting or hiding all). */
+  onClose?(window: BrowserWindow): void;
+  /** The window came out, or was focused. */
+  onOut?(window: BrowserWindow): void;
 };
 
 /** Longest a first show waits for the page to paint before showing it anyway. */
@@ -110,11 +114,13 @@ export class WindowHost {
 
     window.on("focus", () => {
       this.entries = [...this.entries.filter((other) => other !== entry), entry];
+      this.deps.onOut?.(window);
     });
     // Closing puts the window away; only quitting ends it (and idling out,
     // which destroys it without a `close`).
     window.on("close", (event) => {
       if (this.quitting) return;
+      this.deps.onClose?.(window);
       event.preventDefault();
       this.putAway(entry);
     });
@@ -152,6 +158,7 @@ export class WindowHost {
       if (entry.window.isMinimized()) entry.window.restore();
       if (focus) entry.window.show();
       else entry.window.showInactive();
+      this.deps.onOut?.(entry.window);
     }
     if (target.window.isDestroyed() || !target.shown) return;
     if (focus) {

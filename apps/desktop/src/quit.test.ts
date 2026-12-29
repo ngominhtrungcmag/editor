@@ -8,12 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const updater = new EventEmitter();
 const showMessageBox = vi.fn(async () => ({ response: 1 }));
 const app = Object.assign(new EventEmitter(), { name: "Orbital", isReady: () => true, focus: vi.fn(), quit: vi.fn() });
-const handlers = new Map<string, () => void>();
+const handlers = new Map<string, (data?: unknown) => void>();
 const emit = vi.fn();
 
 vi.mock("electron", () => ({ app, autoUpdater: updater, dialog: { showMessageBox } }));
 vi.mock("./main-manager", () => ({
-  mainBridge: { handle: (channel: string, run: () => void) => handlers.set(channel, run), emit },
+  mainBridge: {
+    handle: (channel: string, run: (data?: unknown) => void) => handlers.set(channel, run),
+    emit: (window: unknown, channel: string, data: unknown) => emit(window, channel, data),
+  },
 }));
 
 const { QuitGuard } = await import("./quit");
@@ -28,9 +31,15 @@ function requestQuit(): boolean {
   return event.defaultPrevented;
 }
 
+const fakeWindow = (loading = false) => ({
+  isDestroyed: () => false,
+  webContents: { isLoading: () => loading },
+}) as never;
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  emit.mockReset();
   app.removeAllListeners();
   updater.removeAllListeners();
   visible = true;
@@ -71,6 +80,71 @@ describe("QuitGuard", () => {
     showMessageBox.mockResolvedValueOnce({ response: 0 });
     expect(requestQuit()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
+    expect(app.quit).toHaveBeenCalledOnce();
+  });
+
+  it("says how many projects will close in the page and the native dialog", async () => {
+    guard = new QuitGuard({
+      visible: () => visible,
+      show: async () => { },
+      current: () => null,
+      projects: () => 3,
+    });
+    emit.mockImplementationOnce(() => handlers.get("app:quit-shown")!());
+    requestQuit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(emit.mock.calls[0]![2]).toEqual({ name: "Orbital", count: 3 });
+
+    visible = false;
+    requestQuit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({
+      detail: expect.stringContaining("3 projects"),
+    }));
+  });
+
+  it("asks once with several windows and flushes each before quitting", async () => {
+    const first = fakeWindow();
+    const second = fakeWindow();
+    guard = new QuitGuard({
+      visible: () => visible,
+      show: async () => { },
+      current: () => first,
+      all: () => [first, second],
+      projects: () => 2,
+    });
+    emit.mockImplementationOnce(() => handlers.get("app:quit-shown")!());
+    requestQuit();
+    await vi.advanceTimersByTimeAsync(0);
+    const asks = emit.mock.calls.filter(([, channel]) => channel === "app:quit-requested");
+    expect(asks[0]).toEqual([first, "app:quit-requested", { name: "Orbital", count: 2 }]);
+
+    handlers.get("app:quit")!();
+    expect(app.quit).not.toHaveBeenCalled();
+    const flushes = emit.mock.calls
+      .filter(([, channel]) => channel === "app:flush-requested")
+      .map(([window, , data]) => ({ window, id: (data as { id: string }).id }));
+    expect(flushes.map(({ window }) => window)).toEqual([first, second]);
+    for (const { id } of flushes) handlers.get("app:flush-done")!({ id });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.quit).toHaveBeenCalledOnce();
+  });
+
+  it("quits after the bounded flush wait even when a page never answers", async () => {
+    const hung = fakeWindow();
+    guard = new QuitGuard({
+      visible: () => true,
+      show: async () => { },
+      current: () => hung,
+      all: () => [hung],
+      projects: () => 1,
+    });
+    emit.mockImplementationOnce(() => handlers.get("app:quit-shown")!());
+    requestQuit();
+    await vi.advanceTimersByTimeAsync(0);
+    handlers.get("app:quit")!();
+    expect(app.quit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
     expect(app.quit).toHaveBeenCalledOnce();
   });
 

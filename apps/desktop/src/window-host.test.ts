@@ -45,6 +45,7 @@ class FakeWindow extends EventEmitter {
 const IDLE = 60_000;
 let created: FakeWindow[];
 let host: InstanceType<typeof WindowHost>;
+let closedByUser: FakeWindow[];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -52,6 +53,7 @@ beforeEach(() => {
   appEvents.removeAllListeners();
   updaterEvents.removeAllListeners();
   created = [];
+  closedByUser = [];
   host = new WindowHost({
     create: () => {
       const window = new FakeWindow();
@@ -62,6 +64,7 @@ beforeEach(() => {
     },
     idleMs: IDLE,
     onChange: () => { },
+    onClose: (window) => void closedByUser.push(window as never),
   });
 });
 
@@ -125,6 +128,7 @@ describe("WindowHost", () => {
     const window = created[0]!;
     window.close();
     expect(window.isDestroyed()).toBe(false);
+    expect(closedByUser).toEqual([window]);
     expect(host.visible()).toBe(false);
     expect(dock.hide).toHaveBeenCalled();
     vi.advanceTimersByTime(IDLE);
@@ -135,6 +139,7 @@ describe("WindowHost", () => {
     await host.show();
     appEvents.emit("before-quit", { defaultPrevented: false });
     created[0]!.close();
+    expect(closedByUser).toEqual([]);
     expect(created[0]!.isDestroyed()).toBe(true);
     expect(host.current()).toBeNull();
   });

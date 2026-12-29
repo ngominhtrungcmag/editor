@@ -73,6 +73,7 @@ export const MAIN_CHANNELS = {
   APP_OPEN_IN_EDITOR: "app:open-in-editor",
   APP_QUIT_SHOWN: "app:quit-shown",
   APP_QUIT: "app:quit",
+  APP_FLUSH_DONE: "app:flush-done",
   ANALYTICS_CONFIGURE: "analytics:configure",
   ANALYTICS_CONSENT_GET: "analytics:consent-get",
   ANALYTICS_CONSENT_SET: "analytics:consent-set",
@@ -163,6 +164,7 @@ export const MAIN_CHANNELS = {
   // Main→Renderer events
   APP_SETTINGS: "app:settings",
   APP_QUIT_REQUESTED: "app:quit-requested",
+  APP_FLUSH_REQUESTED: "app:flush-requested",
   AUTH_CALLBACK: "auth:callback",
   CHECKOUT_CALLBACK: "checkout:callback",
   AI_SOURCE_GET: "ai-source:get",
@@ -554,6 +556,7 @@ export type MainRequestMap = {
   // The page's quit dialog is up (else main asks natively), and its Quit button.
   [MAIN_CHANNELS.APP_QUIT_SHOWN]: { request: void; response: void };
   [MAIN_CHANNELS.APP_QUIT]: { request: void; response: void };
+  [MAIN_CHANNELS.APP_FLUSH_DONE]: { request: { id: string }; response: void };
   [MAIN_CHANNELS.LOGS_GET]: { request: void; response: LogEntry[] };
   [MAIN_CHANNELS.PROJECTS_PICK_FOLDER]: {
     request: void;
@@ -739,7 +742,9 @@ export type MainRequestChannel = keyof MainRequestMap;
 export type MainEventMap = {
   [MAIN_CHANNELS.APP_SETTINGS]: undefined;
   // The user asked to quit; `name` is the app's, which differs per channel.
-  [MAIN_CHANNELS.APP_QUIT_REQUESTED]: { name: string };
+  [MAIN_CHANNELS.APP_QUIT_REQUESTED]: { name: string; count: number };
+  // Flush edits before quitting; the page answers with APP_FLUSH_DONE.
+  [MAIN_CHANNELS.APP_FLUSH_REQUESTED]: { id: string };
   [MAIN_CHANNELS.AUTH_CALLBACK]: { url: string };
   [MAIN_CHANNELS.CHECKOUT_CALLBACK]: { url: string };
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
