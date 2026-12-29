@@ -23,6 +23,19 @@ const pngOutput = bytes => ({ type: "image", mimeType: "image/png", data: bytes.
 const textOutput = result => ({ type: "text", text: JSON.stringify(result) });
 
 export function authorUsage(provider, events) {
+  if (provider === "opencode") {
+    const steps = events.filter(event => event.type === "step_finish").map(event => event.part);
+    if (!steps.length) return { tokens: null, usage: null, costUsd: null };
+    const usage = {
+      inputTokens: tokenFields(...steps.map(step => step?.tokens?.input)),
+      outputTokens: tokenFields(...steps.map(step => step?.tokens?.output)),
+      cachedInputTokens: tokenFields(...steps.map(step => step?.tokens?.cache?.read)),
+      cacheCreationInputTokens: tokenFields(...steps.map(step => step?.tokens?.cache?.write)),
+      reasoningTokens: tokenFields(...steps.map(step => step?.tokens?.reasoning)),
+    };
+    const cost = tokenFields(...steps.map(step => step?.cost));
+    return { tokens: tokenFields(usage.inputTokens, usage.outputTokens, usage.cachedInputTokens, usage.cacheCreationInputTokens), usage, costUsd: cost > 0 ? cost : null };
+  }
   if (provider === "codex") {
     const completed = events.filter(event => event.type === "turn.completed");
     if (!completed.length || completed.some(event => !event.usage)) return { tokens: null, usage: null, costUsd: null };
@@ -56,33 +69,34 @@ export function authorTrace(events) {
 // The app's own MCP tools each arm may call; arms not listed get no MCP server.
 const appTools = { complete: ["production", "shot"], "visual-feedback": ["check", "capture"] };
 
-async function toolsFor({ arm, client, dir, plan, signal, record }) {
+export async function toolsFor({ arm, client, dir, plan, signal, record }) {
   if (arm === "skill-only" || arm === "no-harness") return null;
-  const mcp = new McpServer({ name: "orbital-film-benchmark", version: "1" });
-  const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
   const scenes = new Set(plan.shots.map(shot => shot.scene));
   const shots = new Set(plan.shots.map(shot => shot.id));
   const sceneId = z.string().refine(id => scenes.has(id), "Scene is outside this fixture's plan");
   const shotId = z.string().refine(id => shots.has(id), "Shot is outside this fixture's plan");
-  function tool(name, description, inputSchema, callback) {
-    mcp.registerTool(name, { description, inputSchema }, async args => {
-      signal.throwIfAborted();
-      await record({ type: "tool.started", name, args });
-      try {
-        const result = await callback(args);
+  function registerTools(mcp) {
+    function tool(name, description, inputSchema, callback) {
+      mcp.registerTool(name, { description, inputSchema }, async args => {
         signal.throwIfAborted();
-        const { images = [], ...details } = result;
-        await record({ type: "tool.completed", name, args, result: details, images: images.map(image => ({ timecode: image.timecode })) });
-        return { content: [textOutput({ ...details, images: images.map(image => ({ timecode: image.timecode })) }), ...await Promise.all(images.map(async image => pngOutput(await readFile(image.path))))] };
-      } catch (error) {
-        await record({ type: "tool.failed", name, args, error: error.message });
-        return { isError: true, content: [textOutput({ error: error.message })] };
-      }
-    });
-  }
-  tool("check", "Run the editor's structural check on a fixture scene.", { id: sceneId }, async ({ id }) => client.visual("check", { id }, dir));
-  tool("capture", "See rendered frames of this fixture in the editor. Pass up to six timecodes, e.g. 60f.", { id: sceneId, times: z.array(z.string()).min(1).max(6) }, async ({ id, times }) => client.visual("capture", { id, times, separate: true }, dir));
-  if (arm === "complete") {
+        await record({ type: "tool.started", name, args });
+        try {
+          const result = await callback(args);
+          signal.throwIfAborted();
+          const { images = [], ...details } = result;
+          await record({ type: "tool.completed", name, args, result: details, images: images.map(image => ({ timecode: image.timecode })) });
+          return { content: [textOutput({ ...details, images: images.map(image => ({ timecode: image.timecode })) }), ...await Promise.all(images.map(async image => pngOutput(await readFile(image.path))))] };
+        } catch (error) {
+          await record({ type: "tool.failed", name, args, error: error.message });
+          return { isError: true, content: [textOutput({ error: error.message })] };
+        }
+      });
+    }
+    if (arm === "visual-feedback") {
+      tool("check", "Run the editor's structural check on a fixture scene.", { id: sceneId }, async ({ id }) => client.visual("check", { id }, dir));
+      tool("capture", "See rendered frames of this fixture in the editor. Pass up to six timecodes, e.g. 60f.", { id: sceneId, times: z.array(z.string()).min(1).max(6) }, async ({ id, times }) => client.visual("capture", { id, times, separate: true }, dir));
+      return;
+    }
     tool("production", "Read the current trusted film production status. The plan is already approved for this benchmark.", { operation: z.literal("status") }, () => client.production({ operation: "status", dir }));
     tool("shot", "Render, review, or get a measured repair brief for a shot of the current film. Review runs the independent reviewer; it does not accept your verdict.",
       { operation: z.enum(["render", "review", "brief"]), shotId }, async args => {
@@ -94,14 +108,23 @@ async function toolsFor({ arm, client, dir, plan, signal, record }) {
         return { ...result, images: result.images.filter(image => keyframes.has(image.timecode)).slice(0, 6), sampleNotice: "Shown: up to six key frames. The independent reviewer sees the evidence the app selected." };
       });
   }
-  await mcp.connect(transport);
   const route = `/mcp/${randomBytes(24).toString("hex")}`;
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     if (req.url !== route || req.headers.host !== `127.0.0.1:${server.address().port}`) {
       res.writeHead(404).end();
       return;
     }
-    void transport.handleRequest(req, res).catch(error => { if (!res.headersSent) res.writeHead(500); res.end(error.message); });
+    const mcp = new McpServer({ name: "orbital-film-benchmark", version: "1" });
+    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+    res.once("close", () => { void mcp.close(); });
+    try {
+      registerTools(mcp);
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (error) {
+      if (!res.headersSent) res.writeHead(500);
+      res.end(error.message);
+    }
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -109,7 +132,7 @@ async function toolsFor({ arm, client, dir, plan, signal, record }) {
     url: `http://127.0.0.1:${server.address().port}${route}`,
     async close() {
       server.closeAllConnections();
-      await Promise.all([mcp.close(), new Promise(resolve => server.close(resolve))]);
+      await new Promise(resolve => server.close(resolve));
     },
   };
 }
@@ -125,7 +148,8 @@ async function configureInstructions(dir, arm) {
   return instructions;
 }
 
-export function commandLine({ harness, model, effort, url, arm, instructions, images }) {
+export function commandLine({ harness, model, effort, url, arm, instructions, images, server }) {
+  if (harness === "opencode") return ["run", ...(server ? ["--server", server] : ["--standalone"]), "--archived", "--format", "json", "--model", `${model}#${effort}`];
   if (harness === "claude") {
     // The user's sign-in comes from their normal HOME, so everything else is shut off by flag.
     const allowed = url ? appTools[arm].map(name => `mcp__film__${name}`) : [];
@@ -139,6 +163,62 @@ export function commandLine({ harness, model, effort, url, arm, instructions, im
   return ["--standalone", "-a", "never", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--skip-git-repo-check",
     "--sandbox", "workspace-write", "--json", "--model", model, "--effort", effort,
     ...(url ? ["-c", "mcp.film.type=remote", "-c", `mcp.film.url=${JSON.stringify(url)}`, "-c", "mcp.film.enabled=true"] : []), "-"];
+}
+
+async function configureOpenCode(home, { configPath, model, arm, url }) {
+  const providerId = model.split("/")[0];
+  const source = configPath ? JSON.parse(await readFile(configPath, "utf8")) : {};
+  const providerConfig = source.providers?.[providerId];
+  const legacyProviderConfig = source.provider?.[providerId];
+  const allow = (action, resource = "*") => ({ action, resource, effect: "allow" });
+  const config = {
+    ...(providerConfig && { providers: { [providerId]: providerConfig } }),
+    ...(legacyProviderConfig && { provider: { [providerId]: legacyProviderConfig } }),
+    permissions: [
+      { action: "*", resource: "*", effect: "deny" },
+      allow("read"), allow("glob"), allow("grep"), allow("edit", "index.tsx"),
+      ...(url ? appTools[arm].map(name => allow(`film_${name}`)) : []),
+    ],
+  };
+  const configDir = join(home, "opencode");
+  await mkdir(configDir, { recursive: true, mode: 0o700 });
+  await writeFile(join(configDir, "opencode.json"), JSON.stringify(config), { mode: 0o600 });
+}
+
+async function startOpenCode({ binary, dir, env, signal, url }) {
+  // Register the arm's server in the isolated runtime: OpenCode v2.7 does not
+  // activate the configured MCP server in this fresh CLI location.
+  const password = randomBytes(24).toString("hex");
+  env.OPENCODE_PASSWORD = password;
+  const startup = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+  const child = spawn(binary, ["serve", "--hostname", "127.0.0.1", "--port", "0"], { cwd: dir, env, stdio: ["ignore", "pipe", "ignore"] });
+  const exit = once(child, "close").catch(() => []);
+  const address = once(child.stdout, "data", { signal: startup }).then(([chunk]) => chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]);
+  const close = async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await exit;
+  };
+  try {
+    const server = await Promise.race([address, exit.then(() => null)]);
+    if (!server) throw new Error("OpenCode's private service did not start");
+    const headers = { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`, "content-type": "application/json" };
+    const request = async (path, method, body) => {
+      const target = new URL(path, server);
+      target.searchParams.set("location[directory]", dir);
+      const response = await fetch(target, { method, headers, body: JSON.stringify(body), signal: startup });
+      if (!response.ok) throw new Error(`OpenCode MCP setup failed (${response.status})`);
+      return response;
+    };
+    await request("/api/experimental/mcp/film", "PUT", { config: { type: "remote", url, oauth: false, codemode: false, protocol: "legacy" } });
+    await request("/api/experimental/mcp/film/connect", "POST");
+    const { data } = await (await request("/api/mcp", "GET")).json();
+    const status = data.find(entry => entry.name === "film")?.status;
+    if (status?.status !== "connected") throw new Error(`OpenCode film MCP did not connect: ${status?.error ?? status?.status ?? "missing"}`);
+    return { server, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 async function runCli({ binary, dir, env, signal, record, ...options }) {
@@ -166,12 +246,13 @@ async function runCli({ binary, dir, env, signal, record, ...options }) {
     }
     const [exitCode, exitSignal] = await exit;
     const usage = authorUsage(harness, events);
-    const result = events.findLast(event => event.type === "result" || event.type === "turn.failed" || event.type === "turn.completed");
+    const result = events.findLast(event => ["result", "turn.failed", "turn.completed", "step_finish"].includes(event.type));
+    const cliError = harness === "opencode" && events.findLast(event => event.type === "error");
     const observedModel = events.find(event => event.type === "system" && event.subtype === "init")?.model
       ?? events.find(event => event.type === "assistant")?.message?.model ?? null;
-    const failed = result?.is_error || result?.type === "turn.failed" || exitCode !== 0 || !result;
+    const failed = cliError || result?.is_error || result?.type === "turn.failed" || exitCode !== 0 || !result;
     return { ...usage, ...(harness === "claude" ? authorTrace(events) : {}), exitCode, exitSignal, observedModel, status: signal.aborted ? "timeout" : failed ? "failed" : "completed",
-      error: signal.aborted ? "Author time limit expired" : failed ? result?.error?.message ?? result?.errors?.join("; ") ?? (stderr.trim() || "CLI returned no successful turn") : null };
+      error: signal.aborted ? "Author time limit expired" : failed ? cliError?.error?.data?.message ?? result?.error?.message ?? result?.errors?.join("; ") ?? (stderr.trim() || "CLI returned no successful turn") : null };
   } finally {
     signal.removeEventListener("abort", abort);
     abort();
@@ -183,6 +264,7 @@ export function provider(arm, client, {
   harness = process.env.FILM_BENCH_AUTHOR ?? "claude", model = process.env.FILM_BENCH_MODEL,
   effort = process.env.FILM_BENCH_EFFORT ?? "low", timeoutMs = Number(process.env.FILM_BENCH_TIMEOUT_MS ?? 600_000),
   cliHome = process.env.FILM_BENCH_CLI_HOME,
+  openCodeConfig = process.env.FILM_BENCH_OPENCODE_CONFIG,
 } = {}) {
   if (!ARMS.includes(arm)) throw new Error(`Unknown author arm: ${arm}`);
   if (!["claude", "codex", "opencode"].includes(harness) || !model) throw new Error("Set FILM_BENCH_AUTHOR to claude, codex or opencode and FILM_BENCH_MODEL to a fixed model");
@@ -196,19 +278,19 @@ export function provider(arm, client, {
     await mkdir(output, { recursive: true });
     const record = event => appendFile(eventsPath, `${JSON.stringify(event)}\n`);
     const meta = { harness, model, effort, arm, timeoutMs };
-    let tools, version, result;
+    let tools, service, version, result;
     await record({ type: "benchmark.started", ...meta, prompt: authorPrompt });
     if (process.platform === "win32" && harness === "claude") throw new Error("Claude author requires a native executable on this platform");
     try {
       const hydrated = await hydrateEnv();
-      const binary = harness === "opencode" ? process.env.FILM_BENCH_OPENCODE : resolveBinary(harness, hydrated);
+      const binary = (harness === "opencode" && process.env.FILM_BENCH_OPENCODE) || resolveBinary(harness, hydrated);
       if (!binary) throw new Error(`${harness} CLI is not installed`);
       const resolved = harness === "claude" ? resolveClaudeExecutable(binary) : binary;
       await mkdir(fileHome, { mode: 0o700 });
-      const env = Object.fromEntries(Object.entries(hydrated.env).filter(([key]) => !/^(?:CLAUDE|ORBITAL_|MCP_|CODEX_)/.test(key)));
+      const env = Object.fromEntries(Object.entries(hydrated.env).filter(([key]) => !/^(?:CLAUDE|ORBITAL_|MCP_|CODEX_|OPENCODE)/.test(key)));
       const home = resolve(fileHome);
       if (harness === "claude") Object.assign(env, { HOME: cliHome ?? homedir(), TMPDIR: home, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
-      else Object.assign(env, { HOME: home, TMPDIR: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home });
+      else Object.assign(env, { HOME: home, TMPDIR: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home });
       if (harness === "codex") {
         const config = join(home, ".codex");
         await mkdir(config, { mode: 0o700 });
@@ -221,11 +303,17 @@ export function provider(arm, client, {
       if (harness !== "claude") tools = await toolsFor({ arm, client, dir, plan, signal, record });
       else if (appTools[arm] && !client.url) throw new Error("The client has no app MCP URL");
       const url = harness !== "claude" ? tools?.url : appTools[arm] && `${client.url}?project=${encodeURIComponent(dir)}`;
+      if (harness === "opencode") {
+        await configureOpenCode(home, { configPath: openCodeConfig, model, arm, url });
+        env.PWD = dir;
+        if (url) service = await startOpenCode({ binary: resolved, dir, env, signal, url });
+      }
       // shot render returns picture paths in the isolated app's temporary folder.
-      result = await runCli({ harness, binary: resolved, model, effort, url, arm, instructions, images: client.dir && join(client.dir, "tmp"), dir, env, signal, record });
+      result = await runCli({ harness, binary: resolved, model, effort, url, arm, instructions, images: client.dir && join(client.dir, "tmp"), dir, env, signal, record, server: service?.server });
     } catch (error) {
       result = { status: signal.aborted ? "timeout" : "failed", error: error.message, tokens: null, usage: null, costUsd: null };
     } finally {
+      await service?.close();
       await tools?.close();
       await rm(fileHome, { recursive: true, force: true });
     }

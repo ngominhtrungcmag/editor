@@ -42,6 +42,7 @@ Isolated Electron app (private profile and home, ports other than 3274/3275). Bu
 
 ```sh
 VITE_SUPABASE_URL=http://127.0.0.1:9 VITE_SUPABASE_ANON_KEY=x VITE_API_URL=http://127.0.0.1:9 npm run build:desktop -w @orbital/web
+npm run build:agent-host -w @orbital/desktop                 # required for a real reviewer
 node tests/film-harness/render-probe.mjs <png-dir>           # renderer: capture parity, tracks, video decode, 3D facing
 node tests/film-harness/pictures.mjs [fixture ...]           # measured gates on every fixture variant
 FILM_REVIEWER=scripted node tests/film-harness/slice.mjs <out-dir> [composition-2d|spatial-orientation-3d]
@@ -50,6 +51,21 @@ FILM_BENCH_CLIENT=tests/film-harness/app-client.mjs node tests/film-harness/run.
 ```
 
 `render-probe.mjs` also needs ffmpeg.
+
+To try one `complete`-arm run with OpenCode v2 and a real reviewer:
+
+```sh
+out=$(mktemp -d)
+printf '%s\n' '{"harness":"claude","model":"opus"}' > "$out/reviewer.json"
+FILM_BENCH_CLIENT=tests/film-harness/app-client.mjs \
+  FILM_BENCH_AUTHOR=opencode FILM_BENCH_MODEL=cpa-gui/gpt-6.2-sol FILM_BENCH_EFFORT=high \
+  FILM_BENCH_OPENCODE_CONFIG="$HOME/.config/opencode/opencode.json" \
+  FILM_BENCH_ARM=complete FILM_BENCH_FIXTURE=composition-2d \
+  FILM_REVIEWER_SETTINGS="$out/reviewer.json" FILM_BENCH_OUTPUT="$out/raw" \
+  node tests/film-harness/run.mjs agent > "$out/report.json"
+```
+
+For custom providers, the JSON config supplies only the selected provider to the isolated OpenCode process. The benchmark controls the MCP tools and permissions. Keep the raw output private: it includes source, rendered pictures, tool calls and model responses.
 
 ## Evidence
 
@@ -136,10 +152,13 @@ Claude Code (sonnet, low effort) was given `composition-2d` wrong, in the isolat
 
 The app's reviewer is not in the cost. **This is not evidence that the harness makes better films**: both made the same edit, and the reviewer passed it once and failed it once, because the requirement "sit on the left third" can be read two ways. The fixture now says "centred on the left third line". One run per arm shows that the loop can be driven by an agent, nothing more.
 
+### OpenCode author on the isolated app
+
+OpenCode v2.7.0 with `cpa-gui/gpt-6.2-sol#high` repaired `composition-2d` and `spatial-orientation-3d`. In the `complete` arm it used the app's `shot` render and review tools, and both shots were already `APPROVED` when it exited. The `no-harness` author also repaired both shots; the runner rendered them and obtained approval after the author exited. The real reviewer was Claude Opus 2.1.358 throughout. This confirms OpenCode as a second author integration; those two fixture pairs alone do not show a quality improvement.
+
 ### Not run
 
-- **Benchmark**: apart from the two runs above, no arm was run, so there is no comparison. `skill-only` and `visual-feedback` never ran.
-- **A second agent integration.** Codex had no credits and OpenCode no quota, so only Claude Code has driven the workflow. The mission asks for two.
+- **Codex author.** Codex had no credits.
 - Packaged build, light theme, screen reader.
 - **Benchmark measured arm** with the app: no result found.
 - **Human calibration** (`FILM_BENCH_LABELS`): no labels, no agreement figure.
