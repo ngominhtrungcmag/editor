@@ -156,6 +156,17 @@ The app's reviewer is not in the cost. **This is not evidence that the harness m
 
 OpenCode v2.7.0 with `cpa-gui/gpt-6.2-sol#high` repaired `composition-2d` and `spatial-orientation-3d`. In the `complete` arm it used the app's `shot` render and review tools, and both shots were already `APPROVED` when it exited. The `no-harness` author also repaired both shots; the runner rendered them and obtained approval after the author exited. The real reviewer was Claude Opus 2.1.358 throughout. This confirms OpenCode as a second author integration; those two fixture pairs alone do not show a quality improvement.
 
+On 2026-12-30 the comparison expanded to 20 runs: one run in each of four arms on those two fixtures plus `camera-framing`, `kinetic-typography`, and `lighting-material`. The same OpenCode model and real reviewer were used throughout.
+
+| Arm | Approved | Approved by the time the author exited | Median total seconds | Author tokens, total |
+| --- | ---: | ---: | ---: | ---: |
+| `no-harness` | 5/5 | 0/5 | 72.9 | 148,030 |
+| `skill-only` | 5/5 | 0/5 | 47.5 | 181,985 |
+| `visual-feedback` | 5/5 | 0/5 | 69.1 | 323,791 |
+| `complete` | 5/5 | 5/5 | 44.9 | 653,936 |
+
+All five complete-arm runs took one author render and one real review each. Median time is descriptive: arms shared the machine, and one `visual-feedback` render took about 148 s. The model provider did not report a dollar cost. The four arms tied on approval; sampled stills showed close results, and there was no independent human ranking. This measures whether the fixtures were repaired and approved, and does not establish that the harness makes better films. The local raw report is `film-benchmark.1WjE7U/trial.json` in the OpenCode temporary directory.
+
 ### Not run
 
 - **Codex author.** Codex had no credits.
