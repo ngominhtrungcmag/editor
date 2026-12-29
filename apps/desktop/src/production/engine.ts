@@ -9,7 +9,8 @@ import { CreativeIntent, DapiError, ReviewAnswer, ShotContract } from "@orbital/
 import { judgeShot, planFrames, requirementsFor, shotState, stuck } from "./judge";
 import { assetPath, fileHash, insideProject, sourceRevision } from "./source";
 
-import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, Reference, ReviewImage, ReviewOutcome, ReviewRequest, VisualReviewer } from "@orbital/dapi";
+import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
+import type { ProductionApi } from "./api";
 import type { EvidenceRecord, NewEvidence, ProductionRow, ProductionStore, RenderFacts, ShotRow, StoredRender } from "./store";
 
 export type ProductionImage = { frame: number; png: Uint8Array };
@@ -19,6 +20,7 @@ export type ProductionEngineDeps = {
   reviewer: VisualReviewer;
   confirm(message: string, detail: string): Promise<boolean>;
   decodeImage?(png: Uint8Array): { width: number; height: number; pixels: Uint8Array } | null;
+  changed?(projectDir: string): void;
   version: string;
 };
 type ProductionArgs = { operation: string; dir: string; productionId?: string; intent?: CreativeIntent; shots?: ShotContract[]; path?: string };
@@ -32,12 +34,13 @@ const intentOf = (production: ProductionRow): CreativeIntent => JSON.parse(produ
 const contractOf = (shot: ShotRow): ShotContract => JSON.parse(shot.contract) as ShotContract;
 const previewEvidence = (rows: EvidenceRecord[]) => rows.filter(row => row.kind === "preview-frame");
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+const toolImages = (images: ProductionImage[]) => images.map(({ frame, png }) => ({ timecode: `${frame}f`, png }));
 
 function checkSignal(signal: AbortSignal): void {
   if (signal.aborted) throw new DapiError("canceled", "Production operation was canceled");
 }
 
-export class ProductionEngine {
+export class ProductionEngine implements ProductionApi {
   private readonly queue = new Map<string, { done: Promise<unknown>; abort: AbortController }>();
   private readonly store: ProductionStore;
   private readonly deps: ProductionEngineDeps;
@@ -72,7 +75,9 @@ export class ProductionEngine {
     const production = this.store.production(id);
     if (production.state === "CANCELLED") return production;
     const revision = await sourceRevision(production.project);
+    if (this.store.production(id).sourceRevision === revision.hash) return this.store.production(id);
     this.store.syncRevision(id, revision.hash);
+    this.changed(id);
     return this.store.production(id);
   }
 
@@ -84,21 +89,47 @@ export class ProductionEngine {
     if (latest.state === "CANCELLED") throw new DapiError("canceled", "Production was canceled");
   }
 
-  private currentView(id: string) {
-    const production = this.store.production(id);
-    const shots = this.store.shots(id);
-    const reviews = Object.fromEntries(shots.flatMap(shot => {
-      const review = this.store.reviewStatus(id, shot.id);
-      return review ? [[shot.id, { id: review.id, gates: review.results, reason: review.reason }]] : [];
-    }));
-    const value = { production, shots, reviews, interrupted: this.store.interrupted(id) };
-    return { ...value, stateHash: jsonHash(value) };
+  private changed(id: string): void {
+    this.deps.changed?.(this.store.production(id).project);
   }
 
-  async view(dir: string, productionId?: string) {
-    const { id } = await this.production(dir, productionId);
-    await this.fresh(id);
-    return this.currentView(id);
+  private currentView(id: string): ProductionView {
+    const production = this.store.production(id);
+    const shots: ShotView[] = this.store.shots(id).map(shot => {
+      const render = this.store.latestRender(id, shot.id);
+      const records = render ? previewEvidence(render.evidence) : [];
+      const stored = this.store.reviewStatus(id, shot.id);
+      const review = stored?.render_job === render?.job.id ? stored : null;
+      const retry = this.store.retryStatus(id, shot.id);
+      const canDecide = production.state === "SHOTS" && shot.state === "NEEDS_HUMAN_REVIEW" && shot.sourceRevision === production.sourceRevision && !!review;
+      return {
+        id: shot.id, state: shot.state, contract: contractOf(shot), retries: { used: retry.spent, budget: retry.budget },
+        render: render ? {
+          job: render.job.id, sourceRevision: shot.sourceRevision, createdAt: records[0]?.created_at ?? render.job.startedAt,
+          width: render.facts.frames.width, height: render.facts.frames.height,
+          pictures: records.map(row => ({ evidenceId: row.id, frame: row.frame, timeSeconds: row.time_seconds, why: render.facts.plan.find(item => item.frame === row.frame)?.why ?? null })),
+        } : null,
+        review: review ? { gates: review.results, reviewer: review.reviewer, hold: review.reason, createdAt: review.created_at } : null,
+        decisions: { approve: canDecide, reject: canDecide, grantRetries: production.state === "SHOTS" && shot.state === "BLOCKED" && !!this.store.retryHold(id, shot.id) },
+      };
+    });
+    const running = this.store.running(id);
+    const waiting = (job: NonNullable<typeof running>) => ({ kind: job.kind, shot: job.shotId, startedAt: job.startedAt });
+    const decisions = { approvePlan: production.state === "PLAN_REVIEW", approveFinal: false };
+    const missing = shots.filter(shot => shot.state !== "APPROVED").map(shot => `${shot.id}: ${shot.state}`);
+    if (production.state === "BRIEF" || decisions.approvePlan) missing.unshift("Approve a production plan");
+    else if (production.state !== "APPROVED" && !shots.some(shot => shot.state !== "APPROVED")) missing.push("Finalize and approve the export");
+    const value: Omit<ProductionView, "stateHash"> = { id, state: production.state, intent: intentOf(production), sourceRevision: production.sourceRevision,
+      shots, gates: [], running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
+      checkpoints: this.store.checkpoints(id), history: this.store.history(id), usage: this.store.usage(id), decisions, missing };
+    return { ...value, stateHash: jsonHash({ value, contractHash: production.contractHash }) };
+  }
+
+  async view(dir: string, productionId?: string): Promise<ProductionView | null> {
+    const production = productionId ? await this.production(dir, productionId) : this.store.byProject(await realpath(dir));
+    if (!production) return null;
+    await this.fresh(production.id);
+    return this.currentView(production.id);
   }
 
   private async confirmState(id: string, stateHash: string, title: string, detail: string): Promise<ProductionRow> {
@@ -116,6 +147,7 @@ export class ProductionEngine {
       await this.confirmState(id, stateHash, "Approve production plan?", "This approves the current intent and shot contracts for rendering.");
       checkSignal(signal);
       this.store.approvePlan(id, stateHash);
+      this.changed(id);
       return this.currentView(id);
     });
   }
@@ -128,6 +160,7 @@ export class ProductionEngine {
       await this.assertRevision(production, signal);
       if (this.currentView(id).stateHash !== stateHash) throw new DapiError("busy", "The shot changed while awaiting confirmation");
       this.store.decideShot(id, shotId, approve, stateHash, checkpoint);
+      this.changed(id);
       return this.currentView(id);
     });
   }
@@ -138,25 +171,31 @@ export class ProductionEngine {
       await this.confirmState(id, stateHash, "Grant more retries?", "This adds five attempts for the blocked shot.");
       checkSignal(signal);
       this.store.grantRetries(id, shotId, stateHash);
+      this.changed(id);
       return this.currentView(id);
     });
   }
 
-  async approveFinal(_dir: string, _stateHash: string, _productionId?: string): Promise<Record<string, unknown>> {
+  async approveFinal(_dir: string, _stateHash: string, _productionId?: string): Promise<ProductionView> {
     throw new DapiError("unsupported", "No verified final export is waiting for approval");
   }
 
-  async restoreCheckpoint(_dir: string, _checkpointId: string, _stateHash: string, _productionId?: string): Promise<Record<string, unknown>> {
+  async restoreCheckpoint(_dir: string, _checkpointId: string, _stateHash: string, _productionId?: string): Promise<ProductionView> {
     throw new DapiError("unsupported", "Checkpoint restoration is unavailable");
   }
 
-  readEvidence(evidenceId: string): Uint8Array {
+  async readEvidence(dir: string, evidenceId: string): Promise<Uint8Array> {
     const evidence = this.store.evidence(evidenceId);
+    await this.production(dir, evidence.production_id);
+    return this.artifactBytes(evidence);
+  }
+
+  private artifactBytes(evidence: EvidenceRecord): Uint8Array {
     if (!evidence.render_job || this.store.job(evidence.render_job).state !== "succeeded") throw new DapiError("not-found", "Evidence has no completed job");
     return this.store.readArtifact(evidence.artifact, evidence.content_hash);
   }
 
-  async run(args: ProductionArgs, signal: AbortSignal): Promise<Record<string, unknown>> {
+  async run(args: ProductionArgs, signal: AbortSignal): Promise<ToolResult<"production">> {
     checkSignal(signal);
     if (args.operation === "create") {
       const intent = CreativeIntent.parse(args.intent);
@@ -164,13 +203,18 @@ export class ProductionEngine {
       const revision = await sourceRevision(project);
       checkSignal(signal);
       const production = this.store.create(project, intent, revision.hash, []);
+      this.changed(production.id);
       return this.currentView(production.id);
     }
     const { id } = await this.production(args.dir, args.productionId);
-    if (args.operation === "status") return this.view(args.dir, id);
+    if (args.operation === "status") {
+      await this.fresh(id);
+      return this.currentView(id);
+    }
     if (args.operation === "cancel") {
       this.store.setProduction(id, "CANCELLED");
       this.queue.get(id)?.abort.abort();
+      this.changed(id);
       return this.currentView(id);
     }
     return this.serial(id, signal, async stop => {
@@ -181,6 +225,7 @@ export class ProductionEngine {
           const contracts = args.shots?.map(contract => ShotContract.parse(contract));
           if (!contracts?.length || new Set(contracts.map(contract => contract.id)).size !== contracts.length) throw new DapiError("invalid-input", "Plan requires uniquely named shots");
           this.store.plan(id, contracts);
+          this.changed(id);
           return { ...this.currentView(id), waitingForApproval: true };
         }
         case "resume": return { ...this.currentView(id), resumed: this.store.interrupted(id) };
@@ -190,10 +235,13 @@ export class ProductionEngine {
     });
   }
 
-  async shot(args: ShotArgs, signal: AbortSignal): Promise<Record<string, unknown>> {
+  async shot(args: ShotArgs, signal: AbortSignal): Promise<ToolResult<"shot">> {
     checkSignal(signal);
     const { id } = await this.production(args.dir, args.productionId);
-    if (args.operation === "list") return { shots: (await this.view(args.dir, id)).shots };
+    if (args.operation === "list") {
+      await this.fresh(id);
+      return { shots: this.currentView(id).shots };
+    }
     const shotId = args.shotId;
     if (!shotId) throw new DapiError("invalid-input", "This operation requires shotId");
     if (args.operation === "get" || args.operation === "brief") {
@@ -217,7 +265,7 @@ export class ProductionEngine {
   private images(render: StoredRender): ProductionImage[] {
     return previewEvidence(render.evidence).map(record => {
       if (record.frame === null) throw new DapiError("invalid-input", "Preview evidence is missing its frame number");
-      return { frame: record.frame, png: this.readEvidence(record.id) };
+      return { frame: record.frame, png: this.artifactBytes(record) };
     });
   }
 
@@ -247,19 +295,20 @@ export class ProductionEngine {
     return { hashes, pictures };
   }
 
-  private async renderShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<Record<string, unknown>> {
+  private async renderShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<ToolResult<"shot">> {
     const id = production.id;
     const latest = this.store.latestRender(id, shot.id);
     if (shot.state === "BLOCKED" && (shot.sourceRevision === production.sourceRevision || this.store.retryHold(id, shot.id))) throw new DapiError("invalid-input", "Shot is blocked; correct its source or ask a person to grant retries");
     if (latest && shot.sourceRevision === production.sourceRevision && shot.state !== "STALE") {
       if (shot.state === "REVISION") throw new DapiError("invalid-input", "Change the source before rendering another revision");
-      return { shots: [shot], images: this.images(latest), samples: latest.facts.plan };
+      return { shots: [shot], images: toolImages(this.images(latest)), samples: latest.facts.plan };
     }
     checkSignal(signal);
     const contract = contractOf(shot);
     const request = { scene: contract.scene, subjects: contract.subjects, height: HEIGHT };
     const track = { from: contract.start, to: contract.end };
     const job = this.store.startJob(id, shot.id, "render", shot.state);
+    this.changed(id);
     try {
       const measured = await this.deps.frames({ ...request, frames: [], track }, production.project, signal);
       await this.assertRevision(production, signal);
@@ -294,27 +343,30 @@ export class ProductionEngine {
       const provenance = same ? judgeShot({ intent: intentOf(production), shot: contract, frames: { ...facts.frames, images }, review: null, sourceRevision: production.sourceRevision,
         evidence: Object.fromEntries(records.map(row => [row.frame, row.id])), fullFrameHashes, knownPictures, createdAt: new Date().toISOString() }).find(gate => gate.gate === "G2") : null;
       this.store.commitRender(job.id, production.sourceRevision, facts, records, provenance?.status === "PASS" && approved ? { job: approved.job.id, revision: shot.sourceRevision } : undefined);
-      return { shots: [this.store.shot(id, shot.id)], images, samples: plan };
+      this.changed(id);
+      return { shots: [this.store.shot(id, shot.id)], images: toolImages(images), samples: plan };
     } catch (error) {
       this.store.finishJob(job.id, "failed", message(error));
+      this.changed(id);
       checkSignal(signal);
       throw error;
     }
   }
 
-  private async reviewShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<Record<string, unknown>> {
+  private async reviewShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<ToolResult<"shot">> {
     const id = production.id;
     const render = this.store.latestRender(id, shot.id);
     if (!render || shot.sourceRevision !== production.sourceRevision) throw new DapiError("invalid-input", "Render the current shot revision before reviewing it");
     const images = this.images(render);
     const previous = this.store.reviewStatus(id, shot.id);
-    if (previous?.render_job === render.job.id) return { shots: [shot], images, gates: previous.results, samples: render.facts.plan };
+    if (previous?.render_job === render.job.id) return { shots: [shot], images: toolImages(images), gates: previous.results, samples: render.facts.plan };
     if (shot.state !== "VISUAL_REVIEW" && shot.state !== "MOTION_REVIEW") throw new DapiError("invalid-input", "The shot is not ready for review");
     const contract = contractOf(shot);
     const intent = intentOf(production);
     const refs = await this.references(production.project, [...intent.references, ...contract.references]);
     await this.assertRevision(production, signal);
     const job = this.store.startJob(id, shot.id, "review", shot.state);
+    this.changed(id);
     try {
       const request = { intent, shot: contract, requirements: requirementsFor(intent, contract), images: [...images.map(image => ({ ...image, label: `frame ${image.frame}`, kind: "render" as const })), ...refs.pictures],
         measurements: `Selected frames: ${render.facts.plan.map(sample => `${sample.frame} (${sample.why})`).join(", ")}. Motion between these images is not visual evidence.` };
@@ -329,10 +381,13 @@ export class ProductionEngine {
         ? stuck([...status.attempts, { sourceRevision: production.sourceRevision, defects }], status.budget - status.spent + status.attempts.length) : null;
       const checkpoint = shotState(gates) === "APPROVED" ? await this.snapshot(production) : undefined;
       await this.assertRevision(production, signal);
-      this.store.recordResults(id, shot.id, job.id, render.job.id, gates, outcome.status === "reviewed" ? outcome.usage : {}, hold, checkpoint);
-      return { shots: [this.store.shot(id, shot.id)], images, gates, review: outcome, samples: render.facts.plan };
+      const reviewer = outcome.status === "reviewed" ? `${outcome.reviewer.id}/${outcome.reviewer.model}` : null;
+      this.store.recordResults(id, shot.id, job.id, render.job.id, gates, outcome.status === "reviewed" ? outcome.usage : {}, hold, checkpoint, reviewer);
+      this.changed(id);
+      return { shots: [this.store.shot(id, shot.id)], images: toolImages(images), gates, review: outcome, samples: render.facts.plan };
     } catch (error) {
       this.store.finishJob(job.id, "failed", message(error));
+      this.changed(id);
       checkSignal(signal);
       throw error;
     }

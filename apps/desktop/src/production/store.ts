@@ -10,7 +10,7 @@ import { DapiError } from "@orbital/dapi";
 
 import { shotState } from "./judge";
 import type { Attempt } from "./judge";
-import type { GateResult, ProductionFramesResult, ProductionState, ShotContract, ShotState, Usage } from "@orbital/dapi";
+import type { GateResult, ProductionFramesResult, ProductionHistoryEntry, ProductionState, ProductionView, ShotContract, ShotState, Usage } from "@orbital/dapi";
 
 export type ProductionRow = {
   id: string;
@@ -39,6 +39,7 @@ export type JobRow = {
   state: "running" | "interrupted" | "succeeded" | "failed";
   resumeState: string | null;
   error: string | null;
+  startedAt: string;
 };
 
 type SqlProduction = {
@@ -68,6 +69,7 @@ type SqlJob = {
   state: JobRow["state"];
   resume_state: string | null;
   error: string | null;
+  created_at: string;
 };
 
 type SqlEvidence = {
@@ -106,7 +108,7 @@ export type RenderFacts = {
 
 export type StoredRender = { job: JobRow; facts: RenderFacts; evidence: EvidenceRecord[] };
 
-type StoredReview = { id: string; render_job: string; source_revision: string; gates: string; state: ShotState; reason: string | null };
+type StoredReview = { id: string; render_job: string; source_revision: string; gates: string; state: ShotState; reason: string | null; created_at: string; reviewer: string | null };
 
 const SHOT_GATES = new Set(["G0", "G1", "G2", "G3", "G4", "G5", "G7"]);
 const passes = (gate: GateResult) => (gate.status === "PASS" || (gate.status === "NOT_APPLICABLE" && !!gate.reason?.trim()))
@@ -175,6 +177,7 @@ function jobRow(row: SqlJob): JobRow {
     state: row.state,
     resumeState: row.resume_state,
     error: row.error,
+    startedAt: row.created_at,
   };
 }
 
@@ -337,6 +340,7 @@ export class ProductionStore {
     addColumn("defects", "review_id");
     addColumn("defects", "defect_id");
     addColumn("shot_reviews", "contract_hash");
+    addColumn("shot_reviews", "reviewer");
     const interruptedAt = new Date().toISOString();
     db.prepare("UPDATE jobs SET state = 'interrupted', updated_at = ? WHERE state = 'running'").run(interruptedAt);
     this.db = db;
@@ -490,7 +494,7 @@ export class ProductionStore {
       const id = randomUUID();
       db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, 'running', ?, NULL, ?, ?)").run(id, productionId, shotId, kind, resumeState, now, now);
       this.event(db, productionId, "job_started", { id, shotId, kind }, now);
-      return { id, productionId, shotId, kind, state: "running", resumeState, error: null };
+      return { id, productionId, shotId, kind, state: "running", resumeState, error: null, startedAt: now };
     });
   }
 
@@ -503,6 +507,35 @@ export class ProductionStore {
 
   interrupted(productionId: string): JobRow[] {
     return (this.open().prepare("SELECT * FROM jobs WHERE production_id = ? AND state = 'interrupted' ORDER BY created_at").all(productionId) as SqlJob[]).map(jobRow);
+  }
+
+  running(productionId: string): JobRow | null {
+    const row = this.open().prepare("SELECT * FROM jobs WHERE production_id = ? AND state = 'running' ORDER BY rowid DESC LIMIT 1").get(productionId) as SqlJob | undefined;
+    return row ? jobRow(row) : null;
+  }
+
+  checkpoints(productionId: string): ProductionView["checkpoints"] {
+    return this.open().prepare(`SELECT id, shot_id AS shot, source_revision AS sourceRevision, created_at AS createdAt FROM checkpoints
+      WHERE production_id = ? ORDER BY rowid DESC`).all(productionId) as ProductionView["checkpoints"];
+  }
+
+  history(productionId: string): ProductionHistoryEntry[] {
+    const rows = this.open().prepare("SELECT created_at, kind, data FROM events WHERE production_id = ? ORDER BY id DESC LIMIT 100").all(productionId) as { created_at: string; kind: string; data: string }[];
+    return rows.map(row => {
+      const data = JSON.parse(row.data) as { shotId?: string; state?: string; error?: string; kind?: string };
+      return { at: row.created_at, kind: row.kind, shot: data.shotId ?? null, text: [row.kind.replaceAll("_", " "), data.kind, data.state, data.error].filter(Boolean).join(": ") };
+    });
+  }
+
+  usage(productionId: string): ProductionView["usage"] {
+    const rows = this.open().prepare("SELECT usage FROM usage WHERE production_id = ?").all(productionId) as { usage: string }[];
+    const renders = this.open().prepare("SELECT COUNT(*) AS count FROM jobs WHERE production_id = ? AND kind = 'render' AND state = 'succeeded'").get(productionId) as { count: number };
+    const usage: ProductionView["usage"] = { reviews: rows.length, renders: renders.count };
+    for (const row of rows) {
+      const value = JSON.parse(row.usage) as Usage;
+      for (const key of ["inputTokens", "outputTokens", "costUsd"] as const) if (value[key] !== undefined) usage[key] = (usage[key] ?? 0) + value[key];
+    }
+    return usage;
   }
 
   private insertEvidenceRow(db: DatabaseSync, record: NewEvidence): void {
@@ -671,7 +704,7 @@ export class ProductionStore {
     };
   }
 
-  recordResults(productionId: string, shotId: string, reviewJob: string, renderJob: string, gates: GateResult[], usage: Usage, hold: string | null, checkpoint?: Record<string, string>): ShotState {
+  recordResults(productionId: string, shotId: string, reviewJob: string, renderJob: string, gates: GateResult[], usage: Usage, hold: string | null, checkpoint?: Record<string, string>, reviewer: string | null = null): ShotState {
     return this.transaction(db => {
       const production = this.production(productionId);
       const current = this.shot(productionId, shotId);
@@ -690,8 +723,8 @@ export class ProductionStore {
       const state = result === "REVISION" && hold ? "BLOCKED" : result;
       if (state === "APPROVED" && (!gates.every(passes) || !checkpoint)) throw new DapiError("invalid-input", "Approval requires passing gates and a checkpoint");
       const now = new Date().toISOString();
-      db.prepare("INSERT INTO shot_reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(reviewJob, productionId, shotId, renderJob,
-        current.sourceRevision, JSON.stringify(gates), state, state === "BLOCKED" ? hold ?? "measurement" : null, now, production.contractHash);
+      db.prepare("INSERT INTO shot_reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(reviewJob, productionId, shotId, renderJob,
+        current.sourceRevision, JSON.stringify(gates), state, state === "BLOCKED" ? hold ?? "measurement" : null, now, production.contractHash, reviewer);
       this.recordGates(db, productionId, shotId, reviewJob, gates, now);
       db.prepare("INSERT INTO usage VALUES (?, ?, ?, ?)").run(reviewJob, productionId, JSON.stringify(usage), now);
       if (result === "REVISION") db.prepare("UPDATE shots SET retries = retries + 1 WHERE production_id = ? AND id = ?").run(productionId, shotId);
