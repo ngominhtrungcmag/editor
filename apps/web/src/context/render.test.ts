@@ -37,6 +37,7 @@ it("cancels while capture is pending and releases the renderer for the next expo
   const options = { scene: { get: vi.fn() }, source: "ui", target: {} } as unknown as RenderSceneOptions;
   const first = renderScene(engine, options);
   expect(renderOverlay()).not.toBeNull();
+  await vi.waitFor(() => expect(createCapture).toHaveBeenCalled());
   cancelRender();
   pending.resolve(capture);
   await expect(first).resolves.toEqual({ type: "canceled" });
@@ -81,5 +82,39 @@ it.each([
     expect(node.get(Workarea)).toEqual(expected);
   } finally {
     world.destroy();
+  }
+});
+
+it("waits for another window's export, and can be canceled while waiting", async () => {
+  vi.mocked(createCapture).mockClear();
+  // The rest of the app: a queue of one, as the browser keeps it.
+  const other = Promise.withResolvers<void>();
+  const request = vi.fn((_name: string, { signal }: { signal: AbortSignal }, run: () => unknown) =>
+    new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+      void other.promise.then(() => signal.aborted || resolve(run()));
+    }));
+  vi.stubGlobal("navigator", { locks: { request } });
+  try {
+    const engine = { world: { get: vi.fn() }, stop: vi.fn(), start: vi.fn() } as unknown as Engine;
+    const options = { scene: { get: vi.fn() }, source: "ui", target: {} } as unknown as RenderSceneOptions;
+    const canceled = renderScene(engine, options);
+    expect(renderOverlay()).toMatchObject({ waiting: true });
+    cancelRender();
+    await expect(canceled).resolves.toEqual({ type: "canceled" });
+    expect(renderOverlay()).toBeNull();
+
+    vi.mocked(createCapture).mockResolvedValueOnce({ dispose: vi.fn() } as unknown as Capture);
+    vi.mocked(createEncoder).mockResolvedValueOnce({ cancel: vi.fn(), render: async () => ({ type: "success", data: undefined }) });
+    const queued = renderScene(engine, options);
+    await Promise.resolve();
+    expect(engine.stop).not.toHaveBeenCalled();
+    other.resolve();
+    await expect(queued).resolves.toMatchObject({ type: "success" });
+    expect(engine.stop).toHaveBeenCalledOnce();
+    expect(renderOverlay()).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.stubGlobal("APP_VERSION", "test");
   }
 });

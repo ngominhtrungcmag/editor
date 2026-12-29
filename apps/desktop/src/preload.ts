@@ -8,7 +8,7 @@ import { DAPI_WIRE } from "@orbital/dapi";
 
 import type { IpcRendererEvent } from "electron";
 
-const ALLOWED_RENDERER_TO_MAIN: ReadonlySet<string> = new Set([MAIN_WIRE.REQUEST, DAPI_WIRE.REPLY]);
+const ALLOWED_RENDERER_TO_MAIN: ReadonlySet<string> = new Set([MAIN_WIRE.REQUEST, DAPI_WIRE.REPLY, DAPI_WIRE.READY, DAPI_WIRE.PROGRESS]);
 
 const ALLOWED_MAIN_TO_RENDERER: ReadonlySet<string> = new Set([
   MAIN_WIRE.RESPONSE,

@@ -283,6 +283,16 @@ const dapi = new DapiServer({
     show: () => windows.show(),
     hide: () => windows.hide(),
     acquire: () => windows.acquire(),
+    openWindow: (path) => {
+      const window = windows.open("/");
+      // Taken before the page loads, so a second `open` finds this window.
+      openProjects.claim(window, path);
+      return window;
+    },
+    settleWindow: (window, opened) => {
+      if (!opened) window.destroy();
+      else if (windows.visible()) void windows.show(window, false);
+    },
     hold: () => windows.hold(),
     openProjects: () => openProjects.list(),
     windowOf: (path) => openProjects.windowOf(path),

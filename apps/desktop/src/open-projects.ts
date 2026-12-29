@@ -50,7 +50,8 @@ export class OpenProjects {
   claim(window: BrowserWindow, dir: string): boolean {
     const owner = this.windowOf(dir);
     if (owner && owner !== window) return false;
-    this.dirs.set(window, resolve(dir));
+    const folder = resolve(dir);
+    this.dirs.set(window, isProjectFile(folder) ? dirname(folder) : folder);
     return true;
   }
 

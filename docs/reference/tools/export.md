@@ -87,6 +87,8 @@ One JSON object once the file is written:
 
 The echoed `config` confirms what a `.orbital` edit did: fields of the wrong type are dropped when the entry is read, so a typoed key shows up here as the default it fell back to.
 
+Exports of different projects run one at a time: a second one waits for the first, and that wait counts toward the caller's own timeout.
+
 ## Errors
 
-Fails when no project is open (`No project open` — run [`open`](./open.md) first), the id is unknown or ambiguous (pass `file:id`), the id names a node that is not a scene (the error names the scene to export instead), the output path is not absolute or lacks a container extension, the entry's format is unknown, the configuration is unencodable on this machine (codec × resolution × bitrate — the error says what to lower), another export is already running, or the export is canceled in the app. A failed or canceled export deletes the partial file.
+Fails when no project is open (`No project open` — run [`open`](./open.md) first), the id is unknown or ambiguous (pass `file:id`), the id names a node that is not a scene (the error names the scene to export instead), the output path is not absolute or lacks a container extension, the entry's format is unknown, the configuration is unencodable on this machine (codec × resolution × bitrate — the error says what to lower), another export of the same project is already running, or the export is canceled in the app. A failed or canceled export deletes the partial file.

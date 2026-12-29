@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 type ExportProgressProps = {
   open: boolean;
   audioOnly: boolean;
+  waiting: boolean;
   progress: number;
   remaining?: { minutes: number; seconds: number };
   onCancel: () => void;
@@ -47,7 +48,7 @@ export function ExportProgress(props: ExportProgressProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-background">
           <div class="flex w-full max-w-md flex-col items-center px-6">
             <h4 class="text-[14px] mb-2">
-              {props.audioOnly ? "Exporting audio..." : "Exporting video..."}
+              {props.waiting ? "Waiting for another window to finish exporting..." : props.audioOnly ? "Exporting audio..." : "Exporting video..."}
             </h4>
 
             <div

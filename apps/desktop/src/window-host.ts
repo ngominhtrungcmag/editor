@@ -131,8 +131,9 @@ export class WindowHost {
   /**
    * Shows and focuses `window`. Without one: the current window, created when
    * there is none, along with those last put away together with it.
+   * With `focus` false it comes out without taking the keyboard from what the user is in.
    */
-  async show(window?: BrowserWindow): Promise<void> {
+  async show(window?: BrowserWindow, focus = true): Promise<void> {
     if (!window) this.acquire();
     const target = window ? this.entries.find((entry) => entry.window === window) : this.currentEntry();
     if (!target) return;
@@ -149,11 +150,14 @@ export class WindowHost {
       await entry.painted;
       if (entry.window.isDestroyed() || !entry.shown) continue;
       if (entry.window.isMinimized()) entry.window.restore();
-      entry.window.show();
+      if (focus) entry.window.show();
+      else entry.window.showInactive();
     }
     if (target.window.isDestroyed() || !target.shown) return;
-    target.window.focus();
-    if (process.platform === "darwin") app.focus({ steal: true });
+    if (focus) {
+      target.window.focus();
+      if (process.platform === "darwin") app.focus({ steal: true });
+    }
     this.deps.onChange();
   }
 

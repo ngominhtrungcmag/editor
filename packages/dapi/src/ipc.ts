@@ -16,6 +16,8 @@ export const DAPI_WIRE = {
   CANCEL: "dapi:cancel",
   /** renderer → main */
   REPLY: "dapi:reply",
+  /** renderer → main: the page takes calls from here on, which is some time after it has loaded */
+  READY: "dapi:ready",
   /** renderer → main, best-effort progress for an in-flight call */
   PROGRESS: "dapi:progress",
 } as const;

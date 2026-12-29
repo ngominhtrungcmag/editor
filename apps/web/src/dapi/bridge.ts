@@ -51,7 +51,7 @@ class ToolBridge {
   register(handlers: Handlers & InternalHandlers, context: ContextFactory): () => void {
     this.handlers = handlers;
     this.context = context;
-    if (isLegacyDesktop()) window.desktop?.send("dapi:ready", null);
+    window.desktop?.send(DAPI_WIRE.READY, null);
     const held = this.held;
     this.held = [];
     for (const call of held) void this.dispatch(call);

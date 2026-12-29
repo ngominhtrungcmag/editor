@@ -209,6 +209,7 @@ export function ExportProvider(props: { children: JSX.Element }) {
       <ExportProgress
         open={!!renderOverlay()}
         audioOnly={renderOverlay()?.audioOnly ?? false}
+        waiting={renderOverlay()?.waiting ?? false}
         progress={renderOverlay()?.progress ?? 0}
         remaining={renderOverlay()?.remaining}
         onCancel={cancelRender}

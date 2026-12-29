@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { ipcMain } from "electron";
 import { DAPI_WIRE, DapiError } from "@orbital/dapi";
 
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, WebContents } from "electron";
 import type { DapiCall, DapiCancel, DapiProgress, DapiReply } from "@orbital/dapi";
 
 type InFlight = {
@@ -29,6 +29,10 @@ const CAPTURE_CANCEL_GRACE_MS = 2_000;
 export type RendererHost = {
   /** The current window, created hidden when there is none; `fresh` when this call created it. */
   acquire(): { window: BrowserWindow; fresh: boolean };
+  /** A window of its own for the project at `path`, not shown. */
+  openWindow(path: string): BrowserWindow;
+  /** Settles a window from `openWindow`: brings it out beside the others, or ends it when the project did not open there. */
+  settleWindow(window: BrowserWindow, opened: boolean): void;
   /** The projects open right now, and the window each is in. */
   openProjects(): { dir: string; window: BrowserWindow }[];
   /** The window that has `path` (a project folder, or its .orbital file) open. */
@@ -57,12 +61,27 @@ export class RendererCalls {
   // `ready` settles once the window has loaded, and reopened the project
   // when it was created for a call. Every call to the window waits on it.
   private readonly windows = new WeakMap<BrowserWindow, { queue: Promise<void>; ready: Promise<BrowserWindow> | null }>();
+  // Pages that take calls. Sent earlier, a call is lost: the page loads well before its code runs.
+  private readonly ready = new WeakSet<WebContents>();
+  private readonly waiting = new Set<() => void>();
 
   constructor(host: RendererHost) {
     this.host = host;
   }
 
   start(): void {
+    ipcMain.on(DAPI_WIRE.READY, ({ sender }) => {
+      if (!this.ready.has(sender)) {
+        const onNavigate = ({ isMainFrame, isSameDocument }: { isMainFrame: boolean; isSameDocument: boolean }) => {
+          if (!isMainFrame || isSameDocument) return;
+          this.ready.delete(sender);
+          sender.off("did-start-navigation", onNavigate);
+        };
+        sender.on("did-start-navigation", onNavigate);
+        this.ready.add(sender);
+      }
+      for (const check of [...this.waiting]) check();
+    });
     ipcMain.on(DAPI_WIRE.REPLY, (_event, reply: DapiReply) => {
       const call = this.inFlight.get(reply.id);
       if (!call) return;
@@ -81,7 +100,10 @@ export class RendererCalls {
     // These two name their project themselves.
     const named = tool === "open" ? (args as { dir?: unknown }).dir : tool === "byok_import" ? (args as { projectDir?: unknown }).projectDir : undefined;
     const own = typeof named === "string" ? null : project;
-    const { window: target, fresh } = typeof named === "string" ? this.windowFor(named) : this.target(own);
+    const found = typeof named === "string" ? this.windowFor(named) : this.target(own);
+    // Opening a project never takes the window another one is being worked on in.
+    const added = tool === "open" && typeof named === "string" && !this.host.windowOf(named) && this.host.openProjects().some(({ window }) => window === found.window);
+    const { window: target, fresh } = added ? { window: this.host.openWindow(named), fresh: true } : found;
     const state = this.track(target);
     const reopen = fresh && tool !== "open" ? (own ?? this.host.lastProject()) : null;
     const run = state.queue.then(async () => {
@@ -97,7 +119,18 @@ export class RendererCalls {
     // Keep the queue usable after either a successful or failed call. The
     // caller still receives the original result or error from `run`.
     state.queue = run.then(() => undefined, () => undefined);
-    return run;
+    if (!added) return run;
+    const settle = (dir?: string) => this.host.settleWindow(target, dir !== undefined && this.host.windowOf(dir) === target);
+    return run.then(
+      (result) => {
+        settle((result as { dir: string }).dir);
+        return result;
+      },
+      (error: unknown) => {
+        settle();
+        throw error;
+      },
+    );
   }
 
   private windowFor(project: string): { window: BrowserWindow; fresh: boolean } {
@@ -133,9 +166,9 @@ export class RendererCalls {
   private loaded(window: BrowserWindow, dir: string | null): Promise<BrowserWindow> {
     const state = this.track(window);
     // Loaded before, but it may have reloaded since.
-    if (state.ready) return state.ready.then(loaded);
+    if (state.ready) return state.ready.then((ready) => this.listening(ready));
 
-    const ready = loaded(window).then(async (loadedWindow) => {
+    const ready = this.listening(window).then(async (loadedWindow) => {
       if (dir) {
         await this.send(loadedWindow, "open", { dir }, new AbortController().signal).catch((error: Error) =>
           console.warn(`[dapi] could not reopen ${dir}: ${error.message}`),
@@ -233,33 +266,30 @@ export class RendererCalls {
     }
   }
 
-}
+  /** Resolves with the window once its page takes calls. */
+  private listening(window: BrowserWindow, timeoutMs = 30000): Promise<BrowserWindow> {
+    if (window.isDestroyed()) return Promise.reject(new Error("The app has no window"));
+    const { webContents } = window;
+    if (webContents.isCrashed()) return Promise.reject(new Error("The app's renderer crashed"));
+    if (this.ready.has(webContents)) return Promise.resolve(window);
 
-// Resolves with the window once it has finished loading.
-function loaded(window: BrowserWindow, timeoutMs = 30000): Promise<BrowserWindow> {
-  if (window.isDestroyed()) return Promise.reject(new Error("The app has no window"));
-  if (window.webContents.isCrashed()) return Promise.reject(new Error("The app's renderer crashed"));
-  if (!window.webContents.isLoading()) return Promise.resolve(window);
-
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error("The app did not become ready in time"));
-    }, timeoutMs);
-    const cleanup = () => {
-      clearTimeout(timer);
-      window.webContents.off("did-finish-load", onLoad);
-      window.webContents.off("did-fail-load", onFail);
-    };
-    const onLoad = () => {
-      cleanup();
-      resolve(window);
-    };
-    const onFail = () => {
-      cleanup();
-      reject(new Error("The app failed to load"));
-    };
-    window.webContents.on("did-finish-load", onLoad);
-    window.webContents.on("did-fail-load", onFail);
-  });
+    return new Promise((resolve, reject) => {
+      const settle = (run: () => void) => {
+        clearTimeout(timer);
+        this.waiting.delete(check);
+        window.off("closed", onClosed);
+        if (!window.isDestroyed()) webContents.off("did-fail-load", onFail);
+        run();
+      };
+      const check = () => {
+        if (this.ready.has(webContents)) settle(() => resolve(window));
+      };
+      const onFail = () => settle(() => reject(new Error("The app failed to load")));
+      const onClosed = () => settle(() => reject(new Error("The app window closed before replying")));
+      const timer = setTimeout(() => settle(() => reject(new Error("The app did not become ready in time"))), timeoutMs);
+      this.waiting.add(check);
+      webContents.on("did-fail-load", onFail);
+      window.on("closed", onClosed);
+    });
+  }
 }

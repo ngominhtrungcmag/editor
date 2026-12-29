@@ -12,15 +12,22 @@ import type { RendererHost } from "./renderer-calls";
 const ipc = vi.hoisted(() => new Map<string, (event: unknown, message: unknown) => void>());
 vi.mock("electron", () => ({ ipcMain: { on: (channel: string, run: (event: unknown, message: unknown) => void) => ipc.set(channel, run) } }));
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  settleWindow.mockClear();
+});
 
 function fakeWindow() {
   const events = new EventEmitter();
   const contents = new EventEmitter();
   const send = vi.fn();
-  const webContents = Object.assign(contents, { send, isCrashed: () => false, isLoading: () => false });
+  const webContents = Object.assign(contents, { send, isCrashed: () => false });
   return { send, window: Object.assign(events, { isDestroyed: () => false, webContents }) };
 }
+
+const settleWindow = vi.fn();
+
+const pageReady = (window: { webContents: unknown }) => ipc.get(DAPI_WIRE.READY)!({ sender: window.webContents }, null);
 
 /** A window per project in `dirs`, the last the current one; one without a project when there are none. */
 function start(...dirs: string[]) {
@@ -28,11 +35,20 @@ function start(...dirs: string[]) {
   const open = windows.filter(({ dir }) => dir !== null);
   const calls = new RendererCalls({
     acquire: () => ({ window: windows.at(-1)!.window, fresh: false }),
+    openWindow: (dir: string) => {
+      const added = { dir, ...fakeWindow() };
+      windows.push(added);
+      open.push(added);
+      queueMicrotask(() => pageReady(added.window));
+      return added.window;
+    },
+    settleWindow,
     openProjects: () => open,
     windowOf: (path: string) => open.find(({ dir }) => dir === path)?.window ?? null,
     lastProject: () => null,
   } as unknown as RendererHost);
   calls.start();
+  for (const { window } of windows) pageReady(window);
   return { calls, send: windows[0]!.send, windows };
 }
 
@@ -121,9 +137,40 @@ it("fails waiting calls when the page reloads, not when it moves between project
   webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
   await expect(call).rejects.toThrow("reloaded");
 
+  // Nothing is sent to the new page until it says it is listening.
   const next = calls.call("open", { dir: "/a" }, signal());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(a!.send).toHaveBeenCalledTimes(1);
+  pageReady(a!.window);
   await vi.waitFor(() => expect(a!.send).toHaveBeenCalledTimes(2));
   webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
   reply(a!.send, "opened");
   expect(await next).toBe("opened");
+});
+
+it("opens another project in a window of its own, and ends that window when it cannot", async () => {
+  const { calls, windows } = start("/a");
+  const opened = calls.call("open", { dir: "/b" }, signal());
+  await vi.waitFor(() => expect(windows[1]?.send).toHaveBeenCalled());
+  reply(windows[1]!.send, { dir: "/b" });
+  expect(await opened).toEqual({ dir: "/b" });
+  expect(settleWindow).toHaveBeenLastCalledWith(windows[1]!.window, true);
+  expect(windows[0]!.send).not.toHaveBeenCalled();
+
+  const failed = calls.call("open", { dir: "/bad" }, signal());
+  await vi.waitFor(() => expect(windows[2]?.send).toHaveBeenCalled());
+  const { id } = windows[2]!.send.mock.calls[0]![1] as { id: string };
+  ipc.get(DAPI_WIRE.REPLY)!({}, { id, ok: false, error: { message: "no such project" } });
+  await expect(failed).rejects.toThrow("no such project");
+  expect(settleWindow).toHaveBeenLastCalledWith(windows[2]!.window, false);
+});
+
+it("opens a project in the window that has none", async () => {
+  const { calls, windows, send } = start();
+  const opened = calls.call("open", { dir: "/b" }, signal());
+  await vi.waitFor(() => expect(send).toHaveBeenCalled());
+  reply(send, { dir: "/b" });
+  await opened;
+  expect(windows).toHaveLength(1);
+  expect(settleWindow).not.toHaveBeenCalled();
 });

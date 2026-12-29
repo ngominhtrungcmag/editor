@@ -30,6 +30,8 @@ export type ExportConfig = Omit<
 export type RenderOverlayState = {
   /** No video track is encoded: video is off, or the container is audio-only. */
   audioOnly: boolean;
+  /** Another window is exporting; this one starts when it is done. */
+  waiting?: boolean;
   progress: number;
   remaining?: { minutes: number; seconds: number };
 };
@@ -63,7 +65,33 @@ export type RenderSceneOptions = {
   endFrame?: number;
 };
 
-export async function renderScene(
+/**
+ * Renders one at a time across the app's windows: two at once share one GPU and
+ * one video encoder, and hold two capture worlds in memory. The lock goes with
+ * its window, so one that closes or crashes lets the next start.
+ */
+export async function renderScene(engine: Engine, options: RenderSceneOptions): Promise<ExportResult> {
+  // Missing outside a secure context, where there is only this page to mind.
+  if (!navigator.locks) return render(engine, options);
+
+  const { config } = options;
+  const wait = new AbortController();
+  cancelActive = () => wait.abort();
+  setOverlay({ audioOnly: isAudioOnly(config), waiting: true, progress: 0 });
+  try {
+    return await navigator.locks.request("orbital-export", { signal: wait.signal }, () => render(engine, options));
+  } catch (error) {
+    if (wait.signal.aborted) return { type: "canceled" };
+    throw error;
+  } finally {
+    cancelActive = undefined;
+    setOverlay(null);
+  }
+}
+
+const isAudioOnly = (config: RenderSceneOptions["config"]) => config?.video?.enabled === false || config?.format === "ogg";
+
+async function render(
   engine: Engine,
   { scene, target, config, dir, source, startFrame, endFrame }: RenderSceneOptions,
 ): Promise<ExportResult> {
@@ -86,7 +114,7 @@ export async function renderScene(
   const sourceRate = world.get(FrameRate)?.value || 30;
   const duration = frames / sourceRate;
 
-  const audioOnly = config?.video?.enabled === false || config?.format === "ogg";
+  const audioOnly = isAudioOnly(config);
 
   let canceled = false;
   cancelActive = () => { canceled = true; };

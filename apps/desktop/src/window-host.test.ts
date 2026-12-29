@@ -26,7 +26,9 @@ class FakeWindow extends EventEmitter {
   isMinimized = () => false;
   show = () => void (this.isVisibleNow = true);
   hide = () => void (this.isVisibleNow = false);
-  focus = () => { };
+  focused = 0;
+  focus = () => void this.focused++;
+  showInactive = () => void (this.isVisibleNow = true);
   restore = () => { };
   close(): void {
     const event = { defaultPrevented: false, preventDefault: () => void (event.defaultPrevented = true) };
@@ -155,6 +157,16 @@ describe("WindowHost", () => {
     vi.advanceTimersByTime(5000);
     expect(second.isDestroyed()).toBe(true);
     expect(created[0]!.isDestroyed()).toBe(false);
+  });
+
+  it("brings a window out without taking the keyboard", async () => {
+    await host.show();
+    const second = host.open() as unknown as FakeWindow;
+    await host.show(second as never, false);
+    expect(second.isVisible()).toBe(true);
+    expect(second.focused).toBe(0);
+    vi.advanceTimersByTime(IDLE * 2);
+    expect(second.isDestroyed()).toBe(false);
   });
 
   it("keeps a closed window while its own renderer is busy", async () => {
