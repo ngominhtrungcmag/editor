@@ -72,7 +72,7 @@ export function registerProductionIpc(
     return production.restoreCheckpoint(dir, checkpointId, stateHash, productionId);
   });
   bridge.handle(MAIN_CHANNELS.PRODUCTION_READ_EVIDENCE, async (value, event) => {
-    authorize(event);
-    return { bytes: await production.readEvidence(fields(value, ["evidenceId"]).evidenceId) };
+    const { dir, evidenceId } = request(event, value, ["evidenceId"]);
+    return { bytes: await production.readEvidence(dir, evidenceId) };
   });
 }

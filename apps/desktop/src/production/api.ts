@@ -20,6 +20,6 @@ export type ProductionApi = {
   approveFinal(dir: string, stateHash: string, productionId?: string): Promise<ProductionView>;
   grantRetries(dir: string, shotId: string, stateHash: string, productionId?: string): Promise<ProductionView>;
   restoreCheckpoint(dir: string, checkpointId: string, stateHash: string, productionId?: string): Promise<ProductionView>;
-  /** The artifact's bytes, rehashed. */
-  readEvidence(evidenceId: string): Promise<Uint8Array>;
+  /** The bytes of an artifact of this project, rehashed. */
+  readEvidence(dir: string, evidenceId: string): Promise<Uint8Array>;
 };
