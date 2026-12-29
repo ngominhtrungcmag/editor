@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-  AssetId, Cache, Caption, ClipsContent, Color, Computed, Culled, Geometry, GeometryType,
-  Hidden, Host, Mask, Paint, PaintType, ScaleMode, Source, entityQuad, getAsset, getCameraMatrix, getParentNode, getScaledImageProps, store,
+  AssetId, Cache, Caption, ClipsContent, Color, Computed, Culled, DEFAULT_FONT_FAMILY, Geometry, GeometryType,
+  Hidden, Host, Library, Mask, Paint, PaintType, ScaleMode, Source, TextStyle, entityQuad, getAsset, getCameraMatrix, getGoogleFonts,
+  getParentNode, getScaledImageProps, googleFontUrl, store,
 } from "@orbital/runtime";
 import { isDapiError } from "@orbital/dapi";
 import { isNode, resolveNode } from "./nodes";
@@ -119,12 +120,15 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
     }
 
     if (visible) {
-      if (node.has(Color) || node.has(Caption)) order++;
+      const area = inspectImages ? Math.abs(signedArea(clipToAncestors(quad))) / (width * height) : 0;
+      // Anything drawn can hide an image below it, not only another full-frame image.
+      if (node.has(Color) || node.has(Caption)) paintRanks.push({ rank: order++, area });
       for (const paint of [node, ...cache.fills[id] ?? [], ...cache.strokes[id] ?? []]) {
         if (!paint.has(Paint) || paint.has(Hidden)) continue;
         const alpha = paint === node ? opacity : opacity * (computed.opacity[paint.id()] ?? 1);
         if (alpha <= 0) continue;
         const rank = order++;
+        paintRanks.push({ rank, area });
         const type = paint.get(Paint)?.value;
         if (!inspectImages || (type !== PaintType.IMAGE && type !== PaintType.VIDEO)) continue;
         const asset = getAsset(world, paint.get(AssetId)?.value ?? "");
@@ -137,10 +141,7 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
           .map((p) => pointOnQuad(quad, p.x, p.y));
         if (Math.abs(signedArea(clipToAncestors(footprint))) < width * height * 0.8) continue;
         const name = paint.get(Source)?.value || node.get(Source)?.value;
-        if (name) {
-          fullFrameImages.push({ frame, node: name, assetPath: asset.source, order: rank, topmost: false, opacity: alpha });
-          paintRanks.push({ rank, area: Math.abs(signedArea(clipToAncestors(quad))) / (width * height) });
-        }
+        if (name) fullFrameImages.push({ frame, node: name, assetPath: asset.source, order: rank, topmost: false, opacity: alpha });
       }
     }
 
@@ -181,6 +182,47 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   });
   const primary = inspections.size === 1 ? inspections.values().next().value : undefined;
   return { subjects: samples, fullFrameImages, inspections, camera: (primary && inspectionCameraMatrix(primary.camera)) || getCameraMatrix(world) };
+}
+
+const REMOTE = /^https?:\/\//i;
+
+/**
+ * Network sources the captured scene draws or plays. Left out: stylesheet and computed CSS, textures of surfaces without
+ * inspection3D or without an image URL, and anything project code fetches itself.
+ */
+export function remoteSources(world: World): string[] {
+  const found = new Set<string>();
+  const add = (source: unknown) => { if (typeof source === "string" && REMOTE.test(source)) found.add(source); };
+
+  for (const entity of world.query(AssetId)) add(world.get(Library)?.get(entity.get(AssetId)?.value ?? "")?.source);
+
+  for (const entity of world.query(TextStyle)) {
+    // A range only names what it changes; the default family ships with the app.
+    const family = entity.get(TextStyle)?.fontFamily;
+    const font = family && family !== DEFAULT_FONT_FAMILY ? getGoogleFonts()?.get(family) : undefined;
+    if (font) add(googleFontUrl(font));
+  }
+
+  for (const entity of world.query(Host)) {
+    const host = entity.get(Host);
+    const root = host?.element as Partial<ParentNode> | undefined;
+    for (const element of root?.querySelectorAll?.("img,video,audio,source,image,[style]") ?? []) {
+      const media = element as HTMLMediaElement;
+      add(media.currentSrc || media.src || element.getAttribute("href"));
+      for (const [, url] of (element.getAttribute("style") ?? "").matchAll(/url\(\s*["']?([^"')]+)/g)) add(url);
+    }
+    const scene = host?.inspection3D?.scene;
+    if (!scene) continue;
+    const textures = (holder: object) => {
+      for (const value of Object.values(holder)) {
+        const texture = value as { isTexture?: boolean; image?: { currentSrc?: string; src?: string } } | null | undefined;
+        if (texture?.isTexture) add(texture.image?.currentSrc || texture.image?.src);
+      }
+    };
+    textures(scene);
+    scene.traverse((object) => { for (const material of [object.material ?? []].flat()) textures(material); });
+  }
+  return [...found].sort();
 }
 
 export function boundsCanvas(canvas: HTMLCanvasElement, subjects: Subject[], samples: SubjectSample[]): OffscreenCanvas {

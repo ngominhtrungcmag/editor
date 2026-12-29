@@ -83,6 +83,13 @@ function unsupported(object: InspectionObject): string | undefined {
   return undefined;
 }
 
+/** What can be measured as something that hides the subject. */
+function measurable(object: InspectionObject): boolean {
+  if (object.isSkinnedMesh || object.isBatchedMesh || object.geometry?.isInstancedBufferGeometry) return false;
+  if (object.isInstancedMesh && !object.instanceMatrix) return false;
+  return !object.morphTargetInfluences?.some((weight) => weight !== 0);
+}
+
 function inTree(object: InspectionObject, root: InspectionObject): boolean {
   for (let current: InspectionObject | null | undefined = object; current; current = current.parent) {
     if (current === root) return true;
@@ -237,10 +244,46 @@ export function inspectThree({ scene, camera }: SurfaceInspection, name: string)
   let unknown = false;
   for (const mesh of visibleMeshes) unknown = measure(mesh, "subject") || unknown;
   const covered = samples.filter((p) => Number.isFinite(p.subject));
+  // Points are square sprites. Only attenuated ones have a size that does not depend on the canvas's pixels.
+  function measurePoints(points: InspectionObject): boolean {
+    const material = points.material;
+    const positions = points.geometry!.attributes?.position;
+    if (material && !Array.isArray(material) && (material.visible === false || material.opacity === 0 || material.transparent || material.alphaTest || material.depthWrite === false)) return false;
+    if (!positions || !material || Array.isArray(material) || material.isShaderMaterial || !material.sizeAttenuation || material.size === undefined) return true;
+    const view = matrix(points);
+    const aspect = Math.abs(camera.projectionMatrix.elements[0]! / camera.projectionMatrix.elements[5]!);
+    const range = points.geometry!.drawRange ?? { start: 0, count: positions.count };
+    for (let i = range.start; i < Math.min(positions.count, range.start + range.count); i++) {
+      const clip = transform(view, positions.getX(i), positions.getY(i), positions.getZ(i));
+      if (depthPlanes.some((plane) => plane(clip) < 0)) continue;
+      const centre = screen(clip);
+      // Three attenuates perspective points by size * (height / 2) / distance; an orthographic camera (w = 1) does not.
+      const half = camera.projectionMatrix.elements[15] === 0 ? material.size / (4 * clip.w) : undefined;
+      if (half === undefined) return true;
+      for (const p of samples) {
+        if (Math.abs(p.x - centre.x) <= half * aspect && Math.abs(p.y - centre.y) <= half) p.blocker = Math.min(p.blocker, centre.z * near);
+      }
+    }
+    return false;
+  }
+
   if (covered.length) scene.traverse((mesh) => {
     if (!mesh.geometry || meshes.includes(mesh) || inTree(mesh, object) || !shown(mesh, camera)) return;
-    if (unsupported(mesh)) unknown = true;
-    else unknown = measure(mesh, "blocker") || unknown;
+    // A WebGL line is one pixel wide: it cannot hide a meaningful share of anything.
+    if (mesh.isLine) return;
+    if (!measurable(mesh)) unknown = true;
+    else if (mesh.isPoints) unknown = measurePoints(mesh) || unknown;
+    else if (mesh.isMesh === false) unknown = true;
+    else if (mesh.isInstancedMesh) {
+      const base = matrix(mesh);
+      const all = mesh.instanceMatrix!.array;
+      for (let i = 0; i < (mesh.count ?? all.length / 16); i++) {
+        const own = Array.from({ length: 16 }, (_, j) => all[i * 16 + j]!);
+        matrices.set(mesh, matrixFor((p) => transform(base, p.x, p.y, p.z, p.w), own));
+        unknown = measure(mesh, "blocker") || unknown;
+      }
+      matrices.set(mesh, base);
+    } else unknown = measure(mesh, "blocker") || unknown;
   });
   const occluded = covered.length && !unknown ? covered.filter((p) => p.blocker + 1e-6 < p.subject).length / covered.length : undefined;
   // The grid estimates occlusion, not visibility: narrow geometry can land between samples.

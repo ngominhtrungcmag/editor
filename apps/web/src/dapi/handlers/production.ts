@@ -6,11 +6,10 @@ import { ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink, Input } from "m
 import { DapiError } from "@orbital/dapi";
 import { isAbsoluteSource } from "@orbital/assets";
 import { createCapture } from "@/engine/capture";
-import { getLibrary, AssetId, Workarea } from "@orbital/runtime";
 import { createProjectFS } from "@/projects/fs";
 import { requireScene } from "../lib/scene";
 import { checkScene } from "./check";
-import { inspectFrame, boundsCanvas, uniformity } from "../lib/production-frame";
+import { inspectFrame, boundsCanvas, remoteSources, uniformity } from "../lib/production-frame";
 
 import type { ProductionCompareRequest, ProductionCompareResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
@@ -37,15 +36,13 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
   const { world: source, project, scene } = await mountedScene(args.scene, ctx);
   const requested = new Set(args.frames);
   const range = args.track;
-  const frames = new Set(requested);
-  if (range) for (let frame = range.from; frame < range.to; frame++) frames.add(frame);
 
   ctx.reportPhase?.("compile");
   const capture = await createCapture(source, scene, { dir: project.dir() });
   try {
     const { createImageEncoder, encodePng, hashPngBytes } = await import("@orbital/encoder");
     const encoder = await createImageEncoder(capture.world, {
-      frames: frames.size ? [...frames] : [0], resolution: args.height,
+      frames: [0], resolution: args.height,
       readinessTimeoutMs: READY_TIMEOUT_MS, signal: ctx.signal, onPhase: ctx.reportPhase,
     });
     try {
@@ -57,21 +54,18 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
       const frameHashes: ProductionFramesResult["frameHashes"] = [];
       const tracks: ProductionFramesResult["tracks"] = args.subjects.map(({ id }) => ({ subject: id, found: false, points: [] }));
       const wantBounds = args.passes?.includes("bounds");
-      const ordered = [...frames].sort((a, b) => a - b);
       let currentHeight = args.height;
       let size = output;
       let observation: ReturnType<typeof inspectFrame>;
       let lastYield = performance.now();
-      const hashHeight = Math.min(args.height, Math.max(180, Math.round(args.height * 180 / Math.min(encoder.bounds.width, encoder.bounds.height))));
+      const hashHeight = Math.min(args.height, 180);
       const tinyHeight = Math.min(args.height, Math.max(32, Math.ceil(2 * encoder.bounds.height / encoder.bounds.width)));
-      const workareaStart = capture.node.get(Workarea)?.start ?? 0;
 
-      for (const frame of ordered) {
-        const local = frame - workareaStart;
-        if (!Number.isSafeInteger(frame) || local < 0 || local >= encoder.durationInFrames) {
-          throw new DapiError("invalid-input", `Frame ${frame} is outside the ${encoder.durationInFrames}-frame workarea.`);
-        }
-      }
+      // Request frames count from the workarea's start, as the encoder does.
+      for (const frame of [...requested, ...(range ? [range.from, range.to - 1] : [])]) requireFrame(frame, encoder.durationInFrames);
+      const frames = new Set(requested);
+      if (range) for (let frame = range.from; frame < range.to; frame++) frames.add(frame);
+      const ordered = [...frames].sort((a, b) => a - b);
       const result = await encoder.renderFrames(async (frame, canvas) => {
         ctx.signal.throwIfAborted();
         recordTracks(frame, observation);
@@ -185,19 +179,9 @@ export async function productionVideoFrames(args: ProductionVideoFramesRequest, 
   }
 }
 
-function remoteSources(world: Parameters<typeof getLibrary>[0]): string[] {
-  const used = new Set<string>();
-  for (const entity of world.query(AssetId)) {
-    const asset = getLibrary(world).get(entity.get(AssetId)?.value ?? "");
-    if (asset) used.add(asset.source);
-  }
-  const sources = [...used].filter((source) => /^https?:\/\//i.test(source));
-  return [...new Set(sources)].sort();
-}
-
-function compareCanvases(source: HTMLCanvasElement, encoded: HTMLCanvasElement): { mean: number; area: number } {
+function compareCanvases(source: HTMLCanvasElement, encoded: HTMLCanvasElement | OffscreenCanvas): { mean: number; area: number } {
   const a = source.getContext("2d")!.getImageData(0, 0, source.width, source.height).data;
-  const b = encoded.getContext("2d")!.getImageData(0, 0, encoded.width, encoded.height).data;
+  const b = (encoded.getContext("2d") as CanvasRenderingContext2D).getImageData(0, 0, encoded.width, encoded.height).data;
   let sum = 0;
   const areas = Array.from({ length: 16 * 9 }, () => ({ sum: 0, count: 0 }));
   for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
@@ -214,11 +198,29 @@ function compareCanvases(source: HTMLCanvasElement, encoded: HTMLCanvasElement):
   return { mean: sum / (source.width * source.height), area: Math.max(...areas.map((item) => item.sum / item.count)) };
 }
 
+function requireFrame(frame: number, duration: number): void {
+  if (!Number.isSafeInteger(frame) || frame < 0 || frame >= duration) {
+    throw new DapiError("invalid-input", `Frame ${frame} is outside the ${duration}-frame workarea.`);
+  }
+}
+
 export async function productionCompare(args: ProductionCompareRequest, ctx: ToolContext): Promise<ProductionCompareResult> {
   if (!isAbsoluteSource(args.path)) throw new DapiError("invalid-input", "An absolute video file path is required.");
+  // The file is decoded once, front to back, so shots follow one another in it and never overlap.
+  for (const [i, shot] of args.shots.entries()) {
+    const previous = args.shots[i - 1];
+    if (![shot.start, shot.end, shot.offset].every(Number.isSafeInteger) || shot.start < 0 || shot.end <= shot.start || shot.offset < 0
+      || (previous && shot.offset !== previous.offset + previous.end - previous.start)) {
+      throw new DapiError("invalid-input", `Shot "${shot.shot}" needs a non-empty frame range and an offset that follows the shot before it.`);
+    }
+  }
   const file = await createProjectFS("").file(args.path);
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file, { useStreamReader: false }) });
+  const abort = () => input.dispose();
+  ctx.signal.addEventListener("abort", abort, { once: true });
+  let decoded: AsyncGenerator<{ canvas: HTMLCanvasElement | OffscreenCanvas } | null> | undefined;
   try {
+    ctx.signal.throwIfAborted();
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new DapiError("wrong-kind", "The file has no video track.");
     const timestamps: number[] = [];
@@ -227,40 +229,35 @@ export async function productionCompare(args: ProductionCompareRequest, ctx: Too
       timestamps.push(packet.timestamp);
     }
     timestamps.sort((a, b) => a - b);
-    const duration = await input.computeDuration();
-    void duration;
-    const decodedFrames = args.shots.flatMap((shot) => Array.from({ length: Math.max(0, shot.end - shot.start) }, (_, index) => ({ shot, frame: shot.start + index, videoFrame: shot.offset + index })));
-    const wanted = decodedFrames.filter((item) => item.videoFrame < timestamps.length);
-    const sink = new CanvasSink(track, { height: args.height });
-    const decoded = sink.canvasesAtTimestamps(wanted.map((item) => timestamps[item.videoFrame]!))[Symbol.asyncIterator]();
+    const first = args.shots[0]?.offset ?? 0;
+    const last = args.shots.at(-1);
+    const end = last ? Math.min(timestamps.length, last.offset + last.end - last.start) : 0;
+    decoded = new CanvasSink(track, { height: args.height }).canvasesAtTimestamps(timestamps.slice(first, end));
     const results: ProductionCompareResult["frames"] = [];
+    const { createImageEncoder } = await import("@orbital/encoder");
     for (const shot of args.shots) {
-      ctx.signal.throwIfAborted();
-      const session = ctx.requireSession();
-      const scene = requireScene(session.world, shot.scene, "production_compare");
-      const capture = await createCapture(session.world, scene, { dir: session.project.dir() });
+      const { world, project, scene } = await mountedScene(shot.scene, ctx);
+      const capture = await createCapture(world, scene, { dir: project.dir() });
       try {
-        const { createImageEncoder } = await import("@orbital/encoder");
-        const encoder = await createImageEncoder(capture.world, { frames: Array.from({ length: Math.max(0, shot.end - shot.start) }, (_, i) => shot.start + i), resolution: args.height, readinessTimeoutMs: READY_TIMEOUT_MS, signal: ctx.signal, onPhase: ctx.reportPhase });
+        const encoder = await createImageEncoder(capture.world, { frames: [shot.start], resolution: args.height, readinessTimeoutMs: READY_TIMEOUT_MS, signal: ctx.signal, onPhase: ctx.reportPhase });
         try {
+          requireFrame(shot.end - 1, encoder.durationInFrames);
+          const frames = Array.from({ length: shot.end - shot.start }, (_, i) => shot.start + i);
           const result = await encoder.renderFrames(async (frame, canvas) => {
+            ctx.signal.throwIfAborted();
             const videoFrame = shot.offset + frame - shot.start;
-            if (videoFrame >= timestamps.length) {
-              results.push({ shot: shot.shot, frame, videoFrame, difference: null });
-              return;
-            }
-            const next = await decoded.next();
-            if (next.done || !next.value) {
-              results.push({ shot: shot.shot, frame, videoFrame, difference: null });
-            } else {
-              results.push({ shot: shot.shot, frame, videoFrame, difference: compareCanvases(canvas, next.value.canvas as HTMLCanvasElement) });
-            }
+            const next = videoFrame < timestamps.length ? (await decoded!.next()).value : null;
+            results.push({ shot: shot.shot, frame, videoFrame, difference: next ? compareCanvases(canvas, next.canvas) : null });
             ctx.reportPhase?.(`compare:${shot.shot}:${frame}`);
-          });
+          }, frames);
           if (result.type !== "success") throw result.type === "error" ? result.error : new DapiError("canceled", "Compare canceled.");
         } finally { encoder.dispose(); }
       } finally { capture.dispose(); }
     }
     return { videoFrames: timestamps.length, frames: results };
-  } finally { input.dispose(); }
+  } finally {
+    ctx.signal.removeEventListener("abort", abort);
+    await decoded?.return(undefined);
+    input.dispose();
+  }
 }

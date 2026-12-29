@@ -63,6 +63,20 @@ describe("film surface inspection", () => {
     expect(partial.occluded).toBeLessThan(1);
   });
 
+  it("measures occlusion by instanced meshes, lines and points", () => {
+    const subject = plane("subject", 0, -4);
+    const occluded = (...others: InspectionObject[]) => inspectThree({ scene: scene(subject, ...others), camera: perspective }, "subject").occluded;
+    const instances = (z: number) => ({ ...plane("swarm", 0, 0), isMesh: true, isInstancedMesh: true, count: 1, instanceMatrix: { array: affine(0, 0, z).elements } });
+    expect(occluded(instances(-2))).toBe(1);
+    expect(occluded(instances(-8))).toBe(0);
+    expect(occluded({ ...plane("line", 0, -2), isMesh: false, isLine: true })).toBe(0);
+    const points = (size: number, sizeAttenuation = true): InspectionObject => ({ ...plane("dust", 0, -2), isMesh: false, isPoints: true, material: { size, sizeAttenuation },
+      geometry: { attributes: { position: { count: 1, getX: () => 0, getY: () => 0, getZ: () => 0 } } } });
+    expect(occluded(points(4))).toBe(1);
+    expect(occluded(points(0.001))).toBeLessThan(0.02); // one pixel-sized point on the centre sample
+    expect(occluded(points(4, false))).toBeUndefined();
+  });
+
   it("reports unsupported deforming geometry rather than using bind-pose bounds", () => {
     const subject = { ...plane("subject", 0, -4), isSkinnedMesh: true };
     expect(inspectThree({ scene: scene(subject), camera: perspective }, "subject").reason).toMatch(/skinned/i);
