@@ -10,6 +10,8 @@ const TABS: { id: SidebarTab; label: string }[] = [
   { id: "assets", label: "Assets" },
   { id: "chat", label: "Chat" },
   { id: "blender", label: "Blender" },
+  // Film productions live in the desktop app's main process.
+  ...(window.desktop ? [{ id: "film" as const, label: "Film" }] : []),
 ];
 
 /** "Assets  Chat" as plain text labels, the unselected one muted. The choice persists. */

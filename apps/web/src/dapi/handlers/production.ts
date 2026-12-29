@@ -15,11 +15,25 @@ import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFr
 import type { ToolContext } from "../handler";
 
 const READY_TIMEOUT_MS = 30_000;
+const MOUNT_TIMEOUT_MS = 5_000;
+
+/** The scene, once it is on the canvas: a project just opened or edited is briefly without it while it mounts. */
+async function mountedScene(id: string, ctx: ToolContext) {
+  const deadline = performance.now() + MOUNT_TIMEOUT_MS;
+  for (;;) {
+    ctx.signal.throwIfAborted();
+    const session = ctx.requireSession();
+    try {
+      return { ...session, scene: requireScene(session.world, id, "production_frames") };
+    } catch (error) {
+      if (!(error instanceof DapiError && error.code === "not-found") || performance.now() >= deadline) throw error;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+  }
+}
 
 export async function productionFrames(args: ProductionFramesRequest, ctx: ToolContext): Promise<ProductionFramesResult> {
-  const { world: source, project } = ctx.requireSession();
-  ctx.signal.throwIfAborted();
-  const scene = requireScene(source, args.scene, "production_frames");
+  const { world: source, project, scene } = await mountedScene(args.scene, ctx);
   const requested = new Set(args.frames);
   const range = args.track;
   const frames = new Set(requested);

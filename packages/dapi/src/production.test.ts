@@ -2,8 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { ShotContract } from "./production";
+import { production } from "./tools/production";
 
 const shot = {
   id: "shot-2", scene: "main", start: 120, end: 240, purpose: "The badge stays the same",
@@ -22,4 +25,12 @@ it("refuses a plan that could not be judged", () => {
   expect(messages({ checks: [{ id: "jump", severity: "major", kind: "max-step", subject: "badge", from: 120, to: 241, limit: 0.1 }] })).toHaveLength(1);
   expect(messages({ keyframes: [240] })).toEqual(["frame 240 is outside the shot"]);
   expect(messages({ requirements: [{ ...shot.requirements[0], gate: "G2" }] })).toHaveLength(1);
+});
+
+it("takes the film skill page's example plan as written", () => {
+  const page = readFileSync(fileURLToPath(new URL("../../../docs/skills/film-production.md", import.meta.url)), "utf8");
+  const { intent, shots } = JSON.parse(/```json\n([\s\S]*?)```/.exec(page)![1]!);
+  expect(production.input.safeParse({ operation: "create", intent }).error).toBeUndefined();
+  expect(production.input.safeParse({ operation: "plan", shots }).error).toBeUndefined();
+  for (const item of shots) expect(ShotContract.safeParse(item).error).toBeUndefined();
 });

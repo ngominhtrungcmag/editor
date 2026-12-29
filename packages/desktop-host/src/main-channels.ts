@@ -180,6 +180,7 @@ export const MAIN_CHANNELS = {
   LOCAL_SPEECH_CHANGED: "local-speech:changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
+  PRODUCTION_CHANGED: "production:changed",
   PROJECTS_OPEN_REQUESTED: "projects:open-requested",
 } as const;
 
@@ -763,6 +764,8 @@ export type MainEventMap = {
   [MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED]: undefined;
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };
+  // The film production of the project at `dir` moved on: read PRODUCTION_VIEW again.
+  [MAIN_CHANNELS.PRODUCTION_CHANGED]: { dir: string };
   [MAIN_CHANNELS.ACP_INSTALL_PROGRESS]: {
     id: string;
     status: "running" | "completed" | "failed";

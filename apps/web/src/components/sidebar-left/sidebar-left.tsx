@@ -4,6 +4,7 @@
 
 import { Assets } from "./assets";
 import { BlenderPanel } from "@/agent-chat/blender-panel";
+import { ProductionPanel } from "@/production/panel";
 import { ChatPanel, sidebarTab } from "@/agent-chat";
 import { useLayout } from "@/context/layout";
 import { useEditorApi } from "@/dapi";
@@ -35,6 +36,9 @@ export function SidebarLeft() {
       </Show>
       <Show when={sidebarTab() === "blender"}>
         <BlenderPanel />
+      </Show>
+      <Show when={sidebarTab() === "film"}>
+        <ProductionPanel />
       </Show>
     </div>
   );
