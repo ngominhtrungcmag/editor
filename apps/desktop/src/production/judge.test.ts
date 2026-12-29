@@ -31,7 +31,7 @@ const frames: ProductionFramesResult = {
     { subject: "dot", found: true, points: samples.map(frame => point(frame)) },
     { subject: "other", found: true, points: samples.map(frame => point(frame, { x: 0.15, order: 0 })) },
   ],
-  fullFrameImages: [], uniformity: samples.map(frame => ({ frame, share: 0.5 })), camera: [],
+  fullFrameImages: [], uniformity: samples.map(frame => ({ frame, share: 0.5 })), camera: [], frameHashes: [], remoteSources: [],
 };
 const facts = (changes: Partial<ShotFacts> = {}): ShotFacts => ({
   ...stamp, intent, shot, frames, review: null, evidence: { 0: "e0", 1: "e1", 2: "e2", 3: "e3" }, fullFrameHashes: {}, knownPictures: {}, ...changes,

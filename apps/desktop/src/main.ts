@@ -83,7 +83,7 @@ import { isProjectFile, projectFileFromArgv } from "./project-file";
 import { OpenProjects } from "./open-projects";
 import type { DeepLinkChannel } from "./main-channels";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
-import type { ByokImportedFile, LogEntry, ProductionFramesResult, ProductionVideoFramesResult } from "@orbital/dapi";
+import type { ByokImportedFile, LogEntry, ProductionCompareResult, ProductionFramesResult, ProductionVideoFramesResult } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
 import { gpuFallbackArgs, isUnexpectedChildProcessExit } from "./gpu-recovery";
@@ -281,6 +281,7 @@ const production: ProductionEngine = new ProductionEngine(new ProductionStore(jo
   version: app.getVersion(),
   frames: (request, project, signal) => dapi.callRenderer("production_frames", request, signal, project) as Promise<ProductionFramesResult>,
   videoFrames: (request, project, signal) => dapi.callRenderer("production_video_frames", request, signal, project) as Promise<ProductionVideoFramesResult>,
+  compare: (request, project, signal) => dapi.callRenderer("production_compare", request, signal, project) as Promise<ProductionCompareResult>,
   changed: (project) => {
     // The window knows its project by the spelling it opened it with.
     const window = openProjects.windowOf(project);

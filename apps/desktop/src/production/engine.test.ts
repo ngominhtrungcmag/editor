@@ -49,9 +49,10 @@ async function setup(initial = "wrong", contracts = [shot]) {
       calls.push(req);
       const x = (await readFile(join(projectDir, "scene.tsx"), "utf8")).includes("wrong") ? 0.82 : 0.5;
       const points = req.track ? Array.from({ length: req.track.to - req.track.from }, (_, index) => ({ frame: req.track!.from + index, visible: true, x, y: 0.5, width: 0.2, height: 0.25, opacity: 1, order: 1 })) : [];
-      return { images: req.frames.map(frame => ({ frame, png: png(x) })), width: 12, height: 8, fps: 4, durationInFrames: 8, issues: [], tracks: req.track ? [{ subject: "dot", found: true, points }] : [], fullFrameImages: [], uniformity: req.frames.map(frame => ({ frame, share: 0.9 })), camera: [] };
+      return { images: req.frames.map(frame => ({ frame, png: png(x) })), width: 12, height: 8, fps: 4, durationInFrames: 8, issues: [], tracks: req.track ? [{ subject: "dot", found: true, points }] : [], fullFrameImages: [], uniformity: req.frames.map(frame => ({ frame, share: 0.9 })), camera: [], frameHashes: [], remoteSources: [] };
     },
     async videoFrames() { throw new Error("No final export in this test"); },
+    async compare() { throw new Error("No final export in this test"); },
     reviewer: { async review(request) {
       reviews.push(request);
       return { status: "reviewed", reviewer: { id: "script", model: "test", version: "1" }, usage: { inputTokens: 50 }, answer: { verdicts: request.requirements.map(item => ({ requirementId: item.id, verdict: "pass", observation: "A square against a dark background", frame: 0, region: null, repair: null, confidence: 1 })), otherDefects: [] } };

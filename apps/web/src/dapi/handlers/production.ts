@@ -11,7 +11,7 @@ import { requireScene } from "../lib/scene";
 import { checkScene } from "./check";
 import { inspectFrame, boundsCanvas, uniformity } from "../lib/production-frame";
 
-import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult } from "@orbital/dapi";
+import type { ProductionCompareRequest, ProductionCompareResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
 
 const READY_TIMEOUT_MS = 30_000;
@@ -101,7 +101,7 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
       return {
         images: args.frames.flatMap((frame) => images.get(frame)!),
         width: output.width, height: output.height, fps: encoder.composition.fps,
-        durationInFrames: encoder.durationInFrames, issues, tracks, fullFrameImages, uniformity: colours, camera,
+        durationInFrames: encoder.durationInFrames, issues, tracks, fullFrameImages, uniformity: colours, camera, frameHashes: [], remoteSources: [],
       };
 
       function recordTracks(frame: number, observation: ReturnType<typeof inspectFrame>): void {
@@ -174,4 +174,8 @@ export async function productionVideoFrames(args: ProductionVideoFramesRequest, 
     ctx.signal.removeEventListener("abort", abort);
     input.dispose();
   }
+}
+
+export async function productionCompare(_args: ProductionCompareRequest, _ctx: ToolContext): Promise<ProductionCompareResult> {
+  throw new DapiError("unsupported", "Comparing an export is unavailable");
 }
