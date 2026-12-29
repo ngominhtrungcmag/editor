@@ -42,7 +42,7 @@ export type ContinuityFacts = {
 export type FinalFacts = {
   intent: CreativeIntent;
   video: ProductionVideoFramesResult;
-  differences: { shot: string; frame: number; value: number | null }[];
+  differences: { shot: string; frame: number; value: PictureDifference | null }[];
   expectedFrames: number;
   sourceRevision: string;
   createdAt: string;
@@ -462,10 +462,15 @@ export function judgeContinuity(facts: ContinuityFacts): GateResult {
   return gateResult("G6", facts, result, facts.requirements);
 }
 
+/** Mean absolute channel difference, 0..1: of the whole picture, and of the worst of its 16 by 9 areas. */
+export type PictureDifference = { mean: number; area: number };
+
 export function judgeFinal(facts: FinalFacts): GateResult[] {
   const { intent: { delivery }, video } = facts;
-  const differences = facts.differences.filter(item => item.value === null || !unit(item.value) || item.value > 0.02).map(item =>
-    defect(`difference:${item.shot}:${item.frame}`, null, "major", "Approved frame differs from final video", item.frame, item.value === null ? "Missing" : numeric(item.value), "Mean pixel difference at most 0.02", "Render the final video from the approved revision and match this frame"));
+  // Measured on H.264 at CRF 18 to 35: compression stays under 0.004 on the whole picture and 0.017 in the worst
+  // area, while a stray 100x40 box moves the whole picture by 0.001 and its own area by 0.057 or more.
+  const differences = facts.differences.filter(({ value }) => value === null || !unit(value.mean) || !unit(value.area) || value.mean > 0.02 || value.area > 0.04).map(item =>
+    defect(`difference:${item.shot}:${item.frame}`, null, "major", "Approved frame differs from final video", item.frame, item.value === null ? "Missing" : `${numeric(item.value.mean)} overall, ${numeric(item.value.area)} in the worst area`, "Pixel difference at most 0.02 overall and 0.04 in any area", "Render the final video from the approved revision and match this frame"));
   const decoded = new Set(video.images.filter(image => image.png.length && Number.isSafeInteger(image.frame) && image.frame >= 0).map(image => image.frame));
   const g8 = differences.length ? judgement("FAIL", "Final video does not match approved frames", differences)
     : !facts.differences.length || decoded.size < facts.differences.length ? judgement("BLOCKED", "Missing decoded approved frames for comparison")

@@ -4,6 +4,10 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
+import { unlink } from "node:fs/promises";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DapiError } from "@orbital/dapi";
@@ -40,6 +44,7 @@ export type JobRow = {
   resumeState: string | null;
   error: string | null;
   startedAt: string;
+  path: string | null;
 };
 
 type SqlProduction = {
@@ -70,6 +75,7 @@ type SqlJob = {
   resume_state: string | null;
   error: string | null;
   created_at: string;
+  input_path: string | null;
 };
 
 type SqlEvidence = {
@@ -108,7 +114,8 @@ export type RenderFacts = {
 
 export type StoredRender = { job: JobRow; facts: RenderFacts; evidence: EvidenceRecord[] };
 
-type StoredReview = { id: string; render_job: string; source_revision: string; gates: string; state: ShotState; reason: string | null; created_at: string; reviewer: string | null };
+type StoredReview = { id: string; render_job: string; source_revision: string; gates: string; state: ShotState; reason: string | null; created_at: string; reviewer: string | null; retryable: string | null };
+type FinalReview = { job: string; revision: string; contractHash: string; gates: GateResult[]; evidenceId: string | null };
 
 const SHOT_GATES = new Set(["G0", "G1", "G2", "G3", "G4", "G5", "G7"]);
 const passes = (gate: GateResult) => (gate.status === "PASS" || (gate.status === "NOT_APPLICABLE" && !!gate.reason?.trim()))
@@ -137,12 +144,20 @@ const transitions: Record<ShotState, readonly ShotState[]> = {
   APPROVED: ["STALE"],
   STALE: ["PREVIEW_RENDER", "APPROVED", "BLOCKED", "CANCELLED"],
   BLOCKED: ["PREVIEW_RENDER", "REVISION", "CANCELLED"],
-  NEEDS_HUMAN_REVIEW: ["PREVIEW_RENDER", "APPROVED", "REVISION", "CANCELLED"],
+  NEEDS_HUMAN_REVIEW: ["PREVIEW_RENDER", "APPROVED", "REVISION", "BLOCKED", "CANCELLED"],
   CANCELLED: [],
 };
 
 function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function factsJson(facts: unknown): string {
+  return JSON.stringify(facts, (_key, value: unknown) => {
+    // JSON would silently convert NaN to null, bypassing some numeric checks.
+    if (typeof value === "number" && !Number.isFinite(value)) throw new DapiError("invalid-input", "Renderer reported a non-finite measurement");
+    return value;
+  });
 }
 
 function productionRow(row: SqlProduction): ProductionRow {
@@ -178,6 +193,7 @@ function jobRow(row: SqlJob): JobRow {
     resumeState: row.resume_state,
     error: row.error,
     startedAt: row.created_at,
+    path: row.input_path,
   };
 }
 
@@ -280,6 +296,14 @@ export class ProductionStore {
         reason TEXT,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS final_reviews (
+        job TEXT PRIMARY KEY,
+        production_id TEXT NOT NULL,
+        revision TEXT NOT NULL,
+        contract_hash TEXT NOT NULL,
+        gates TEXT NOT NULL,
+        evidence_id TEXT
+      );
       CREATE TABLE IF NOT EXISTS retry_grants (
         production_id TEXT NOT NULL,
         shot_id TEXT NOT NULL,
@@ -341,6 +365,8 @@ export class ProductionStore {
     addColumn("defects", "defect_id");
     addColumn("shot_reviews", "contract_hash");
     addColumn("shot_reviews", "reviewer");
+    addColumn("shot_reviews", "retryable");
+    addColumn("jobs", "input_path");
     const interruptedAt = new Date().toISOString();
     db.prepare("UPDATE jobs SET state = 'interrupted', updated_at = ? WHERE state = 'running'").run(interruptedAt);
     this.db = db;
@@ -386,7 +412,7 @@ export class ProductionStore {
 
   saveFacts(productionId: string, shotId: string, renderJob: string, facts: unknown): void {
     this.transaction((db) => {
-      db.prepare("INSERT OR REPLACE INTO facts VALUES (?, ?, ?, ?, ?)").run(renderJob, productionId, shotId, JSON.stringify(facts), new Date().toISOString());
+      db.prepare("INSERT OR REPLACE INTO facts VALUES (?, ?, ?, ?, ?)").run(renderJob, productionId, shotId, factsJson(facts), new Date().toISOString());
     });
   }
 
@@ -488,13 +514,16 @@ export class ProductionStore {
     });
   }
 
-  startJob(productionId: string, shotId: string | null, kind: string, resumeState: string): JobRow {
+  startJob(productionId: string, shotId: string | null, kind: string, resumeState: string, path: string | null = null): JobRow {
     return this.transaction((db) => {
       const now = new Date().toISOString();
       const id = randomUUID();
-      db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, 'running', ?, NULL, ?, ?)").run(id, productionId, shotId, kind, resumeState, now, now);
+      const replaced = db.prepare("UPDATE jobs SET state = 'failed', error = 'Superseded by new operation', updated_at = ? WHERE production_id = ? AND shot_id IS ? AND kind = ? AND state = 'interrupted'")
+        .run(now, productionId, shotId, kind);
+      if (replaced.changes) this.event(db, productionId, "job_resumed", { shotId, kind }, now);
+      db.prepare("INSERT INTO jobs VALUES (?, ?, ?, ?, 'running', ?, NULL, ?, ?, ?)").run(id, productionId, shotId, kind, resumeState, now, now, path);
       this.event(db, productionId, "job_started", { id, shotId, kind }, now);
-      return { id, productionId, shotId, kind, state: "running", resumeState, error: null, startedAt: now };
+      return { id, productionId, shotId, kind, state: "running", resumeState, error: null, startedAt: now, path };
     });
   }
 
@@ -522,8 +551,10 @@ export class ProductionStore {
   history(productionId: string): ProductionHistoryEntry[] {
     const rows = this.open().prepare("SELECT created_at, kind, data FROM events WHERE production_id = ? ORDER BY id DESC LIMIT 100").all(productionId) as { created_at: string; kind: string; data: string }[];
     return rows.map(row => {
-      const data = JSON.parse(row.data) as { shotId?: string; state?: string; error?: string; kind?: string };
-      return { at: row.created_at, kind: row.kind, shot: data.shotId ?? null, text: [row.kind.replaceAll("_", " "), data.kind, data.state, data.error].filter(Boolean).join(": ") };
+      const data = JSON.parse(row.data) as { shotId?: string; state?: string; error?: string; kind?: string; extra?: string[] };
+      const text = Array.isArray(data.extra) ? `Checkpoint restored. Extra files kept: ${data.extra.join(", ") || "none"}`
+        : [row.kind.replaceAll("_", " "), data.kind, data.state, data.error].filter(Boolean).join(": ");
+      return { at: row.created_at, kind: row.kind, shot: data.shotId ?? null, text };
     });
   }
 
@@ -536,6 +567,49 @@ export class ProductionStore {
       for (const key of ["inputTokens", "outputTokens", "costUsd"] as const) if (value[key] !== undefined) usage[key] = (usage[key] ?? 0) + value[key];
     }
     return usage;
+  }
+
+  finalReview(productionId: string): FinalReview | null {
+    const production = this.production(productionId);
+    const row = this.open().prepare(`SELECT * FROM final_reviews WHERE production_id = ? AND revision = ? AND contract_hash = ? ORDER BY rowid DESC LIMIT 1`)
+      .get(productionId, production.sourceRevision, production.contractHash) as { job: string; revision: string; contract_hash: string; gates: string; evidence_id: string | null } | undefined;
+    return row ? { job: row.job, revision: row.revision, contractHash: row.contract_hash, gates: JSON.parse(row.gates) as GateResult[], evidenceId: row.evidence_id } : null;
+  }
+
+  commitFinal(jobId: string, revision: string, gates: GateResult[], records: NewEvidence[], usage: Usage | null): void {
+    this.transaction(db => {
+      const job = this.job(jobId);
+      const production = this.production(job.productionId);
+      this.requireJob(job, production.id, null, "finalize", "running");
+      if (production.sourceRevision !== revision || !["SHOTS", "FINAL_REVIEW", "NEEDS_HUMAN_REVIEW", "BLOCKED"].includes(production.state)
+        || !this.shots(production.id).every(shot => shot.state === "APPROVED" && shot.sourceRevision === revision)
+        || gates[0]?.gate !== "G6" || (gates.length !== 1 && (gates.length !== 3 || gates[1]?.gate !== "G8" || gates[2]?.gate !== "G9"))
+        || gates.some(gate => gate.sourceRevision !== revision)
+        || records.some(row => row.productionId !== production.id || row.shotId !== null || row.renderJob !== jobId || row.sourceRevision !== revision || row.contractHash !== production.contractHash)) {
+        throw new DapiError("invalid-input", "Final review does not match the current plan, source, and evidence");
+      }
+      const files = records.filter(row => row.kind === "encoded-file");
+      if (gates.length === 3 && files.length !== 1) throw new DapiError("invalid-input", "Final review requires the checked file");
+      const now = new Date().toISOString();
+      for (const row of records) this.insertEvidenceRow(db, row);
+      this.recordGates(db, production.id, null, jobId, gates, now);
+      if (usage) db.prepare("INSERT INTO usage VALUES (?, ?, ?, ?)").run(jobId, production.id, JSON.stringify(usage), now);
+      db.prepare("INSERT INTO final_reviews VALUES (?, ?, ?, ?, ?, ?)").run(jobId, production.id, revision, production.contractHash, JSON.stringify(gates), files[0]?.id ?? null);
+      this.productionState(db, production, gates.length === 3 ? "FINAL_REVIEW" : "BLOCKED");
+      this.completeJob(db, job, "succeeded");
+    });
+  }
+
+  approveFinal(id: string, stateHash: string, evidenceId: string): void {
+    this.transaction(db => {
+      const production = this.production(id);
+      const final = this.finalReview(id);
+      if (production.state !== "FINAL_REVIEW" || !final || final.evidenceId !== evidenceId || final.gates.length !== 3 || !final.gates.every(gate => passes(gate) || (gate.gate === "G6" && gate.status === "NEEDS_HUMAN_REVIEW" && !gate.defects.some(item => item.severity !== "minor")))) {
+        throw new DapiError("invalid-input", "No passing final review is waiting for approval");
+      }
+      this.approval(db, production, null, final.job, final.gates, "user", stateHash);
+      this.productionState(db, production, "APPROVED");
+    });
   }
 
   private insertEvidenceRow(db: DatabaseSync, record: NewEvidence): void {
@@ -656,7 +730,7 @@ export class ProductionStore {
         || samples.some(row => row.frame === null || !planned.has(row.frame))) throw new DapiError("invalid-input", "Render evidence does not match its frame plan");
       const now = new Date().toISOString();
       for (const row of evidence) this.insertEvidenceRow(db, row);
-      db.prepare("INSERT INTO facts VALUES (?, ?, ?, ?, ?)").run(jobId, production.id, shot.id, JSON.stringify(facts), now);
+      db.prepare("INSERT INTO facts VALUES (?, ?, ?, ?, ?)").run(jobId, production.id, shot.id, factsJson(facts), now);
       if (carry) {
         const approved = db.prepare("SELECT gates FROM approvals WHERE production_id = ? AND shot_id = ? AND render_job = ? AND state = 'approved' ORDER BY rowid DESC LIMIT 1")
           .get(production.id, shot.id, carry.job) as { gates: string } | undefined;
@@ -670,6 +744,9 @@ export class ProductionStore {
         for (const row of prior) this.readArtifact(row.artifact, row.content_hash);
         const ids = current.map(row => row.id);
         const gates = oldGates.map(gate => ({ ...gate, evidence: ids, sourceRevision: revision, createdAt: now }));
+        db.prepare("INSERT INTO shot_reviews VALUES (?, ?, ?, ?, ?, ?, 'APPROVED', NULL, ?, ?, 'regression', NULL)")
+          .run(jobId, production.id, shot.id, jobId, revision, JSON.stringify(gates), now, production.contractHash);
+        this.recordGates(db, production.id, shot.id, jobId, gates, now);
         this.approval(db, production, shot.id, jobId, gates, "regression", null);
         this.event(db, production.id, "approval_carried", { shotId: shot.id, from: carry, to: { job: jobId, revision } }, now);
         this.shotState(db, shot, "APPROVED", revision);
@@ -692,6 +769,10 @@ export class ProductionStore {
     return reason && reason !== "measurement" ? reason : null;
   }
 
+  reviewFailures(renderJob: string): number {
+    return (this.open().prepare("SELECT COUNT(*) AS count FROM shot_reviews WHERE render_job = ? AND retryable IS NOT NULL").get(renderJob) as { count: number }).count;
+  }
+
   retryStatus(productionId: string, shotId: string): { budget: number; attempts: Attempt[]; spent: number } {
     const production = this.production(productionId);
     const grant = this.open().prepare("SELECT extra, after_attempt FROM retry_grants WHERE production_id = ? AND shot_id = ?").get(productionId, shotId) as { extra: number; after_attempt: number } | undefined;
@@ -704,7 +785,7 @@ export class ProductionStore {
     };
   }
 
-  recordResults(productionId: string, shotId: string, reviewJob: string, renderJob: string, gates: GateResult[], usage: Usage, hold: string | null, checkpoint?: Record<string, string>, reviewer: string | null = null): ShotState {
+  recordResults(productionId: string, shotId: string, reviewJob: string, renderJob: string, gates: GateResult[], usage: Usage, hold: string | null, checkpoint?: Record<string, string>, reviewer: string | null = null, retryable: string | null = null): ShotState {
     return this.transaction(db => {
       const production = this.production(productionId);
       const current = this.shot(productionId, shotId);
@@ -723,8 +804,8 @@ export class ProductionStore {
       const state = result === "REVISION" && hold ? "BLOCKED" : result;
       if (state === "APPROVED" && (!gates.every(passes) || !checkpoint)) throw new DapiError("invalid-input", "Approval requires passing gates and a checkpoint");
       const now = new Date().toISOString();
-      db.prepare("INSERT INTO shot_reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(reviewJob, productionId, shotId, renderJob,
-        current.sourceRevision, JSON.stringify(gates), state, state === "BLOCKED" ? hold ?? "measurement" : null, now, production.contractHash, reviewer);
+      db.prepare("INSERT INTO shot_reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(reviewJob, productionId, shotId, renderJob,
+        current.sourceRevision, JSON.stringify(gates), state, state === "BLOCKED" ? hold ?? "measurement" : null, now, production.contractHash, reviewer, retryable);
       this.recordGates(db, productionId, shotId, reviewJob, gates, now);
       db.prepare("INSERT INTO usage VALUES (?, ?, ?, ?)").run(reviewJob, productionId, JSON.stringify(usage), now);
       if (result === "REVISION") db.prepare("UPDATE shots SET retries = retries + 1 WHERE production_id = ? AND id = ?").run(productionId, shotId);
@@ -787,13 +868,33 @@ export class ProductionStore {
     return { hash, path };
   }
 
-  readArtifact(path: string, expected: string): Uint8Array {
-    if (!/^[a-f0-9]{64}$/.test(expected) || path !== join(this.artifactDir, expected)) {
-      throw new DapiError("invalid-input", "Artifact path does not match its hash");
+  async importArtifact(source: string, signal: AbortSignal): Promise<{ hash: string; path: string }> {
+    mkdirSync(this.artifactDir, { recursive: true });
+    const temp = join(this.artifactDir, `${randomUUID()}.tmp`);
+    const digest = createHash("sha256");
+    try {
+      await pipeline(createReadStream(source), new Transform({ transform(chunk: Buffer, _encoding, done) {
+        digest.update(chunk);
+        done(null, chunk);
+      } }), createWriteStream(temp, { flags: "wx", mode: 0o600 }), { signal });
+      const hash = digest.digest("hex");
+      const path = join(this.artifactDir, hash);
+      renameSync(temp, path);
+      return { hash, path };
+    } finally {
+      await unlink(temp).catch(() => {});
     }
+  }
+
+  readArtifact(path: string, expected: string): Uint8Array {
+    this.checkArtifactPath(path, expected);
     const bytes = readFileSync(path);
     if (sha256(bytes) !== expected) throw new DapiError("invalid-input", "Artifact hash mismatch");
     return bytes;
+  }
+
+  checkArtifactPath(path: string, expected: string): void {
+    if (!/^[a-f0-9]{64}$/.test(expected) || path !== join(this.artifactDir, expected)) throw new DapiError("invalid-input", "Artifact path does not match its hash");
   }
 
   checkpoint(productionId: string, shotId: string | null, sourceRevision: string, files: Record<string, string>): string {
@@ -812,6 +913,10 @@ export class ProductionStore {
     const row = this.open().prepare("SELECT files FROM checkpoints WHERE id = ? AND production_id = ?").get(id, productionId) as { files: string } | undefined;
     if (!row) throw new DapiError("not-found", `Checkpoint ${id} not found`);
     return JSON.parse(row.files) as Record<string, string>;
+  }
+
+  recordRestore(productionId: string, checkpointId: string, extra: string[]): void {
+    this.transaction(db => this.event(db, productionId, "checkpoint_restored", { checkpointId, extra }, new Date().toISOString()));
   }
 
   private event(db: DatabaseSync, productionId: string, kind: string, data: unknown, createdAt: string): void {
