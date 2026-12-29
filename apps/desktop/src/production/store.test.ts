@@ -77,9 +77,12 @@ describe("ProductionStore", () => {
     const store = new ProductionStore(join(dir, "production.sqlite"));
     const production = store.create(dir, {}, "revision-1", [{ id: "shot-1", contract: contract("shot-1") }]);
     store.setProduction(production.id, "PLAN_REVIEW");
-    store.setProduction(production.id, "SHOTS");
+    store.approvePlan(production.id, "state-hash");
     store.setShot(production.id, "shot-1", "PREVIEW_RENDER");
+    store.setShot(production.id, "shot-1", "VISUAL_REVIEW");
+    store.setShot(production.id, "shot-1", "MOTION_REVIEW");
     expect(() => store.setShot(production.id, "shot-1", "APPROVED")).toThrow("Illegal shot transition");
+    store.close();
   });
 
   it("allows a new production after cancellation without hiding the old one", async () => {
@@ -91,4 +94,22 @@ describe("ProductionStore", () => {
     const second = store.create(dir, {}, "b", [{ id: "shot-1", contract: contract("shot-1") }]);
     expect(second.id).not.toBe(first.id);
   });
+});
+
+it("takes completed facts and evidence only from the latest successful render", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "orbital-production-store-"));
+  dirs.push(dir);
+  const store = new ProductionStore(join(dir, "production.sqlite"), join(dir, "artifacts"));
+  try {
+    const production = store.create(dir, {}, "a", [{ id: "shot", contract: contract("shot") }]);
+    const one = store.startJob(production.id, "shot", "render", "PLANNED");
+    store.saveFacts(production.id, "shot", one.id, { points: [1] });
+    store.finishJob(one.id, "succeeded");
+    const two = store.startJob(production.id, "shot", "render", "VISUAL_REVIEW");
+    store.saveFacts(production.id, "shot", two.id, { points: [2] });
+    store.finishJob(two.id, "failed");
+    expect(store.facts(production.id, "shot")).toEqual({ points: [1] });
+  } finally {
+    store.close();
+  }
 });
