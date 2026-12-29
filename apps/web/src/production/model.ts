@@ -47,16 +47,16 @@ export const GATE_STATUS: Record<GateStatus, Status> = {
 };
 
 export const GATE_NAME: Record<GateId, string> = {
-  G0: "Brief requirements",
-  G1: "Renderer errors",
-  G2: "Render pictures",
-  G3: "Layout",
-  G4: "Visual quality",
-  G5: "Motion",
-  G6: "Continuity",
-  G7: "Other requirements",
-  G8: "Final video matches shots",
-  G9: "Delivery settings",
+  G0: "Creative intent",
+  G1: "Technical validity",
+  G2: "Render integrity",
+  G3: "Composition and camera",
+  G4: "Art direction and style",
+  G5: "Animation and timing",
+  G6: "Continuity across shots",
+  G7: "Audio and narrative sync",
+  G8: "Final video",
+  G9: "Delivery requirements",
 };
 
 /** "production_state" -> "Production state". */

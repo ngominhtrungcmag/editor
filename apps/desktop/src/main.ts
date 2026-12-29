@@ -281,6 +281,12 @@ const production: ProductionEngine = new ProductionEngine(new ProductionStore(jo
   version: app.getVersion(),
   frames: (request, project, signal) => dapi.callRenderer("production_frames", request, signal, project) as Promise<ProductionFramesResult>,
   videoFrames: (request, project, signal) => dapi.callRenderer("production_video_frames", request, signal, project) as Promise<ProductionVideoFramesResult>,
+  changed: (project) => {
+    // The window knows its project by the spelling it opened it with.
+    const window = openProjects.windowOf(project);
+    const dir = openProjects.dirOf(window);
+    if (window && dir) mainBridge.emit(window, MAIN_CHANNELS.PRODUCTION_CHANGED, { dir });
+  },
   reviewer: createReviewer(app.getPath("userData")),
   confirm: async (message, detail) =>
     (await dialog.showMessageBox({ type: "question", message, detail, buttons: ["Confirm", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0,
