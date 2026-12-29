@@ -70,4 +70,25 @@ describe("ProductionStore", () => {
     expect(second.interrupted(created.id)).toHaveLength(1);
     second.close();
   });
+
+  it("does not allow approval without the complete passing gate set", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orbital-production-store-"));
+    dirs.push(dir);
+    const store = new ProductionStore(join(dir, "production.sqlite"));
+    const production = store.create(dir, {}, "revision-1", [{ id: "shot-1", contract: contract("shot-1") }]);
+    store.setProduction(production.id, "PLAN_REVIEW");
+    store.setProduction(production.id, "SHOTS");
+    store.setShot(production.id, "shot-1", "PREVIEW_RENDER");
+    expect(() => store.setShot(production.id, "shot-1", "APPROVED")).toThrow("Illegal shot transition");
+  });
+
+  it("allows a new production after cancellation without hiding the old one", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orbital-production-store-"));
+    dirs.push(dir);
+    const store = new ProductionStore(join(dir, "production.sqlite"));
+    const first = store.create(dir, {}, "a", [{ id: "shot-1", contract: contract("shot-1") }]);
+    store.setProduction(first.id, "CANCELLED");
+    const second = store.create(dir, {}, "b", [{ id: "shot-1", contract: contract("shot-1") }]);
+    expect(second.id).not.toBe(first.id);
+  });
 });
