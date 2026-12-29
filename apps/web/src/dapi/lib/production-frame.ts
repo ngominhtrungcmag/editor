@@ -4,14 +4,16 @@
 
 import {
   AssetId, Cache, Caption, ClipsContent, Color, Computed, Culled, Geometry, GeometryType,
-  Hidden, Mask, Paint, PaintType, ScaleMode, Source, entityQuad, getAsset, getCameraMatrix, getScaledImageProps, store,
+  Hidden, Host, Mask, Paint, PaintType, ScaleMode, Source, entityQuad, getAsset, getCameraMatrix, getParentNode, getScaledImageProps, store,
 } from "@orbital/runtime";
 import { isDapiError } from "@orbital/dapi";
-import { resolveNode } from "./nodes";
+import { isNode, resolveNode } from "./nodes";
+import { inspectThree, inspectionCameraMatrix } from "./production-three";
 
 import type { Point, Quad } from "@orbital/runtime";
 import type { Entity, World } from "koota";
 import type { FullFrameImage, Subject, TrackPoint } from "@orbital/dapi";
+import type { SurfaceInspection } from "@orbital/jsx";
 
 export type SubjectSample = { point: TrackPoint; reason?: never } | { point?: never; reason: string };
 
@@ -75,6 +77,7 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   const cache = store(world, Cache);
   const nodes = new Map<Entity, { quad: Quad; clips: Point[][]; visible: boolean; opacity: number; order: number }>();
   const fullFrameImages: FullFrameImage[] = [];
+  const inspections = new Set<SurfaceInspection>();
   let order = 0;
   let topPaint = -1;
   const scheduled = (node: Entity) => !node.has(Hidden) && computed.visibility[node.id()] !== 0;
@@ -106,6 +109,14 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
     const clipToAncestors = (polygon: Point[]) => clips.reduce(intersect, polygon);
     const visible = active && opacity > 0 && Math.abs(signedArea(clipToAncestors(quad))) > 0;
     nodes.set(node, { quad, clips, visible, opacity, order: nodes.size });
+
+    if (visible && inspectImages) {
+      for (const surface of [node, ...cache.fills[id] ?? []]) {
+        if (surface.has(Hidden) || computed.opacity[surface.id()] === 0) continue;
+        const registration = surface.get(Host)?.inspection3D;
+        if (registration) inspections.add(registration);
+      }
+    }
 
     if (visible) {
       if (node.has(Color) || node.has(Caption)) topPaint = order++;
@@ -141,18 +152,33 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   const samples = subjects.map((subject): SubjectSample => {
     let entity: Entity;
     try {
-      entity = resolveNode(world, subject.node);
+      entity = resolveNode(world, subject.node, subject.object3d ? (node) => isNode(node) || node.get(Paint)?.value === PaintType.SURFACE : undefined);
     } catch (error) {
       if (isDapiError(error)) return { reason: error.message };
       throw error;
     }
-    if (subject.object3d) return { reason: `3D object "${subject.object3d}" requires a registered scene and camera on "${subject.node}".` };
-    const node = nodes.get(entity);
+    const holder = isNode(entity) ? entity : getParentNode(entity);
+    const node = holder === null ? undefined : nodes.get(holder);
     if (!node) return { reason: `Node "${subject.node}" is outside the scene's painted tree.` };
     const { quad, visible, opacity, order } = node;
+    if (subject.object3d) {
+      const registration = entity.get(Host)?.inspection3D;
+      if (!registration) return { reason: `Set the ref's inspection3D = { scene, camera } on surface "${subject.node}" to measure "${subject.object3d}".` };
+      const measure = inspectThree(registration, subject.object3d);
+      if (measure.reason !== undefined) return { reason: measure.reason };
+      const projected = measure.bounds.map((p) => pointOnQuad(quad, p.x, p.y));
+      const clipped = [...node.clips, quad].reduce(intersect, projected);
+      const alpha = entity === holder ? opacity : (computed.opacity[entity.id()] ?? 1) * opacity;
+      return { point: {
+        frame, visible: visible && !entity.has(Hidden) && alpha > 0 && measure.visible === true && Math.abs(signedArea(clipped)) > 0,
+        opacity: alpha, order, ...normalizedBox(projected, composition.width * scale, composition.height * scale),
+        depth: measure.depth, facing: measure.facing, ...(measure.occluded === undefined ? {} : { occluded: measure.occluded }),
+      } };
+    }
     return { point: { frame, visible, opacity, order, ...normalizedBox(quad, composition.width * scale, composition.height * scale) } };
   });
-  return { subjects: samples, fullFrameImages, camera: getCameraMatrix(world) };
+  const primary = inspections.size === 1 ? inspections.values().next().value : undefined;
+  return { subjects: samples, fullFrameImages, inspections, camera: (primary && inspectionCameraMatrix(primary.camera)) || getCameraMatrix(world) };
 }
 
 export function boundsCanvas(canvas: HTMLCanvasElement, subjects: Subject[], samples: SubjectSample[]): OffscreenCanvas {

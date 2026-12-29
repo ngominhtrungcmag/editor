@@ -179,8 +179,35 @@ require("electron").contextBridge.exposeInMainWorld("renderProbe", (tool, args, 
   }
 }
 
-const fixture = `import { createEffect } from "solid-js";
+const fixture = `import { createEffect, onCleanup, onMount } from "solid-js";
 import { useResolution, useTicker } from "@diffusionstudio/jsx";
+import * as THREE from ${JSON.stringify(join(root, "node_modules/three/build/three.module.js"))};
+function Cube() {
+  const { frame } = useTicker();
+  let ref;
+  onMount(() => {
+    const renderer = new THREE.WebGLRenderer({ canvas: ref.element, preserveDrawingBuffer: true, alpha: true });
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 20);
+    camera.position.z = 5;
+    const sides = [0xaaaaaa, 0xaaaaaa, 0xaaaaaa, 0xaaaaaa, 0xff0000, 0x00ff00].map((color) => new THREE.MeshBasicMaterial({ color }));
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), sides);
+    cube.name = "cube";
+    scene.add(cube);
+    ref.inspection3D = { scene, camera };
+    createEffect(() => {
+      cube.rotation.y = frame() >= 1 ? Math.PI : 0;
+      renderer.render(scene, camera);
+    });
+    onCleanup(() => {
+      sides.forEach((material) => material.dispose());
+      cube.geometry.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    });
+  });
+  return <surface id="cube-surface" x={40} y={30} width={80} height={80} ref={ref} />;
+}
 export default function Project() {
   let overlay;
   const density = useResolution();
@@ -203,7 +230,7 @@ export default function Project() {
     </group>
     <rect id="cropped" x={300} y={95} width={40} height={28} fill="#22aa55" />
     <surface id="overlay" x={192} y={128} width={80} height={32} ref={overlay} />
-  </scene></stage>;
+  </scene><scene id="cube-scene" width={160} height={140} duration="1s" fill="#102030"><Cube /></scene></stage>;
 }`;
 
 async function writeFixture(dir) {
@@ -284,15 +311,28 @@ async function run(output) {
       assert(rgba[at] > 190 && rgba[(at + 1) % 3] < 25 && rgba[(at + 2) % 3] < 25, `Decoded frame ${at}: RGB ${[...rgba.subarray(0, 3)]}`);
     }
     await assert.rejects(probe.call("production_video_frames", { path: video, frames: [4], height: 24 }, project), /past the 4-frame video/);
+
+    const cube = await probe.call("production_frames", {
+      scene: "cube-scene", frames: [0, 1], track: { from: 0, to: 2 }, height: 140,
+      subjects: [{ id: "cube", node: "cube-surface", object3d: "cube", description: "Cube with red front and green back" }],
+    }, project);
+    assert(cube.tracks[0].found, cube.tracks[0].reason);
+    assert.deepEqual(cube.tracks[0].points.map(({ facing }) => facing), [0, 180]);
+    for (const { frame: at, png } of cube.images) {
+      const painted = colourBox(png, cube.width, cube.height, at === 0 ? (r, g, b) => r > 220 && g < 12 && b < 12 : (r, g, b) => g > 220 && r < 12 && b < 12);
+      const measured = cube.tracks[0].points[at];
+      for (const key of Object.keys(painted)) assert(Math.abs(painted[key] - measured[key]) < 1 / cube.height, `Cube frame ${at} ${key}: measured ${measured[key]}, pixels ${painted[key]}`);
+    }
     if (output) {
       await mkdir(output, { recursive: true });
       await Promise.all([
         writeFile(join(output, "clean.png"), tracked.images[0].png),
         writeFile(join(output, "bounds.png"), tracked.images[1].png),
+        ...cube.images.map(({ frame: at, png }) => writeFile(join(output, `cube-${at}.png`), png)),
         ...decoded.images.slice(0, 3).map(({ frame: at, png }) => writeFile(join(output, `decoded-${at}.png`), png)),
       ]);
     }
-    console.log("Production render probe passed: capture PNG parity, 119 tracked frames at two heights, bounds and pixel scan, exact 12 fps video frames and range error.");
+    console.log("Production render probe passed: capture PNG parity, 119 tracked frames at two heights, bounds and pixel scan, exact 12 fps video frames and range error, and a red/green 3D cube at 0°/180°.");
   } finally {
     await probe.close();
   }

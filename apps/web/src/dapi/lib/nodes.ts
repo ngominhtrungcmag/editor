@@ -18,7 +18,7 @@ export function isNode(entity: Entity): boolean {
 }
 
 /** The one node an id names, or the error that says why there is not exactly one. */
-export function resolveNode(world: World, id: string): Entity {
+export function resolveNode(world: World, id: string, matchesKind = isNode): Entity {
   const matches = world.query(Source).filter((entity) => {
     const stamp = entity.get(Source)!.value;
     if (stamp === id) return true;
@@ -29,7 +29,7 @@ export function resolveNode(world: World, id: string): Entity {
     throw new DapiError("not-found", `No such node: "${id}" — node ids are the id attributes in the project's JSX`);
   }
 
-  const nodes = matches.filter(isNode);
+  const nodes = matches.filter(matchesKind);
   if (!nodes.length) {
     throw new DapiError("wrong-kind", `"${id}" is not a node; target a scene, group, clip, or adjustment layer`);
   }
