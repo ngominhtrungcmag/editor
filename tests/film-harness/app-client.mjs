@@ -5,6 +5,7 @@
 // FILM_REVIEWER_SETTINGS can name a reviewer.json for the isolated real reviewer.
 import assert from "node:assert/strict";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -62,11 +63,13 @@ function scriptedReviewer() {
   };
 }
 
-export function patchProductionMain(main, { commandFile, journalFile, reviewer }) {
+export function patchProductionMain(main, { commandFile, journalFile, reviewer, reviewerHome = homedir() }) {
   main = patchExactly(main, /\b\w+\.dialog\.showMessageBox(?=\(\{ type: "question", message(?:: \w+)?, detail, buttons: \["Confirm", "Cancel"\])/g,
     `(${answerNativeDialog.toString()})(${JSON.stringify(commandFile)}, ${JSON.stringify(journalFile)})`, "the production native dialog");
   return reviewer === "scripted" ? patchExactly(main, /(?<=\breviewer: )createReviewer\d*\(\w+\.app\.getPath\("userData"\)\)/g,
-    `(${scriptedReviewer.toString()})()`, "the production reviewer") : main;
+    `(${scriptedReviewer.toString()})()`, "the production reviewer") : patchExactly(main,
+    /\b\w+\.utilityProcess\.fork\(\w+, \[\], \{ serviceName: "Agent Chat", stdio: "inherit"/g,
+    `$&, env: { ...process.env, HOME: ${JSON.stringify(reviewerHome)} }`, "the real reviewer utility process HOME");
 }
 
 export async function connectMcp(url) {
