@@ -118,16 +118,28 @@ async function main(output, selected) {
       : entry;
     journal.push(data);
     await writeFile(log, `${JSON.stringify(journal, null, 2)}\n`);
+    if (data.tool === "shot" && data.args?.operation === "review" && data.result?.review) {
+      const { reviewer, status, answer, usage, reason, message } = data.result.review;
+      console.log(JSON.stringify({ fixture, shot: data.args.shotId, review: status, reviewer, answer, usage, reason, message, elapsedMs: data.elapsedMs }));
+    }
   }
   let app;
   let fixture;
+  const failures = [];
   try {
     app = await createAppClient({ onCall: record });
     await record({ reviewer: app.reviewer, environment: "real isolated Electron" });
     for (fixture of selected ? [selected] : fixtures) {
-      const result = await runSlice(app, fixture, join(out, fixture));
-      await record(result);
-      console.log(JSON.stringify(result));
+      try {
+        const result = await runSlice(app, fixture, join(out, fixture));
+        await record(result);
+        console.log(JSON.stringify(result));
+      } catch (error) {
+        failures.push(error);
+        const result = { fixture, reviewer: app.reviewer, result: "failed", message: error.message };
+        await record(result);
+        console.error(JSON.stringify(result));
+      }
     }
   } catch (error) {
     await record({ fixture, reviewer: app?.reviewer, result: "failed", message: error.message });
@@ -135,6 +147,7 @@ async function main(output, selected) {
   } finally {
     await app?.close();
   }
+  if (failures.length) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
