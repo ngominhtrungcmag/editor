@@ -16,6 +16,10 @@ export interface InspectionMaterial {
   depthWrite?: boolean;
   alphaTest?: number;
   wireframe?: boolean;
+  /** Points: the sprite's size, in world units when `sizeAttenuation` is on, else in pixels. */
+  size?: number;
+  sizeAttenuation?: boolean;
+  isShaderMaterial?: boolean;
 }
 
 export interface InspectionGeometry {
@@ -25,6 +29,7 @@ export interface InspectionGeometry {
   index?: Attribute | null;
   drawRange?: Span;
   groups?: (Span & { materialIndex?: number })[];
+  isInstancedBufferGeometry?: boolean;
 }
 
 export interface InspectionObject {
@@ -43,6 +48,9 @@ export interface InspectionObject {
   isSkinnedMesh?: boolean;
   isInstancedMesh?: boolean;
   isBatchedMesh?: boolean;
+  /** Instanced meshes: how many instances are drawn, and their transforms, 16 numbers each. */
+  count?: number;
+  instanceMatrix?: { array: ArrayLike<number> };
   morphTargetInfluences?: number[];
 }
 

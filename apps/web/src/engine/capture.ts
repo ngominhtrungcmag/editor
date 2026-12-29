@@ -102,14 +102,15 @@ export async function createCapture(source: World, node: Entity, options: Captur
 	const rawContract = options.composition ?? source.get(Composition) ?? null;
 	const validatedContract = rawContract !== null ? assertCompositionDefinition(rawContract) : null;
 
-	const code = await bundleFor(source, options.dir);
-
 	// The stamp, not the entity: the two worlds hand out ids of their own, and
-	// the stamp is the same element in both.
+	// the stamp is the same element in both. Read before the compile, during
+	// which the editor may remount the project and the entity's id go to another.
 	const stamp = node.get(Source)?.value;
 	if (!stamp) {
 		throw new Error('This element is not in the project source yet — save the project and try again.');
 	}
+
+	const code = await bundleFor(source, options.dir);
 
 	const mode = options.mode ?? 'offline-video';
 	const frameRate = options.frameRate ?? validatedContract?.fps ?? source.get(FrameRate)?.value ?? 30;

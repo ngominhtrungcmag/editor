@@ -212,7 +212,7 @@ export async function createAppClient({
       return { structuredContent: await call(name, args) };
     } }, approvePlan });
     console.error(`Film harness reviewer: ${reviewer === "real" ? "real (app configuration)" : "scripted (canned visual verdicts)"}`);
-    return { ...api, url, call, visual, view, open, decide, readDialogs, reviewer, dir: probe.dir, profile: probe.profile,
+    return { ...api, url, call, visual, renderer: probe.call, view, open, decide, readDialogs, reviewer, dir: probe.dir, profile: probe.profile,
       async restart() {
         await mcp.close();
         projects.clear();

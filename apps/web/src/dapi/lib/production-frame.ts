@@ -4,7 +4,8 @@
 
 import {
   AssetId, Cache, Caption, ClipsContent, Color, Computed, Culled, Geometry, GeometryType,
-  Hidden, Host, Mask, Paint, PaintType, ScaleMode, Source, entityQuad, getAsset, getCameraMatrix, getParentNode, getScaledImageProps, store,
+  Hidden, Host, Library, Mask, Paint, PaintType, ScaleMode, Source, entityQuad, getAsset, getCameraMatrix,
+  getParentNode, getScaledImageProps, store,
 } from "@orbital/runtime";
 import { isDapiError } from "@orbital/dapi";
 import { isNode, resolveNode } from "./nodes";
@@ -71,15 +72,18 @@ export function pointOnQuad(quad: Quad, x: number, y: number): Point {
   return { x: tl.x + (tr.x - tl.x) * x + (bl.x - tl.x) * y, y: tl.y + (tr.y - tl.y) * x + (bl.y - tl.y) * y };
 }
 
+/** A paint fainter than this leaves what is under it in plain sight, so it does not count as lying over a picture. */
+const HIDES = 0.5;
+
 export function inspectFrame(world: World, scene: Entity, output: { width: number; height: number; scale: number }, composition: { width: number; height: number }, frame: number, subjects: Subject[], inspectImages: boolean) {
   const { width, height, scale } = output;
   const computed = store(world, Computed);
   const cache = store(world, Cache);
   const nodes = new Map<Entity, { quad: Quad; clips: Point[][]; visible: boolean; opacity: number; order: number }>();
   const fullFrameImages: FullFrameImage[] = [];
+  const paintRanks: { rank: number; area: number }[] = [];
   const inspections = new Set<SurfaceInspection>();
   let order = 0;
-  let topPaint = -1;
   const scheduled = (node: Entity) => !node.has(Hidden) && computed.visibility[node.id()] !== 0;
 
   function clipBounds(clip: Entity, matte = false): Point[] | undefined {
@@ -119,13 +123,15 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
     }
 
     if (visible) {
-      if (node.has(Color) || node.has(Caption)) topPaint = order++;
+      const area = inspectImages ? Math.abs(signedArea(clipToAncestors(quad))) / (width * height) : 0;
+      // Anything drawn can hide an image below it, not only another full-frame image.
+      if (node.has(Color) || node.has(Caption)) paintRanks.push({ rank: order++, area: opacity >= HIDES ? area : 0 });
       for (const paint of [node, ...cache.fills[id] ?? [], ...cache.strokes[id] ?? []]) {
         if (!paint.has(Paint) || paint.has(Hidden)) continue;
         const alpha = paint === node ? opacity : opacity * (computed.opacity[paint.id()] ?? 1);
         if (alpha <= 0) continue;
         const rank = order++;
-        topPaint = rank;
+        paintRanks.push({ rank, area: alpha >= HIDES ? area : 0 });
         const type = paint.get(Paint)?.value;
         if (!inspectImages || (type !== PaintType.IMAGE && type !== PaintType.VIDEO)) continue;
         const asset = getAsset(world, paint.get(AssetId)?.value ?? "");
@@ -136,7 +142,7 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
         const [x, y, dw, dh] = getScaledImageProps(paint.get(ScaleMode)?.value ?? 0, asset.width, asset.height, w, h);
         const footprint = box(Math.max(0, x) / w, Math.max(0, y) / h, Math.min(w, x + dw) / w, Math.min(h, y + dh) / h)
           .map((p) => pointOnQuad(quad, p.x, p.y));
-        if (Math.abs(signedArea(clipToAncestors(footprint))) < width * height * 0.95) continue;
+        if (Math.abs(signedArea(clipToAncestors(footprint))) < width * height * 0.8) continue;
         const name = paint.get(Source)?.value || node.get(Source)?.value;
         if (name) fullFrameImages.push({ frame, node: name, assetPath: asset.source, order: rank, topmost: false, opacity: alpha });
       }
@@ -147,7 +153,7 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   }
 
   walk(scene, [box(0, 0, width, height)], true, 1);
-  for (const item of fullFrameImages) item.topmost = item.order === topPaint;
+  for (const item of fullFrameImages) item.topmost = !paintRanks.some((paint) => paint.rank > item.order && paint.area > 0.05);
 
   const samples = subjects.map((subject): SubjectSample => {
     let entity: Entity;
@@ -179,6 +185,41 @@ export function inspectFrame(world: World, scene: Entity, output: { width: numbe
   });
   const primary = inspections.size === 1 ? inspections.values().next().value : undefined;
   return { subjects: samples, fullFrameImages, inspections, camera: (primary && inspectionCameraMatrix(primary.camera)) || getCameraMatrix(world) };
+}
+
+const REMOTE = /^https?:\/\//i;
+
+/**
+ * Network sources the captured scene draws or plays. Left out: the app's own font catalogue, which a project cannot
+ * import or change (a font that did change shows in the frame hashes); stylesheet and computed CSS, textures of surfaces without
+ * inspection3D or without an image URL, and anything project code fetches itself.
+ */
+export function remoteSources(world: World): string[] {
+  const found = new Set<string>();
+  const add = (source: unknown) => { if (typeof source === "string" && REMOTE.test(source)) found.add(source); };
+
+  for (const entity of world.query(AssetId)) add(world.get(Library)?.get(entity.get(AssetId)?.value ?? "")?.source);
+
+  for (const entity of world.query(Host)) {
+    const host = entity.get(Host);
+    const root = host?.element as Partial<ParentNode> | undefined;
+    for (const element of root?.querySelectorAll?.("img,video,audio,source,image,[style]") ?? []) {
+      const media = element as HTMLMediaElement;
+      add(media.currentSrc || media.src || element.getAttribute("href"));
+      for (const [, url] of (element.getAttribute("style") ?? "").matchAll(/url\(\s*["']?([^"')]+)/g)) add(url);
+    }
+    const scene = host?.inspection3D?.scene;
+    if (!scene) continue;
+    const textures = (holder: object) => {
+      for (const value of Object.values(holder)) {
+        const texture = value as { isTexture?: boolean; image?: { currentSrc?: string; src?: string } } | null | undefined;
+        if (texture?.isTexture) add(texture.image?.currentSrc || texture.image?.src);
+      }
+    };
+    textures(scene);
+    scene.traverse((object) => { for (const material of [object.material ?? []].flat()) textures(material); });
+  }
+  return [...found].sort();
 }
 
 export function boundsCanvas(canvas: HTMLCanvasElement, subjects: Subject[], samples: SubjectSample[]): OffscreenCanvas {

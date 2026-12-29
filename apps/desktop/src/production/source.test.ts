@@ -87,3 +87,22 @@ it("still hashes a project that does not compile, and sees it start to compile",
   await writeFile(join(external, "later.ts"), "export const a = 1;");
   expect((await sourceRevision(root)).hash).not.toBe(broken.hash);
 });
+
+it("ignores what the app writes in a project's records, not what decides the picture", async () => {
+  const { root } = await project();
+  await writeFile(join(root, "index.tsx"), "export default 1;\n");
+  const document = { version: 2, id: "a", name: "Film", entry: "index.tsx", assets: "assets.yml", settings: {} };
+  const record = { name: "film", main: "index.tsx", dependencies: { three: "1" } };
+  const save = async (doc: object, pkg: object) => {
+    await writeFile(join(root, "project.orbital"), JSON.stringify(doc));
+    await writeFile(join(root, "package.json"), JSON.stringify(pkg));
+    return (await sourceRevision(root)).hash;
+  };
+  const initial = await save(document, record);
+  expect(await save({ ...document, name: "Renamed", settings: { export: { intro: { format: "mp4" } } } }, { ...record, projectId: "x", displayName: "Renamed", scripts: {}, diffusion: { initialized: true } })).toBe(initial);
+  expect(await save({ ...document, assets: "other.yml" }, record)).not.toBe(initial);
+  expect(await save(document, { ...record, dependencies: { three: "2" } })).not.toBe(initial);
+  await writeFile(join(root, "index.tsx"), "import record from './package.json'; export default record.displayName;\n");
+  const drawn = await save(document, record);
+  expect(await save(document, { ...record, displayName: "Drawn" })).not.toBe(drawn);
+});

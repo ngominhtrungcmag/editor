@@ -49,7 +49,7 @@ export async function inspectProject(client, dir, shots, onImages = async () => 
     const gates = result.gates ?? result.shot?.gates ?? [];
     const shot = result.shots?.find(item => item.id === shotId) ?? result.shot ?? result;
     const approved = decision(shot);
-    reviews.push({ shotId, approved, gates, images, state: shot.state, usage: result.review?.usage ?? result.usage, review: result.review ?? null });
+    reviews.push({ shotId, approved, gates, images, state: shot.state ?? shot.status, usage: result.review?.usage ?? result.usage, review: result.review ?? null });
     if (approved !== true) briefs.push(await client.shot({ operation: "brief", dir, shotId }));
   }
   const status = await client.production({ operation: "status", dir });

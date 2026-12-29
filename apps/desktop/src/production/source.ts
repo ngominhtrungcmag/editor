@@ -8,7 +8,7 @@ import { readFile, readdir, readlink, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { findDocument, DEFAULT_MANIFEST } from "../project-file";
+import { findDocument, isProjectFile, DEFAULT_MANIFEST } from "../project-file";
 import { projectInputs } from "../projects";
 
 const SKIP = new Set(["node_modules", ".git", ".orbital", ".diffusion"]);
@@ -26,6 +26,23 @@ export function assetPath(root: string, source: string): string | null {
   if (/^file:/i.test(source)) return fileURLToPath(source);
   if (/^[a-z][a-z0-9+.-]*:/i.test(source) && !isAbsolute(source)) return null;
   return resolve(root, source);
+}
+
+/**
+ * A project record without what the app itself writes there when a project is opened, renamed or its export set up:
+ * none of it changes a picture, and counting it would undo approvals. Null for any other file, or one that is not JSON.
+ */
+async function recordHash(name: string, path: string): Promise<string | null> {
+  const isDocument = isProjectFile(name) && !name.includes(sep);
+  if (!isDocument && name !== "package.json") return null;
+  try {
+    const { projectId: _id, displayName: _name, diffusion: _config, scripts: _scripts, ...record } = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+    const kept = isDocument ? { version: record.version, entry: record.entry, assets: record.assets } : record;
+    return createHash("sha256").update(JSON.stringify(kept)).digest("hex");
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TypeError) return null;
+    throw error;
+  }
 }
 
 /** The manifest the project uses, which its `.orbital` file may name. */
@@ -109,7 +126,7 @@ export async function sourceRevision(projectDir: string): Promise<{ hash: string
       if (!assetSet.has(path) && parts.length > 1 && parts[0] === "exports" && /\.(?:mp4|mov|m4v|webm|mkv|avi|mp3|wav|m4a|aac|ogg|flac)$/i.test(name)) continue;
       if (item.isDirectory()) await walk(path, next);
       else if (item.isFile()) {
-        entries.set(name, ["file", await fileHash(path)]);
+        entries.set(name, ["file", await recordHash(name, path) ?? await fileHash(path)]);
         files.add(name);
       } else if (item.isSymbolicLink()) {
         const link = await readlink(path);
@@ -152,7 +169,8 @@ export async function sourceRevision(projectDir: string): Promise<{ hash: string
   const { inputs, failure } = await bundle(root, digestOf(entries));
   for (const path of inputs) {
     const name = relative(root, path);
-    if (!entries.has(name)) entries.set(`input:${name}`, ["input", await hashOf(path)]);
+    // A project that imports its own package.json can draw any field of it.
+    if (!entries.has(name) || name === "package.json") entries.set(`input:${name}`, ["input", await hashOf(path)]);
   }
   if (failure !== null) entries.set("bundle:", ["failed", failure]);
   return { hash: digestOf(entries), files: [...files].sort() };

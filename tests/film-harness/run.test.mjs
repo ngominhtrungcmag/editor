@@ -94,6 +94,16 @@ it("treats a denied plan as missing observations and fails the run", async () =>
   expect(result.exitCode).toBe(2);
 });
 
+it("scores the live MCP review shape with a shot array and nested reviewer usage", async () => {
+  const client = clientFor((_source, id) => ({
+    shots: [{ id, state: "APPROVED" }], gates: [],
+    review: { status: "reviewed", usage: { inputTokens: 30, outputTokens: 7 } },
+  }));
+  const result = await runBenchmark({ client });
+  expect(result.metrics.measuredRows).toBe(31);
+  expect(result.rows.find(row => row.fixture === "composition-2d")).toMatchObject({ observed: true, tokens: 37 });
+});
+
 it("rejects missing client configuration before printing any metrics", () => {
   const result = spawnSync(process.execPath, [fileURLToPath(new URL("./run.mjs", import.meta.url)), "measured"], {
     env: { ...process.env, FILM_BENCH_CLIENT: "" }, encoding: "utf8",
