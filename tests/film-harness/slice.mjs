@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 
-// Build as described in render-probe.mjs. Run:
+// Build as described in render-probe.mjs, plus `npm run build:agent-host -w
+// @orbital/desktop` for real reviews. The final-export checks require ffmpeg. Run:
 //   FILM_REVIEWER=scripted node tests/film-harness/slice.mjs <output-dir> [fixture]
 // Omit FILM_REVIEWER to use the app's real reviewer. All results are from an
 // isolated Electron app (including when the visual reviewer is scripted).
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
 import { appendFile, copyFile, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { createAppClient } from "./app-client.mjs";
 import { install, prepare } from "./run.mjs";
 
@@ -37,7 +40,7 @@ async function savePictures(app, dir, output, name, result, shotId) {
   const bytes = await app.readEvidence({ dir, evidenceId: picture.evidenceId });
   assert.equal(Buffer.from(bytes.subarray(0, 8)).toString("hex"), "89504e470d0a1a0a", "Persisted evidence did not contain PNG bytes");
   await writeFile(join(prefix, "stored.png"), bytes);
-  return { bytes, evidenceId: picture.evidenceId };
+  return { bytes, evidenceId: picture.evidenceId, frames: render.pictures.map(({ frame }) => frame) };
 }
 
 async function mutateEvidence(app, dir, { bytes, evidenceId }) {
@@ -55,7 +58,59 @@ async function mutateEvidence(app, dir, { bytes, evidenceId }) {
   assert.deepEqual(await app.readEvidence({ dir, evidenceId }), bytes, "Evidence should be readable after restoring the original bytes");
 }
 
-export async function runSlice(app, fixture, output) {
+async function finalExport(app, dir, output, shot, sample, record) {
+  const source = join(dir, "index.tsx");
+  const original = await readFile(source);
+  const checkpoint = (await app.view({ dir })).checkpoints.find(({ shot: id }) => id === shot.id);
+  assert(checkpoint, "No approved shot checkpoint in production state");
+  const exports = join(dir, "exports");
+  await mkdir(exports, { recursive: true });
+  const path = join(exports, "approved.mp4");
+  const exportResult = await app.call("export", { id: shot.scene, path, preset: "final", noAudio: true });
+  assert.equal(exportResult.path, path);
+  await copyFile(path, join(output, "approved.mp4"));
+
+  const finalize = (path) => app.production({ operation: "finalize", dir, path });
+  const verified = await finalize(path);
+  const gates = (value) => value.gates.map(({ gate, status, reason }) => ({ gate, status, reason }));
+  assert.equal(verified.state, "FINAL_REVIEW", JSON.stringify(gates(verified)));
+  for (const gate of ["G8", "G9"]) assert.equal(verified.gates.find((item) => item.gate === gate)?.status, "PASS");
+  const approved = await app.decide("production:approve-final", "Approve final export?", { dir, stateHash: verified.stateHash });
+  assert.equal(approved.state, "APPROVED");
+
+  // A final approval closes finalization until a new source revision. Reopen
+  // via a no-picture-change edit, then exercise the engine's approval carry.
+  await appendFile(source, "\n// Slice probe: a new revision without any pixel changes.\n");
+  const status = async () => app.production({ operation: "status", dir });
+  assert.equal(shotFrom(await status(), shot.id).state, "STALE");
+  const rerender = await app.shot({ operation: "render", dir, shotId: shot.id });
+  assert.equal(shotFrom(rerender, shot.id).state, "APPROVED", "The engine did not carry approval after re-rendering matching evidence");
+
+  const at = sample.frames.find((frame) => frame === 60) ?? sample.frames[0];
+  assert(Number.isSafeInteger(at), "No approved frame was available for the altered export");
+  const foreign = join(exports, "foreign-box.mp4");
+  const filter = `drawbox=x=96:y=84:w=48:h=48:color=magenta:t=fill:enable='eq(n,${at - shot.start})'`;
+  const ffmpeg = ["-v", "error", "-i", path, "-vf", filter, "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", "-an", foreign];
+  try {
+    await promisify(execFile)("ffmpeg", ffmpeg);
+    await record({ tool: "ffmpeg", args: ffmpeg, result: { path: foreign, frame: at } });
+  } catch (error) {
+    await record({ tool: "ffmpeg", args: ffmpeg, error: { message: error.message } });
+    throw error;
+  }
+  await copyFile(foreign, join(output, "foreign-box.mp4"));
+  const blocked = await finalize(foreign);
+  assert.equal(blocked.gates.find(({ gate }) => gate === "G8")?.status, "FAIL", JSON.stringify(gates(blocked)));
+  assert(blocked.gates.find(({ gate }) => gate === "G8").defects.some(({ frame }) => frame === at), "G8 did not flag the altered frame");
+  assert.equal(blocked.decisions.approveFinal, false);
+
+  const restored = await app.decide("production:restore-checkpoint", "Restore checkpoint?", { dir, checkpointId: checkpoint.id, stateHash: blocked.stateHash });
+  assert.deepEqual(await readFile(source), original, "Checkpoint restoration did not put the approved text source back");
+  assert.equal(shotFrom(restored, shot.id).state, "STALE", "Restoring source must not silently approve a shot");
+  console.log(JSON.stringify({ finalExport: approved.state, alteredFrame: at, G8: "FAIL", restoredShot: "STALE" }));
+}
+
+export async function runSlice(app, fixture, output, { finalize = false, record = () => {} } = {}) {
   const source = join(root, fixture);
   const dirPath = join(app.dir, fixture);
   await mkdir(dirPath);
@@ -64,6 +119,14 @@ export async function runSlice(app, fixture, output) {
   const { intent, shots } = await json(join(source, "plan.json"));
   const { wrong } = await json(join(source, "truth.json"));
   const { id: shotId, scene } = shots[0];
+  if (finalize) {
+    const packagePath = join(dir, "package.json");
+    const pkg = await json(packagePath);
+    const { width, height, fps, audio } = intent.delivery;
+    await writeFile(packagePath, JSON.stringify({ ...pkg, diffusion: { ...pkg.diffusion, export: {
+      [scene]: { format: "mp4", video: { codec: "avc", resolution: Math.min(width, height), fps }, audio: { enabled: audio } },
+    } } }));
+  }
   const shot = (operation) => app.shot({ operation, dir, shotId });
   const status = () => app.production({ operation: "status", dir });
 
@@ -98,15 +161,20 @@ export async function runSlice(app, fixture, output) {
   await install(source, "correct", dir);
   const correct = await savePictures(app, dir, output, "correct", await shot("render"), shotId);
   const repaired = await shot("review");
-  assert.equal(shotFrom(repaired, shotId).state, "APPROVED", JSON.stringify(repaired.gates?.filter(({ status }) => ["FAIL", "BLOCKED", "NEEDS_HUMAN_REVIEW"].includes(status))));
-  await appendFile(join(dir, "index.tsx"), "\n// Slice probe: change the source revision after approval.\n");
-  assert.equal(shotFrom(await status(), shotId).state, "STALE");
+  assert.equal(shotFrom(repaired, shotId).state, "APPROVED", JSON.stringify(repaired.gates?.filter(({ status }) => ["FAIL", "BLOCKED", "NEEDS_HUMAN_REVIEW"].includes(status)).map(({ gate, status, reason }) => ({ gate, status, reason }))));
+  if (finalize) await finalExport(app, dir, output, shots[0], correct, record);
+  else {
+    await appendFile(join(dir, "index.tsx"), "\n// Slice probe: change the source revision after approval.\n");
+    assert.equal(shotFrom(await status(), shotId).state, "STALE");
+  }
   await mutateEvidence(app, dir, correct);
   return { fixture, reviewer: app.reviewer, result: "passed" };
 }
 
-async function main(output, selected) {
-  assert(output, "Usage: node tests/film-harness/slice.mjs <output-dir> [composition-2d|spatial-orientation-3d]");
+async function main(output, args) {
+  const finalize = args.includes("--finalize");
+  const [selected, extra] = args.filter((arg) => arg !== "--finalize");
+  assert(output && !extra, "Usage: node tests/film-harness/slice.mjs <output-dir> [composition-2d|spatial-orientation-3d] [--finalize]");
   assert(!selected || fixtures.includes(selected), `Unknown fixture: ${selected}`);
   const out = resolve(output);
   await mkdir(out, { recursive: true });
@@ -131,7 +199,7 @@ async function main(output, selected) {
     await record({ reviewer: app.reviewer, environment: "real isolated Electron" });
     for (fixture of selected ? [selected] : fixtures) {
       try {
-        const result = await runSlice(app, fixture, join(out, fixture));
+        const result = await runSlice(app, fixture, join(out, fixture), { finalize, record });
         await record(result);
         console.log(JSON.stringify(result));
       } catch (error) {
@@ -151,5 +219,5 @@ async function main(output, selected) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await main(process.argv[2], process.argv[3]);
+  await main(process.argv[2], process.argv.slice(3));
 }
