@@ -190,9 +190,9 @@ it("G6 distinguishes an unshared key from a missing verdict or continuity defect
 const final: FinalFacts = {
   ...stamp, intent: { ...intent, delivery: { ...intent.delivery, audio: true } }, expectedFrames: 20,
   video: { images: [{ frame: 0, png }], width: 100, height: 100, fps: 10.01, durationSeconds: 2.1, hasAudio: true },
-  differences: [{ shot: "a", frame: 0, value: 0.02 }],
+  differences: [{ shot: "a", frame: 0, value: { mean: 0.02, area: 0.04 } }],
 };
-it.each([null, 0.02001, NaN])("G8 fails a missing or excessive difference (%s)", value => {
+it.each([null, { mean: 0.02001, area: 0.02001 }, { mean: 0.001, area: 0.0401 }, { mean: NaN, area: 0 }])("G8 fails a missing or excessive difference (%j)", value => {
   expect(judgeFinal(final)[0]!.status).toBe("PASS");
   expect(judgeFinal({ ...final, differences: [{ shot: "a", frame: 0, value }] })[0]!.status).toBe("FAIL");
   expect(judgeFinal({ ...final, differences: [] })[0]!.status).toBe("BLOCKED");

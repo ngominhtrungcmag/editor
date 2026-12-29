@@ -11,6 +11,7 @@ import { assetPath, fileHash, insideProject, sourceRevision } from "./source";
 
 import type { GateResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
 import type { ProductionApi } from "./api";
+import type { PictureDifference } from "./judge";
 import type { EvidenceRecord, NewEvidence, ProductionRow, ProductionStore, RenderFacts, ShotRow, StoredRender } from "./store";
 
 export type ProductionImage = { frame: number; png: Uint8Array };
@@ -36,6 +37,8 @@ const contractOf = (shot: ShotRow): ShotContract => JSON.parse(shot.contract) as
 const previewEvidence = (rows: EvidenceRecord[]) => rows.filter(row => row.kind === "preview-frame");
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const toolImages = (images: ProductionImage[]) => images.map(({ frame, png }) => ({ timecode: `${frame}f`, png }));
+/** A person settles the continuity no reviewer could; what was measured on the file has to pass. */
+const personMayApprove = (gate: GateResult) => passed(gate) || (gate.gate === "G6" && gate.status === "NEEDS_HUMAN_REVIEW");
 const passed = (gate: GateResult) => gate.status === "PASS" || (gate.status === "NOT_APPLICABLE" && !!gate.reason?.trim());
 
 function checkSignal(signal: AbortSignal): void {
@@ -120,12 +123,13 @@ export class ProductionEngine implements ProductionApi {
     const waiting = (job: NonNullable<typeof running>) => ({ kind: job.kind, shot: job.shotId, startedAt: job.startedAt });
     const final = this.store.finalReview(id);
     const gates = final?.gates ?? [];
-    const decisions = { approvePlan: production.state === "PLAN_REVIEW", approveFinal: production.state === "FINAL_REVIEW" && !!final?.evidenceId && gates.length === 3 && gates.every(passed) };
+    const decisions = { approvePlan: production.state === "PLAN_REVIEW", approveFinal: production.state === "FINAL_REVIEW" && !!final?.evidenceId && gates.length === 3 && gates.every(personMayApprove) };
     const missing = shots.filter(shot => shot.state !== "APPROVED").map(shot => `${shot.id}: ${shot.state}`);
     if (production.state === "BRIEF" || decisions.approvePlan) missing.unshift("Approve a production plan");
     else if (production.state !== "APPROVED" && !shots.some(shot => shot.state !== "APPROVED")) {
       missing.push(...gates.filter(gate => !passed(gate)).map(gate => `${gate.gate}: ${gate.reason ?? gate.status}`));
-      if (!missing.length) missing.push(decisions.approveFinal ? "Approve the verified export" : "Finalize the export");
+      if (decisions.approveFinal) missing.push("Approve the verified export");
+      else if (!missing.length) missing.push("Finalize the export");
     }
     const value: Omit<ProductionView, "stateHash"> = { id, state: production.state, intent: intentOf(production), sourceRevision: production.sourceRevision,
       shots, gates, running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
@@ -191,7 +195,8 @@ export class ProductionEngine implements ProductionApi {
       const final = this.store.finalReview(id);
       if (!current.decisions.approveFinal || !final?.evidenceId) throw new DapiError("invalid-input", "No verified final export is waiting for approval");
       const evidence = this.store.evidence(final.evidenceId);
-      const production = await this.confirmState(id, stateHash, "Approve final export?", `The stored export ${evidence.content_hash} is the file that was checked and will be approved.`);
+      const unsettled = current.gates.filter(gate => !passed(gate)).map(gate => `No reviewer settled continuity between shots (${gate.reason ?? gate.status}): approving says you checked it yourself. `).join("");
+      const production = await this.confirmState(id, stateHash, "Approve final export?", `${unsettled}The stored export ${evidence.content_hash} is the file that was checked and will be approved.`);
       await this.checkArtifact(evidence);
       await this.assertRevision(production, signal);
       if (this.currentView(id).stateHash !== stateHash) throw new DapiError("busy", "The final review changed while awaiting confirmation");
@@ -383,7 +388,7 @@ export class ProductionEngine implements ProductionApi {
       const measured = await this.deps.frames({ ...request, frames: [], track }, production.project, signal);
       await this.assertRevision(production, signal);
       const defects = this.store.reviewStatus(id, shot.id)?.results.flatMap(gate => gate.defects) ?? [];
-    const approved = shot.state === "STALE" && latest && this.store.approvedJob(id, shot.id) === latest.job.id ? latest : null;
+      const approved = shot.state === "STALE" && latest && this.store.approvedJob(id, shot.id) === latest.job.id ? latest : null;
       if (approved) this.images(approved);
       const nextPlan = planFrames(contract, measured.tracks, defects);
       let plan = approved?.facts.plan ?? nextPlan;
@@ -565,7 +570,7 @@ export class ProductionEngine implements ProductionApi {
       const continuity = await this.continuity(production, shots, signal);
       continuity.gate.evidence = shots.flatMap(shot => shot.evidence);
       await this.assertRevision(production, signal);
-      if (!passed(continuity.gate)) {
+      if (!personMayApprove(continuity.gate)) {
         this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate], [], continuity.usage);
         this.changed(id);
         return this.currentView(id);
@@ -630,18 +635,24 @@ export class ProductionEngine implements ProductionApi {
 
 type Bitmap = NonNullable<ReturnType<NonNullable<ProductionEngineDeps["decodeImage"]>>>;
 
-function pixelDifference(approved: Bitmap, final: Bitmap): number | null {
+function pixelDifference(approved: Bitmap, final: Bitmap): PictureDifference | null {
   const valid = ({ width, height, pixels }: Bitmap) => width > 0 && height > 0 && pixels.length === width * height * 4;
   if (!valid(approved) || !valid(final)) return null;
   const { width, height } = approved;
+  const areas = Array.from({ length: 16 * 9 }, () => ({ sum: 0, count: 0 }));
   let sum = 0;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const first = (y * width + x) * 4;
     const next = (Math.min(final.height - 1, Math.floor((y + 0.5) * final.height / height)) * final.width
       + Math.min(final.width - 1, Math.floor((x + 0.5) * final.width / width))) * 4;
-    for (let channel = 0; channel < 3; channel++) sum += Math.abs(approved.pixels[first + channel]! - final.pixels[next + channel]!);
+    let pixel = 0;
+    for (let channel = 0; channel < 3; channel++) pixel += Math.abs(approved.pixels[first + channel]! - final.pixels[next + channel]!);
+    sum += pixel;
+    const area = areas[Math.floor(y * 9 / height) * 16 + Math.floor(x * 16 / width)]!;
+    area.sum += pixel;
+    area.count++;
   }
-  return sum / (width * height * 3 * 255);
+  return { mean: sum / (width * height * 3 * 255), area: Math.max(...areas.map(area => area.count ? area.sum / (area.count * 3 * 255) : 0)) };
 }
 
 export const unavailableReviewer: VisualReviewer = {

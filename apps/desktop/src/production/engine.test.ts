@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, expect, it } from "vitest";
-import { ProductionEngine } from "./engine";
+import { unavailableReviewer, ProductionEngine } from "./engine";
 import { ProductionStore } from "./store";
 import type { CreativeIntent, ProductionFramesRequest, ReviewRequest, ShotContract } from "@orbital/dapi";
 
@@ -281,6 +281,38 @@ it.each(["different", "no decoder", "null decoder", "tampered copy"])("blocks fi
   } else {
     expect(view.gates.find(gate => gate.gate === "G8")?.status).toBe(mode === "different" ? "FAIL" : "BLOCKED");
     expect(view.decisions.approveFinal).toBe(false);
+  }
+});
+
+it("fails an export with a small foreign box on an approved frame", async () => {
+  const fixture = await withExport();
+  const picture = (box: boolean) => {
+    const pixels = new Uint8Array(1280 * 720 * 4);
+    if (box) for (let y = 330; y < 370; y++) pixels.fill(255, (y * 1280 + 600) * 4, (y * 1280 + 700) * 4);
+    return { width: 1280, height: 720, pixels };
+  };
+  let decoded = 0;
+  fixture.deps.decodeImage = () => picture(decoded++ % 2 === 1);
+  await fixture.finalize();
+  expect((await fixture.engine.view(fixture.dir))!.gates.find(gate => gate.gate === "G8")?.status).toBe("FAIL");
+});
+
+it("lets a person settle continuity no reviewer could, never a failed file check", async () => {
+  const contracts = [{ ...shot, continuity: [{ key: "look", state: "red" }] }, { ...shot, id: "alternate", continuity: [{ key: "look", state: "red" }] }];
+  for (const good of [true, false]) {
+    const fixture = await withExport(contracts);
+    if (!good) await writeFile(fixture.path, "wrong video");
+    fixture.deps.reviewer = unavailableReviewer;
+    const asked: string[] = [];
+    fixture.deps.confirm = async (_title, detail) => { asked.push(detail); return true; };
+    await fixture.finalize();
+    const view = (await fixture.engine.view(fixture.dir))!;
+    expect(view.gates[0]).toMatchObject({ gate: "G6", status: "NEEDS_HUMAN_REVIEW" });
+    expect(view.decisions.approveFinal).toBe(good);
+    if (good) {
+      expect((await fixture.engine.approveFinal(fixture.dir, view.stateHash)).state).toBe("APPROVED");
+      expect(asked[0]).toMatch(/no reviewer settled continuity/i);
+    } else await expect(fixture.engine.approveFinal(fixture.dir, view.stateHash)).rejects.toThrow(/no verified/i);
   }
 });
 
