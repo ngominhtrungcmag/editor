@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-one-frame-jump",
+  "projectId": "film-harness-one-frame-jump",
+  "displayName": "one-frame jump between sampled frames",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

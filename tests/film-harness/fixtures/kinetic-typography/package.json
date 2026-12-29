@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-kinetic-typography",
+  "projectId": "film-harness-kinetic-typography",
+  "displayName": "kinetic typography",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

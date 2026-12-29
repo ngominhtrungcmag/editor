@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-reference-overlay",
+  "projectId": "film-harness-reference-overlay",
+  "displayName": "reference picture pasted as overlay",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

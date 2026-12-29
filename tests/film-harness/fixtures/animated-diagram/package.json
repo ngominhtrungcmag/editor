@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-animated-diagram",
+  "projectId": "film-harness-animated-diagram",
+  "displayName": "animated diagram",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

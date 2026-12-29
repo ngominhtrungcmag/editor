@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-lighting-material",
+  "projectId": "film-harness-lighting-material",
+  "displayName": "lighting and material",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-multi-shot-continuity",
+  "projectId": "film-harness-multi-shot-continuity",
+  "displayName": "multi-shot continuity",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

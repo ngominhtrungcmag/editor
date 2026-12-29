@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-camera-movement",
+  "projectId": "film-harness-camera-movement",
+  "displayName": "camera movement",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

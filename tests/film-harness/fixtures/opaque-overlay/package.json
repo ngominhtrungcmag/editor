@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-opaque-overlay",
+  "projectId": "film-harness-opaque-overlay",
+  "displayName": "opaque layer over scene",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

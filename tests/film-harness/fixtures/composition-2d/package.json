@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-composition-2d",
+  "projectId": "film-harness-composition-2d",
+  "displayName": "2D composition",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

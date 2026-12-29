@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-spatial-orientation-3d",
+  "projectId": "film-harness-spatial-orientation-3d",
+  "displayName": "3D spatial relationship and orientation",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}

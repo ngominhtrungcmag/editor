@@ -1,0 +1,106 @@
+{
+  "intent": {
+    "objective": "Verify animated diagram through a rendered benchmark fixture.",
+    "audience": "film harness maintainers",
+    "narrative": "A deterministic scene demonstrates animated diagram.",
+    "direction": {
+      "composition": "clear subject hierarchy",
+      "camera": "locked 16:9 framing",
+      "lighting": "high contrast studio light",
+      "animation": "deliberate ease"
+    },
+    "palette": [
+      "#10151f",
+      "#4cc9f0",
+      "#f72585",
+      "#fca311"
+    ],
+    "typography": [
+      "Inter"
+    ],
+    "mandatory": [
+      {
+        "id": "visual-correct",
+        "gate": "G1",
+        "text": "The fixture visibly demonstrates animated diagram.",
+        "severity": "critical"
+      }
+    ],
+    "preferences": [
+      "deterministic offline rendering"
+    ],
+    "prohibitions": [],
+    "references": [],
+    "delivery": {
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "durationSeconds": 4,
+      "audio": false
+    }
+  },
+  "shots": [
+    {
+      "id": "shot-1",
+      "scene": "scene",
+      "start": 0,
+      "end": 120,
+      "purpose": "animated diagram",
+      "subjects": [
+        {
+          "id": "subject",
+          "description": "blue benchmark subject",
+          "node": "subject"
+        },
+        {
+          "id": "other",
+          "description": "pink comparison subject",
+          "node": "other"
+        }
+      ],
+      "requirements": [
+        {
+          "id": "shot-requirement",
+          "gate": "G1",
+          "text": "The shot demonstrates animated diagram.",
+          "severity": "critical"
+        }
+      ],
+      "checks": [
+        {
+          "id": "subject-visible",
+          "kind": "visible",
+          "subject": "subject",
+          "from": 0,
+          "to": 120,
+          "severity": "critical"
+        },
+        {
+          "id": "subject-inside",
+          "kind": "inside-frame",
+          "subject": "subject",
+          "from": 0,
+          "to": 120,
+          "margin": 0,
+          "severity": "major"
+        }
+      ],
+      "keyframes": [
+        0,
+        30,
+        60,
+        90,
+        119
+      ],
+      "continuity": [
+        {
+          "key": "palette",
+          "state": "blue and pink subjects on navy background"
+        }
+      ],
+      "allowedDeviations": [],
+      "forbidden": [],
+      "references": []
+    }
+  ]
+}

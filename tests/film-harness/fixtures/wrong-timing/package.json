@@ -1,0 +1,9 @@
+{
+  "name": "film-harness-wrong-timing",
+  "projectId": "film-harness-wrong-timing",
+  "displayName": "wrong timing",
+  "main": "index.tsx",
+  "diffusion": {
+    "initialized": true
+  }
+}
