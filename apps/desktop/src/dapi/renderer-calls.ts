@@ -213,7 +213,7 @@ export class RendererCalls {
         startedAt: Date.now(),
         lastPhase: "dispatch",
       };
-      if (tool === "capture" && Number.isFinite(CAPTURE_HARD_DEADLINE_MS) && CAPTURE_HARD_DEADLINE_MS > 0) {
+      if ((tool === "capture" || tool === "production_frames" || tool === "production_video_frames") && Number.isFinite(CAPTURE_HARD_DEADLINE_MS) && CAPTURE_HARD_DEADLINE_MS > 0) {
         call.timer = setTimeout(() => {
           const timeout = new DapiError(
             "capture-timeout",

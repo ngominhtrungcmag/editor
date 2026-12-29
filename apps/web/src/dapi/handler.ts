@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { Accessor } from "solid-js";
-import type { ByokImportRequest, ByokImportedFile, ByokTarget, ToolArgs, ToolName, ToolResult } from "@orbital/dapi";
+import type { ByokImportRequest, ByokImportedFile, ByokTarget, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ToolArgs, ToolName, ToolResult } from "@orbital/dapi";
 import type { EditorSession } from "./session";
 
 /**
@@ -37,4 +37,6 @@ export type Handlers = { readonly [N in ServedToolName]: ToolHandler<N> };
 export type InternalHandlers = {
   readonly byok_target: (args: { output?: string }, ctx: ToolContext) => Promise<ByokTarget>;
   readonly byok_import: (args: ByokImportRequest, ctx: ToolContext) => Promise<ByokImportedFile[]>;
+  readonly production_frames: (args: ProductionFramesRequest, ctx: ToolContext) => Promise<ProductionFramesResult>;
+  readonly production_video_frames: (args: ProductionVideoFramesRequest, ctx: ToolContext) => Promise<ProductionVideoFramesResult>;
 };
