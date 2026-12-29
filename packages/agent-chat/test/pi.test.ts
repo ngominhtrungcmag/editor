@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,7 +56,8 @@ it.skipIf(!resolveBinary("pi", env))("Pi discovers models, resumes a project and
     expect(await next.send("second prompt", { model }, emit)).toEqual({ status: "completed" });
     expect(requests[1]).toContain("first prompt");
     const review = await harness.open({ ...options, textOnly: true });
-    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    // A real picture: Pi drops one it cannot decode, and still completes the turn.
+    const png = readFileSync(new URL("./fixtures/review/centre.png", import.meta.url)).toString("base64");
     expect(await review.send("look", { model, images: [png] }, emit)).toEqual({ status: "completed" });
     expect(requests[2]).toContain("data:image/png;base64," + png);
     const pending = next.send("cancel", { model }, emit);

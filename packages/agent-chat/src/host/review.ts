@@ -98,7 +98,7 @@ async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, s
   }
 }
 
-export async function review(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting?: ModelRef, timeoutMs = 120_000, disabled = new Set<string>()): Promise<ReviewOutcome> {
+export async function review(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting?: ModelRef, timeoutMs = 300_000, disabled = new Set<string>()): Promise<ReviewOutcome> {
   if (!request.images.some(image => image.kind === "render" && image.png.length)) return failed("unavailable", "Missing render samples");
   const timeout = AbortSignal.timeout(timeoutMs);
   const stop = AbortSignal.any([signal, timeout]);
@@ -122,7 +122,7 @@ export async function review(harnesses: Harness[], env: HostEnv, request: Review
         }
         if (setting?.effort && !candidate.efforts?.includes(setting.effort)) return failed("unavailable", `${HARNESS_LABELS[harness.id]} model ${candidate.id} does not support effort ${setting.effort}`);
         const selection = setting ?? { harness: harness.id, model: candidate.id };
-        const result = await inspect(harness, env, request, selection, info.version ?? "unknown", AbortSignal.any([stop, AbortSignal.timeout(90_000)]));
+        const result = await inspect(harness, env, request, selection, info.version ?? "unknown", stop);
         stop.throwIfAborted();
         if (result.status === "reviewed" || result.reason === "malformed" || setting) return result;
         failure = result;

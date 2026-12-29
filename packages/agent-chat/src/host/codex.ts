@@ -226,7 +226,7 @@ class CodexSession implements HarnessSession {
       approvalPolicy: "never",
       sandbox: policy.readOnly ? "read-only" : policy.full ? "danger-full-access" : "workspace-write",
       developerInstructions: options.instructions,
-      ...(options.textOnly ? { ephemeral: true, isolatedDynamicTools: true, dynamicTools: [], environments: [] } : {}),
+      ...(options.textOnly ? { ephemeral: true, baseInstructions: options.instructions ?? "", developerInstructions: options.instructions ?? "", isolatedDynamicTools: true, dynamicTools: [], environments: [] } : {}),
     };
   }
 

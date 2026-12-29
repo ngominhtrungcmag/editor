@@ -96,17 +96,18 @@ function spawn(): void {
 }
 
 export async function agentChatReview(request: ReviewRequest, setting: ModelRef | undefined, signal: AbortSignal): Promise<ReviewOutcome> {
-  const deadline = AbortSignal.timeout(125_000);
+  // The host's own limit is 300 s; this one is for a host that hangs.
+  const deadline = AbortSignal.timeout(310_000);
   const combined = AbortSignal.any([signal, deadline]);
   const running = await agentChatEndpoint();
   if (!running || !child) return { status: "failed", reason: "unavailable", message: "Agent host is unavailable" };
+  if (combined.aborted) return { status: "failed", reason: signal.aborted ? "canceled" : "timeout", message: "The review ended before it started" };
   const id = randomBytes(16).toString("hex");
   return new Promise<ReviewOutcome>((resolve) => {
     const reject = (error: Error) => resolve({ status: "failed", reason: signal.aborted ? "canceled" : deadline.aborted ? "timeout" : "unavailable", message: error.message });
     const cancel = () => { child?.postMessage({ type: "reviewCancel", id }); reviews.delete(id); reject(new Error(deadline.aborted ? "Review timed out" : "Review canceled")); };
     reviews.set(id, { resolve, reject, cancel, signal: combined });
-    if (combined.aborted) cancel();
-    else combined.addEventListener("abort", cancel, { once: true });
+    combined.addEventListener("abort", cancel, { once: true });
     try {
       child!.postMessage({ type: "review", id, request, setting });
     } catch (error) {

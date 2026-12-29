@@ -161,7 +161,7 @@ export class AgentHost {
     const abort = new AbortController();
     this.reviews.set(id, abort);
     try {
-      return await review(this.options.harnesses, await this.options.env, request, abort.signal, setting, 120_000, this.disabled);
+      return await review(this.options.harnesses, await this.options.env, request, abort.signal, setting, undefined, this.disabled);
     } finally {
       this.reviews.delete(id);
     }
