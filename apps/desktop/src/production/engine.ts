@@ -4,9 +4,9 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, resolve } from "node:path";
 import { CreativeIntent, DapiError, ReviewAnswer, ShotContract } from "@orbital/dapi";
-import { judgeContinuity, judgeFinal, judgeShot, planFrames, requirementsFor, shotState, stuck } from "./judge";
+import { badness, judgeContinuity, judgeFinal, judgeShot, mandatoryFrames, planFrames, requirementsFor, shotState, stuck } from "./judge";
 import { assetPath, fileHash, insideProject, sourceRevision } from "./source";
 
 import type { GateResult, PictureDifference, ProductionCompareRequest, ProductionCompareResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
@@ -28,6 +28,13 @@ type ProductionArgs = { operation: string; dir: string; productionId?: string; i
 type ShotArgs = { operation: string; dir: string; productionId?: string; shotId?: string };
 
 const HEIGHT = 720;
+const COMPARE_HEIGHT = 360;
+/** A plan is refused above this: every mandatory frame is rendered and sent to the reviewer. */
+const MAX_PICTURES = 60;
+// Bounds on looking for re-encoded copies of known pictures among full-frame images.
+const MAX_COPY_ASSETS = 32;
+const MAX_COPY_CANDIDATES = 100;
+const MAX_COPY_BYTES = 32 * 1024 * 1024;
 const REVIEW_REPEATS = 3;
 const TEXT_SOURCE = /\.(?:[cm]?[jt]sx?|jsonc?|ya?ml|css|scss|html|mdx?|svg|txt|toml|glsl|wgsl)$/i;
 const sha256 = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
@@ -40,6 +47,16 @@ const toolImages = (images: ProductionImage[]) => images.map(({ frame, png }) =>
 /** A person settles the continuity no reviewer could; what was measured on the file has to pass. */
 const personMayApprove = (gate: GateResult) => passed(gate) || (gate.gate === "G6" && gate.status === "NEEDS_HUMAN_REVIEW");
 const passed = (gate: GateResult) => gate.status === "PASS" || (gate.status === "NOT_APPLICABLE" && !!gate.reason?.trim());
+
+// Author-written text goes into native dialogs on one short line, so it cannot pose as the app's own words.
+const line = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 200);
+const listed = (lines: string[]) => [...lines.slice(0, 30), ...(lines.length > 30 ? [`and ${lines.length - 30} more`] : [])].join("\n");
+const projectLine = (production: ProductionRow) => `Project: ${line(basename(production.project))}`;
+const shotLine = (shot: ShotContract) => `Shot ${shot.id}: ${line(shot.purpose)}`;
+const gateLines = (gates: GateResult[]) => {
+  const open = gates.filter(gate => !passed(gate));
+  return open.length ? listed(open.map(gate => `${gate.gate} ${gate.status}: ${line(gate.reason ?? "no reason recorded")}`)) : "Every gate passed.";
+};
 
 function checkSignal(signal: AbortSignal): void {
   if (signal.aborted) throw new DapiError("canceled", "Production operation was canceled");
@@ -134,7 +151,7 @@ export class ProductionEngine implements ProductionApi {
     const value: Omit<ProductionView, "stateHash"> = { id, state: production.state, intent: intentOf(production), sourceRevision: production.sourceRevision,
       shots, gates, final: final?.evidenceId ? { evidenceId: final.evidenceId, createdAt: this.store.evidence(final.evidenceId).created_at } : null, running: running ? waiting(running) : null, interrupted: this.store.interrupted(id).map(waiting),
       checkpoints: this.store.checkpoints(id), history: this.store.history(id), usage: this.store.usage(id), decisions, missing };
-    return { ...value, stateHash: jsonHash({ value, contractHash: production.contractHash, finalJob: final?.job }) };
+    return { ...value, stateHash: jsonHash({ value, contractHash: production.contractHash, references: production.references, finalJob: final?.job }) };
   }
 
   async view(dir: string, productionId?: string): Promise<ProductionView | null> {
@@ -153,10 +170,23 @@ export class ProductionEngine implements ProductionApi {
     return production;
   }
 
+  private shotDetail(id: string, shotId: string, what: string): string {
+    const review = this.store.reviewStatus(id, shotId);
+    return [projectLine(this.store.production(id)), shotLine(contractOf(this.store.shot(id, shotId))),
+      review ? gateLines(review.results) : "No review of the current plan yet.",
+      review?.reason && review.reason !== "measurement" ? `Held: ${line(review.reason)}` : "", what].filter(Boolean).join("\n");
+  }
+
   async approvePlan(dir: string, stateHash: string, productionId?: string) {
     const { id } = await this.production(dir, productionId);
     return this.serial(id, new AbortController().signal, async signal => {
-      await this.confirmState(id, stateHash, "Approve production plan?", "This approves the current intent and shot contracts for rendering.");
+      const contracts = this.store.shots(id).map(contractOf);
+      const intent = intentOf(this.store.production(id));
+      const requirements = intent.mandatory.length + intent.prohibitions.length + contracts.reduce((sum, shot) => sum + shot.requirements.length + shot.forbidden.length, 0);
+      const deviations = contracts.flatMap(shot => shot.allowedDeviations.map(text => `Allowed deviation in ${shot.id}: ${line(text)}`));
+      await this.confirmState(id, stateHash, "Approve production plan?", [projectLine(this.store.production(id)),
+        `${contracts.length} shots, ${requirements} requirements, ${contracts.reduce((sum, shot) => sum + shot.checks.length, 0)} checks.`,
+        listed(contracts.map(shotLine)), listed(deviations), "This approves the current intent and shot contracts for rendering."].filter(Boolean).join("\n"));
       checkSignal(signal);
       this.store.approvePlan(id, stateHash);
       this.changed(id);
@@ -167,7 +197,8 @@ export class ProductionEngine implements ProductionApi {
   async approveShot(dir: string, shotId: string, stateHash: string, approve: boolean, productionId?: string) {
     const { id } = await this.production(dir, productionId);
     return this.serial(id, new AbortController().signal, async signal => {
-      const production = await this.confirmState(id, stateHash, approve ? "Approve shot?" : "Reject shot?", "This records your decision for the shown revision and gate results.");
+      const production = await this.confirmState(id, stateHash, approve ? "Approve shot?" : "Reject shot?",
+        this.shotDetail(id, shotId, "This records your decision for the shown revision and gate results."));
       const checkpoint = approve ? await this.snapshot(production) : undefined;
       await this.assertRevision(production, signal);
       if (this.currentView(id).stateHash !== stateHash) throw new DapiError("busy", "The shot changed while awaiting confirmation");
@@ -180,7 +211,7 @@ export class ProductionEngine implements ProductionApi {
   async grantRetries(dir: string, shotId: string, stateHash: string, productionId?: string) {
     const { id } = await this.production(dir, productionId);
     return this.serial(id, new AbortController().signal, async signal => {
-      await this.confirmState(id, stateHash, "Grant more retries?", "This adds five attempts for the blocked shot.");
+      await this.confirmState(id, stateHash, "Grant more retries?", this.shotDetail(id, shotId, "This adds five attempts for the blocked shot."));
       checkSignal(signal);
       this.store.grantRetries(id, shotId, stateHash);
       this.changed(id);
@@ -195,8 +226,10 @@ export class ProductionEngine implements ProductionApi {
       const final = this.store.finalReview(id);
       if (!current.decisions.approveFinal || !final?.evidenceId) throw new DapiError("invalid-input", "No verified final export is waiting for approval");
       const evidence = this.store.evidence(final.evidenceId);
-      const unsettled = current.gates.filter(gate => !passed(gate)).map(gate => `No reviewer settled continuity between shots (${gate.reason ?? gate.status}): approving says you checked it yourself. `).join("");
-      const production = await this.confirmState(id, stateHash, "Approve final export?", `${unsettled}The stored export ${evidence.content_hash} is the file that was checked and will be approved.`);
+      const unsettled = current.gates.some(gate => !passed(gate)) ? "No reviewer settled continuity between shots: approving says you checked it yourself." : "";
+      const production = await this.confirmState(id, stateHash, "Approve final export?", [projectLine(this.store.production(id)),
+        listed(current.shots.map(shot => shotLine(shot.contract))), gateLines(current.gates), unsettled,
+        `The stored export ${evidence.content_hash} is the file that was checked and will be approved.`].filter(Boolean).join("\n"));
       await this.checkArtifact(evidence);
       await this.assertRevision(production, signal);
       if (this.currentView(id).stateHash !== stateHash) throw new DapiError("busy", "The final review changed while awaiting confirmation");
@@ -210,7 +243,10 @@ export class ProductionEngine implements ProductionApi {
     const { id } = await this.production(dir, productionId);
     return this.serial(id, new AbortController().signal, async signal => {
       const files = this.store.checkpointFiles(checkpointId, id);
-      const production = await this.confirmState(id, stateHash, "Restore checkpoint?", "Current text sources will be saved first. Files not in this checkpoint stay in your project.");
+      const shotId = this.store.checkpoints(id).find(item => item.id === checkpointId)?.shot;
+      const about = "Current text sources will be saved first. Files not in this checkpoint stay in your project.";
+      const production = await this.confirmState(id, stateHash, "Restore checkpoint?", shotId && this.store.shots(id).some(shot => shot.id === shotId)
+        ? this.shotDetail(id, shotId, about) : [projectLine(this.store.production(id)), about].join("\n"));
       if (production.state === "CANCELLED") throw new DapiError("invalid-input", "This production is canceled");
       const before = await this.snapshot(production);
       const writes = await Promise.all(Object.entries(files).map(async ([name, data]) => ({ path: await this.checkpointPath(production.project, name), data })));
@@ -294,9 +330,18 @@ export class ProductionEngine implements ProductionApi {
           const contracts = args.shots?.map(contract => ShotContract.parse(contract));
           if (!contracts?.length || new Set(contracts.map(contract => contract.id)).size !== contracts.length) throw new DapiError("invalid-input", "Plan requires uniquely named shots");
           const production = this.store.production(id);
-          await this.references(production.project, [...intentOf(production).references, ...contracts.flatMap(contract => contract.references)]);
+          const { delivery } = intentOf(production);
+          const total = contracts.reduce((sum, contract) => sum + contract.end - contract.start, 0);
+          if (delivery.durationSeconds !== undefined && Math.abs(delivery.durationSeconds * delivery.fps - total) > 1 + 1e-6) {
+            throw new DapiError("invalid-input", `The shots add up to ${total} frames (${total / delivery.fps} s at ${delivery.fps} fps) but delivery.durationSeconds is ${delivery.durationSeconds}`);
+          }
+          for (const contract of contracts) {
+            const pictures = mandatoryFrames(contract).size;
+            if (pictures > MAX_PICTURES) throw new DapiError("invalid-input", `Shot ${contract.id} needs ${pictures} pictures (start, end, keyframes and check ends); at most ${MAX_PICTURES}. Split the shot or use fewer frames`);
+          }
+          const { hashes } = await this.references(production.project, [...intentOf(production).references, ...contracts.flatMap(contract => contract.references)]);
           await this.assertRevision(production, stop);
-          this.store.plan(id, contracts);
+          this.store.plan(id, contracts, hashes);
           this.changed(id);
           return { ...this.currentView(id), waitingForApproval: true };
         }
@@ -370,16 +415,66 @@ export class ProductionEngine implements ProductionApi {
     return { hashes, pictures };
   }
 
+  /** The shot's references, refused unless each is byte for byte what it was when the plan was submitted. */
+  private async pinned(production: ProductionRow, contract: ShotContract) {
+    const items = [...intentOf(production).references, ...contract.references];
+    const changed = (path: string) => new DapiError("invalid-input", `Reference ${path} differs from the file the plan was submitted with; restore it or submit the plan again`);
+    const found: Awaited<ReturnType<ProductionEngine["references"]>> = { hashes: Object.create(null), pictures: [] };
+    for (const item of items) {
+      const read = await this.references(production.project, [item]).catch(() => { throw changed(item.path); });
+      if (read.hashes[item.path] !== production.references[item.path]) throw changed(item.path);
+      Object.assign(found.hashes, read.hashes);
+      found.pictures.push(...read.pictures);
+    }
+    return found;
+  }
+
+  private bitmap(png: Uint8Array): Bitmap | null {
+    try { return this.deps.decodeImage?.(png) ?? null; }
+    catch { return null; }
+  }
+
+  /** The full-frame assets showing a reference's or an earlier render's pixels in other bytes: resized or re-encoded copies. */
+  private async copies(production: ProductionRow, shotId: string, images: ProductionFramesResult["fullFrameImages"], hashes: Record<string, string>, references: ReviewImage[]): Promise<string[]> {
+    const assets: { name: string; bitmap: Bitmap }[] = [];
+    const topmostFirst = [...images].sort((a, b) => Number(b.topmost) - Number(a.topmost));
+    for (const name of new Set(topmostFirst.map(image => image.assetPath))) {
+      const path = assetPath(production.project, name);
+      if (!hashes[name] || !path || assets.length >= MAX_COPY_ASSETS || (await stat(path)).size > MAX_COPY_BYTES) continue;
+      const bitmap = this.bitmap(await readFile(path));
+      if (bitmap) assets.push({ name, bitmap });
+    }
+    if (!assets.length) return [];
+    const drawn = new Map<string, Set<string>>();
+    const drawnBy = (job: string) => drawn.get(job) ?? drawn.set(job, new Set(Object.values(this.store.renderFacts(job)?.fullFrameHashes ?? {}))).get(job)!;
+    const earlier = this.store.evidenceForShot(production.id, shotId).filter(row => row.kind === "preview-frame").slice(-MAX_COPY_CANDIDATES);
+    const candidates = [
+      ...references.map(picture => ({ job: null as string | null, read: () => picture.png })),
+      ...earlier.map(row => ({ job: row.render_job, read: () => this.artifactBytes(row) })),
+    ];
+    const found = new Set<string>();
+    for (const { job, read } of candidates) {
+      if (found.size === assets.length) break;
+      // A render that already drew this very file looks like it because of it, not the other way round.
+      const open = assets.filter(asset => !found.has(asset.name) && !(job && drawnBy(job).has(hashes[asset.name]!)));
+      if (!open.length) continue;
+      const known = this.bitmap(read());
+      if (known) for (const asset of open) if (badness(pixelDifference(known, asset.bitmap)) <= 1) found.add(asset.name);
+    }
+    return [...found];
+  }
+
   private async renderShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<ToolResult<"shot">> {
     const id = production.id;
     const latest = this.store.latestRender(id, shot.id);
     if (shot.state === "BLOCKED" && (shot.sourceRevision === production.sourceRevision || this.store.retryHold(id, shot.id))) throw new DapiError("invalid-input", "Shot is blocked; correct its source or ask a person to grant retries");
+    const contract = contractOf(shot);
+    await this.pinned(production, contract);
     if (latest && shot.sourceRevision === production.sourceRevision && shot.state !== "STALE") {
       if (shot.state === "REVISION") throw new DapiError("invalid-input", "Change the source before rendering another revision");
       return { shots: [shot], images: toolImages(this.images(latest)), samples: latest.facts.plan };
     }
     checkSignal(signal);
-    const contract = contractOf(shot);
     const request = { scene: contract.scene, subjects: contract.subjects, height: HEIGHT };
     const track = { from: contract.start, to: contract.end };
     const job = this.store.startJob(id, shot.id, "render", shot.state);
@@ -399,15 +494,18 @@ export class ProductionEngine implements ProductionApi {
         captured = await this.deps.frames({ ...request, frames: plan.map(item => item.frame), track: null }, production.project, signal);
       }
       const { images: captures, ...observations } = captured;
-      const observationsForRender = { ...observations, tracks: measured.tracks, issues: [...new Map([...measured.issues, ...observations.issues].map(issue => [JSON.stringify(issue), issue])).values()] };
+      const remoteSources = [...new Set([...measured.remoteSources, ...observations.remoteSources])];
+      const observationsForRender = { ...observations, tracks: measured.tracks, frameHashes: measured.frameHashes, remoteSources, issues: [...new Map([...measured.issues, ...observations.issues].map(issue => [JSON.stringify(issue), issue])).values()] };
       const knownPictures = Object.fromEntries(this.store.evidenceForProject(production.project).map(row => [row.id, row.content_hash]));
-      Object.assign(knownPictures, (await this.references(production.project, [...intentOf(production).references, ...contract.references])).hashes);
+      const references = await this.pinned(production, contract);
+      Object.assign(knownPictures, references.hashes);
       const fullFrameHashes: Record<string, string> = Object.create(null);
       for (const image of captured.fullFrameImages) {
         if (Object.hasOwn(fullFrameHashes, image.assetPath)) continue;
         const path = assetPath(production.project, image.assetPath);
         if (path) fullFrameHashes[image.assetPath] = await fileHash(path);
       }
+      for (const name of await this.copies(production, shot.id, captured.fullFrameImages, fullFrameHashes, references.pictures)) knownPictures[`copy:${name}`] = fullFrameHashes[name]!;
       await this.assertRevision(production, signal);
       const facts: RenderFacts = { frames: observationsForRender, plan, fullFrameHashes, knownPictures };
       const images = captures.filter(item => item.pass === undefined);
@@ -418,7 +516,12 @@ export class ProductionEngine implements ProductionApi {
           timeSeconds: Number.isFinite(captured.fps) && captured.fps > 0 ? image.frame / captured.fps : null, width: captured.width, height: captured.height,
           settings: JSON.stringify({ height: HEIGHT }), camera: JSON.stringify(captured.camera.find(camera => camera.frame === image.frame)?.matrix ?? null) };
       });
-      const same = approved && jsonHash(approved.facts.frames) === jsonHash(facts.frames)
+      // Pictures are samples: only the hash of every frame shows that nothing between them changed.
+      const before = new Map(approved?.facts.frames.frameHashes?.map(item => [item.frame, item.hash]));
+      const after = new Map(measured.frameHashes.map(item => [item.frame, item.hash]));
+      let unchanged = true;
+      for (let frame = contract.start; frame < contract.end; frame++) unchanged &&= !!before.get(frame) && before.get(frame) === after.get(frame);
+      const same = approved && unchanged && jsonHash(approved.facts.frames) === jsonHash(facts.frames)
         && jsonHash(approved.facts.fullFrameHashes) === jsonHash(fullFrameHashes)
         && JSON.stringify(previewEvidence(approved.evidence).map(row => [row.frame, row.content_hash])) === JSON.stringify([...records].sort((a, b) => a.frame! - b.frame!).map(row => [row.frame, row.contentHash]));
       // Re-evaluate provenance on the current revision, even with identical pictures and tracks.
@@ -444,6 +547,7 @@ export class ProductionEngine implements ProductionApi {
 
   private async reviewShot(production: ProductionRow, shot: ShotRow, signal: AbortSignal): Promise<ToolResult<"shot">> {
     const id = production.id;
+    const refs = await this.pinned(production, contractOf(shot));
     const render = this.store.latestRender(id, shot.id);
     if (!render || shot.sourceRevision !== production.sourceRevision) throw new DapiError("invalid-input", "Render the current shot revision before reviewing it");
     const images = this.images(render);
@@ -453,7 +557,6 @@ export class ProductionEngine implements ProductionApi {
     if (!repeat && shot.state !== "VISUAL_REVIEW" && shot.state !== "MOTION_REVIEW") throw new DapiError("invalid-input", "The shot is not ready for review");
     const contract = contractOf(shot);
     const intent = intentOf(production);
-    const refs = await this.references(production.project, [...intent.references, ...contract.references]);
     await this.assertRevision(production, signal);
     const job = this.store.startJob(id, shot.id, "review", shot.state);
     this.changed(id);
@@ -576,6 +679,7 @@ export class ProductionEngine implements ProductionApi {
         return this.currentView(id);
       }
       const artifact = await this.store.importArtifact(path, signal);
+      this.store.noteImport(job.id, artifact.path);
       const plan = shots.flatMap(({ contract, images, offset }) => images.map(image => ({ shot: contract.id, frame: image.frame, videoFrame: offset + image.frame - contract.start, png: image.png })));
       let video: ProductionVideoFramesResult;
       let decodeError: string | null = null;
@@ -603,7 +707,15 @@ export class ProductionEngine implements ProductionApi {
         if (!before || (png && !after)) missingDecoder = true;
         return { shot: item.shot, frame: item.frame, value: before && after ? pixelDifference(before, after) : null };
       });
-      const gates = judgeFinal({ intent: intentOf(production), video, differences, expectedFrames, sourceRevision: production.sourceRevision, createdAt: new Date().toISOString() });
+      let comparison: ProductionCompareResult | string;
+      const film = shots.map(({ contract, offset }) => ({ shot: contract.id, scene: contract.scene, start: contract.start, end: contract.end, offset }));
+      try {
+        comparison = await this.deps.compare({ path: artifact.path, shots: film, height: COMPARE_HEIGHT }, production.project, signal);
+      } catch (error) {
+        checkSignal(signal);
+        comparison = `The export could not be compared frame by frame: ${message(error)}`;
+      }
+      const gates = judgeFinal({ intent: intentOf(production), video, differences, shots: film, comparison, expectedFrames, sourceRevision: production.sourceRevision, createdAt: new Date().toISOString() });
       if (decodeError || missingDecoder) {
         gates[0] = { ...gates[0]!, status: "BLOCKED", reason: decodeError ?? "Pixel decoder unavailable for one or more approved frames" };
         if (decodeError) gates[1] = { ...gates[1]!, status: "BLOCKED", reason: decodeError };
@@ -629,6 +741,9 @@ export class ProductionEngine implements ProductionApi {
       this.changed(id);
       checkSignal(signal);
       throw error;
+    } finally {
+      try { this.store.dropUnusedImports(); }
+      catch (error) { console.warn("[production] Could not remove an unused export copy", error); }
     }
   }
 }

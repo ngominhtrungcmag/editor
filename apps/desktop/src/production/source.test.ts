@@ -2,11 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { sourceRevision } from "./source";
+
+vi.mock("electron", () => ({
+  app: { isPackaged: false, getPath: () => tmpdir(), getVersion: () => "0.0.0" },
+  dialog: {},
+  shell: {},
+  ipcMain: { on: () => {} },
+}));
 
 const dirs: string[] = [];
 afterEach(async () => { await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true }))); });
@@ -49,4 +56,34 @@ it("includes source under export folders and media listed by its actual manifest
   expect(withAsset.hash).not.toBe(initial.hash);
   expect(withAsset.files).toContain(join("exports", "scene.tsx"));
   expect(withAsset.files).not.toContain("./exports/output.mp4");
+});
+
+it.skipIf(process.platform === "win32")("hashes every file the app's bundle reads and the manifest the project file names", async () => {
+  const { root, external } = await project();
+  for (const dir of [".orbital", ".diffusion", "node_modules/dep"]) await mkdir(join(root, dir), { recursive: true });
+  const inputs = [join(external, "outside.ts"), join(external, "linked.ts"), join(root, ".orbital", "gen.ts"), join(root, ".diffusion", "tmp.ts"), join(root, "node_modules/dep", "index.js")];
+  for (const [index, path] of inputs.entries()) await writeFile(path, `export const v${index} = 1;`);
+  await symlink(external, join(root, "shared"));
+  await writeFile(join(root, "index.ts"), ["../external/outside", "./shared/linked", "./.orbital/gen", "./.diffusion/tmp", "dep"]
+    .map((from, index) => `export { v${index} } from "${from}";`).join("\n"));
+  await writeFile(join(root, "film.orbital"), JSON.stringify({ version: 2, id: "film", name: "film", entry: "index.ts", assets: "library.yml" }));
+  await writeFile(join(external, "picture.png"), "first");
+  await writeFile(join(root, "library.yml"), "assets:\n  - path: a.png\n    source: ../external/picture.png\n");
+  let last = (await sourceRevision(root)).hash;
+  expect((await sourceRevision(root)).hash).toBe(last);
+  for (const path of [...inputs, join(external, "picture.png")]) {
+    await writeFile(path, (await readFile(path, "utf8")) + " // changed");
+    const next = (await sourceRevision(root)).hash;
+    expect(next, path).not.toBe(last);
+    last = next;
+  }
+});
+
+it("still hashes a project that does not compile, and sees it start to compile", async () => {
+  const { root, external } = await project();
+  await writeFile(join(root, "index.ts"), 'export * from "../external/later";');
+  const broken = await sourceRevision(root);
+  expect(await sourceRevision(root)).toEqual(broken);
+  await writeFile(join(external, "later.ts"), "export const a = 1;");
+  expect((await sourceRevision(root)).hash).not.toBe(broken.hash);
 });
