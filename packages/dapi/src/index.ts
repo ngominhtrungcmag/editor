@@ -33,6 +33,7 @@ export type { TimelineEventArgs, TimelineEventOutput } from "./tools/timeline-ev
 export { VideoWorkflow, VideoStyle, VideoFormat, VideoLength, VideoSource, VideoSkillSelection, videoSkill } from "./tools/video-skill";
 export type { VideoSkillArgs, VideoSkillOutput } from "./tools/video-skill";
 export { NOTE_TEXT_MAX } from "./tools/notes";
+export * from "./production";
 export { generatedPath } from "./tools/generate";
 export {
   BYOK_FIELDS,
