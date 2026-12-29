@@ -17,6 +17,8 @@ import { externalUrl } from "./external-url";
 import { instructions } from "./dapi/docs";
 import { NoteStore } from "./dapi/notes";
 import { DapiServer } from "./dapi/server";
+import { registerProductionIpc } from "./production/ipc";
+import type { ProductionApi } from "./production/api";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
 import { applyMcp, dapiBinary, healMcpRegistrations, mcpStatus } from "./mcp-install";
@@ -78,7 +80,7 @@ import {
 import { isProjectFile, projectFileFromArgv } from "./project-file";
 import { OpenProjects } from "./open-projects";
 import type { DeepLinkChannel } from "./main-channels";
-import { LOG_MESSAGE_MAX } from "@orbital/dapi";
+import { DapiError, LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
@@ -271,6 +273,15 @@ const byok = createByokGateway({
 // ready; renderer tools create the window when there is none.
 const aiSource = new AiSourceStore(join(app.getPath("userData"), "ai-source.json"));
 
+// Stands in until the production engine is wired here: the tools and IPC exist, and refuse.
+const unwired = (): never => {
+  throw new DapiError("unsupported", "Film production is not available in this build.");
+};
+const production: ProductionApi = {
+  view: unwired, run: unwired, shot: unwired, approvePlan: unwired, approveShot: unwired,
+  approveFinal: unwired, grantRetries: unwired, restoreCheckpoint: unwired, readEvidence: unwired,
+};
+
 const dapi = new DapiServer({
   version: app.getVersion(),
   mcpPort: mcpPortForChannel(channel),
@@ -278,6 +289,7 @@ const dapi = new DapiServer({
   docsDir: docsDir(),
   shrinkImage: (image) => nativeImage.createFromBuffer(Buffer.from(image)).toJPEG(80),
   notes: new NoteStore(join(app.getPath("userData"), "agent-notes.sqlite")),
+  production,
   window: {
     visible: () => windows.visible(),
     show: () => windows.show(),
@@ -629,6 +641,10 @@ if (squirrelLaunch) {
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
+  registerProductionIpc(mainBridge, production, trustedContents, appUrl, (event, dir) => {
+    const window = windowOf(event);
+    return window && openProjects.windowOf(dir) === window ? openProjects.dirOf(window) : null;
+  });
   const oauthVault = new OAuthTokenVault(join(app.getPath("userData"), "oauth-session.json"), safeStorage);
   const syncQueue = createOfflineSyncQueue({
     isOnline: () => net.isOnline(),

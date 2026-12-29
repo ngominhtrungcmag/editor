@@ -27,6 +27,7 @@ import { appWindow } from "./tools/window";
 import { timelineEvent } from "./tools/timeline-event";
 import { notes } from "./tools/notes";
 import { videoSkill } from "./tools/video-skill";
+import { production, shot } from "./tools/production";
 
 /**
  * Every tool, in the order a listing shows them: the project loop first
@@ -43,6 +44,8 @@ export const catalog = [
   timelineEvent,
   videoSkill,
   notes,
+  production,
+  shot,
   probe,
   grab,
   transcribe,

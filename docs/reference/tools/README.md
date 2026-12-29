@@ -41,6 +41,8 @@ Every tool runs inside the app. From a shell on macOS, `orbital open` launches O
 | [`check`](./check.md) | `orbital check` | Check structure |
 | [`export`](./export.md) | `orbital export` | Export scene |
 | [`notes`](./notes.md) | | Shared notes |
+| [`production`](./production.md) | | Film production |
+| [`shot`](./shot.md) | | Production shot |
 | [`probe`](./probe.md) | `orbital probe` | Probe media |
 | [`grab`](./grab.md) | `orbital grab` | Grab frames |
 | [`transcribe`](./transcribe.md) | `orbital transcribe` | Transcribe speech |

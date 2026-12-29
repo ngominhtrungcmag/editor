@@ -22,6 +22,7 @@ import type { AiSource } from "../main-channels";
 import type { ByokGateway } from "../ai-providers/gateway";
 import type { AppWindow, MainContext, MainToolName } from "./handler";
 import type { NoteStore } from "./notes";
+import type { ProductionApi } from "../production/api";
 import type { ShrinkImage } from "./present";
 import type { RendererHost } from "./renderer-calls";
 
@@ -76,6 +77,8 @@ export type DapiServerDeps = {
   logs(): LogEntry[];
   /** The main window: where renderer tools run, and what `window` shows and hides. */
   window: AppWindow & RendererHost & {
+    /** The project the editor last had open. */
+    lastProject(): string | null;
     /** The open project whose folder `path` is in. */
     projectAround(path: string): string | null;
     /** Keeps the window from idling out while a call runs; returns the release. */
@@ -85,6 +88,8 @@ export type DapiServerDeps = {
   docsDir: string | null;
   /** The notes agents share. */
   notes: NoteStore;
+  /** The film production harness. */
+  production: ProductionApi;
   /** Makes a picture small enough to answer with; without it, big ones are answered by path. */
   shrinkImage?: ShrinkImage;
   /** Told about every finished call, as `tool_called` analytics props. */
@@ -218,7 +223,7 @@ export class DapiServer {
         const project = opened ?? (cwd ? this.deps.window.projectAround(cwd) : null);
         refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true);
         if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal, project);
-        if (tool.environment === "main") return await this.runInMain(tool.name as MainToolName, args, signal);
+        if (tool.environment === "main") return await this.runInMain(tool.name as MainToolName, args, signal, project);
         const result = await this.renderer.call(tool.name, args, signal, project);
         if (tool.name === "open") opened = (result as { dir: string }).dir;
         return result;
@@ -263,8 +268,27 @@ export class DapiServer {
     return { job: await deliver(byok, result), saveTo: null };
   }
 
-  private runInMain(name: MainToolName, args: unknown, signal: AbortSignal): Promise<unknown> {
-    const ctx: MainContext = { signal, logs: this.deps.logs, version: this.deps.version, window: this.deps.window, notes: this.deps.notes };
+  // As `RendererCalls` picks a window, but the folder: the session's project, the only one open, or the last.
+  private sessionProject(project: string | null): string {
+    const { window } = this.deps;
+    const open = window.openProjects();
+    const dirs = () => open.map(({ dir }) => dir).join(", ");
+    if (project) {
+      const shown = window.windowOf(project);
+      if (open.length && !shown) throw new DapiError("no-project", `${project} is not open in the editor; open now: ${dirs()}. Call \`open\` with the folder you mean first.`);
+      return open.find((entry) => entry.window === shown)?.dir ?? project;
+    }
+    if (open.length > 1) throw new DapiError("ambiguous", `Several projects are open: ${dirs()}. Pass \`dir\`, or call \`open\` with the folder you mean.`);
+    const dir = open[0]?.dir ?? window.lastProject();
+    if (!dir) throw new DapiError("no-project", "No project open — run open first, or pass `dir`.");
+    return dir;
+  }
+
+  private runInMain(name: MainToolName, args: unknown, signal: AbortSignal, project: string | null): Promise<unknown> {
+    const ctx: MainContext = {
+      signal, logs: this.deps.logs, version: this.deps.version, window: this.deps.window, notes: this.deps.notes,
+      production: this.deps.production, sessionProject: () => this.sessionProject(project),
+    };
     // Each handler takes its own parsed args; the map's union type cannot
     // express that pairing, so the call site widens.
     return (mainHandlers[name] as (args: unknown, ctx: MainContext) => Promise<unknown>)(args, ctx);

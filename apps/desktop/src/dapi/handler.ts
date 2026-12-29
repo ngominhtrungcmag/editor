@@ -4,6 +4,7 @@
 
 import type { LogEntry, ToolArgs, ToolResult } from "@orbital/dapi";
 import type { NoteStore } from "./notes";
+import type { ProductionApi } from "../production/api";
 
 /** The main window, as the `window` tool drives it. */
 export type AppWindow = {
@@ -27,10 +28,14 @@ export type MainContext = {
   window: AppWindow;
   /** The notes agents share. */
   notes: NoteStore;
+  /** The film production harness. */
+  production: ProductionApi;
+  /** The folder a renderer tool of this session would run in; throws when that is not settled. */
+  sessionProject(): string;
 };
 
 /** The tools that need the file system, a child process or the window itself, not a renderer. */
-export type MainToolName = "logs" | "notes" | "report" | "window";
+export type MainToolName = "logs" | "notes" | "production" | "report" | "shot" | "window";
 
 export type MainHandler<N extends MainToolName> = (args: ToolArgs<N>, ctx: MainContext) => Promise<ToolResult<N>>;
 

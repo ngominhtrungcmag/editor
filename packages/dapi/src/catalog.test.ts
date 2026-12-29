@@ -50,6 +50,8 @@ describe("catalog", () => {
     expect(toolByName("fonts").environment).toBe("renderer");
     expect(toolByName("logs").environment).toBe("main");
     expect(toolByName("window").environment).toBe("main");
+    expect(toolByName("production").environment).toBe("main");
+    expect(toolByName("shot").environment).toBe("main");
     expect(isToolName("grab")).toBe(true);
     expect(isToolName("media.frame")).toBe(false);
   });

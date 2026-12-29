@@ -91,6 +91,7 @@ beforeEach(async () => {
     version: "0",
     logs: () => [],
     docsDir: null,
+    production: null as never,
     notes: null as never,
     window: { hold: () => () => {}, projectAround: () => null } as never,
     byok: gateway,
