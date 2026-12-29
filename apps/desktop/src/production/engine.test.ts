@@ -6,10 +6,17 @@ import { mkdtemp, mkdir, realpath, rm, readFile, symlink, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { unavailableReviewer, ProductionEngine } from "./engine";
 import { ProductionStore } from "./store";
 import type { CreativeIntent, ProductionFramesRequest, ReviewRequest, ShotContract } from "@orbital/dapi";
+
+vi.mock("electron", () => ({
+  app: { isPackaged: false, getPath: () => tmpdir(), getVersion: () => "0.0.0" },
+  dialog: {},
+  shell: {},
+  ipcMain: { on: () => {} },
+}));
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });

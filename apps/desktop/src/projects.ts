@@ -73,7 +73,7 @@ const BUILD_OPTIONS: BuildOptions = {
 let stagedRequire: NodeJS.Require | undefined;
 
 function load<T>(name: string): T {
-  if (!app.isPackaged) return require(name) as T;
+  if (!app?.isPackaged) return require(name) as T;
   stagedRequire ??= createRequire(join(process.resourcesPath, "runtime", "package.json"));
   return stagedRequire(name) as T;
 }
@@ -1264,6 +1264,33 @@ export async function compileProject(dir: string): Promise<CompileResult> {
     return { ok: true, code: result.outputFiles![0]!.text };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * Every file the app's compile of this project reads, as absolute paths, and why it
+ * cannot compile when it cannot. Unlike `compileProject` this writes nothing.
+ */
+export async function projectInputs(root: string): Promise<{ inputs: string[]; failure: string | null }> {
+  try {
+    const project = await describe(root);
+    if (!project) return { inputs: [], failure: null };
+    const plugins = await projectBabelPlugins(root, project.entry);
+    const { build } = load<Esbuild>("esbuild");
+    const result = await build({
+      ...BUILD_OPTIONS,
+      absWorkingDir: root,
+      metafile: true,
+      entryPoints: [join(root, project.entry)],
+      plugins: [solidLoader(root, plugins)],
+    });
+    // Modules esbuild made up ("(disabled):…") are not files.
+    const inputs = Object.keys(result.metafile!.inputs).filter((name) => !/^\(disabled\):|^<|^[a-z-]{2,}:/i.test(name));
+    return { inputs: inputs.map((name) => resolve(root, name)).sort(), failure: null };
+  } catch (error) {
+    const errors = (error as { errors?: { text: string; location?: { file: string; line: number } | null }[] }).errors;
+    const failure = errors?.map(({ text, location }) => `${location?.file}:${location?.line} ${text}`).sort().join("\n");
+    return { inputs: [], failure: failure ?? (error instanceof Error ? error.message : String(error)) };
   }
 }
 

@@ -8,9 +8,13 @@ import { readFile, readdir, readlink, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { findDocument, DEFAULT_MANIFEST } from "../project-file";
+import { projectInputs } from "../projects";
 
 const SKIP = new Set(["node_modules", ".git", ".orbital", ".diffusion"]);
 const cache = new Map<string, { key: string; hash: string }>();
+/** The last bundle of each project: reused while neither the walk nor any file it read has changed. */
+const bundles = new Map<string, { walked: string; inputs: { path: string; stamp: string }[] }>();
 const notFound = (error: unknown) => ["ENOENT", "ENOTDIR", "ELOOP"].includes((error as NodeJS.ErrnoException).code ?? "");
 
 export function insideProject(root: string, path: string): boolean {
@@ -24,9 +28,16 @@ export function assetPath(root: string, source: string): string | null {
   return resolve(root, source);
 }
 
-async function manifestSources(root: string): Promise<string[]> {
+/** The manifest the project uses, which its `.orbital` file may name. */
+async function manifestFile(root: string): Promise<string> {
+  // An unreadable project file is reported by the compile; the revision still has to be computable.
+  const document = await findDocument(root).catch(() => null);
+  return resolve(root, document?.data.assets ?? DEFAULT_MANIFEST);
+}
+
+async function manifestSources(root: string, manifest: string): Promise<string[]> {
   try {
-    const text = await readFile(resolve(root, "assets.yml"), "utf8");
+    const text = await readFile(manifest, "utf8");
     const parsed = parse(text) as { assets?: { source?: string }[] } | null;
     return (Array.isArray(parsed?.assets) ? parsed.assets : []).flatMap(item => {
       if (typeof item?.source !== "string") return [];
@@ -53,15 +64,38 @@ export async function fileHash(path: string, force = false): Promise<string> {
   for await (const chunk of createReadStream(path)) digest.update(chunk as Buffer);
   if ((await fileStamp(path)).key !== key) throw new Error("A file changed while hashing the project");
   const hash = digest.digest("hex");
-  if (cache.size >= 4096) cache.delete(cache.keys().next().value!);
+  if (cache.size >= 20_000) cache.delete(cache.keys().next().value!);
   cache.set(path, { key, hash });
   return hash;
 }
 
-/** Edits inside node_modules go unseen; the lockfile is part of the revision. */
+const digestOf = (entries: Map<string, string[]>) => {
+  const digest = createHash("sha256");
+  for (const key of [...entries.keys()].sort()) digest.update(JSON.stringify([key, entries.get(key)])).update("\n");
+  return digest.digest("hex");
+};
+const stampOf = (path: string) => fileStamp(path).then(({ key }) => key, () => "missing");
+
+async function bundle(root: string, walked: string): Promise<{ inputs: string[]; failure: string | null }> {
+  const last = bundles.get(root);
+  if (last?.walked === walked && (await Promise.all(last.inputs.map(async input => await stampOf(input.path) === input.stamp))).every(Boolean)) {
+    return { inputs: last.inputs.map(input => input.path), failure: null };
+  }
+  const result = await projectInputs(root);
+  // A failed bundle names no inputs to watch, so it is tried again each time.
+  if (result.failure !== null) bundles.delete(root);
+  else bundles.set(root, { walked, inputs: await Promise.all(result.inputs.map(async path => ({ path, stamp: await stampOf(path) }))) });
+  return result;
+}
+
+/**
+ * The walk of the project, the manifest it uses with its assets, and every file its
+ * bundle reads. node_modules is otherwise unseen; the lockfile is part of the revision.
+ */
 export async function sourceRevision(projectDir: string): Promise<{ hash: string; files: string[] }> {
   const root = await realpath(projectDir);
-  const assets = await manifestSources(root);
+  const manifest = await manifestFile(root);
+  const assets = await manifestSources(root, manifest);
   const assetSet = new Set(assets);
   const entries = new Map<string, string[]>();
   const files = new Set<string>();
@@ -110,7 +144,16 @@ export async function sourceRevision(projectDir: string): Promise<{ hash: string
       entries.set(`asset:${name}`, ["missing"]);
     }
   }
-  const digest = createHash("sha256");
-  for (const key of [...entries.keys()].sort()) digest.update(JSON.stringify([key, entries.get(key)])).update("\n");
-  return { hash: digest.digest("hex"), files: [...files].sort() };
+  const hashOf = async (path: string) => fileHash(path).catch(error => {
+    if (notFound(error)) return "missing";
+    throw error;
+  });
+  entries.set("manifest:", [relative(root, manifest), await stat(manifest).then(info => info.isFile(), () => false) ? await hashOf(manifest) : "missing"]);
+  const { inputs, failure } = await bundle(root, digestOf(entries));
+  for (const path of inputs) {
+    const name = relative(root, path);
+    if (!entries.has(name)) entries.set(`input:${name}`, ["input", await hashOf(path)]);
+  }
+  if (failure !== null) entries.set("bundle:", ["failed", failure]);
+  return { hash: digestOf(entries), files: [...files].sort() };
 }
