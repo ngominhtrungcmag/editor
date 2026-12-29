@@ -80,7 +80,6 @@ export async function runAgentFixture({ client, source, fixture, arm, temporaryR
   try {
     dir = await realpath(await mkdtemp(join(temporaryRoot, "film-author-")));
     await prepare(source, dir);
-    raw.baseline = { structuralCheck: await client.visual("check", { id: shots[0].scene }, dir) };
     raw.humanInterventions = await planProject(client, dir, { intent, shots });
     const plan = { intent, shots };
     raw.author = await author({ dir, plan, output });
