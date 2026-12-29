@@ -55,20 +55,25 @@ FILM_BENCH_CLIENT=tests/film-harness/app-client.mjs node tests/film-harness/run.
 
 The files under `/tmp` are local to the machine that ran them and are not in the repository.
 
-### Unit tests
+### Whole repository
 
-Run on 2026-12-29 at 23:10 with Node v26.15.1, using the commands above.
+On 2026-12-30, on the tree this document is committed with: `npm run check --workspaces` and `npx eslint .` report no errors (9 lint warnings), and `npm test` passes in every workspace.
 
-| Suite | Files | Tests passed | Failed |
-| --- | --- | --- | --- |
-| dapi: production, catalog | 2 | 9 | 0 |
-| desktop: production, dapi production and docs, fixtures | 9 | 128 | 0 |
-| agent-chat: review | 1 | 9 | 0 |
-| web: Film tab model, 3D measurement | 2 | 11 | 0 |
-| cli: skills | 1 | 6 | 0 |
-| tests/film-harness | 3 | 10 | 0 |
+### Real isolated app, whole flow with a final export
 
-Typecheck, lint, `review.real.test.ts` and `render-probe.mjs` were not run for this document. No saved log of a `render-probe.mjs` result was found (only its PNGs, in `/tmp/orbital-film-render/adapter-render/`).
+`slice.mjs <out> --finalize`, both fixtures, 2026-12-30. Besides what the next section lists, it exports the approved film with the app, finalizes it, approves it, restarts the app, and then checks that
+
+- the approval carries over a comment-only edit after the restart;
+- a 48 by 48 box drawn with ffmpeg on one frame that was never sampled fails G8 on that frame (worst area 0.138 in 2D and 0.214 in 3D, against 0.006 and 0.007 for the clean export; the limit is 0.04), and the final cannot be approved;
+- restoring the checkpoint puts the approved source back byte for byte, leaves the shot `STALE`, and rendering takes the approval back;
+- an overlay added to the source for one unsampled frame does not keep the approval.
+
+| Reviewer | Runs | Result |
+| --- | --- | --- |
+| scripted | 10 in a row, both fixtures | 20 of 20 passed |
+| claude, opus, 2.1.358 | 1, both fixtures | passed; four reviews of 7 to 11 s, 135521 tokens in and 2799 out |
+
+Before that, most runs failed with "Project source changed during this operation". Three writers in the app were taken for the author: opening a project (its records), the compile (element ids, now written before the revision is taken) and the editor window (selection, timeline scroll). They no longer count.
 
 ### Real isolated app, real reviewer
 
@@ -116,14 +121,25 @@ In the two real-reviewer failures no visual requirement was passed: a shot waiti
 
 These use a fake renderer and reviewer, and have **not** been proven in the app:
 
-- finalize: continuity (G6), picture match (G8), delivery (G9), against a real export;
-- a person's approval of the final film;
-- checkpoint restore;
+- continuity (G6) between two shots, and a person settling an unjudged one;
 - a person approving or rejecting a waiting shot, and granting retries;
-- retry limit and no-progress holds, `resume`, carrying an approval over a change that leaves pictures identical.
+- retry limit and no-progress holds, and `resume`.
+
+### An agent working on its own
+
+Claude Code (sonnet, low effort) was given `composition-2d` wrong, in the isolated app, once per arm. The operator had already approved the plan.
+
+| Arm | What it did | Harness verdict | Time | Tokens | Cost |
+| --- | --- | --- | --- | --- | --- |
+| `complete` | read the status, edited, rendered, looked at two pictures, asked for the review | approved | 32.8 s | 199626 | $0.22 |
+| `no-harness` | edited from the coordinates in the brief, saw no picture, and said so | rejected on G3 | 18.0 s | 33157 | $0.05 |
+
+The app's reviewer is not in the cost. **This is not evidence that the harness makes better films**: both made the same edit, and the reviewer passed it once and failed it once, because the requirement "sit on the left third" can be read two ways. The fixture now says "centred on the left third line". One run per arm shows that the loop can be driven by an agent, nothing more.
 
 ### Not run
 
-- **Benchmark agent arms** (`no-harness`, `skill-only`, `visual-feedback`, `complete`): not run. `run.mjs agent` imports `tests/film-harness/author.mjs`, which does not exist. There is no result on whether the harness improves what an agent makes.
+- **Benchmark**: apart from the two runs above, no arm was run, so there is no comparison. `skill-only` and `visual-feedback` never ran.
+- **A second agent integration.** Codex had no credits and OpenCode no quota, so only Claude Code has driven the workflow. The mission asks for two.
+- Packaged build, light theme, screen reader.
 - **Benchmark measured arm** with the app: no result found.
 - **Human calibration** (`FILM_BENCH_LABELS`): no labels, no agreement figure.

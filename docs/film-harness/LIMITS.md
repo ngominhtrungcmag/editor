@@ -25,6 +25,7 @@ Out of scope: a process running as the same user with a shell. It can edit `user
 - Skinned, instanced, batched and morphed meshes, lines and points are not measured. Such a subject has no track, which blocks the shot.
 - 3D bounds come from mesh bounding boxes, so round or irregular shapes measure larger than drawn. Occlusion is estimated on a 9 by 9 grid and ignores transparent blockers.
 - A 3D `visible` check whose occlusion was not sampled blocks the shot.
+- Frame hashes repeat at 720 pixels high. A 3D scene drawn larger than that and scaled down was not tested; if it does not repeat, unchanged shots are reviewed again.
 - 2D bounds are the node's box, not its painted pixels: an element that paints nothing can measure as visible. `visible` does not notice a 2D subject covered by another.
 - `facing` measures the named object's +Z axis, whatever is modelled there.
 - No depth, normal, silhouette or wireframe pass exists. The types name them; only `bounds` is implemented.
@@ -36,7 +37,7 @@ Out of scope: a process running as the same user with a shell. It can edit `user
 ## Review
 
 - **The reviewer sees sampled stills and hears nothing.** At most 24 frames per shot, more only when the plan's mandatory frames exceed that. Sound and motion between samples are not judged; a G7 requirement rests on the model answering "uncertain".
-- One model, one answer per render. It can be wrong, and text inside a picture can try to steer it; the instructions say to ignore it.
+- One model, one answer per render. It can be wrong, has passed and failed the same picture on an ambiguous requirement, and text inside a picture can try to steer it; the instructions say to ignore it.
 - **OpenCode and Antigravity cannot review**: their built-in tools and session storage cannot be switched off. With no other ready vision harness, shots wait for a person.
 - The reviewer is chosen by `userData/production/reviewer.json`, or else the first ready harness. No screen sets it.
 - Pictures, references and contracts are sent to the model provider of the signed-in harness.
@@ -55,6 +56,7 @@ Out of scope: a process running as the same user with a shell. It can edit `user
 ## Source revision and recovery
 
 - Hashed: the project folder, the asset library it uses, and every file the app's compile reads, wherever it is. Otherwise not hashed: `node_modules` (the lockfile is), `.git`, `.orbital`, `.diffusion`, and media under `exports/` not listed as assets.
+- Not counted, because the app writes them: a project's id, name, scripts and export settings, and on built-in lowercase tags `selected`, `clipHeight`, `expanded`, the scene's `timeline` and `playhead` and the stage's `camera`. `active` counts, so opening another scene makes shots `STALE`; rendering them again takes the approval back when no frame changed.
 - Not seen: files a babel plugin or `tsconfig` outside the project reads, and a new file outside the project that would take over an import without any hashed file changing. While a project does not compile, files outside the folder are not hashed.
 - **Checkpoints hold text sources in the project folder only**, not media, nor imported files under `.orbital`, `.diffusion`, `node_modules` or outside the project. Restore does not delete files added since.
 - Evidence, checkpoints and the export copy of every committed final review are kept under `userData/production`; nothing prunes them. Copies from a finalize that did not commit are deleted.
