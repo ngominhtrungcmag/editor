@@ -31,7 +31,7 @@ const frames: ProductionFramesResult = {
     { subject: "dot", found: true, points: samples.map(frame => point(frame)) },
     { subject: "other", found: true, points: samples.map(frame => point(frame, { x: 0.15, order: 0 })) },
   ],
-  fullFrameImages: [], uniformity: samples.map(frame => ({ frame, share: 0.5 })), camera: [],
+  fullFrameImages: [], uniformity: samples.map(frame => ({ frame, share: 0.5 })), camera: [], frameHashes: [], remoteSources: [],
 };
 const facts = (changes: Partial<ShotFacts> = {}): ShotFacts => ({
   ...stamp, intent, shot, frames, review: null, evidence: { 0: "e0", 1: "e1", 2: "e2", 3: "e3" }, fullFrameHashes: {}, knownPictures: {}, ...changes,
@@ -191,6 +191,8 @@ const final: FinalFacts = {
   ...stamp, intent: { ...intent, delivery: { ...intent.delivery, audio: true } }, expectedFrames: 20,
   video: { images: [{ frame: 0, png }], width: 100, height: 100, fps: 10.01, durationSeconds: 2.1, hasAudio: true },
   differences: [{ shot: "a", frame: 0, value: { mean: 0.02, area: 0.04 } }],
+  shots: [{ shot: "a", scene: "scene", start: 0, end: 20, offset: 0 }],
+  comparison: { videoFrames: 20, frames: Array.from({ length: 20 }, (_, frame) => ({ shot: "a", frame, videoFrame: frame, difference: { mean: 0, area: 0 } })) },
 };
 it.each([null, { mean: 0.02001, area: 0.02001 }, { mean: 0.001, area: 0.0401 }, { mean: NaN, area: 0 }])("G8 fails a missing or excessive difference (%j)", value => {
   expect(judgeFinal(final)[0]!.status).toBe("PASS");
@@ -219,4 +221,44 @@ it("stops at retry budget, one persistent defect, oscillation A-B-A, and no impr
   expect(stuck([a, b, attempt("C", "c")], 10)).toMatch(/no improvement/i);
   expect(stuck([attempt("A", "a", "d"), b, attempt("C", "c")], 10)).toBeNull();
   expect(stuck([a, attempt("B")], 2)).toBeNull();
+});
+
+it("G2 blocks network sources and holds or fails a known picture by where it is painted", () => {
+  const g2 = (changes: Partial<ShotFacts>) => judgeShot(facts(changes)).find(gate => gate.gate === "G2")!;
+  const remote = g2({ frames: { ...frames, remoteSources: ["https://example.test/a.png"] } });
+  expect(remote).toMatchObject({ status: "BLOCKED", reason: expect.stringContaining("https://example.test/a.png") });
+  expect(remote.reason).toMatch(/import/i);
+  const cover = (topmost: boolean, opacity: number) => g2({ frames: { ...frames, fullFrameImages: [{ frame: 1, node: "n", assetPath: "a.png", order: 1, topmost, opacity }] },
+    fullFrameHashes: { "a.png": "hash" }, knownPictures: { ref: "hash" } });
+  expect(cover(true, 0.9).status).toBe("FAIL");
+  expect(cover(false, 1)).toMatchObject({ status: "NEEDS_HUMAN_REVIEW", reason: expect.stringContaining("under other elements") });
+});
+
+it("blocks a 3D visibility check whose occlusion was not measured", () => {
+  const solid: ShotContract = { ...shot, subjects: [{ id: "dot", description: "dot", node: "dot-node", object3d: "ball" }, shot.subjects[1]!],
+    checks: [{ id: "seen", kind: "visible", subject: "dot", from: 0, to: 4, severity: "major" }] };
+  const gate = (occluded?: number) => judgeShot(facts({ shot: solid, frames: { ...frames, tracks: [
+    { subject: "dot", found: true, points: samples.map(frame => point(frame, occluded === undefined ? {} : { occluded })) }, frames.tracks[1]!] } })).find(item => item.gate === "G3")!;
+  expect(gate()).toMatchObject({ status: "BLOCKED", reason: expect.stringContaining("not measured") });
+  expect(gate(0).status).toBe("PASS");
+});
+
+it("G8 judges every frame of the film, worst first, and BLOCKS when they cannot be compared", () => {
+  const g8 = (comparison: FinalFacts["comparison"]) => judgeFinal({ ...final, comparison })[0]!;
+  const whole = final.comparison as Exclude<FinalFacts["comparison"], string>;
+  const changed = whole.frames.map(item => ({ ...item, difference: item.frame === 7 ? null : { mean: item.frame / 100, area: 0 } }));
+  const failed = g8({ videoFrames: 20, frames: changed });
+  expect(failed.status).toBe("FAIL");
+  expect(failed.defects).toHaveLength(17);
+  expect(failed.defects.slice(0, 2)).toMatchObject([{ frame: 7, message: "Frame 7 of shot a differs from the final video" }, { frame: 19 }]);
+  expect(g8({ videoFrames: 20, frames: whole.frames.map(item => ({ ...item, difference: null })) }).defects).toHaveLength(20);
+  expect(g8({ videoFrames: 20, frames: whole.frames.slice(1) }).defects).toMatchObject([{ frame: 0 }]);
+  expect(g8({ ...whole, videoFrames: 21 })).toMatchObject({ status: "FAIL", defects: [{ id: "delivery:frames" }] });
+  expect(g8("renderer gone")).toMatchObject({ status: "BLOCKED", reason: "renderer gone" });
+});
+
+it("G9 also requires the duration the shots add up to", () => {
+  const facts9: FinalFacts = { ...final, expectedFrames: 21, intent: { ...final.intent, delivery: { ...final.intent.delivery, durationSeconds: 2 } },
+    video: { ...final.video, durationSeconds: 1.9 } };
+  expect(judgeFinal(facts9)[1]!.status).toBe("FAIL");
 });

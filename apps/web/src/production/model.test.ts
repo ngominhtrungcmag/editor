@@ -3,9 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { describe, expect, it } from "vitest";
-import { defectPlace, frameLabel, nearestPicture, regionStyle, sortShots, usageRows, words } from "./model";
+import { checkGate, checkText, defectPlace, frameLabel, nearestPicture, notPassed, regionStyle, sortShots, usageRows, words } from "./model";
 
-import type { Defect, ShotView } from "@orbital/dapi";
+import type { Defect, GateResult, ShotCheck, ShotView } from "@orbital/dapi";
 
 const shot = (id: string, scene: string, start: number) => ({ id, contract: { scene, start } }) as ShotView;
 const defect = { frame: null, nodes: ["index.tsx:title"] } as unknown as Defect;
@@ -37,6 +37,34 @@ describe("production model", () => {
   it("says unknown, not zero, for absent usage", () => {
     expect(usageRows({ reviews: 0, renders: 2 })).toEqual([["Reviews", "0"], ["Renders", "2"], ["Input tokens", "unknown"], ["Output tokens", "unknown"], ["Cost", "unknown"]]);
     expect(usageRows({ reviews: 1, renders: 1, inputTokens: 1500, costUsd: 0 }).slice(2)).toEqual([["Input tokens", "1,500"], ["Output tokens", "unknown"], ["Cost", "$0.00"]]);
+  });
+
+  it("words every check kind with its subject, frames, numbers and tolerance", () => {
+    const base = { id: "c", severity: "major", subject: "card" } as const;
+    const range = { ...base, from: 0, to: 60 };
+    const at = { ...base, at: 25 };
+    // A Record, so a new kind does not compile until it has words here.
+    const cases: Record<ShotCheck["kind"], [ShotCheck, string]> = {
+      visible: [{ ...range, kind: "visible" }, 'Over frames 0 to 59, "card" is visible on every frame, with at most half of it hidden.'],
+      "inside-frame": [{ ...range, kind: "inside-frame", margin: 0.05 }, 'Over frames 0 to 59, "card" stays wholly inside the frame, at least 5% from every edge.'],
+      position: [{ ...at, kind: "position", x: 0.5, y: 0.225, tolerance: 0.05 }, 'At frame 25, the centre of "card" is 50% from the left and 22.5% from the top, each within 5% of the frame.'],
+      size: [{ ...at, kind: "size", width: 0.25, height: 0.1, tolerance: 0.02 }, `At frame 25, "card" is 25% of the frame's width and 10% of the frame's height, within 2% of the frame.`],
+      "in-front": [{ ...at, kind: "in-front", behind: "logo" }, 'At frame 25, "card" is in front of "logo".'],
+      "no-overlap": [{ ...range, kind: "no-overlap", other: "logo" }, 'Over frames 0 to 59, the box around "card" never overlaps the box around "logo".'],
+      moves: [{ ...range, kind: "moves", dx: -0.3, dy: 0.1, tolerance: 0.05 }, 'Over frames 0 to 59, "card" moves 30% of the width left and 10% of the height down, each within 5% of the frame.'],
+      "max-step": [{ ...range, to: 1, kind: "max-step", limit: 0.08 }, 'Over frame 0, "card" never jumps more than 8% of the frame from one frame to the next.'],
+      facing: [{ ...at, kind: "facing", degrees: 0, tolerance: 15 }, 'At frame 25, "card" is turned 0° away from the camera (0° faces it, 180° shows its back), within 15°.'],
+    };
+    for (const [check, text] of Object.values(cases)) expect(checkText(check)).toBe(text);
+    expect(checkText({ ...range, kind: "inside-frame", margin: 0 })).toBe('Over frames 0 to 59, "card" stays wholly inside the frame.');
+    expect(checkGate(cases.moves[0])).toBe("G5");
+    expect(checkGate(cases.position[0])).toBe("G3");
+  });
+
+  it("lists the gates not passed, the continuity one that waits for a person first", () => {
+    const gate = (id: string, status: string) => ({ gate: id, status }) as GateResult;
+    const gates = [gate("G8", "FAIL"), gate("G9", "PASS"), gate("G4", "NEEDS_HUMAN_REVIEW"), gate("G6", "NEEDS_HUMAN_REVIEW"), gate("G5", "NOT_APPLICABLE")];
+    expect(notPassed(gates).map((item) => item.gate)).toEqual(["G6", "G4", "G8"]);
   });
 
   it("formats labels", () => {

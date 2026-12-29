@@ -4,7 +4,8 @@
 // FILM_REVIEWER=scripted opts into canned visual verdicts; default: real reviewer.
 // FILM_REVIEWER_SETTINGS can name a reviewer.json for the isolated real reviewer.
 import assert from "node:assert/strict";
-import { copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -62,11 +63,13 @@ function scriptedReviewer() {
   };
 }
 
-export function patchProductionMain(main, { commandFile, journalFile, reviewer }) {
+export function patchProductionMain(main, { commandFile, journalFile, reviewer, reviewerHome = homedir() }) {
   main = patchExactly(main, /\b\w+\.dialog\.showMessageBox(?=\(\{ type: "question", message(?:: \w+)?, detail, buttons: \["Confirm", "Cancel"\])/g,
     `(${answerNativeDialog.toString()})(${JSON.stringify(commandFile)}, ${JSON.stringify(journalFile)})`, "the production native dialog");
   return reviewer === "scripted" ? patchExactly(main, /(?<=\breviewer: )createReviewer\d*\(\w+\.app\.getPath\("userData"\)\)/g,
-    `(${scriptedReviewer.toString()})()`, "the production reviewer") : main;
+    `(${scriptedReviewer.toString()})()`, "the production reviewer") : patchExactly(main,
+    /\b\w+\.utilityProcess\.fork\(\w+, \[\], \{ serviceName: "Agent Chat", stdio: "inherit"/g,
+    `$&, env: { ...process.env, HOME: ${JSON.stringify(reviewerHome)} }`, "the real reviewer utility process HOME");
 }
 
 export async function connectMcp(url) {
@@ -78,28 +81,17 @@ export async function connectMcp(url) {
 
 export async function createAppClient({
   reviewer = process.env.FILM_REVIEWER ?? "real", settings = process.env.FILM_REVIEWER_SETTINGS,
-  mcpPort = 3421, debugPort = 9501, onCall = () => {}, reviewerHome = process.env.FILM_BENCH_CLI_HOME,
+  mcpPort = 3421, debugPort = 9501, onCall = () => {},
 } = {}) {
   assert(["scripted", "real"].includes(reviewer), `Unknown reviewer: ${reviewer}`);
   let commandFile, journalFile, mcp;
-  const probe = await launchRenderProbe({ mcpPort, debugPort, async patchMain(main, { dir, profile, dist }) {
+  const probe = await launchRenderProbe({ mcpPort, debugPort, async patchMain(main, { dir, profile }) {
     commandFile = join(dir, "dialog-command.json");
     journalFile = join(dir, "dialog-journal.jsonl");
     if (settings && reviewer === "real") {
       const production = join(profile, "production");
       await mkdir(production, { recursive: true });
       await copyFile(settings, join(production, "reviewer.json"));
-    }
-    if (reviewer === "real" && reviewerHome) {
-      // Leave Electron on its temporary HOME; only the isolated review providers see CLI auth.
-      const agentHost = join(dist, "agent-host.mjs");
-      const source = await readFile(agentHost, "utf8");
-      await mkdir(join(profile, "review-config"), { recursive: true });
-      const authPath = join(reviewerHome, ".codex");
-      // Codex app-server has no --ignore-user-config; give it only the existing auth entry.
-      const codexHome = join(profile, "review-config");
-      await symlink(join(authPath, "auth.json"), join(codexHome, "auth.json"), "file");
-      await writeFile(agentHost, `process.env.CODEX_HOME = ${JSON.stringify(codexHome)};\n${source}`);
     }
     return patchProductionMain(main, { commandFile, journalFile, reviewer });
   } });
@@ -109,12 +101,13 @@ export async function createAppClient({
 
   async function logged(tool, args, run) {
     const at = new Date().toISOString();
+    const start = performance.now();
     try {
       const result = await run();
-      await onCall({ at, tool, args, result });
+      await onCall({ at, elapsedMs: Math.round(performance.now() - start), tool, args, result });
       return result;
     } catch (error) {
-      await onCall({ at, tool, args, error: { message: error.message, code: error.code } });
+      await onCall({ at, elapsedMs: Math.round(performance.now() - start), tool, args, error: { message: error.message, code: error.code } });
       throw error;
     }
   }
@@ -219,7 +212,7 @@ export async function createAppClient({
       return { structuredContent: await call(name, args) };
     } }, approvePlan });
     console.error(`Film harness reviewer: ${reviewer === "real" ? "real (app configuration)" : "scripted (canned visual verdicts)"}`);
-    return { ...api, call, visual, view, open, decide, readDialogs, reviewer, dir: probe.dir, profile: probe.profile,
+    return { ...api, url, call, visual, view, open, decide, readDialogs, reviewer, dir: probe.dir, profile: probe.profile,
       async restart() {
         await mcp.close();
         projects.clear();

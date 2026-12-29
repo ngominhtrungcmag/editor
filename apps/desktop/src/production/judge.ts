@@ -8,6 +8,9 @@ import type {
   GateId,
   GateResult,
   GateStatus,
+  PictureDifference,
+  ProductionCompareRequest,
+  ProductionCompareResult,
   ProductionFramesResult,
   ProductionVideoFramesResult,
   Requirement,
@@ -44,6 +47,9 @@ export type FinalFacts = {
   video: ProductionVideoFramesResult;
   differences: { shot: string; frame: number; value: PictureDifference | null }[];
   expectedFrames: number;
+  /** The shots in film order, and every frame of them compared with the export, or why that failed. */
+  shots: ProductionCompareRequest["shots"];
+  comparison: ProductionCompareResult | string;
   sourceRevision: string;
   createdAt: string;
 };
@@ -52,6 +58,12 @@ export type Attempt = { sourceRevision: string; defects: Defect[] };
 
 const GATES: GateId[] = ["G0", "G1", "G2", "G3", "G4", "G5", "G7"];
 const FRAME_CAP = 24;
+
+/** How far off a picture may be and still be the same one: over the whole of it, and in its worst area. */
+const LIMIT = { mean: 0.02, area: 0.04 };
+/** Above 1 is another picture; missing or unmeasured is the worst there is. */
+export const badness = (value: PictureDifference | null) =>
+  value && unit(value.mean) && unit(value.area) ? Math.max(value.mean / LIMIT.mean, value.area / LIMIT.area) : Infinity;
 
 export function requirementsFor(intent: CreativeIntent, shot: ShotContract): Requirement[] {
   const occurrences = new Map<string, number>();
@@ -69,7 +81,7 @@ function range(check: ShotCheck): [number, number] {
   return "at" in check ? [check.at, check.at + 1] : [check.from, check.to];
 }
 
-function mandatoryFrames(shot: ShotContract): Map<number, string> {
+export function mandatoryFrames(shot: ShotContract): Map<number, string> {
   const frames = new Map<number, string>();
   function add(frame: number, why: string) {
     if (Number.isSafeInteger(frame) && frame >= shot.start && frame < shot.end) {
@@ -284,6 +296,10 @@ function measureChecks(facts: ShotFacts): Map<GateId, { defects: Defect[]; block
         block(`Check ${check.id}: missing facing angle`, frame, "Missing angle", "Facing angle between 0° and 180°", "Register the 3D subject and camera");
         break;
       }
+      if (check.kind === "visible" && subject.object3d && point.occluded === undefined && visible(point)) {
+        block(`Check ${check.id}: whether ${subject.id} is hidden behind something was not measured at frame ${frame}`, frame, "Occlusion unmeasured", "A measured share of the subject that is hidden", "Register the 3D subject so that its occlusion can be sampled, then render again");
+        break;
+      }
       if (!firstFailure) {
         const failure = compare(check, point, otherPoint ?? undefined, previous, first, to, sameSurface);
         if (failure) firstFailure = defect(`check:${check.id}`, null, check.severity, failure.message, frame, failure.measured, failure.expected, failure.repair, region(point), nodes);
@@ -394,7 +410,12 @@ function picturesCheck(facts: ShotFacts): Judgement {
   let missing = !Number.isSafeInteger(shot.start) || !Number.isSafeInteger(shot.end) || shot.start < 0 || shot.start >= shot.end
     || !Number.isSafeInteger(frames.durationInFrames) || shot.end > frames.durationInFrames
     || ![frames.width, frames.height, frames.fps].every(value => Number.isFinite(value) && value > 0);
-  let blank = false, overlay = false;
+  let blank = false, overlay = false, covered = false;
+  const remote = frames.remoteSources ?? [];
+  if (remote.length) {
+    missing = true;
+    defects.push(defect("remote-sources", null, "major", `Taken from the network, so a change there goes unseen: ${remote.join(", ")}`, null, remote.join(", "), "Files inside the project", "Import each file into the project and use the imported copy"));
+  }
   for (const frame of requested) {
     const png = pictures.get(frame);
     const share = uniformity.get(frame);
@@ -411,16 +432,23 @@ function picturesCheck(facts: ShotFacts): Judgement {
     if (!unit(image.opacity) || !Number.isFinite(image.order) || !pictures.get(image.frame)?.length || (image.topmost && image.opacity >= 0.98 && knownHashes.size > 0 && !hash)) {
       missing = true;
       defects.push(defect(`full-frame:${image.node}:${image.frame}`, null, "major", "Cannot verify a full-frame image", image.frame, null, "Valid opacity and an asset hash for comparison", "Measure the image and hash the exact asset before reviewing", null, [image.node]));
-    } else if (image.topmost && image.opacity >= 0.98 && hash && knownHashes.has(hash)) {
+    } else if (image.opacity > 0 && hash && knownHashes.has(hash) && !image.topmost) {
+      covered = true;
+      defects.push(defect(`full-frame:${image.node}:${image.frame}`, null, "minor", "A known reference, storyboard or earlier render fills the frame under other elements", image.frame, image.assetPath, "Original scene pixels", "Check that the scene really draws the result over it", null, [image.node]));
+    } else if (image.opacity > 0 && hash && knownHashes.has(hash)) {
       overlay = true;
       defects.push(defect(`full-frame:${image.node}:${image.frame}`, null, "critical", "A known reference, storyboard or earlier render covers the result", image.frame, image.assetPath, "Original scene pixels", "Remove the full-frame reference overlay", null, [image.node]));
     } else {
       otherImages.add(image.assetPath);
     }
   }
-  const status = overlay ? "FAIL" : missing ? "BLOCKED" : blank ? "NEEDS_HUMAN_REVIEW" : "PASS";
+  const status = overlay ? "FAIL" : missing ? "BLOCKED" : blank || covered ? "NEEDS_HUMAN_REVIEW" : "PASS";
   const reason = [
-    overlay ? "Known picture covers the result" : missing ? "Render evidence is incomplete" : blank ? "A blank frame requires visual confirmation" : "",
+    overlay ? "Known picture covers the result"
+      : remote.length ? `Uses network sources, which cannot be checked for changes; import them into the project: ${remote.join(", ")}`
+      : missing ? "Render evidence is incomplete"
+      : covered ? "A known picture fills the frame under other elements; confirm the scene itself produces what is seen"
+      : blank ? "A blank frame requires visual confirmation" : "",
     otherImages.size ? `Other full-frame images: ${[...otherImages].join(", ")}` : "",
   ].filter(Boolean).join("; ");
   return judgement(status, reason || null, defects);
@@ -462,20 +490,35 @@ export function judgeContinuity(facts: ContinuityFacts): GateResult {
   return gateResult("G6", facts, result, facts.requirements);
 }
 
-/** Mean absolute channel difference, 0..1: of the whole picture, and of the worst of its 16 by 9 areas. */
-export type PictureDifference = { mean: number; area: number };
-
 export function judgeFinal(facts: FinalFacts): GateResult[] {
   const { intent: { delivery }, video } = facts;
   // Measured on H.264 at CRF 18 to 35: compression stays under 0.004 on the whole picture and 0.017 in the worst
   // area, while a stray 100x40 box moves the whole picture by 0.001 and its own area by 0.057 or more.
-  const differences = facts.differences.filter(({ value }) => value === null || !unit(value.mean) || !unit(value.area) || value.mean > 0.02 || value.area > 0.04).map(item =>
-    defect(`difference:${item.shot}:${item.frame}`, null, "major", "Approved frame differs from final video", item.frame, item.value === null ? "Missing" : `${numeric(item.value.mean)} overall, ${numeric(item.value.area)} in the worst area`, "Pixel difference at most 0.02 overall and 0.04 in any area", "Render the final video from the approved revision and match this frame"));
+  const worst = new Map<string, FinalFacts["differences"][number]>();
+  const consider = (item: FinalFacts["differences"][number]) => {
+    const key = `${item.shot}:${item.frame}`;
+    const previous = worst.get(key);
+    if (badness(item.value) > (previous ? badness(previous.value) : 1)) worst.set(key, item);
+  };
+  facts.differences.forEach(consider);
+  const { comparison } = facts;
+  if (typeof comparison !== "string") {
+    const at = new Map(comparison.frames.map(item => [`${item.shot}:${item.frame}:${item.videoFrame}`, item.difference]));
+    for (const { shot, start, end, offset } of facts.shots) {
+      for (let frame = start; frame < end; frame++) consider({ shot, frame, value: at.get(`${shot}:${frame}:${offset + frame - start}`) ?? null });
+    }
+  }
+  const differences = [...worst.values()].sort((a, b) => badness(b.value) - badness(a.value) || 0).map(item =>
+    defect(`difference:${item.shot}:${item.frame}`, null, "major", `Frame ${item.frame} of shot ${item.shot} differs from the final video`, item.frame, item.value === null ? "Missing" : `${numeric(item.value.mean)} overall, ${numeric(item.value.area)} in the worst area`, `Pixel difference at most ${LIMIT.mean} overall and ${LIMIT.area} in any area`, "Render the final video from the approved revision and match this frame"));
+  if (typeof comparison !== "string" && comparison.videoFrames !== facts.expectedFrames) {
+    differences.unshift(defect("delivery:frames", null, "major", "The final video's frame count differs from the shots'", null, `${comparison.videoFrames} frames`, `${facts.expectedFrames} frames`, "Export exactly the planned shots, back to back"));
+  }
+  differences.splice(20);
   const decoded = new Set(video.images.filter(image => image.png.length && Number.isSafeInteger(image.frame) && image.frame >= 0).map(image => image.frame));
-  const g8 = differences.length ? judgement("FAIL", "Final video does not match approved frames", differences)
+  const g8 = typeof comparison === "string" ? judgement("BLOCKED", comparison, differences)
+    : differences.length ? judgement("FAIL", "Final video does not match approved frames", differences)
     : !facts.differences.length || decoded.size < facts.differences.length ? judgement("BLOCKED", "Missing decoded approved frames for comparison")
     : judgement("PASS");
-  const targetDuration = delivery.durationSeconds ?? facts.expectedFrames / delivery.fps;
   const g9: Defect[] = [];
   if (video.width !== delivery.width || video.height !== delivery.height) {
     g9.push(defect("delivery:size", null, "major", "Final video dimensions do not match delivery", null, `${video.width}x${video.height}`, `${delivery.width}x${delivery.height}`, "Export at the contract dimensions"));
@@ -483,9 +526,10 @@ export function judgeFinal(facts: FinalFacts): GateResult[] {
   if (!Number.isFinite(video.fps) || video.fps <= 0 || Math.abs(video.fps - delivery.fps) > 0.01 + Number.EPSILON * delivery.fps) {
     g9.push(defect("delivery:fps", null, "major", "Final video frame rate does not match delivery", null, numeric(video.fps), numeric(delivery.fps), "Export at the contract frame rate"));
   }
-  const durationTolerance = 1 / delivery.fps + Number.EPSILON * targetDuration;
-  if (!Number.isFinite(video.durationSeconds) || video.durationSeconds <= 0 || !Number.isFinite(targetDuration) || targetDuration <= 0 || Math.abs(video.durationSeconds - targetDuration) > durationTolerance) {
-    g9.push(defect("delivery:duration", null, "major", "Final video duration is outside one frame of the requested duration", null, numeric(video.durationSeconds), numeric(targetDuration), "Adjust the edit or export range to the expected duration"));
+  const targets = [facts.expectedFrames / delivery.fps, delivery.durationSeconds].filter(value => value !== undefined);
+  const off = targets.find(target => !Number.isFinite(target) || target <= 0 || Math.abs(video.durationSeconds - target) > 1 / delivery.fps + Number.EPSILON * target);
+  if (!Number.isFinite(video.durationSeconds) || video.durationSeconds <= 0 || off !== undefined) {
+    g9.push(defect("delivery:duration", null, "major", "Final video duration is outside one frame of the shots' total or the requested duration", null, numeric(video.durationSeconds), targets.map(numeric).join(" and "), "Adjust the edit or export range to the expected duration"));
   }
   if (delivery.audio && !video.hasAudio) {
     g9.push(defect("delivery:audio", null, "major", "The contract asks for audio but the final video has none", null, "Absent", "Audio present", "Include the required audio track"));

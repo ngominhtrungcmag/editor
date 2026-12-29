@@ -83,7 +83,9 @@ export const ShotContract = z.object({
   allowedDeviations: z.array(Text).max(20),
   forbidden: z.array(Requirement).max(20),
   references: z.array(Reference).max(10),
-}).refine((shot) => shot.end > shot.start, { message: "end must be after start", path: ["end"] }).superRefine((shot, ctx) => {
+}).refine((shot) => shot.end > shot.start, { message: "end must be after start", path: ["end"] })
+  // Every frame is measured and compared, so a shot has to stay a shot: 10 minutes at 30 fps.
+  .refine((shot) => shot.end - shot.start <= 18_000 && shot.end <= 10_000_000, { message: "a shot is at most 18000 frames", path: ["end"] }).superRefine((shot, ctx) => {
   const subjects = new Set(shot.subjects.map(({ id }) => id));
   const inside = (from: number, to: number) => from >= shot.start && from < to && to <= shot.end;
   for (const [index, check] of shot.checks.entries()) {
@@ -150,7 +152,27 @@ export type ProductionFramesResult = {
   /** Share of pixels equal to the frame's most common colour, per picture: 1 is a blank frame. */
   uniformity: { frame: number; share: number }[];
   camera: { frame: number; matrix: number[] }[];
+  /** With `track`: sha256 of every tracked frame drawn at least 180 px high, so a change between the sampled pictures shows. */
+  frameHashes: { frame: number; hash: string }[];
+  /** Pictures, video, audio, fonts and scripts the scene takes from the network: main cannot tell when they change. */
+  remoteSources: string[];
 };
+
+/** Main -> renderer (`production_compare`): every frame of an encoded file against the same frame drawn from the source now on disk. */
+export type ProductionCompareRequest = {
+  path: string;
+  /** In film order; `offset` is the file's frame at which the shot starts. */
+  shots: { shot: string; scene: string; start: number; end: number; offset: number }[];
+  height: number;
+};
+export type ProductionCompareResult = {
+  /** Frames in the file, counted, not estimated. */
+  videoFrames: number;
+  /** One per frame of every shot; null when the file has no such frame. `frame` counts in the scene. */
+  frames: { shot: string; frame: number; videoFrame: number; difference: PictureDifference | null }[];
+};
+/** Mean absolute channel difference, 0..1: of the whole picture, and of the worst of its 16 by 9 areas. */
+export type PictureDifference = { mean: number; area: number };
 
 /** Main -> renderer (`production_video_frames`): frames decoded from an encoded file main has hashed. */
 export type ProductionVideoFramesRequest = { path: string; frames: number[]; height: number };
@@ -289,6 +311,8 @@ export type ProductionView = {
   /** Newest first, at most 100. */
   history: ProductionHistoryEntry[];
   usage: Usage & { reviews: number; renders: number };
+  /** The stored copy of the export under review, which is the file a final approval covers; readable as evidence. */
+  final: { evidenceId: string; createdAt: string } | null;
   decisions: { approvePlan: boolean; approveFinal: boolean };
   /** What still stands between this film and readiness, in plain words; empty when it is ready. */
   missing: string[];

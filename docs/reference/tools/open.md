@@ -30,7 +30,7 @@ Each CLI command is a session of its own. It works in the project given by `--pr
 
 TypeScript folders also get npm metadata where missing. JavaScript entries (`.js` or `.jsx`) can be opened without adding a package. The full scaffold (tsconfig, README, .gitignore) comes with a project created from the dashboard.
 
-The app remembers the folder, so the project reopens across app relaunches and stays addressable by folder name or project id.
+Every project whose window is out reopens when the app is launched again, the last used in front. One the user closed does not, nor one an agent opened that was never shown; a missing folder is skipped. All of them stay addressable by folder name or project id.
 
 Keep the folder out of cloud-synced locations: iCloud Drive (including a synced Desktop or Documents), Dropbox, OneDrive, and Google Drive. Sync clients evict media to placeholders, upload half-written renders, and leave conflict copies. Open a local folder outside the synced tree instead.
 

@@ -14,7 +14,19 @@ A new film of several shots, or work on a project that already has a production.
 4. Build the source, then `shot {operation: "render", shotId}`. Open the returned pictures once and look; fix what is plainly wrong before review.
 5. `shot {operation: "review", shotId}`.
 6. Unless it is APPROVED: `shot {operation: "brief", shotId}` gives each defect (frame, measured, expected, repair, source nodes) and why it is held. Fix the cause in the source, not the symptom, then render and review again.
-7. When every shot is APPROVED, export into the project's `exports/` folder and call `production {operation: "finalize", path}`, which checks the exported video. An `unsupported` answer means this build cannot: say so, do not call the film final.
+7. When every shot is APPROVED on the current source, finalize (below).
+
+## Finalize
+
+Export one video into the project's `exports/` folder: exactly the planned shots, back to back in plan order, even across scenes. Then `production {operation: "finalize", path}` with its absolute path, and read the returned `gates`:
+
+| Gate | On failure |
+| --- | --- |
+| `G6` continuity | the export was not checked. Fix the source, render and review the stale shots, export again |
+| `G8` picture match | export again from the approved source, in plan order. If it cannot be decoded, export a readable file |
+| `G9` delivery | export at the planned size, frame rate and duration, with audio if asked. If the intent is wrong, tell the person |
+
+When all pass, a person approves the film in the **Film** tab; an unsettled `G6` is theirs to check. The film is not final before that.
 
 ## A plan that can be judged
 
@@ -98,7 +110,7 @@ The subject is then `{"node": "stage3d", "object3d": "robot"}`. `facing` measure
 | `STALE` | the source changed after approval: render again. Identical pictures and measurements keep the approval, otherwise review |
 | `APPROVED` | leave it |
 
-**Any** file change in the project makes approved shots `STALE` (notes too; not media in `exports/`). So finish the edits, then render every stale shot. A new `plan` discards all shot results and needs approval again. After an interruption, `production {operation: "resume"}` lists what did not finish: run it again.
+**Any** file change in the project makes approved shots `STALE` (notes too; not media in `exports/`). So finish the edits, then render every stale shot. A new `plan` discards all shot results and needs approval again. After an interruption, `production {operation: "resume"}` runs the unfinished work again.
 
 ## Never
 

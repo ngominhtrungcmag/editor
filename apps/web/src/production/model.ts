@@ -4,7 +4,7 @@
 
 // What the Film tab says about a ProductionView: words, order and places. No DOM.
 
-import type { Defect, GateId, GateStatus, ProductionState, ProductionView, ShotState, ShotView, Usage } from "@orbital/dapi";
+import type { Defect, GateId, GateResult, GateStatus, ProductionState, ProductionView, ShotCheck, ShotState, ShotView, Usage } from "@orbital/dapi";
 
 /** How a status looks; the words carry the meaning, the tone only picks the icon. */
 export type Tone = "done" | "failed" | "waiting" | "person" | "idle";
@@ -58,6 +58,58 @@ export const GATE_NAME: Record<GateId, string> = {
   G8: "Final video",
   G9: "Delivery requirements",
 };
+
+/** A share of the frame's width or height, as a percentage. */
+const percent = (value: number) => `${+(value * 100).toFixed(2)}%`;
+/** Contract ranges exclude their end. */
+export const frameRange = (from: number, to: number) => (to - from === 1 ? `frame ${from}` : `frames ${from} to ${to - 1}`);
+
+/** The gate the app's own measurement of this check counts towards. */
+export const checkGate = (check: ShotCheck): GateId => (check.kind === "moves" || check.kind === "max-step" ? "G5" : "G3");
+
+const shift = (value: number, positive: string, negative: string) => `${percent(Math.abs(value))} ${value < 0 ? negative : positive}`;
+
+/** What the app will measure, with every number it holds the shot to. */
+export function checkText(check: ShotCheck): string {
+  const who = `"${check.subject}"`;
+  const when = "at" in check ? `At frame ${check.at}` : `Over ${frameRange(check.from, check.to)}`;
+  switch (check.kind) {
+    case "visible":
+      return `${when}, ${who} is visible on every frame, with at most half of it hidden.`;
+    case "inside-frame":
+      return `${when}, ${who} stays wholly inside the frame${check.margin ? `, at least ${percent(check.margin)} from every edge` : ""}.`;
+    case "position":
+      return `${when}, the centre of ${who} is ${percent(check.x)} from the left and ${percent(check.y)} from the top, each within ${percent(check.tolerance)} of the frame.`;
+    case "size": {
+      const sides = [
+        check.width === undefined ? null : `${percent(check.width)} of the frame's width`,
+        check.height === undefined ? null : `${percent(check.height)} of the frame's height`,
+      ].filter(Boolean);
+      return `${when}, ${who} is ${sides.join(" and ") || "of no stated size"}, within ${percent(check.tolerance)} of the frame.`;
+    }
+    case "in-front":
+      return `${when}, ${who} is in front of "${check.behind}".`;
+    case "no-overlap":
+      return `${when}, the box around ${who} never overlaps the box around "${check.other}".`;
+    case "moves":
+      return `${when}, ${who} moves ${shift(check.dx, "of the width right", "of the width left")} and ${shift(check.dy, "of the height down", "of the height up")}, each within ${percent(check.tolerance)} of the frame.`;
+    case "max-step":
+      return `${when}, ${who} never jumps more than ${percent(check.limit)} of the frame from one frame to the next.`;
+    case "facing":
+      return `${when}, ${who} is turned ${check.degrees}° away from the camera (0° faces it, 180° shows its back), within ${check.tolerance}°.`;
+  }
+}
+
+/** Gates a decision would go ahead despite; those waiting for a person first, G6 before the rest. */
+export function notPassed(gates: readonly GateResult[]): GateResult[] {
+  const rank = (gate: GateResult) => (gate.status !== "NEEDS_HUMAN_REVIEW" ? 2 : gate.gate === "G6" ? 0 : 1);
+  return gates.filter(({ status }) => status !== "PASS" && status !== "NOT_APPLICABLE").sort((a, b) => rank(a) - rank(b));
+}
+
+export function deliveryText(delivery: ProductionView["intent"]["delivery"]): string {
+  const { width, height, fps, durationSeconds, audio } = delivery;
+  return [`${width} × ${height}`, `${fps} fps`, durationSeconds === undefined ? null : `${durationSeconds} s`, audio ? "with audio" : "no audio"].filter(Boolean).join(", ");
+}
 
 /** "production_state" -> "Production state". */
 export function words(value: string): string {

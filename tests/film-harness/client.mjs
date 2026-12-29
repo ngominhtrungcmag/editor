@@ -38,10 +38,14 @@ export async function inspectProject(client, dir, shots, onImages = async () => 
   const briefs = [];
   for (const { id: shotId } of shots) {
     const start = performance.now();
-    const rendered = await client.shot({ operation: "render", dir, shotId });
+    // The app refuses to render a shot left in REVISION or BLOCKED without a source change: its recorded gates are the verdict.
+    const rendered = await client.shot({ operation: "render", dir, shotId }).catch(error => {
+      if (/before rendering another revision|Shot is blocked/.test(error.message)) return null;
+      throw error;
+    });
     renders.push(performance.now() - start);
-    const images = await onImages(rendered.images ?? [], shotId);
-    const result = await client.shot({ operation: "review", dir, shotId });
+    const images = await onImages(rendered?.images ?? [], shotId);
+    const result = await client.shot({ operation: rendered ? "review" : "get", dir, shotId });
     const gates = result.gates ?? result.shot?.gates ?? [];
     const shot = result.shots?.find(item => item.id === shotId) ?? result.shot ?? result;
     const approved = decision(shot);

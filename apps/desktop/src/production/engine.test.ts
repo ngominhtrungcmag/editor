@@ -2,14 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { mkdtemp, mkdir, realpath, rm, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, realpath, rm, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { crc32, deflateSync } from "node:zlib";
-import { afterEach, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
+import { afterEach, expect, it, vi } from "vitest";
 import { unavailableReviewer, ProductionEngine } from "./engine";
 import { ProductionStore } from "./store";
-import type { CreativeIntent, ProductionFramesRequest, ReviewRequest, ShotContract } from "@orbital/dapi";
+import type { CreativeIntent, GateResult, ProductionFramesRequest, ReviewRequest, ShotContract } from "@orbital/dapi";
+
+vi.mock("electron", () => ({
+  app: { isPackaged: false, getPath: () => tmpdir(), getVersion: () => "0.0.0" },
+  dialog: {},
+  shell: {},
+  ipcMain: { on: () => {} },
+}));
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
@@ -31,7 +39,7 @@ function png(x: number): Uint8Array {
   return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-async function setup(initial = "wrong", contracts = [shot]) {
+async function setup(initial = "wrong", contracts = [shot], brief = intent) {
   const root = await mkdtemp(join(tmpdir(), "production-engine-"));
   const dir = join(root, "project");
   await mkdir(dir);
@@ -49,9 +57,11 @@ async function setup(initial = "wrong", contracts = [shot]) {
       calls.push(req);
       const x = (await readFile(join(projectDir, "scene.tsx"), "utf8")).includes("wrong") ? 0.82 : 0.5;
       const points = req.track ? Array.from({ length: req.track.to - req.track.from }, (_, index) => ({ frame: req.track!.from + index, visible: true, x, y: 0.5, width: 0.2, height: 0.25, opacity: 1, order: 1 })) : [];
-      return { images: req.frames.map(frame => ({ frame, png: png(x) })), width: 12, height: 8, fps: 4, durationInFrames: 8, issues: [], tracks: req.track ? [{ subject: "dot", found: true, points }] : [], fullFrameImages: [], uniformity: req.frames.map(frame => ({ frame, share: 0.9 })), camera: [] };
+      return { images: req.frames.map(frame => ({ frame, png: png(x) })), width: 12, height: 8, fps: 4, durationInFrames: 8, issues: [], tracks: req.track ? [{ subject: "dot", found: true, points }] : [], fullFrameImages: [], uniformity: req.frames.map(frame => ({ frame, share: 0.9 })), camera: [], remoteSources: [],
+        frameHashes: points.map(({ frame }) => ({ frame, hash: `${frame}:${x}` })) };
     },
     async videoFrames() { throw new Error("No final export in this test"); },
+    async compare() { throw new Error("No final export in this test"); },
     reviewer: { async review(request) {
       reviews.push(request);
       return { status: "reviewed", reviewer: { id: "script", model: "test", version: "1" }, usage: { inputTokens: 50 }, answer: { verdicts: request.requirements.map(item => ({ requirementId: item.id, verdict: "pass", observation: "A square against a dark background", frame: 0, region: null, repair: null, confidence: 1 })), otherDefects: [] } };
@@ -59,7 +69,7 @@ async function setup(initial = "wrong", contracts = [shot]) {
   };
   let engine = new ProductionEngine(store, deps);
   cleanups.push(async () => { store.close(); await rm(root, { recursive: true, force: true }); });
-  await engine.run({ operation: "create", dir, intent }, signal);
+  await engine.run({ operation: "create", dir, intent: brief }, signal);
   const planned = await engine.run({ operation: "plan", dir, shots: contracts }, signal);
   await engine.approvePlan(dir, planned.stateHash as string);
   return {
@@ -238,7 +248,10 @@ it.skipIf(process.platform === "win32")("rejects a checkpoint destination throug
 });
 
 async function withExport(contracts = [shot]) {
-  const fixture = await setup("fixed", contracts);
+  const total = contracts.reduce((sum, contract) => sum + contract.end - contract.start, 0);
+  const fixture = await setup("fixed", contracts, { ...intent, delivery: { ...intent.delivery, durationSeconds: total / 4 } });
+  fixture.deps.compare = async req => ({ videoFrames: total, frames: req.shots.flatMap(({ shot, start, end, offset }) =>
+    Array.from({ length: end - start }, (_, index) => ({ shot, frame: start + index, videoFrame: offset + index, difference: { mean: 0, area: 0 } }))) });
   for (const contract of contracts) {
     await fixture.shot("render", contract.id);
     await fixture.shot("review", contract.id);
@@ -252,7 +265,7 @@ async function withExport(contracts = [shot]) {
     copies.add(req.path);
     const good = (await readFile(req.path, "utf8")) === "correct video";
     await writeFile(path, "changed after copy");
-    return { images: req.frames.map(frame => ({ frame, png: png(good ? 0.5 : 0.82) })), width: 12, height: 8, fps: 4, durationSeconds: 2, hasAudio: false };
+    return { images: req.frames.map(frame => ({ frame, png: png(good ? 0.5 : 0.82) })), width: 12, height: 8, fps: 4, durationSeconds: total / 4, hasAudio: false };
   };
   return Object.assign(fixture, { path, copies, finalize: () => fixture.engine.run({ operation: "finalize", dir: fixture.dir, path }, fixture.signal) });
 }
@@ -330,4 +343,137 @@ it("blocks finalization on a continuity conflict between approved shots", async 
   expect(view.state).toBe("BLOCKED");
   expect(view.gates).toMatchObject([{ gate: "G6", status: "FAIL" }]);
   expect(fixture.copies.size).toBe(0);
+});
+
+/** Decodes the RGB PNGs of `png` above, at whatever compression. */
+function decode(bytes: Uint8Array) {
+  const data = Buffer.from(bytes);
+  const idat = data.indexOf("IDAT");
+  const rows = inflateSync(data.subarray(idat + 4, idat + 4 + data.readUInt32BE(idat - 4)));
+  const pixels = new Uint8Array(12 * 8 * 4);
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 12; col++) pixels.set(rows.subarray(row * 37 + 1 + col * 3, row * 37 + 4 + col * 3), (row * 12 + col) * 4);
+  return { width: 12, height: 8, pixels };
+}
+/** The same pixels in other bytes. */
+const reencoded = (bytes: Uint8Array) => Buffer.concat([bytes, Buffer.from("trailing")]);
+
+async function cover(fixture: Awaited<ReturnType<typeof setup>>, assetPath: string) {
+  const draw = fixture.deps.frames;
+  fixture.deps.frames = async (request, project, signal) => ({ ...await draw(request, project, signal),
+    fullFrameImages: request.frames.map(frame => ({ frame, node: "overlay", assetPath, order: 5, topmost: true, opacity: 1 })) });
+}
+const g2 = (result: object) => (result as { gates: GateResult[] }).gates.find(gate => gate.gate === "G2");
+
+it("fails a re-encoded copy of a reference or of an earlier render laid over the shot", async () => {
+  const withReference = { ...shot, references: [{ path: "reference.png", kind: "reference" as const }] };
+  for (const source of ["reference", "render"]) {
+    const fixture = await setup("wrong", [shot]);
+    fixture.deps.decodeImage = decode;
+    if (source === "reference") {
+      await writeFile(join(fixture.dir, "reference.png"), png(0.82));
+      const planned = await fixture.engine.run({ operation: "plan", dir: fixture.dir, shots: [withReference] }, fixture.signal);
+      await fixture.engine.approvePlan(fixture.dir, planned.stateHash as string);
+    } else {
+      await fixture.shot("render");
+      await fixture.shot("review");
+      await writeFile(fixture.source, "wrong again");
+    }
+    await writeFile(join(fixture.dir, "copy.png"), reencoded(png(0.82)));
+    await cover(fixture, "copy.png");
+    await fixture.shot("render");
+    expect(g2(await fixture.shot("review")), source).toMatchObject({ status: "FAIL" });
+  }
+});
+
+it("does not take a picture the scene always drew full-frame for a copy of its own renders", async () => {
+  const fixture = await setup("wrong");
+  fixture.deps.decodeImage = decode;
+  await writeFile(join(fixture.dir, "photo.png"), reencoded(png(0.82)));
+  await cover(fixture, "photo.png");
+  await fixture.shot("render");
+  await fixture.shot("review");
+  await writeFile(fixture.source, "wrong again");
+  await fixture.shot("render");
+  expect(g2(await fixture.shot("review"))).toMatchObject({ status: "PASS" });
+});
+
+it("refuses render, review and carry-over once a reference differs from the planned file", async () => {
+  const fixture = await setup("fixed");
+  const reference = join(fixture.dir, "reference.png");
+  await writeFile(reference, png(0.5));
+  const planned = await fixture.engine.run({ operation: "plan", dir: fixture.dir, shots: [{ ...shot, references: [{ path: "reference.png", kind: "reference" }] }] }, fixture.signal);
+  await fixture.engine.approvePlan(fixture.dir, planned.stateHash as string);
+  await fixture.shot("render");
+  await writeFile(reference, png(0.2));
+  await expect(fixture.shot("review")).rejects.toThrow(/restore it or submit the plan again/);
+  await expect(fixture.shot("render")).rejects.toThrow(/reference\.png differs/);
+  await writeFile(reference, png(0.5));
+  expect((await fixture.shot("review")).shots).toMatchObject([{ state: "APPROVED" }]);
+  await writeFile(reference, png(0.2));
+  await expect(fixture.shot("render")).rejects.toThrow(/reference\.png differs/);
+  await rm(reference);
+  await expect(fixture.shot("render")).rejects.toThrow(/restore it/);
+});
+
+it.each(["a frame between the samples changed", "no frame hashes"])("does not carry an approval over when %s", async mode => {
+  const fixture = await setup("fixed");
+  const draw = fixture.deps.frames;
+  let later = false;
+  fixture.deps.frames = async (request, project, signal) => {
+    const result = await draw(request, project, signal);
+    if (mode === "no frame hashes") result.frameHashes = [];
+    else if (later && request.track) result.frameHashes[3]!.hash = "changed";
+    return result;
+  };
+  await fixture.shot("render");
+  await fixture.shot("review");
+  later = true;
+  await writeFile(fixture.source, "fixed\n// edit");
+  expect((await fixture.shot("render")).shots).toMatchObject([{ state: "VISUAL_REVIEW" }]);
+});
+
+it("refuses a plan needing too many pictures or disagreeing with the delivery duration", async () => {
+  const fixture = await setup("fixed");
+  const plan = (changes: Partial<ShotContract>) => fixture.engine.run({ operation: "plan", dir: fixture.dir, shots: [{ ...shot, ...changes }] }, fixture.signal);
+  await expect(plan({ end: 10 })).rejects.toThrow(/10 frames.*durationSeconds is 2/);
+  const check = (frame: number) => ({ id: `c${frame}`, kind: "position" as const, subject: "dot", at: frame, x: 0.5, y: 0.5, tolerance: 0.1, severity: "major" as const });
+  await fixture.engine.run({ operation: "cancel", dir: fixture.dir }, fixture.signal);
+  await fixture.engine.run({ operation: "create", dir: fixture.dir, intent: { ...intent, delivery: { ...intent.delivery, durationSeconds: undefined } } }, fixture.signal);
+  await expect(plan({ end: 100, checks: Array.from({ length: 60 }, (_, index) => check(index + 1)) })).rejects.toThrow(/needs 62 pictures/);
+});
+
+it("compares every frame of the film and deletes export copies no final review holds", async () => {
+  const fixture = await withExport();
+  const compare = fixture.deps.compare;
+  const asked: unknown[] = [];
+  fixture.deps.compare = async () => { throw new Error("renderer closed"); };
+  await fixture.finalize();
+  expect((await fixture.engine.view(fixture.dir))!.gates[1]).toMatchObject({ gate: "G8", status: "BLOCKED", reason: expect.stringContaining("renderer closed") });
+  const artifacts = () => readdir(join(fixture.root, "artifacts"));
+  // A finalize that fails after copying the export leaves no copy behind.
+  await writeFile(fixture.path, "another video");
+  fixture.deps.compare = async (request, project, signal) => {
+    asked.push(request);
+    await writeFile(fixture.source, "changed during the comparison");
+    return compare(request, project, signal);
+  };
+  await expect(fixture.finalize()).rejects.toThrow(/source changed/i);
+  expect(asked[0]).toMatchObject({ height: 360, shots: [{ shot: "shot", scene: "main", start: 0, end: 8, offset: 0 }] });
+  expect(await artifacts()).not.toContain(createHash("sha256").update("another video").digest("hex"));
+  expect(await artifacts()).toContain(createHash("sha256").update("correct video").digest("hex"));
+});
+
+it("names the project, the shot and what did not pass in every dialog", async () => {
+  const asked: string[] = [];
+  const fixture = await setup("fixed", [{ ...shot, allowedDeviations: ["soft edges"] }]);
+  fixture.deps.confirm = async (_title, detail) => { asked.push(detail); return false; };
+  fixture.deps.reviewer = unavailableReviewer;
+  await fixture.shot("render");
+  await fixture.shot("review");
+  const view = (await fixture.engine.view(fixture.dir))!;
+  await expect(fixture.engine.approveShot(fixture.dir, "shot", view.stateHash, true)).rejects.toThrow(/not confirmed/);
+  expect(asked[0]).toMatch(/Project: project\nShot shot: test\n[\s\S]*G3 NEEDS_HUMAN_REVIEW: .*unavailable/i);
+  const planned = await fixture.engine.run({ operation: "plan", dir: fixture.dir, shots: [{ ...shot, allowedDeviations: ["soft edges"] }] }, fixture.signal);
+  await expect(fixture.engine.approvePlan(fixture.dir, planned.stateHash as string)).rejects.toThrow(/not confirmed/);
+  expect(asked[1]).toMatch(/Project: project\n1 shots, 2 requirements, 1 checks\.[\s\S]*Allowed deviation in shot: soft edges/);
 });

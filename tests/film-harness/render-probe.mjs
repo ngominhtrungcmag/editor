@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -81,7 +81,7 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patc
   assert.notEqual(mcpPort, debugPort);
   await Promise.all([ensureFree(mcpPort), ensureFree(debugPort)]);
   await mkdir(tempRoot, { recursive: true, mode: 0o700 });
-  const dir = await mkdtemp(join(tempRoot, "probe-"));
+  const dir = await realpath(await mkdtemp(join(tempRoot, "probe-")));
   const app = join(dir, "app");
   const home = join(dir, "home");
   const tmp = join(dir, "tmp");
@@ -128,10 +128,11 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patc
       await delay(100);
     }
     assert(cdp, "Isolated Electron did not load the packaged editor");
+    await cdp.send("Page.enable");
     const signedIn = `localStorage.getItem(${JSON.stringify(sessionKey)}) !== null`;
-    if (!await cdp.evaluate(signedIn)) {
+    if (!await cdp.evaluate(signedIn).catch(() => false)) {
       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify(session))});`,
+        source: `if (location.protocol === "file:") localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify(session))});`,
       });
       await cdp.send("Page.reload");
     }
@@ -142,7 +143,7 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patc
     throw new Error("Isolated renderer did not reach the dashboard or editor");
   }
   try {
-    await Promise.all([mkdir(app), mkdir(home), mkdir(tmp)]);
+    await Promise.all([mkdir(app), mkdir(home), mkdir(tmp, { mode: 0o700 })]);
     await cp(join(desktop, "dist"), dist, { recursive: true }).catch((error) => {
       if (error.code !== "ENOENT") throw error;
     });
@@ -167,7 +168,7 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patc
     main = replaceOnce(main, /if \(!\w+\.app\.isPackaged\) \{\s*window\d*\.loadURL\([\s\S]*?\n {2}\} else \{\s*(window\d*\.loadFile\([^\n]+\);)\s*\}/, "$1");
     main = replaceOnce(main, /const appUrl = \w+\.app\.isPackaged \? (.+) : new URL\(DEV_URL\)\.href;/, "const appUrl = $1;");
     main = replaceOnce(main, /const (window\d*) = new \w+\.BrowserWindow\(options\d*\);/, "$&\n  $1.setOpacity(0); $1.showInactive();");
-    main = main.replace(/(?<=\.)show\(\);/g, "showInactive();").replace(/windows\.showInactive\(/g, "windows.show(");
+    main = main.replace(/\b(window\d*|target\d*\.window)\.show\(\);/g, "$1.showInactive();");
     main = main.replace(/^ {4}(?:refreshCliShim|healMcpRegistrations|startAnalytics|tray\.start)\([^\n]*\);$/gm, "");
     main = replaceOnce(main, / {4}dapi\.start\(\);/, `$&
     require("electron").ipcMain.handle("render-probe:call", async (event, tool, args, project) => {
@@ -175,7 +176,8 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481, patc
       if (!require("electron").BrowserWindow.fromWebContents(event.sender)) throw new Error("Unexpected probe renderer");
       return dapi.renderer.call(tool, args, AbortSignal.timeout(20 * 60 * 1000), project);
     });`);
-    await writeFile(mainPath, patchMain ? await patchMain(main, { dir, profile, dist }) : main);
+    main = replaceOnce(main, /\bdapi = new DapiServer\d*\(\{/, `$&\n  socketRoot: ${JSON.stringify(tmp)},`);
+    await writeFile(mainPath, patchMain ? await patchMain(main, { dir, profile }) : main);
     const preloadPath = join(dist, "preload.js");
     await writeFile(preloadPath, `${await readFile(preloadPath, "utf8")}
 require("electron").contextBridge.exposeInMainWorld("renderProbe", (tool, args, project) => require("electron").ipcRenderer.invoke("render-probe:call", tool, args, project));\n`);

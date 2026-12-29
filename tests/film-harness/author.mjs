@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { appendFile, copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -37,6 +38,23 @@ export function authorUsage(provider, events) {
     costUsd: Number.isFinite(result?.total_cost_usd) ? result.total_cost_usd : null,
   };
 }
+
+// What the agent did and said, from Claude's stream: its MCP calls in order and its last words.
+export function authorTrace(events) {
+  const blocks = events.flatMap(event => Array.isArray(event.message?.content) ? event.message.content : []);
+  const failed = new Set(blocks.filter(block => block.type === "tool_result" && block.is_error).map(block => block.tool_use_id));
+  const result = events.findLast(event => event.type === "result");
+  return {
+    calls: blocks.filter(block => block.type === "tool_use" && block.name.startsWith("mcp__"))
+      .map(({ id, name, input }) => ({ tool: name.replace(/^mcp__film__/, ""), input, failed: failed.has(id) })),
+    denied: result?.permission_denials?.map(item => item.tool_name) ?? [],
+    turns: result?.num_turns ?? null,
+    finalText: result?.result ?? null,
+  };
+}
+
+// The app's own MCP tools each arm may call; arms not listed get no MCP server.
+const appTools = { complete: ["production", "shot"], "visual-feedback": ["check", "capture"] };
 
 async function toolsFor({ arm, client, dir, plan, signal, record }) {
   if (arm === "skill-only" || arm === "no-harness") return null;
@@ -101,25 +119,33 @@ async function configureInstructions(dir, arm) {
   const location = join(dir, "FILM-PRODUCTION.md");
   const skillInstruction = arm.name === "no-harness" ? "" : "Read FILM-PRODUCTION.md as the normal Orbital film-production guide before working. The benchmark exposes only the tools registered in this session; skip steps requiring unavailable tools. The plan in BRIEF.json is authoritative and a benchmark operator handles any plan approval.\n";
   if (skillInstruction) await copyFile(skill, location);
-  const instructions = "Work only in this temporary project. Do not access other projects, model settings or credentials, personal files, the installed editor, or other services. Do not seek benchmark answers or variants. Do not modify BRIEF.json or instructions. Keep changes in the scene source. Do not launch any external agents.\n" + skillInstruction;
+  const production = arm.name === "complete" ? "This project already has a film production and its plan is approved: continue it until the app reports every shot APPROVED, or stop if the app holds a shot.\n" : "";
+  const instructions = "Work only in this temporary project. Do not access other projects, model settings or credentials, personal files, the installed editor, or other services. Do not seek benchmark answers or variants. Do not modify BRIEF.json or instructions. Keep changes in the scene source. Do not launch any external agents.\n" + skillInstruction + production;
   for (const name of ["AGENTS.md", "CLAUDE.md"]) await writeFile(join(dir, name), instructions, { flag: "wx" });
+  return instructions;
 }
 
-function commandLine(harness, model, effort, url) {
+export function commandLine({ harness, model, effort, url, arm, instructions, images }) {
   if (harness === "claude") {
-    return ["--print", "--output-format", "stream-json", "--verbose", "--model", model, "--effort", effort, "--no-session-persistence", "--restricted",
-      "--permission-mode", "acceptEdits", "--setting-sources", "", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}',
-      "--tools", "Read,Edit,Write,Glob,Grep", "--mcp-config", JSON.stringify({ mcpServers: url ? { film: { type: "http", url } } : {} })];
+    // The user's sign-in comes from their normal HOME, so everything else is shut off by flag.
+    const allowed = url ? appTools[arm].map(name => `mcp__film__${name}`) : [];
+    return ["--print", "--output-format", "stream-json", "--verbose", "--model", model, "--effort", effort, "--max-turns", "40",
+      "--no-session-persistence", "--restricted", "--disable-slash-commands", "--permission-mode", "acceptEdits", "--permission-prompts", "none",
+      "--setting-sources", "", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}', "--append-system-prompt", instructions,
+      "--tools", "Read,Edit,Write,Glob,Grep", ...(allowed.length ? ["--allowedTools", ...allowed] : []),
+      ...(url && images ? ["--add-dir", images] : []),
+      "--mcp-config", JSON.stringify({ mcpServers: url ? { film: { type: "http", url } } : {} })];
   }
   return ["--standalone", "-a", "never", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--skip-git-repo-check",
     "--sandbox", "workspace-write", "--json", "--model", model, "--effort", effort,
     ...(url ? ["-c", "mcp.film.type=remote", "-c", `mcp.film.url=${JSON.stringify(url)}`, "-c", "mcp.film.enabled=true"] : []), "-"];
 }
 
-async function runCli({ harness, binary, model, effort, url, dir, env, signal, record }) {
+async function runCli({ binary, dir, env, signal, record, ...options }) {
+  const { harness } = options;
   const events = [];
   let stderr = "";
-  const child = spawn(binary, commandLine(harness, model, effort, url), { cwd: dir, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  const child = spawn(binary, commandLine(options), { cwd: dir, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const abort = () => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); };
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
@@ -134,7 +160,8 @@ async function runCli({ harness, binary, model, effort, url, dir, env, signal, r
       catch { await record({ type: "cli.output", line }); continue; }
       events.push(event);
       // Do not log provider bootstrap data, including configuration and MCP server URLs.
-      if (event.type === "system" && event.subtype === "init") await record({ type: "system.init", model: event.model, version: event.claude_code_version });
+      if (event.type === "system" && event.subtype === "init") await record({ type: "system.init", model: event.model, version: event.claude_code_version,
+        tools: event.tools, mcpServers: event.mcp_servers?.map(({ name, status }) => ({ name, status })), plugins: event.plugins?.map(({ name }) => name), skills: event.skills, memoryPaths: event.memory_paths });
       else await record(event);
     }
     const [exitCode, exitSignal] = await exit;
@@ -143,7 +170,7 @@ async function runCli({ harness, binary, model, effort, url, dir, env, signal, r
     const observedModel = events.find(event => event.type === "system" && event.subtype === "init")?.model
       ?? events.find(event => event.type === "assistant")?.message?.model ?? null;
     const failed = result?.is_error || result?.type === "turn.failed" || exitCode !== 0 || !result;
-    return { ...usage, exitCode, exitSignal, observedModel, status: signal.aborted ? "timeout" : failed ? "failed" : "completed",
+    return { ...usage, ...(harness === "claude" ? authorTrace(events) : {}), exitCode, exitSignal, observedModel, status: signal.aborted ? "timeout" : failed ? "failed" : "completed",
       error: signal.aborted ? "Author time limit expired" : failed ? result?.error?.message ?? result?.errors?.join("; ") ?? (stderr.trim() || "CLI returned no successful turn") : null };
   } finally {
     signal.removeEventListener("abort", abort);
@@ -153,8 +180,8 @@ async function runCli({ harness, binary, model, effort, url, dir, env, signal, r
 }
 
 export function provider(arm, client, {
-  harness = process.env.FILM_BENCH_AUTHOR ?? "codex", model = process.env.FILM_BENCH_MODEL,
-  effort = process.env.FILM_BENCH_EFFORT ?? "low", timeoutMs = Number(process.env.FILM_BENCH_TIMEOUT_MS ?? 180_000),
+  harness = process.env.FILM_BENCH_AUTHOR ?? "claude", model = process.env.FILM_BENCH_MODEL,
+  effort = process.env.FILM_BENCH_EFFORT ?? "low", timeoutMs = Number(process.env.FILM_BENCH_TIMEOUT_MS ?? 600_000),
   cliHome = process.env.FILM_BENCH_CLI_HOME,
 } = {}) {
   if (!ARMS.includes(arm)) throw new Error(`Unknown author arm: ${arm}`);
@@ -178,9 +205,10 @@ export function provider(arm, client, {
       if (!binary) throw new Error(`${harness} CLI is not installed`);
       const resolved = harness === "claude" ? resolveClaudeExecutable(binary) : binary;
       await mkdir(fileHome, { mode: 0o700 });
-      const env = Object.fromEntries(Object.entries(hydrated.env).filter(([key]) => !/^(?:CLAUDECODE|CLAUDE_CODE_|ORBITAL_|MCP_|CODEX_|CLAUDE_CONFIG_DIR)/.test(key)));
+      const env = Object.fromEntries(Object.entries(hydrated.env).filter(([key]) => !/^(?:CLAUDE|ORBITAL_|MCP_|CODEX_)/.test(key)));
       const home = resolve(fileHome);
-      Object.assign(env, { HOME: harness === "claude" && cliHome ? cliHome : home, TMPDIR: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home });
+      if (harness === "claude") Object.assign(env, { HOME: cliHome ?? homedir(), TMPDIR: home, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
+      else Object.assign(env, { HOME: home, TMPDIR: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home });
       if (harness === "codex") {
         const config = join(home, ".codex");
         await mkdir(config, { mode: 0o700 });
@@ -188,9 +216,13 @@ export function provider(arm, client, {
         env.CODEX_HOME = config;
       }
       ({ stdout: version } = await exec(resolved, ["--version"], { cwd: dir, env, signal }));
-      await configureInstructions(dir, { name: arm, plan });
-      tools = await toolsFor({ arm, client, dir, plan, signal, record });
-      result = await runCli({ harness: harness === "opencode" ? "opencode" : harness, binary: resolved, model, effort, url: tools?.url, dir, env, signal, record });
+      const instructions = await configureInstructions(dir, { name: arm, plan });
+      // Claude talks to the app's own MCP server; the other CLIs cannot be held to two tools there, so they get the proxy.
+      if (harness !== "claude") tools = await toolsFor({ arm, client, dir, plan, signal, record });
+      else if (appTools[arm] && !client.url) throw new Error("The client has no app MCP URL");
+      const url = harness !== "claude" ? tools?.url : appTools[arm] && `${client.url}?project=${encodeURIComponent(dir)}`;
+      // shot render returns picture paths in the isolated app's temporary folder.
+      result = await runCli({ harness, binary: resolved, model, effort, url, arm, instructions, images: client.dir && join(client.dir, "tmp"), dir, env, signal, record });
     } catch (error) {
       result = { status: signal.aborted ? "timeout" : "failed", error: error.message, tokens: null, usage: null, costUsd: null };
     } finally {

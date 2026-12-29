@@ -17,12 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useProject } from "@/context/project";
 import { errorCode, mainBridge } from "@/lib/ipc";
-import { PRODUCTION_STATUS, SHOT_STATUS, sortShots, usageRows, words, type Place } from "./model";
-import { Fold, Heading, Picture, StatusBadge } from "./parts";
+import { Contract, References, Requirements } from "./contract";
+import { PRODUCTION_STATUS, SHOT_STATUS, deliveryText, sortShots, usageRows, words, type Place } from "./model";
+import { FinalVideo, Fold, Heading, NotPassed, Picture, StatusBadge } from "./parts";
 import { revealInEditor } from "./reveal";
 import { Gates, ShotDetail, type ShotActions } from "./shot";
 
-import type { ProductionView, Requirement, ShotView } from "@orbital/dapi";
+import type { ProductionView, ShotView } from "@orbital/dapi";
 
 // Outlives the panel, so a trip to another tab comes back to the same shot.
 const [openShot, setOpenShot] = createSignal<string | null>(null);
@@ -166,10 +167,6 @@ function Overview(props: {
   actions: ShotActions;
 }) {
   const intent = () => props.view.intent;
-  const delivery = () => {
-    const { width, height, fps, durationSeconds, audio } = intent().delivery;
-    return [`${width} × ${height}`, `${fps} fps`, durationSeconds === undefined ? null : `${durationSeconds} s`, audio ? "with audio" : "no audio"].filter(Boolean).join(", ");
-  };
 
   return (
     <div class="flex flex-col">
@@ -190,11 +187,14 @@ function Overview(props: {
           </ul>
         </Show>
         <Show when={props.view.decisions.approvePlan}>
-          <p class="text-xs leading-4 text-muted-foreground">Read the brief and the shots below, then approve the plan.</p>
-          <Button class="w-fit" disabled={props.pending} onClick={() => void props.decide((base) => mainBridge.call(MAIN_CHANNELS.PRODUCTION_APPROVE_PLAN, base))}>Approve plan</Button>
+          <p class="text-xs leading-4 text-muted-foreground">Read what will be enforced, in the brief and each shot contract. Approve plan comes after them.</p>
+        </Show>
+        <Show when={props.view.final?.evidenceId} keyed>
+          {(evidenceId) => <FinalVideo dir={props.dir} evidenceId={evidenceId} />}
         </Show>
         <Show when={props.view.decisions.approveFinal}>
-          <Button class="w-fit" disabled={props.pending} onClick={() => void props.decide((base) => mainBridge.call(MAIN_CHANNELS.PRODUCTION_APPROVE_FINAL, base))}>Approve final film</Button>
+          <NotPassed id="final-gates" gates={props.view.gates} />
+          <Button class="w-fit" aria-describedby="final-gates" disabled={props.pending} onClick={() => void props.decide((base) => mainBridge.call(MAIN_CHANNELS.PRODUCTION_APPROVE_FINAL, base))}>Approve final film</Button>
         </Show>
       </div>
 
@@ -202,13 +202,14 @@ function Overview(props: {
         <Field name="Objective" text={intent().objective} />
         <Field name="Audience" text={intent().audience} />
         <Field name="Story" text={intent().narrative} />
-        <Field name="Delivery" text={delivery()} />
+        <Field name="Delivery" text={deliveryText(intent().delivery)} />
         <For each={Object.entries(intent().direction)}>{([name, text]) => <Field name={words(name)} text={text} />}</For>
         <Field name="Palette" text={intent().palette.join(", ")} />
         <Field name="Typography" text={intent().typography.join(", ")} />
-        <Requirements title="Must have" items={intent().mandatory} />
-        <Requirements title="Must not have" items={intent().prohibitions} />
+        <Requirements title="Must have, in the whole film" items={intent().mandatory} />
+        <Requirements title="Must not have" empty="Nothing is prohibited." items={intent().prohibitions} />
         <Field name="Preferences" text={intent().preferences.join("; ")} />
+        <References items={intent().references} />
       </Fold>
 
       <section class="flex flex-col gap-1 border-t border-border p-2" aria-label="Shots">
@@ -219,6 +220,25 @@ function Overview(props: {
           </ul>
         </Show>
       </section>
+
+      <Show when={props.view.shots.length}>
+        <section class="border-t border-border" aria-label="Shot contracts">
+          <div class="px-3 py-2"><Heading>What will be enforced, shot by shot</Heading></div>
+          <For each={sortShots(props.view.shots).map(({ id }) => id)}>
+            {(id) => (
+              <Fold title={id} open={props.view.decisions.approvePlan}>
+                <Show when={props.view.shots.find((shot) => shot.id === id)}>{(shot) => <Contract contract={shot().contract} />}</Show>
+              </Fold>
+            )}
+          </For>
+        </section>
+      </Show>
+
+      <Show when={props.view.decisions.approvePlan}>
+        <div class="border-t border-border p-3">
+          <Button class="w-fit" disabled={props.pending} onClick={() => void props.decide((base) => mainBridge.call(MAIN_CHANNELS.PRODUCTION_APPROVE_PLAN, base))}>Approve plan</Button>
+        </div>
+      </Show>
 
       <Show when={props.view.gates.length}>
         <section class="flex flex-col gap-2 border-t border-border p-3" aria-label="Whole film checks">
@@ -310,19 +330,6 @@ function Field(props: { name: string; text: string }) {
       <div>
         <p class="text-muted-foreground">{props.name}</p>
         <p class="break-words">{props.text}</p>
-      </div>
-    </Show>
-  );
-}
-
-function Requirements(props: { title: string; items: Requirement[] }) {
-  return (
-    <Show when={props.items.length}>
-      <div>
-        <p class="text-muted-foreground">{props.title}</p>
-        <ul class="list-disc pl-4">
-          <For each={props.items}>{(item) => <li class="break-words">{item.text}</li>}</For>
-        </ul>
       </div>
     </Show>
   );

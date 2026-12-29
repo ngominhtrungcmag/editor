@@ -20,14 +20,16 @@ Correct rendered output is the deliverable. The harness makes a wrong picture de
 3. **The author never reviews.** Main starts the reviewer in a new session with contracts, pictures and measurements only. An author's own opinion is not accepted. No reviewer, no vision or a malformed answer means NEEDS_HUMAN_REVIEW, never PASS.
 4. **Measured before judged.** Position, size, visibility, order, motion and facing come from the scene graph on every frame of the shot. A failed measurement fails the gate whatever the reviewer says.
 5. **People approve in a native dialog shown by main.** Project code runs in the renderer, so a renderer message alone is not proof of a person.
-6. **Any source change makes approvals stale.** Main re-renders the approved frames: identical pictures and measurements carry the approval to the new revision, anything else needs review again. This is the regression check.
+6. **Any source change makes approvals stale.** The revision covers the project folder, the asset library it uses and every file the app's compile reads. Main re-renders the approved frames: identical pictures, measurements and hashes of every frame of the shot carry the approval to the new revision, anything else needs review again. This is the regression check.
 7. **No new package, framework or server.** Contracts are in `packages/dapi/src/production.ts`, the engine in `apps/desktop/src/production/`, renderer measurement in `apps/web/src/dapi`, the reviewer in `packages/agent-chat`.
 
 Three.js lives inside project code, out of the engine's sight, so a 3D scene opts in to measurement by registering its scene and camera. A 3D subject that is not registered is `found: false`, which blocks its checks.
 
 ## Threat model
 
-In scope: an author, or project content, that uses the MCP tools, CLI, project files and renderer code. Out of scope: a process running as the same user with an unrestricted shell. It can edit `userData`, patch the app or drive the UI. Rehashing catches casual tampering, not a determined one.
+In scope: an author, or project content, that uses the MCP tools, CLI and project files. Out of scope: a process running as the same user with an unrestricted shell. It can edit `userData`, patch the app or drive the UI. Rehashing catches casual tampering, not a determined one.
+
+Known limit: a project script made to cheat. Project code runs in the same renderer of the editor that draws, measures, hashes and compares the pictures, so a malicious one can answer main with invented pictures and numbers. Main cannot detect this. Closing it needs capture in a separate process that runs no project code of its own choosing outside the scene it draws, and that returns pixels main measures itself.
 
 OpenCode and Antigravity ACP sessions cannot reliably disable their built-in tools and persistence, so they are never used as isolated visual reviewers. If either is the only harness or is explicitly selected, the reviewer reports that it cannot be isolated rather than running it.
 

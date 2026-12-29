@@ -1,6 +1,6 @@
 # window
 
-Show or hide the app's editor window, or, without arguments, report whether it is showing. The app runs in the background while agents use it: no tool raises the window, and every tool works while it is hidden. Show it when the user asks to see the project or to edit by hand; it opens on the project last opened. The user closing the window only hides it again.
+Show or hide the app's editor windows, or, without arguments, report whether any is showing. The app runs in the background while agents use it: no tool raises the window, and every tool works while it is hidden. Show it when the user asks to see the projects or to edit by hand; it restores the open projects, with the last used in front. The user closing a window only hides that project again.
 
 | | |
 | --- | --- |

@@ -10,8 +10,9 @@ import { For, Show, createMemo, createSignal, onMount } from "solid-js";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { Contract } from "./contract";
 import { GATE_NAME, GATE_STATUS, SHOT_STATUS, defectPlace, frameLabel, nearestPicture, regionStyle, words, type Place } from "./model";
-import { Heading, Picture, StatusBadge } from "./parts";
+import { Fold, Heading, NotPassed, Picture, StatusBadge } from "./parts";
 
 import type { Defect, GateResult, ProductionPicture, ShotView } from "@orbital/dapi";
 
@@ -51,13 +52,16 @@ export function ShotDetail(props: { dir: string; shot: ShotView; pending: boolea
         <Show when={props.shot.review?.hold}>
           <p class="rounded-md border border-border-strong p-2 text-xs leading-4">{props.shot.review?.hold}</p>
         </Show>
+        <Show when={(props.shot.decisions.approve || props.shot.decisions.reject) && props.shot.review}>
+          {(verdict) => <NotPassed id="shot-gates" gates={verdict().gates} />}
+        </Show>
         <Show when={props.shot.decisions.approve || props.shot.decisions.reject || props.shot.decisions.grantRetries}>
           <div class="flex flex-wrap gap-2 pt-1">
             <Show when={props.shot.decisions.approve}>
-              <Button disabled={props.pending} onClick={() => props.actions.approve(props.shot.id, true)}>Approve shot</Button>
+              <Button aria-describedby="shot-gates" disabled={props.pending} onClick={() => props.actions.approve(props.shot.id, true)}>Approve shot</Button>
             </Show>
             <Show when={props.shot.decisions.reject}>
-              <Button variant="secondary" disabled={props.pending} onClick={() => props.actions.approve(props.shot.id, false)}>Reject shot</Button>
+              <Button variant="secondary" aria-describedby="shot-gates" disabled={props.pending} onClick={() => props.actions.approve(props.shot.id, false)}>Reject shot</Button>
             </Show>
             <Show when={props.shot.decisions.grantRetries}>
               <Button variant="secondary" disabled={props.pending} onClick={() => props.actions.grantRetries(props.shot.id)}>Grant retries</Button>
@@ -65,6 +69,10 @@ export function ShotDetail(props: { dir: string; shot: ShotView; pending: boolea
           </div>
         </Show>
       </div>
+
+      <Fold title="Contract: what is enforced">
+        <Contract contract={props.shot.contract} />
+      </Fold>
 
       <section class="flex flex-col gap-2 border-t border-border p-3" aria-label="Latest render">
         <Heading>Latest render</Heading>

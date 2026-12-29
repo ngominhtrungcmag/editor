@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { flushActiveProject } from "@/context/project";
 import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { createSignal, onCleanup } from "solid-js";
@@ -20,12 +21,23 @@ import { createSignal, onCleanup } from "solid-js";
 export function QuitDialog() {
   const [open, setOpen] = createSignal(false);
   const [name, setName] = createSignal("");
+  const [count, setCount] = createSignal(0);
 
-  onCleanup(mainBridge.handle(MAIN_CHANNELS.APP_QUIT_REQUESTED, (request) => {
+  const stopQuit = mainBridge.handle(MAIN_CHANNELS.APP_QUIT_REQUESTED, (request) => {
     setName(request.name);
+    setCount(request.count);
     setOpen(true);
     void mainBridge.call(MAIN_CHANNELS.APP_QUIT_SHOWN, undefined);
-  }));
+  });
+  const stopFlush = mainBridge.handle(MAIN_CHANNELS.APP_FLUSH_REQUESTED, ({ id }) => {
+    void flushActiveProject()
+      .catch((error) => console.warn("Could not flush project edits before quitting.", error))
+      .finally(() => void mainBridge.call(MAIN_CHANNELS.APP_FLUSH_DONE, { id }).catch(() => {}));
+  });
+  onCleanup(() => {
+    stopQuit();
+    stopFlush();
+  });
 
   return (
     <AlertDialog open={open()} onOpenChange={setOpen}>
@@ -35,7 +47,9 @@ export function QuitDialog() {
           <AlertDialogHeader>
             <AlertDialogTitle>Quit {name()}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Quitting will close the app and stop any exports or agents still working. To continue, reopen the app.
+              {count() > 1
+                ? `Quitting will close ${count()} projects and stop any exports or agents still working. To continue, reopen the app.`
+                : "Quitting will close the app and stop any exports or agents still working. To continue, reopen the app."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

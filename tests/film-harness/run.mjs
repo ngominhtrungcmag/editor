@@ -84,6 +84,10 @@ export async function runAgentFixture({ client, source, fixture, arm, temporaryR
     raw.humanInterventions = await planProject(client, dir, { intent, shots });
     const plan = { intent, shots };
     raw.author = await author({ dir, plan, output });
+    // Read before the harness judges, so its own renders and reviews do not count as the agent's.
+    const end = await client.production({ operation: "status", dir });
+    raw.agentEnd = { state: end.state, shots: end.shots?.map(({ id, state }) => ({ id, state })), usage: end.usage ?? null };
+    raw.iterations = Number.isSafeInteger(end.usage?.renders) ? end.usage.renders : null;
     const { status, error } = raw.author;
     raw.status = status;
     raw.error = error;
@@ -101,8 +105,6 @@ export async function runAgentFixture({ client, source, fixture, arm, temporaryR
       return saved;
     });
     const current = await client.production({ operation: "status", dir });
-    const appTries = current.usage?.renders;
-    raw.iterations = Number.isSafeInteger(appTries) ? appTries : null;
     raw.appUsage = current.usage ?? null;
     raw.reviews = result.reviews;
     raw.gates = result.gates;
@@ -158,7 +160,9 @@ async function main() {
   const onCall = output ? entry => appendFile(join(output, "app.jsonl"), `${JSON.stringify(entry)}\n`) : undefined;
   let client;
   try {
-    client = adapter.default ?? (adapter.createAppClient ? await adapter.createAppClient({ onCall }) : adapter);
+    client = adapter.default ?? (adapter.createAppClient ? await adapter.createAppClient({
+      onCall, mcpPort: Number(process.env.FILM_BENCH_MCP_PORT ?? 3421), debugPort: Number(process.env.FILM_BENCH_DEBUG_PORT ?? 9501),
+    }) : adapter);
     const labels = process.env.FILM_BENCH_LABELS ? await json(process.env.FILM_BENCH_LABELS) : [];
     const agent = mode === "agent" ? await import("./author.mjs") : null;
     const selectedArm = process.env.FILM_BENCH_ARM;
