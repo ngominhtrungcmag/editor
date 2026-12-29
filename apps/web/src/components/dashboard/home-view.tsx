@@ -52,6 +52,7 @@ import {
   type Attachment,
 } from "@/agent-chat";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
+import { opensHere } from "@/lib/open-target";
 import { track } from "@/lib/analytics";
 import {
   createProject,
@@ -292,7 +293,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
   const openProject = async (project: ProjectInfo) => {
     try {
       const found = await openProjectFromList(project);
-      if (!found) return;
+      if (!found || !(await opensHere(found))) return;
       track("project_opened");
       if (!isLegacyDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
     } catch (error) {
@@ -309,7 +310,7 @@ export function DashboardHomeView(props: { localOnly?: boolean }) {
       if (!project) return;
       selection.clear();
       refetchProjects();
-      if (!isLegacyDesktop()) openProject(project);
+      if (!isLegacyDesktop()) navigate(projectRoute(projectKey(project)), { state: returnHere() });
     } catch (e) {
       toast.error("Failed to create project", {
         description: (e as Error).message,

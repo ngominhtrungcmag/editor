@@ -30,6 +30,8 @@ import { NotFoundPage } from '@/pages/not-found';
 import { DashboardPage } from '@/pages/dashboard';
 import { openProjectFile, projectKey, takePendingProjectFile } from '@/projects';
 import { projectRoute } from '@/hooks/use-project-route';
+import { opensHere } from '@/lib/open-target';
+import { OpenProjectDialog } from '@/components/open-project-dialog';
 
 function AuthGate(props: { children: JSX.Element }) {
   const auth = useAuth();
@@ -99,6 +101,8 @@ function ProjectFileLaunch() {
       const filePath = path ?? await takePendingProjectFile();
       if (!filePath) return;
       const project = await openProjectFile(filePath);
+      // On the dashboard there is no project to replace, so nothing to ask.
+      if (location.pathname.startsWith("/projects/") && !(await opensHere(project))) return;
       navigate(projectRoute(projectKey(project)), { state: location.state });
     } catch (error) {
       toast.error("Could not open project file", { description: (error as Error).message });
@@ -178,6 +182,7 @@ function App() {
           </AuthProvider>
           <Toaster />
           <EnvironmentOverlays />
+          <OpenProjectDialog />
           <QuitDialog />
           <ReportRendering />
           <PersistRoute />

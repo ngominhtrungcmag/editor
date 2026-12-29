@@ -44,7 +44,7 @@ describe("AI source IPC", () => {
     const window = { webContents: { mainFrame } };
     const handlers = new Map<string, (payload: unknown, event: IpcMainEvent) => unknown>();
     const emit = vi.fn();
-    registerAiSourceIpc({ handle: (channel, handler) => { handlers.set(channel, handler as never); }, emit }, store, () => active, () => window as never, appUrl);
+    registerAiSourceIpc({ handle: (channel, handler) => { handlers.set(channel, handler as never); }, emit }, store, () => active, () => [window as never], appUrl);
     return {
       store,
       emit,

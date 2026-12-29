@@ -30,6 +30,7 @@ import { createProjectSelection } from "./selection";
 import { parseTimestamp } from "./utils";
 import { DashboardSearchPanel } from "./search-bar";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
+import { opensHere } from "@/lib/open-target";
 import { Icon } from "../ui/icon";
 import { track } from "@/lib/analytics";
 import { isDesktop, isLegacyDesktop, openFolderWithPicker, openProjectWithPicker, projectKey, type ProjectInfo } from "@/projects";
@@ -109,7 +110,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
   const openProject = async (project: ProjectInfo) => {
     try {
       const found = await openProjectFromList(project);
-      if (!found) return;
+      if (!found || !(await opensHere(found))) return;
       track("project_opened");
       if (!isLegacyDesktop()) navigate(projectRoute(projectKey(found)), { state: returnHere() });
     } catch (error) {
@@ -133,7 +134,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
       const project = await createNewProject(scopeCollectionId(props.scope));
       if (!project) return;
       refetchProjects();
-      if (!isLegacyDesktop()) openProject(project);
+      if (!isLegacyDesktop()) navigate(projectRoute(projectKey(project)), { state: returnHere() });
     } catch (e) {
       toast.error("Failed to create project", { description: (e as Error).message });
     } finally {
@@ -147,7 +148,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
 
     try {
       const project = await pick(scopeCollectionId(props.scope));
-      if (project) navigate(projectRoute(projectKey(project)), { state: returnHere() });
+      if (project && (await opensHere(project))) navigate(projectRoute(projectKey(project)), { state: returnHere() });
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
     } finally {

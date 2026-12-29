@@ -108,6 +108,9 @@ export const MAIN_CHANNELS = {
   PROJECTS_DELETE: "projects:delete",
   PROJECTS_COMPILE: "projects:compile",
   PROJECTS_WRITE: "projects:write",
+  PROJECTS_SHOW_OPEN: "projects:show-open",
+  PROJECTS_OPEN_WINDOW: "projects:open-window",
+  PROJECTS_CLAIM: "projects:claim",
   PROJECTS_WATCH: "projects:watch",
   PROJECTS_UNWATCH: "projects:unwatch",
   PROJECTS_MANIFEST_READ: "projects:manifest-read",
@@ -626,6 +629,13 @@ export type MainRequestMap = {
     request: { dir: string; edits: SourceEdit[] };
     response: WriteResult;
   };
+  // Focuses the window that has the project open; false when none has.
+  [MAIN_CHANNELS.PROJECTS_SHOW_OPEN]: { request: { dir: string }; response: boolean };
+  // Opens the project in a window of its own. `ref` is what its URL carries.
+  [MAIN_CHANNELS.PROJECTS_OPEN_WINDOW]: { request: { dir: string; ref: string }; response: void };
+  // Takes the project for the asking window, or lets go of the one it has (null).
+  // False when another window has it open, which is focused instead.
+  [MAIN_CHANNELS.PROJECTS_CLAIM]: { request: { dir: string | null }; response: boolean };
   [MAIN_CHANNELS.PROJECTS_WATCH]: { request: { dir: string }; response: void };
   [MAIN_CHANNELS.PROJECTS_UNWATCH]: {
     request: { dir: string };

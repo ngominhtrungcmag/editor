@@ -2,6 +2,8 @@
 
 Open a `.orbital` file or project folder in the running editor. Returns the project's id, display name, and folder. Run this once before tools that need an open project (capture, check, export, context, and library paths in media tools).
 
+A project is open in one window at a time. With several projects open, a session's calls run in the project it last opened; a session that has opened none gets an `ambiguous` error naming the open folders. Each CLI command is a session of its own, so close the other projects before using the CLI.
+
 | | |
 | --- | --- |
 | MCP tool | `open` |

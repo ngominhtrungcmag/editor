@@ -49,12 +49,12 @@ function target(value: unknown): ByokTarget {
 export function registerByokIpc(
   bridge: Pick<typeof mainBridge, "handle">,
   gateway: ByokGateway,
-  getContents: () => WebContents | undefined,
+  getContents: (event: Parameters<typeof trustedSender>[0]) => WebContents | undefined,
   appUrl: string,
   agentListening: () => boolean = () => false,
 ): void {
   const authorize = (event: IpcMainEvent) => {
-    if (!trustedSender(event, getContents(), appUrl)) throw new Error("Untrusted BYOK request");
+    if (!trustedSender(event, getContents(event), appUrl)) throw new Error("Untrusted BYOK request");
   };
 
   bridge.handle(MAIN_CHANNELS.BYOK_GENERATE, async (request, event) => {

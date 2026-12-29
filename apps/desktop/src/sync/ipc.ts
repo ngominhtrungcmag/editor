@@ -39,7 +39,7 @@ export type SyncAndAuthIpcDeps = {
     ReturnType<typeof createOfflineSyncQueue>,
     "enqueue" | "getSnapshot" | "resolveConflict"
   >;
-  getContents: () => WebContents | undefined;
+  getContents: (event: Parameters<typeof trustedSender>[0]) => WebContents | undefined;
   appUrl: string;
 };
 
@@ -191,7 +191,7 @@ export function registerSyncAndAuthIpc(
   { oauthVault, syncQueue, getContents, appUrl }: SyncAndAuthIpcDeps,
 ): void {
   function authorize(event: IpcMainEvent) {
-    if (!trustedSender(event, getContents(), appUrl)) {
+    if (!trustedSender(event, getContents(event), appUrl)) {
       throw new Error("Untrusted sync/auth request");
     }
   }

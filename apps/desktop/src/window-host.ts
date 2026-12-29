@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The main window's lifecycle. The app runs in the background while agents
+// The editor windows' lifecycle, one project to a window. The app runs in the background while agents
 // use it — a tray icon, no Dock icon, no window — and the window, and with it
 // the renderer that answers most tools, only exists while something needs
 // it: a tool call, or the user. Hidden and unused for long enough, it is torn
@@ -17,8 +17,8 @@ import { app, autoUpdater } from "electron";
 import type { BrowserWindow } from "electron";
 
 export type WindowHostDeps = {
-  /** A new main window, not shown; loading starts right away. */
-  create(): BrowserWindow;
+  /** A new window, not shown; loading starts right away, at `route` when one is given. */
+  create(route?: string): BrowserWindow;
   /** How long a hidden window may sit unused before it is destroyed. */
   idleMs: number;
   /** Whether the window is showing, or whether calls are running, changed. */
@@ -28,18 +28,28 @@ export type WindowHostDeps = {
 /** Longest a first show waits for the page to paint before showing it anyway. */
 const FIRST_PAINT_TIMEOUT = 5000;
 
-export class WindowHost {
-  private readonly deps: WindowHostDeps;
-  private window: BrowserWindow | null = null;
-  private painted: Promise<void> = Promise.resolve();
+/** How long a closed window stays loaded while another is out: enough for its last edits to be written. */
+const CLOSED_IDLE_MS = 5000;
+
+type Entry = {
+  window: BrowserWindow;
+  painted: Promise<void>;
   // Whether the user should be seeing the window: set by `show`, cleared by
   // `hide`. Not `isVisible()`, which a minimize or ⌘H also clears — neither
   // of those is the user putting the window away, so neither lets it idle
   // out or takes the Dock icon.
-  private shown = false;
+  shown: boolean;
+  /** Put away with all the others, so it comes back with them. */
+  hiddenWithAll: boolean;
+  busy: boolean;
+  idleTimer: NodeJS.Timeout | null;
+};
+
+export class WindowHost {
+  private readonly deps: WindowHostDeps;
+  // Least recently focused first.
+  private entries: Entry[] = [];
   private holds = 0;
-  private busy = false;
-  private idleTimer: NodeJS.Timeout | null = null;
   private quitting = false;
 
   constructor(deps: WindowHostDeps) {
@@ -54,29 +64,36 @@ export class WindowHost {
     });
   }
 
-  /** The window, if there is one. */
+  /** The window used last, one that is out before one that is not; null when there is none. */
   current(): BrowserWindow | null {
-    return this.window && !this.window.isDestroyed() ? this.window : null;
+    return this.currentEntry()?.window ?? null;
   }
 
-  /** Whether the window is out for the user (minimized counts). */
+  /** Every window there is, hidden ones included. */
+  all(): BrowserWindow[] {
+    return this.entries.filter(({ window }) => !window.isDestroyed()).map(({ window }) => window);
+  }
+
+  /** Whether any window is out for the user (minimized counts). */
   visible(): boolean {
-    return this.shown && this.current() !== null;
+    return this.entries.some((entry) => entry.shown);
   }
 
-  /** Whether any call is holding the window. */
+  /** Whether any call is holding the windows. */
   active(): boolean {
     return this.holds > 0;
   }
 
-  /** The window, created hidden when there is none; `fresh` when this call created it. */
+  /** The current window, created hidden when there is none; `fresh` when this call created it. */
   acquire(): { window: BrowserWindow; fresh: boolean } {
     const existing = this.current();
-    if (existing) return { window: existing, fresh: false };
+    return existing ? { window: existing, fresh: false } : { window: this.open(), fresh: true };
+  }
 
-    const window = this.deps.create();
-    this.window = window;
-    this.painted = new Promise((resolve) => {
+  /** Another window, not shown. */
+  open(route?: string): BrowserWindow {
+    const window = this.deps.create(route);
+    const painted = new Promise<void>((resolve) => {
       let settled = false;
       let timeout: NodeJS.Timeout | undefined;
       const settle = () => {
@@ -88,98 +105,127 @@ export class WindowHost {
       window.once("ready-to-show", settle);
       timeout = setTimeout(settle, FIRST_PAINT_TIMEOUT);
     });
+    const entry: Entry = { window, painted, shown: false, hiddenWithAll: false, busy: false, idleTimer: null };
+    this.entries.push(entry);
 
+    window.on("focus", () => {
+      this.entries = [...this.entries.filter((other) => other !== entry), entry];
+    });
     // Closing puts the window away; only quitting ends it (and idling out,
     // which destroys it without a `close`).
     window.on("close", (event) => {
       if (this.quitting) return;
       event.preventDefault();
-      this.hide();
+      this.putAway(entry);
     });
     window.on("closed", () => {
-      if (this.window !== window) return;
-      this.window = null;
-      this.shown = false;
-      this.busy = false;
-      this.clearIdle();
+      this.clearIdle(entry);
+      this.entries = this.entries.filter((other) => other !== entry);
       this.deps.onChange();
     });
 
-    this.scheduleIdle();
-    return { window, fresh: true };
+    this.scheduleIdle(entry);
+    return window;
   }
 
-  /** Shows and focuses the window, creating it when there is none. */
-  async show(): Promise<void> {
-    const { window } = this.acquire();
-    this.shown = true;
-    this.clearIdle();
+  /**
+   * Shows and focuses `window`. Without one: the current window, created when
+   * there is none, along with those last put away together with it.
+   */
+  async show(window?: BrowserWindow): Promise<void> {
+    if (!window) this.acquire();
+    const target = window ? this.entries.find((entry) => entry.window === window) : this.currentEntry();
+    if (!target) return;
+    const entries = window ? [target] : [...this.entries.filter((entry) => entry.hiddenWithAll && entry !== target), target];
+    for (const entry of entries) {
+      entry.shown = true;
+      entry.hiddenWithAll = false;
+      this.clearIdle(entry);
+    }
     // Before the window: shown by an app without a Dock icon, it would not
     // come to the front.
     if (process.platform === "darwin") await app.dock?.show();
-    await this.painted;
-    if (window.isDestroyed()) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+    for (const entry of entries) {
+      await entry.painted;
+      if (entry.window.isDestroyed() || !entry.shown) continue;
+      if (entry.window.isMinimized()) entry.window.restore();
+      entry.window.show();
+    }
+    if (target.window.isDestroyed() || !target.shown) return;
+    target.window.focus();
     if (process.platform === "darwin") app.focus({ steal: true });
     this.deps.onChange();
   }
 
-  /** Puts the window away. It stays loaded until it idles out. */
+  /** Puts every window away. They stay loaded until they idle out. */
   hide(): void {
-    const window = this.current();
-    if (!window) return;
-    // Hiding a full-screen window leaves its empty Space behind.
-    if (window.isFullScreen()) {
-      window.once("leave-full-screen", () => this.hide());
-      window.setFullScreen(false);
-      return;
+    for (const entry of this.entries.filter((entry) => entry.shown)) {
+      entry.hiddenWithAll = true;
+      this.putAway(entry);
     }
-    this.shown = false;
-    window.hide();
-    if (process.platform === "darwin") app.dock?.hide();
-    this.scheduleIdle();
-    this.deps.onChange();
   }
 
-  /** Keeps the window from idling out until the returned release is called. */
+  /** Keeps the windows from idling out until the returned release is called. */
   hold(): () => void {
     this.holds++;
-    this.clearIdle();
+    for (const entry of this.entries) this.clearIdle(entry);
     if (this.holds === 1) this.deps.onChange();
     let released = false;
     return () => {
       if (released) return;
       released = true;
       this.holds--;
-      this.scheduleIdle();
+      for (const entry of this.entries) this.scheduleIdle(entry);
       if (this.holds === 0) this.deps.onChange();
     };
   }
 
-  /** Work the renderer started itself (an export from the UI) that must not be cut off. */
-  setBusy(busy: boolean): void {
-    this.busy = busy;
-    if (busy) this.clearIdle();
-    else this.scheduleIdle();
+  /** Work `window`'s renderer started itself (an export from the UI) that must not be cut off. */
+  setBusy(busy: boolean, window: BrowserWindow | null = this.current()): void {
+    const entry = this.entries.find((entry) => entry.window === window);
+    if (!entry) return;
+    entry.busy = busy;
+    this.scheduleIdle(entry);
   }
 
-  private scheduleIdle(): void {
-    this.clearIdle();
-    if (!this.idle()) return;
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = null;
-      if (this.idle()) this.current()?.destroy();
-    }, this.deps.idleMs);
+  private currentEntry(): Entry | undefined {
+    const live = this.entries.filter(({ window }) => !window.isDestroyed());
+    return live.findLast((entry) => entry.shown) ?? live.at(-1);
   }
 
-  private idle(): boolean {
-    return this.current() !== null && !this.shown && this.holds === 0 && !this.busy;
+  private putAway(entry: Entry): void {
+    const { window } = entry;
+    if (window.isDestroyed()) return;
+    // Hiding a full-screen window leaves its empty Space behind.
+    if (window.isFullScreen()) {
+      window.once("leave-full-screen", () => this.putAway(entry));
+      window.setFullScreen(false);
+      return;
+    }
+    entry.shown = false;
+    window.hide();
+    if (process.platform === "darwin" && !this.visible()) app.dock?.hide();
+    this.scheduleIdle(entry);
+    this.deps.onChange();
   }
 
-  private clearIdle(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = null;
+  private scheduleIdle(entry: Entry): void {
+    this.clearIdle(entry);
+    if (!this.idle(entry)) return;
+    // The last window waits for agents; one closed beside another is done with.
+    const delay = !entry.hiddenWithAll && this.visible() ? CLOSED_IDLE_MS : this.deps.idleMs;
+    entry.idleTimer = setTimeout(() => {
+      entry.idleTimer = null;
+      if (this.idle(entry)) entry.window.destroy();
+    }, delay);
+  }
+
+  private idle(entry: Entry): boolean {
+    return !entry.window.isDestroyed() && !entry.shown && this.holds === 0 && !entry.busy;
+  }
+
+  private clearIdle(entry: Entry): void {
+    if (entry.idleTimer) clearTimeout(entry.idleTimer);
+    entry.idleTimer = null;
   }
 }

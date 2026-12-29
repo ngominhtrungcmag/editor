@@ -38,6 +38,7 @@ import { useProjectConfig } from "@/engine/project-config";
 import { useAssetSelection } from "@/engine/hooks";
 import { pickAndImport } from "@/engine/asset-actions";
 import { projectRoute } from "@/hooks/use-project-route";
+import { opensHere } from "@/lib/open-target";
 import { useProject } from "@/context/project";
 import { useExport } from "@/context/export";
 import { getDefaultExportTemplate } from "@/components/sidebar-right/inspector/export-templates";
@@ -76,7 +77,7 @@ export function useFileCommands() {
   const openWith = async (pick: typeof openProjectWithPicker) => {
     try {
       const opened = await pick();
-      if (!opened || isLegacyDesktop()) return;
+      if (!opened || isLegacyDesktop() || !(await opensHere(opened))) return;
       navigate(projectRoute(projectKey(opened)), { state: location.state });
     } catch (e) {
       toast.error("Failed to open project", { description: (e as Error).message });
@@ -291,7 +292,7 @@ export function FileRecentMenu() {
   const handleOpen = async (record: ProjectRecord) => {
     try {
       const found = await openProjectFromList(record);
-      if (!found || isLegacyDesktop()) return;
+      if (!found || isLegacyDesktop() || !(await opensHere(found))) return;
       navigate(projectRoute(projectKey(found)), { state: location.state });
     } catch (error) {
       toast.error("Failed to open project", { description: (error as Error).message });

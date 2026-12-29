@@ -10,7 +10,7 @@ import { writeFileAtomic } from "./atomic";
 import { trustedSender } from "./credentials/ipc";
 import { MAIN_CHANNELS } from "./main-channels";
 
-import type { BrowserWindow, WebContents } from "electron";
+import type { BrowserWindow } from "electron";
 import type { AiSource } from "./main-channels";
 import type { mainBridge } from "./main-manager";
 
@@ -70,11 +70,11 @@ export function registerAiSourceIpc(
   store: AiSourceStore,
   /** The provider of a BYOK job still queued or running, if any. */
   activeByokJob: () => string | null,
-  getWindow: () => BrowserWindow | null,
+  getWindows: () => BrowserWindow[],
   appUrl: string,
 ): void {
   const authorize = (event: Parameters<typeof trustedSender>[0]) => {
-    if (!trustedSender(event, getWindow()?.webContents as WebContents | undefined, appUrl)) throw new Error("Untrusted AI source request");
+    if (!getWindows().some((window) => trustedSender(event, window.webContents, appUrl))) throw new Error("Untrusted AI source request");
   };
   bridge.handle(MAIN_CHANNELS.AI_SOURCE_GET, (request, event) => {
     authorize(event);
@@ -88,7 +88,7 @@ export function registerAiSourceIpc(
     const provider = activeByokJob();
     if (provider) throw new Error(`A BYOK job is still running (${provider}). Wait for it or cancel it before switching.`);
     await store.set(source);
-    bridge.emit(getWindow(), MAIN_CHANNELS.AI_SOURCE_CHANGED, source);
+    for (const window of getWindows()) bridge.emit(window, MAIN_CHANNELS.AI_SOURCE_CHANGED, source);
     return source;
   });
   bridge.handle(MAIN_CHANNELS.LOCAL_SPEECH_GET, (request, event) => {
@@ -100,7 +100,7 @@ export function registerAiSourceIpc(
     authorize(event);
     if (typeof request !== "boolean") throw new Error("Invalid local speech request");
     await store.setLocalSpeechEnabled(request);
-    bridge.emit(getWindow(), MAIN_CHANNELS.LOCAL_SPEECH_CHANGED, request);
+    for (const window of getWindows()) bridge.emit(window, MAIN_CHANNELS.LOCAL_SPEECH_CHANGED, request);
     return request;
   });
 }

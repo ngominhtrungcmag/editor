@@ -46,6 +46,7 @@ let host: InstanceType<typeof WindowHost>;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.clearAllMocks();
   appEvents.removeAllListeners();
   updaterEvents.removeAllListeners();
   created = [];
@@ -141,6 +142,44 @@ describe("WindowHost", () => {
     appEvents.emit("before-quit", { defaultPrevented: true });
     created[0]!.close();
     expect(created[0]!.isDestroyed()).toBe(false);
+  });
+
+  it("drops a window closed beside another soon, and keeps the other", async () => {
+    await host.show();
+    const second = host.open("/projects/b") as unknown as FakeWindow;
+    await host.show(second as never);
+    second.close();
+    expect(host.visible()).toBe(true);
+    expect(dock.hide).not.toHaveBeenCalled();
+    expect(host.current()).toBe(created[0]);
+    vi.advanceTimersByTime(5000);
+    expect(second.isDestroyed()).toBe(true);
+    expect(created[0]!.isDestroyed()).toBe(false);
+  });
+
+  it("keeps a closed window while its own renderer is busy", async () => {
+    await host.show();
+    const second = host.open() as unknown as FakeWindow;
+    await host.show(second as never);
+    host.setBusy(true, second as never);
+    second.close();
+    vi.advanceTimersByTime(IDLE * 2);
+    expect(second.isDestroyed()).toBe(false);
+    host.setBusy(false, second as never);
+    vi.advanceTimersByTime(5000);
+    expect(second.isDestroyed()).toBe(true);
+  });
+
+  it("brings back every window that was hidden together, the last used in front", async () => {
+    await host.show();
+    const second = host.open() as unknown as FakeWindow;
+    await host.show(second as never);
+    created[0]!.emit("focus");
+    host.hide();
+    expect(host.visible()).toBe(false);
+    await host.show();
+    expect(created.map((window) => window.isVisibleNow)).toEqual([true, true]);
+    expect(host.current()).toBe(created[0]);
   });
 
   it("lets the window close when an update quits the app to install", async () => {

@@ -11,7 +11,7 @@ import { EditorApiProvider } from '@/dapi';
 import { ExportProvider } from '@/context/export';
 import { ProjectProvider } from '@/context/project';
 import { projectRoute, useProjectRef } from '@/hooks/use-project-route';
-import { resolveProject } from '@/projects';
+import { takeProject } from '@/projects';
 import { TimelineProvider } from '@/context/timeline';
 import { EngineProvider } from '@/engine';
 
@@ -33,7 +33,7 @@ export function ProjectPage() {
 
   // Which folder that is, is main's to answer: the URL carries the project's
   // id, and the folder it names can be renamed out from under the link.
-  const [project] = createResource(target, resolveProject);
+  const [project] = createResource(target, takeProject);
 
   // The id is the project's address. A URL that named the folder (a link from
   // before ids, a bookmark from before a rename) is swapped for the canonical

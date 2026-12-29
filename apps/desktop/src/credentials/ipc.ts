@@ -28,11 +28,11 @@ export function providerRequest(value: unknown, fields: string[]): Record<string
 export function registerCredentialIpc(
   bridge: Pick<typeof mainBridge, "handle">,
   vault: CredentialVault,
-  getContents: () => WebContents | undefined,
+  getContents: (event: Parameters<typeof trustedSender>[0]) => WebContents | undefined,
   appUrl: string,
 ): void {
   function authorize(event: IpcMainEvent) {
-    if (!trustedSender(event, getContents(), appUrl)) throw new Error("Untrusted credential request");
+    if (!trustedSender(event, getContents(event), appUrl)) throw new Error("Untrusted credential request");
   }
 
   bridge.handle(MAIN_CHANNELS.CREDENTIALS_STATUS, (request, event) => {

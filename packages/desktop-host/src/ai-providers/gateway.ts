@@ -169,8 +169,8 @@ export class ByokGateway {
     return durable;
   }
 
-  startRecovery(enabled: () => boolean, openProject: () => string | null): void {
-    const tick = () => { void this.recover(enabled(), openProject()); };
+  startRecovery(enabled: () => boolean, openProjects: () => string | string[] | null): void {
+    const tick = () => { void this.recover(enabled(), openProjects()); };
     this.recoveryTimer = setInterval(tick, 5_000);
     tick();
   }
@@ -179,7 +179,7 @@ export class ByokGateway {
     clearInterval(this.recoveryTimer);
   }
 
-  async recover(enabled: boolean, projectDir: string | null): Promise<void> {
+  async recover(enabled: boolean, projectDirs: string | string[] | null): Promise<void> {
     for (const entry of [...this.jobs.values()]) {
       if (entry.recovery && !entry.busy && !entry.checkpointWrite && this.deps.recovery!.expired(entry.recovery)) {
         this.jobs.delete(entry.id);
@@ -190,7 +190,7 @@ export class ByokGateway {
     await Promise.all([...this.jobs.values()].map(async (entry) => {
       if (!entry.recovery || entry.busy || this.deps.recovery!.expired(entry.recovery) ||
           entry.recovery.terminal || entry.status === "failed" || entry.status === "canceled") return;
-      const importNow = entry.recovery.target.projectDir === projectDir;
+      const importNow = [projectDirs].flat().includes(entry.recovery.target.projectDir);
       if (entry.files && entry.checkpointed && !importNow) return;
       await this.run(entry, false, !importNow).catch(() => undefined);
     }));

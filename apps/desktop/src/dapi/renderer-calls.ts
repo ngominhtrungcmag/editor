@@ -7,9 +7,11 @@ import { ipcMain } from "electron";
 import { DAPI_WIRE, DapiError } from "@orbital/dapi";
 
 import type { BrowserWindow } from "electron";
+import { resolve as resolvePath } from "node:path";
 import type { DapiCall, DapiCancel, DapiProgress, DapiReply } from "@orbital/dapi";
 
 type InFlight = {
+  window: BrowserWindow;
   resolve(data: unknown): void;
   reject(error: Error): void;
   timer?: ReturnType<typeof setTimeout>;
@@ -26,8 +28,12 @@ const CAPTURE_CANCEL_GRACE_MS = 2_000;
 
 /** Where renderer calls find their window. */
 export type RendererHost = {
-  /** The main window, created hidden when there is none; `fresh` when this call created it. */
+  /** The current window, created hidden when there is none; `fresh` when this call created it. */
   acquire(): { window: BrowserWindow; fresh: boolean };
+  /** The projects open right now, and the window each is in. */
+  openProjects(): { dir: string; window: BrowserWindow }[];
+  /** The window that has `path` (a project folder, or its .orbital file) open. */
+  windowOf(path: string): BrowserWindow | null;
   /** The project the editor last had open, to reopen in a window created for a call. */
   lastProject(): string | null;
 };
@@ -38,20 +44,20 @@ export type RendererHost = {
  * window when a call arrives — it is only kept while something needs it — so
  * a call creates one, and waits for it to load and to reopen the project the
  * agent was working on. A window that reloads or dies fails the calls it was
- * answering.
+ * answering. With several projects open, a call runs in the window of the
+ * project its session opened, and is refused when that is not settled: a
+ * guess would capture, or write into, the wrong project.
  */
 export class RendererCalls {
   private readonly host: RendererHost;
   private readonly inFlight = new Map<string, InFlight>();
-  private readonly tracked = new WeakSet<BrowserWindow>();
-  // Renderer tools share one editor world and several of them allocate large
+  // Renderer tools in one window share one editor world and several of them allocate large
   // canvases, decoders, and capture worlds. MCP clients may issue tool calls
   // in parallel, so keep the calls themselves serialized to prevent those
   // allocations from multiplying in the renderer.
-  private queue: Promise<void> = Promise.resolve();
-  // Settles once the current window has loaded, and reopened the project
-  // when it was created for a call. Every call waits on it.
-  private ready: Promise<BrowserWindow> | null = null;
+  // `ready` settles once the window has loaded, and reopened the project
+  // when it was created for a call. Every call to the window waits on it.
+  private readonly windows = new WeakMap<BrowserWindow, { queue: Promise<void>; ready: Promise<BrowserWindow> | null }>();
 
   constructor(host: RendererHost) {
     this.host = host;
@@ -71,10 +77,14 @@ export class RendererCalls {
     });
   }
 
-  async call(tool: string, args: unknown, signal: AbortSignal): Promise<unknown> {
-    const run = this.queue.then(async () => {
+  /** `project` is the folder the caller's session opened, which decides between several open ones. */
+  async call(tool: string, args: unknown, signal: AbortSignal, project: string | null = null): Promise<unknown> {
+    const { window: target, fresh } = this.target(tool, args, project);
+    const state = this.track(target);
+    const reopen = fresh && tool !== "open" ? this.host.lastProject() : null;
+    const run = state.queue.then(async () => {
       if (signal.aborted) throw new DapiError("canceled", "The call was canceled.");
-      const window = await this.window(tool);
+      const window = await this.loaded(target, reopen);
       if (window.isDestroyed()) {
         throw new Error("The app window closed before replying");
       }
@@ -82,23 +92,37 @@ export class RendererCalls {
     });
     // Keep the queue usable after either a successful or failed call. The
     // caller still receives the original result or error from `run`.
-    this.queue = run.then(() => undefined, () => undefined);
+    state.queue = run.then(() => undefined, () => undefined);
     return run;
   }
 
-  // The window to answer on. One created here is tracked, and gets the last
+  private target(tool: string, args: unknown, project: string | null): { window: BrowserWindow; fresh: boolean } {
+    // These two name their project themselves.
+    const named = tool === "open" ? (args as { dir?: unknown }).dir : tool === "byok_import" ? (args as { projectDir?: unknown }).projectDir : undefined;
+    if (typeof named === "string") {
+      const window = this.host.windowOf(named);
+      return window ? { window, fresh: false } : this.host.acquire();
+    }
+
+    const open = this.host.openProjects();
+    if (open.length < 2) return open[0] ? { window: open[0].window, fresh: false } : this.host.acquire();
+    const own = project && open.find(({ dir }) => dir === resolvePath(project));
+    if (own) return { window: own.window, fresh: false };
+    throw new DapiError(
+      "ambiguous",
+      `Several projects are open: ${open.map(({ dir }) => dir).join(", ")}. Call \`open\` with the folder of the one you mean in this session, or close the others.`,
+    );
+  }
+
+  // Waits for the window to answer on. One created for the call gets the last
   // project reopened — unless the call is itself an `open` — since the calls
   // that follow assume the project the agent opened is still open. A project
   // that no longer opens is left to the call to report.
-  private window(tool: string): Promise<BrowserWindow> {
-    const { window, fresh } = this.host.acquire();
+  private loaded(window: BrowserWindow, dir: string | null): Promise<BrowserWindow> {
+    const state = this.track(window);
     // Loaded before, but it may have reloaded since.
-    if (!fresh && this.ready) {
-      return this.ready.then(loaded);
-    }
+    if (state.ready) return state.ready.then(loaded);
 
-    this.track(window);
-    const dir = fresh && tool !== "open" ? this.host.lastProject() : null;
     const ready = loaded(window).then(async (loadedWindow) => {
       if (dir) {
         await this.send(loadedWindow, "open", { dir }, new AbortController().signal).catch((error: Error) =>
@@ -107,11 +131,11 @@ export class RendererCalls {
       }
       return loadedWindow;
     });
-    this.ready = ready;
+    state.ready = ready;
     // A window that failed to load is not waited on again: the next call
     // finds out afresh.
     ready.catch(() => {
-      if (this.ready === ready) this.ready = null;
+      if (state.ready === ready) state.ready = null;
     });
     return ready;
   }
@@ -138,6 +162,7 @@ export class RendererCalls {
       };
       signal.addEventListener("abort", onAbort, { once: true });
       const call: InFlight = {
+        window,
         resolve: (data) => finish(() => resolve(data)),
         reject: (error) => finish(() => reject(error)),
         startedAt: Date.now(),
@@ -161,28 +186,31 @@ export class RendererCalls {
     });
   }
 
-  private track(window: BrowserWindow): void {
-    if (this.tracked.has(window)) return;
-    this.tracked.add(window);
-    const fail = (why: string) => () => this.failAll(why);
+  private track(window: BrowserWindow) {
+    const known = this.windows.get(window);
+    if (known) return known;
+    const state = { queue: Promise.resolve(), ready: null as Promise<BrowserWindow> | null };
+    this.windows.set(window, state);
+    const fail = (why: string) => () => this.failAll(window, why);
     window.webContents.on("did-start-loading", fail("The app reloaded before replying"));
     window.webContents.on("render-process-gone", (_event, details) => {
       const reason = details?.reason ?? "unknown";
       const exitCode = details?.exitCode ?? "unknown";
-      this.failAll((call) => new DapiError(
+      this.failAll(window, (call) => new DapiError(
         "renderer-crashed",
         `The app's renderer exited (${reason}, exitCode=${exitCode})`,
         { details: { phase: call.lastPhase, reason, exitCode, elapsedMs: Date.now() - call.startedAt, retryable: true } },
       ));
     });
     window.on("closed", () => {
-      this.ready = null;
-      this.failAll("The app window closed before replying");
+      state.ready = null;
+      this.failAll(window, "The app window closed before replying");
     });
+    return state;
   }
 
-  private failAll(message: string | Error | ((call: InFlight) => Error)): void {
-    const calls = [...this.inFlight.values()];
+  private failAll(window: BrowserWindow, message: string | Error | ((call: InFlight) => Error)): void {
+    const calls = [...this.inFlight.values()].filter((call) => call.window === window);
     for (const call of calls) {
       const error = typeof message === "function"
         ? message(call)

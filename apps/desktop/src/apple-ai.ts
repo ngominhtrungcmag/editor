@@ -179,11 +179,11 @@ export function registerAppleAiIpc(
   apple: AppleAi,
   enabled: AppleEnabled,
   aiSource: () => AiSource,
-  getContents: () => WebContents | undefined,
+  getContents: (event: Parameters<typeof trustedSender>[0]) => WebContents | undefined,
   appUrl: string,
 ): void {
   const authorize = (event: Parameters<typeof trustedSender>[0]) => {
-    if (!trustedSender(event, getContents(), appUrl)) throw refused("Untrusted Apple AI request");
+    if (!trustedSender(event, getContents(event), appUrl)) throw refused("Untrusted Apple AI request");
   };
   // Every media call is refused here, before any bytes are written to disk.
   const gate = async (capability: "removeBackground" | "transcribe") => {

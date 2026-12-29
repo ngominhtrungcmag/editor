@@ -12,6 +12,7 @@ import { Switch as SettingSwitch, SwitchControl, SwitchInput, SwitchLabel, Switc
 import { byokOnly, canChooseSource, currentAiSource, localSpeech, setAiSource, setLocalSpeechEnabled } from "@/lib/byok-mode";
 import { mainBridge } from "@/lib/ipc";
 import { isLegacyDesktop } from "@/lib/desktop";
+import { openTarget, setOpenTarget } from "@/lib/open-target";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
 import { DashboardAiProvidersSection } from "./ai-providers-section";
@@ -212,6 +213,37 @@ function DashboardAiSourceSection(props: { onChoose(): void }) {
   );
 }
 
+function DashboardOpenProjectSection() {
+  const [target, setTarget] = createSignal(openTarget() ?? "ask");
+  const choose = (value: string) => {
+    setOpenTarget(value === "this" || value === "new" ? value : null);
+    setTarget(openTarget() ?? "ask");
+  };
+  const options = [
+    { value: "ask", label: "Ask every time" },
+    { value: "this", label: "This window" },
+    { value: "new", label: "New window" },
+  ];
+  return (
+    <DashboardSurfaceSection title="Open projects in">
+      <RadioGroup value={target()} onChange={choose} class="gap-2">
+        <RadioGroupLabel class="sr-only">Open projects in</RadioGroupLabel>
+        <For each={options}>
+          {(o) => (
+            <RadioGroupItem value={o.value} class="items-center gap-2">
+              <RadioGroupItemInput />
+              <RadioGroupItemControl>
+                <RadioGroupItemIndicator />
+              </RadioGroupItemControl>
+              <RadioGroupItemLabel class="text-sm">{o.label}</RadioGroupItemLabel>
+            </RadioGroupItem>
+          )}
+        </For>
+      </RadioGroup>
+    </DashboardSurfaceSection>
+  );
+}
+
 function DashboardLocalSpeechSection() {
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
@@ -309,6 +341,9 @@ export function DashboardSettingsView(props: { providersRequested: boolean }) {
       </Show>
       <Show when={isLegacyDesktop()}>
         <DashboardAnalyticsSection />
+      </Show>
+      <Show when={window.desktop && !isLegacyDesktop()}>
+        <DashboardOpenProjectSection />
       </Show>
       <DashboardPermissionsSection />
       <Show when={byokOnly() && (!isLegacyDesktop() || props.providersRequested || sourceChosen())}>

@@ -201,6 +201,7 @@ export class DapiServer {
     // configs; `title` is what a client shows a person.
     const session = new McpServer({ name: SERVER_NAME, title: "Orbital Studio", version: this.deps.version }, { instructions: this.instructionsText });
     const source = () => this.deps.aiSource?.() ?? "cloud";
+    let project: string | null = null;
     serveCatalog(session, async (tool, args, signal) => {
       const release = this.deps.window.hold();
       const startedAt = performance.now();
@@ -208,10 +209,11 @@ export class DapiServer {
       let error: string | undefined;
       try {
         refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true);
-        if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal);
-        return await (tool.environment === "main" ?
-          this.runInMain(tool.name as MainToolName, args, signal)
-          : this.renderer.call(tool.name, args, signal));
+        if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal, project);
+        if (tool.environment === "main") return await this.runInMain(tool.name as MainToolName, args, signal);
+        const result = await this.renderer.call(tool.name, args, signal, project);
+        if (tool.name === "open") project = (result as { dir: string }).dir;
+        return result;
       } catch (thrown) {
         error = isDapiError(thrown) ? thrown.code : "error";
         throw thrown;
@@ -233,7 +235,7 @@ export class DapiServer {
 
   // A BYOK request never reaches the renderer's Cloud handlers: over TCP it is
   // refused outright, on the socket it goes to the gateway.
-  private async runByok(name: string, args: Record<string, unknown>, transport: Transport, signal: AbortSignal): Promise<GenerationResult | { entries: []; diagnostics: string[] }> {
+  private async runByok(name: string, args: Record<string, unknown>, transport: Transport, signal: AbortSignal, project: string | null): Promise<GenerationResult | { entries: []; diagnostics: string[] }> {
     if (transport !== "socket") throw new DapiError("unsupported", BYOK_TCP_REFUSED);
     const { byok } = this.deps;
     if (name === "logs") return { entries: [], diagnostics: byok.diagnostics("local-agent") };
@@ -244,7 +246,7 @@ export class DapiServer {
         provider: args.provider,
         args,
         source: "local-agent",
-        target: () => this.renderer.call("byok_target", { output: args.output }, signal) as Promise<ByokTarget>,
+        target: () => this.renderer.call("byok_target", { output: args.output }, signal, project) as Promise<ByokTarget>,
         images: (target, spec) => readImages(args.images, target, spec),
       });
     } else {

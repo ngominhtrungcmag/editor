@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { EventEmitter } from "node:events";
 import { DAPI_WIRE } from "@orbital/dapi";
 import { afterEach, expect, it, vi } from "vitest";
 import { RendererCalls } from "./renderer-calls";
@@ -13,17 +14,61 @@ vi.mock("electron", () => ({ ipcMain: { on: (channel: string, run: (event: unkno
 
 afterEach(() => vi.useRealTimers());
 
-function start() {
+function fakeWindow() {
+  const events = new EventEmitter();
+  const contents = new EventEmitter();
   const send = vi.fn();
-  const window = {
-    isDestroyed: () => false,
-    on: () => {},
-    webContents: { send, on: () => {}, isCrashed: () => false, isLoading: () => false },
-  };
-  const calls = new RendererCalls({ acquire: () => ({ window, fresh: false }), lastProject: () => null } as unknown as RendererHost);
-  calls.start();
-  return { calls, send };
+  const webContents = Object.assign(contents, { send, isCrashed: () => false, isLoading: () => false });
+  return { send, window: Object.assign(events, { isDestroyed: () => false, webContents }) };
 }
+
+/** A window per project in `dirs`, the last the current one; one without a project when there are none. */
+function start(...dirs: string[]) {
+  const windows = (dirs.length ? dirs : [null]).map((dir) => ({ dir, ...fakeWindow() }));
+  const open = windows.filter(({ dir }) => dir !== null);
+  const calls = new RendererCalls({
+    acquire: () => ({ window: windows.at(-1)!.window, fresh: false }),
+    openProjects: () => open,
+    windowOf: (path: string) => open.find(({ dir }) => dir === path)?.window ?? null,
+    lastProject: () => null,
+  } as unknown as RendererHost);
+  calls.start();
+  return { calls, send: windows[0]!.send, windows };
+}
+
+const signal = () => new AbortController().signal;
+const reply = (send: ReturnType<typeof vi.fn>, data: unknown) =>
+  ipc.get(DAPI_WIRE.REPLY)!({}, { id: (send.mock.calls.at(-1)![1] as { id: string }).id, ok: true, data });
+
+it("runs a call in the window of the session's project, and refuses to guess between several", async () => {
+  const { calls, windows: [a, b] } = start("/a", "/b");
+  const result = calls.call("check", {}, signal(), "/a");
+  await vi.waitFor(() => expect(a!.send).toHaveBeenCalled());
+  expect(b!.send).not.toHaveBeenCalled();
+  reply(a!.send, "from a");
+  expect(await result).toBe("from a");
+
+  await expect(calls.call("check", {}, signal())).rejects.toMatchObject({ code: "ambiguous" });
+  await expect(calls.call("check", {}, signal(), "/closed")).rejects.toMatchObject({ code: "ambiguous" });
+});
+
+it("delivers a paid result to the window of its project", async () => {
+  const { calls, windows: [a, b] } = start("/a", "/b");
+  void calls.call("byok_import", { projectDir: "/a" }, signal());
+  await vi.waitFor(() => expect(a!.send).toHaveBeenCalled());
+  expect(b!.send).not.toHaveBeenCalled();
+});
+
+it("fails only the calls of the window that crashed, and does not queue one window behind another", async () => {
+  const { calls, windows: [a, b] } = start("/a", "/b");
+  const failed = calls.call("check", {}, signal(), "/a").catch((error: unknown) => error);
+  const kept = calls.call("check", {}, signal(), "/b");
+  await vi.waitFor(() => expect(b!.send).toHaveBeenCalled());
+  a!.window.webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+  expect(await failed).toMatchObject({ code: "renderer-crashed" });
+  reply(b!.send, "from b");
+  expect(await kept).toBe("from b");
+});
 
 it("reports a capture timeout even when the renderer acknowledges the cancel first", async () => {
   vi.useFakeTimers();

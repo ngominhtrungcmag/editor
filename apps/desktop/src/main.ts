@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync } from "node:fs";
 import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import type { IpcMainEvent, WebContents } from "electron";
 import type { FileHandle } from "node:fs/promises";
 import type { IUpdateInfo } from "update-electron-app";
 import { makeUserNotifier, updateElectronApp } from "update-electron-app";
@@ -75,6 +76,7 @@ import {
   writeProject,
 } from "./projects";
 import { isProjectFile, projectFileFromArgv } from "./project-file";
+import { OpenProjects } from "./open-projects";
 import type { DeepLinkChannel } from "./main-channels";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry } from "@orbital/dapi";
@@ -135,24 +137,24 @@ if (process.platform === "darwin") {
   ));
 }
 
-function applyCornerRadius(radius: number) {
-  if (!setNativeCornerRadius || !mainWindow || mainWindow.isDestroyed()) return;
-  setNativeCornerRadius(mainWindow.getNativeWindowHandle(), radius);
+function applyCornerRadius(window: BrowserWindow, radius: number) {
+  if (!setNativeCornerRadius || window.isDestroyed()) return;
+  setNativeCornerRadius(window.getNativeWindowHandle(), radius);
 }
 
-let colorMode: "dark" | "light" = "dark";
+const colorModes = new WeakMap<BrowserWindow, "dark" | "light">();
 
-function applyBackdrop() {
-  if (!setNativeBackdrop || !mainWindow || mainWindow.isDestroyed()) return;
-  const grey = MACOS_BACKDROP_GREY[colorMode];
-  setNativeBackdrop(mainWindow.getNativeWindowHandle(), MACOS_BACKDROP_BLUR, grey, grey, grey, MACOS_BACKDROP_ALPHA);
+function applyBackdrop(window: BrowserWindow) {
+  if (!setNativeBackdrop || window.isDestroyed()) return;
+  const grey = MACOS_BACKDROP_GREY[colorModes.get(window) ?? "dark"];
+  setNativeBackdrop(window.getNativeWindowHandle(), MACOS_BACKDROP_BLUR, grey, grey, grey, MACOS_BACKDROP_ALPHA);
 }
 
-function setColorMode(mode: "dark" | "light") {
-  colorMode = mode;
-  if (process.platform === "darwin") return applyBackdrop();
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.setTitleBarOverlay({ ...WINDOWS_OVERLAY_COLORS[mode], height: WINDOWS_OVERLAY_HEIGHT });
+function setColorMode(window: BrowserWindow | null, mode: "dark" | "light") {
+  if (!window) return;
+  colorModes.set(window, mode);
+  if (process.platform === "darwin") return applyBackdrop(window);
+  window.setTitleBarOverlay({ ...WINDOWS_OVERLAY_COLORS[mode], height: WINDOWS_OVERLAY_HEIGHT });
 }
 
 // A downloaded update is offered while the user has the window out; one that
@@ -181,7 +183,8 @@ if (app.isPackaged && !squirrelLaunch && !(isBeta && existsSync(join(process.res
 
 const openWrites = new Map<string, { handle: FileHandle; path: string; temp: string; reserved: boolean }>();
 
-let mainWindow: BrowserWindow | null = null;
+const openProjects = new OpenProjects();
+// The project opened last, for a window created later to reopen.
 let lastProject: string | null = null;
 let memoryMonitor: MemoryMonitor | null = null;
 let startupPainted = false;
@@ -193,7 +196,7 @@ let gpuFallbackStarted = process.argv.includes("--gpu-fallback") || process.argv
  * software compositor; healthy launches never take this path.
  */
 function restartWithoutGpu(): boolean {
-  if (startupPainted || gpuFallbackStarted || !mainWindow || mainWindow.isDestroyed()) return false;
+  if (startupPainted || gpuFallbackStarted || !windows.current()) return false;
   const args = gpuFallbackArgs(process.argv.slice(1));
   if (!args) return false;
   gpuFallbackStarted = true;
@@ -281,6 +284,8 @@ const dapi = new DapiServer({
     hide: () => windows.hide(),
     acquire: () => windows.acquire(),
     hold: () => windows.hold(),
+    openProjects: () => openProjects.list(),
+    windowOf: (path) => openProjects.windowOf(path),
     lastProject: () => lastProject,
   },
   onToolCall: (props) => track("tool_called", props),
@@ -320,9 +325,7 @@ function deliverProjectFile(filePath: string): void {
   if (!isProjectFile(filePath)) return;
   // Keep the request until the renderer takes it, including during a reload.
   pendingProjectFile = filePath;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainBridge.emit(mainWindow, MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED, undefined);
-  }
+  mainBridge.emit(windows.current(), MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED, undefined);
 }
 
 function takePendingProjectFile(): string | null {
@@ -353,12 +356,13 @@ function deliverDeepLink(url: string) {
   // pushed: the renderer's subscription only exists once the component holding
   // it mounts, which is well after did-finish-load. Parked links are handed
   // over by the take* handlers below, which every consumer calls on mount.
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoading()) {
+  const window = windows.current();
+  if (!window || window.webContents.isLoading()) {
     pendingDeepLinks.set(channel, url);
     return;
   }
 
-  mainBridge.emit(mainWindow, channel, { url });
+  mainBridge.emit(window, channel, { url });
 }
 
 function takePendingDeepLink(channel: DeepLinkChannel): string | null {
@@ -367,9 +371,7 @@ function takePendingDeepLink(channel: DeepLinkChannel): string | null {
   return url;
 }
 
-async function setFileInputFiles(selector: string, absolutePath: string) {
-  if (!mainWindow) throw new Error("No main window");
-  const wc = mainWindow.webContents;
+async function setFileInputFiles(wc: WebContents, selector: string, absolutePath: string) {
   // Stay attached between calls — attach/detach dominates the cost of a
   // transfer, and file materialization happens in bursts.
   if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
@@ -385,8 +387,19 @@ async function setFileInputFiles(selector: string, absolutePath: string) {
   });
 }
 
-// The main window, not shown: WindowHost decides when it is.
-function createWindow(): BrowserWindow {
+/** Lets go of the project open in `window`: its folder is no longer watched, and any window may open it. */
+function releaseProject(window: BrowserWindow): void {
+  const dir = openProjects.dirOf(window);
+  if (!dir) return;
+  openProjects.release(window);
+  unwatchProject(dir);
+}
+
+/** The window a request came from. */
+const windowOf = (event: IpcMainEvent): BrowserWindow | null => BrowserWindow.fromWebContents(event.sender);
+
+// A window, not shown: WindowHost decides when it is.
+function createWindow(route?: string): BrowserWindow {
 
   const options: Electron.BrowserWindowConstructorOptions = {
     show: false,
@@ -422,59 +435,63 @@ function createWindow(): BrowserWindow {
     }
   }
 
-  mainWindow = new BrowserWindow(options);
+  const window = new BrowserWindow(options);
   memoryMonitor?.sample("window-created");
 
-  captureConsole(mainWindow);
-  attachContextMenu(mainWindow);
-  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+  captureConsole(window);
+  attachContextMenu(window);
+  window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
     console.error(`[renderer] did-fail-load ${errorCode} ${errorDescription} ${validatedURL}`);
   });
-  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+  window.webContents.on("render-process-gone", (_event, details) => {
     memoryMonitor?.sample(`renderer-gone:${details.reason}`);
     console.error(`[renderer] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`);
     if (details.reason !== "clean-exit") restartWithoutGpu();
   });
-  mainWindow.webContents.on("unresponsive", () => {
+  window.webContents.on("unresponsive", () => {
     memoryMonitor?.sample("renderer-unresponsive");
     console.error("[renderer] unresponsive");
   });
 
-  applyCornerRadius(MACOS_CORNER_RADIUS);
-  applyBackdrop();
+  applyCornerRadius(window, MACOS_CORNER_RADIUS);
+  applyBackdrop(window);
 
-  mainWindow.once("ready-to-show", () => {
+  window.once("ready-to-show", () => {
     startupPainted = true;
-    applyCornerRadius(MACOS_CORNER_RADIUS);
-    applyBackdrop();
+    applyCornerRadius(window, MACOS_CORNER_RADIUS);
+    applyBackdrop(window);
   });
 
-  mainWindow.on("show", () => {
-    applyCornerRadius(MACOS_CORNER_RADIUS);
-    applyBackdrop();
+  window.on("show", () => {
+    applyCornerRadius(window, MACOS_CORNER_RADIUS);
+    applyBackdrop(window);
   });
 
-  mainWindow.on("enter-full-screen", () => {
-    applyCornerRadius(0);
-    mainBridge.emit(mainWindow, MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE, { fullscreen: true });
+  window.on("enter-full-screen", () => {
+    applyCornerRadius(window, 0);
+    mainBridge.emit(window, MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE, { fullscreen: true });
   });
-  mainWindow.on("leave-full-screen", () => {
-    applyCornerRadius(MACOS_CORNER_RADIUS);
-    mainBridge.emit(mainWindow, MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE, { fullscreen: false });
+  window.on("leave-full-screen", () => {
+    applyCornerRadius(window, MACOS_CORNER_RADIUS);
+    mainBridge.emit(window, MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE, { fullscreen: false });
   });
-  mainWindow.on("closed", () => {
+  // A reload drops the page's project; the page takes it again when it reopens it.
+  // The first load is not one: the window may have been created for a project.
+  window.webContents.once("did-navigate", () => {
+    window.webContents.on("did-navigate", () => releaseProject(window));
+  });
+  window.on("closed", () => {
     memoryMonitor?.sample("window-closed");
-    mainWindow = null;
-    unwatchAll();
+    releaseProject(window);
   });
 
   if (!app.isPackaged) {
-    mainWindow.loadURL(DEV_URL);
+    window.loadURL(route ? `${DEV_URL}#${route}` : DEV_URL);
   } else {
-    mainWindow.loadFile(PACKAGED_ENTRY);
+    window.loadFile(PACKAGED_ENTRY, route ? { hash: route } : {});
   }
 
-  return mainWindow;
+  return window;
 }
 
 if (process.defaultApp && process.argv.length >= 2) {
@@ -539,13 +556,12 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.CHECKOUT_GET_PENDING_CALLBACK, () =>
     takePendingDeepLink(MAIN_CHANNELS.CHECKOUT_CALLBACK),
   );
-  mainBridge.handle(MAIN_CHANNELS.WINDOW_IS_FULLSCREEN, () => mainWindow?.isFullScreen() ?? false);
-  mainBridge.handle(MAIN_CHANNELS.WINDOW_SET_COLOR_MODE, ({ mode }) => setColorMode(mode));
-  mainBridge.handle(MAIN_CHANNELS.WINDOW_SET_BUSY, ({ busy }) => windows.setBusy(busy));
-  mainBridge.handle(MAIN_CHANNELS.WINDOW_SHOW, () => windows.show());
-  mainBridge.handle(MAIN_CHANNELS.WINDOW_CAPTURE, async () => {
-    if (!mainWindow || mainWindow.isDestroyed()) throw new Error("No main window");
-    const image = await mainWindow.webContents.capturePage(undefined, { stayHidden: true });
+  mainBridge.handle(MAIN_CHANNELS.WINDOW_IS_FULLSCREEN, (_request, event) => windowOf(event)?.isFullScreen() ?? false);
+  mainBridge.handle(MAIN_CHANNELS.WINDOW_SET_COLOR_MODE, ({ mode }, event) => setColorMode(windowOf(event), mode));
+  mainBridge.handle(MAIN_CHANNELS.WINDOW_SET_BUSY, ({ busy }, event) => windows.setBusy(busy, windowOf(event)));
+  mainBridge.handle(MAIN_CHANNELS.WINDOW_SHOW, (_request, event) => windows.show(windowOf(event) ?? undefined));
+  mainBridge.handle(MAIN_CHANNELS.WINDOW_CAPTURE, async (_request, event) => {
+    const image = await event.sender.capturePage(undefined, { stayHidden: true });
     const { width, height } = image.getSize();
     const png = image.toPNG();
     // A plain Uint8Array over the PNG, so the renderer sees bytes and not a Buffer.
@@ -559,15 +575,15 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.CLI_STATUS, () => cliStatus());
   mainBridge.handle(MAIN_CHANNELS.CLI_INSTALL, () => installCli());
   mainBridge.handle(MAIN_CHANNELS.CLI_UNINSTALL, () => uninstallCli());
-  mainBridge.handle(MAIN_CHANNELS.ACP_INSTALL, (request) =>
+  mainBridge.handle(MAIN_CHANNELS.ACP_INSTALL, (request, event) =>
     installAcpAgent(request, (message) => {
-      mainBridge.emit(mainWindow, MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
+      mainBridge.emit(windowOf(event), MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
         id: request.id,
         status: "running",
         message,
       });
     }).then((installed) => {
-      mainBridge.emit(mainWindow, MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
+      mainBridge.emit(windowOf(event), MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
         id: request.id,
         status: "completed",
         message: `${request.name} installed successfully.`,
@@ -575,7 +591,7 @@ if (squirrelLaunch) {
       });
       return installed;
     }).catch((error) => {
-      mainBridge.emit(mainWindow, MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
+      mainBridge.emit(windowOf(event), MAIN_CHANNELS.ACP_INSTALL_PROGRESS, {
         id: request.id,
         status: "failed",
         message: error instanceof Error ? error.message : String(error),
@@ -595,10 +611,10 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.BLENDER_RENDER, ({ dir, skillDir, quality }) => blenderFilms.render(dir, skillDir, quality));
   mainBridge.handle(MAIN_CHANNELS.BLENDER_STOP, ({ dir }) => blenderFilms.stop(dir));
   mainBridge.handle(MAIN_CHANNELS.BLENDER_ADD, ({ dir, projectDir }) => blenderFilms.add(dir, projectDir));
-  const trustedContents = () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
+  const trustedContents = (event: IpcMainEvent) => windows.all().find((window) => window.webContents === event.sender)?.webContents;
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
-  registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => mainWindow ?? null, appUrl);
+  registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => windows.all(), appUrl);
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
@@ -617,39 +633,81 @@ if (squirrelLaunch) {
     getContents: trustedContents,
     appUrl,
   });
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, () => pickFolder(mainWindow));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FILE, () => pickProjectFile(mainWindow));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_OPEN_FILE, ({ filePath }) => openProjectFile(mainWindow, filePath));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, (_request, event) => pickFolder(windowOf(event)));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FILE, (_request, event) => pickProjectFile(windowOf(event)));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_OPEN_FILE, ({ filePath }, event) => openProjectFile(windowOf(event), filePath));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE, () => takePendingProjectFile());
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir, opening }) => getProject(dir, opening));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }) => initProject(mainWindow, dir));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }, event) => initProject(windowOf(event), dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_RESOLVE, ({ dir }) => resolveProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_FIND_MOVED, ({ dir, id }) => findMovedProject(dir, id));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_ASK_MISSING, ({ displayName, dir }) =>
-    askAboutMissingProject(mainWindow, displayName, dir),
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_ASK_MISSING, ({ displayName, dir }, event) =>
+    askAboutMissingProject(windowOf(event), displayName, dir),
   );
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_CREATE, () => createProject());
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_SAVE, ({ dir, name, startIn, action }) =>
-    pickSaveLocation(mainWindow, dir, name, startIn, action),
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_SAVE, ({ dir, name, startIn, action }, event) =>
+    pickSaveLocation(windowOf(event), dir, name, startIn, action),
   );
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_SAVE, ({ dir, target }) => saveProject(dir, target));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_MOVE, ({ dir, target }) => moveProject(dir, target));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_RENAME, ({ dir, displayName }) => renameProject(dir, displayName));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_MOVE, ({ dir, target }, event) => {
+    openProjects.refuseElsewhere(windowOf(event), dir);
+    return moveProject(dir, target);
+  });
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_RENAME, ({ dir, displayName }, event) => {
+    openProjects.refuseElsewhere(windowOf(event), dir);
+    return renameProject(dir, displayName);
+  });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_DUPLICATE, ({ dir, target, collect }) => duplicateProject(dir, target, collect));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_DELETE, ({ dir }) => deleteProject(dir).then(deleteProjectChats));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_DELETE, ({ dir }, event) => {
+    openProjects.refuseElsewhere(windowOf(event), dir);
+    return deleteProject(dir).then(deleteProjectChats);
+  });
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_SHOW_OPEN, async ({ dir }) => {
+    const window = openProjects.windowOf(dir);
+    if (window) await windows.show(window);
+    return window !== null;
+  });
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_OPEN_WINDOW, async ({ dir, ref }) => {
+    let window = openProjects.windowOf(dir);
+    if (!window) {
+      window = windows.open(`/projects/${encodeURIComponent(ref)}`);
+      // Taken before the page loads, so a second ask finds this window.
+      openProjects.claim(window, dir);
+    }
+    await windows.show(window);
+  });
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_CLAIM, async ({ dir }, event) => {
+    const window = windowOf(event);
+    if (!window) return false;
+    if (dir === null) {
+      releaseProject(window);
+      return true;
+    }
+    const previous = openProjects.dirOf(window);
+    if (openProjects.claim(window, dir)) {
+      if (previous && previous !== openProjects.dirOf(window)) unwatchProject(previous);
+      return true;
+    }
+    await windows.show(openProjects.windowOf(dir) ?? undefined);
+    return false;
+  });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_COMPILE, ({ dir }) => compileProject(dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_WRITE, ({ dir, edits }) => {
     countCanvasEdits(edits.map((edit) => edit.kind));
     return writeProject(dir, edits);
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_WATCH, ({ dir }, event) => {
+    const window = windowOf(event);
+    if (window && !openProjects.claim(window, dir)) throw new Error("This project is open in another window.");
     lastProject = dir;
     tray.refresh();
-    watchProject(BrowserWindow.fromWebContents(event.sender), dir);
+    watchProject(window, dir);
   });
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_UNWATCH, ({ dir }) => {
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_UNWATCH, ({ dir }, event) => {
+    const window = windowOf(event);
+    if (window && openProjects.windowOf(dir) === window) openProjects.release(window);
     if (lastProject === dir) {
-      lastProject = null;
+      lastProject = openProjects.dirOf(windows.current());
       tray.refresh();
     }
     unwatchProject(dir);
@@ -662,8 +720,8 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_FS_STAT, ({ dir, source }) => statEntry(dir, source));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_FS_REMOVE, ({ dir, path }) => removeEntry(dir, path));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_FS_REAL_PATH, ({ dir, source }) => realPathEntry(dir, source));
-  mainBridge.handle(MAIN_CHANNELS.FILE_TRANSFER, ({ selector, absolutePath }) =>
-    setFileInputFiles(selector, absolutePath),
+  mainBridge.handle(MAIN_CHANNELS.FILE_TRANSFER, ({ selector, absolutePath }, event) =>
+    setFileInputFiles(event.sender, selector, absolutePath),
   );
 
   mainBridge.handle(MAIN_CHANNELS.FILE_WRITE_OPEN, async ({ path, exclusive }) => {
@@ -749,7 +807,7 @@ if (squirrelLaunch) {
         });
       },
       async () => {
-        const filePath = await pickProjectFile(mainWindow);
+        const filePath = await pickProjectFile(windows.current());
         if (!filePath) return;
         deliverProjectFile(filePath);
         await windows.show();
@@ -765,9 +823,7 @@ if (squirrelLaunch) {
     if (projectFile) deliverProjectFile(projectFile);
 
     dapi.start();
-    byok.startRecovery(() => aiSource.get() === "byok", () =>
-      mainWindow && !mainWindow.isDestroyed() ? lastProject : null,
-    );
+    byok.startRecovery(() => aiSource.get() === "byok", () => openProjects.list().map(({ dir }) => dir));
     // The chat's sessions get the MCP server by URL.
     dapi.mcpUrl().then((url) =>
       configureAgentChat({
@@ -783,7 +839,7 @@ if (squirrelLaunch) {
     startAnalytics(windows);
     memoryMonitor = startMemoryMonitor(() => ({
       windowVisible: windows.visible(),
-      rendererPid: mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getOSProcessId() : null,
+      rendererPid: windows.current()?.webContents.getOSProcessId() ?? null,
     }));
     tray.start();
 

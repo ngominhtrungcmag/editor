@@ -26,7 +26,7 @@ export function useReturnHere() {
 
 /**
  * The `/projects/*ref` segment: a project id, or a folder name for links made
- * before ids existed. `resolveProject` in @/projects decides which it is; the
+ * before ids existed. `takeProject` in @/projects decides which it is; the
  * editor then rewrites the URL to the id it finds.
  */
 export function useProjectRef() {

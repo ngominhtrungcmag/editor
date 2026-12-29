@@ -54,6 +54,9 @@ export function markProjectsChanged(): void {
 	setProjectsRevision((revision) => revision + 1);
 }
 
+// Another window may have changed the list while this one was in the back.
+if (typeof window !== 'undefined') window.addEventListener?.('focus', markProjectsChanged);
+
 export const isDesktop = (): boolean => !!window.desktop;
 export const isLegacyDesktop = (): boolean => false;
 export const isWindowsDesktop = (): boolean => window.desktop?.platform === "win32";
@@ -315,6 +318,27 @@ export async function openProjectFolder(dir: string, collectionId?: string): Pro
 	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_INIT, { dir });
 	await remember(project, collectionId);
 	return project;
+}
+
+/** Focuses the window that has `project` open; false when none has. */
+export function showOpenProject(project: ProjectInfo): Promise<boolean> {
+	return mainBridge.call(MAIN_CHANNELS.PROJECTS_SHOW_OPEN, { dir: project.dir });
+}
+
+/** Opens `project` in a window of its own. */
+export function openProjectWindow(project: ProjectInfo): Promise<void> {
+	return mainBridge.call(MAIN_CHANNELS.PROJECTS_OPEN_WINDOW, { dir: project.dir, ref: projectKey(project) });
+}
+
+/**
+ * `resolveProject`, for the editor to open in this window. Null as well when
+ * another window has the project open: that one comes to the front instead.
+ */
+export async function takeProject(ref: string): Promise<ProjectInfo | null> {
+	const project = await resolveProject(ref);
+	if (!isDesktop() || isLegacyDesktop()) return project;
+	const taken = await mainBridge.call(MAIN_CHANNELS.PROJECTS_CLAIM, { dir: project?.dir ?? null });
+	return taken ? project : null;
 }
 
 /** The project in the folder `dir`, or null when there is none. */

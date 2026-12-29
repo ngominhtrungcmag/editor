@@ -268,11 +268,11 @@ export class LocalSpeechService {
 export function registerLocalAsrIpc(
   bridge: Pick<typeof mainBridge, "handle">,
   service: LocalSpeechService,
-  getContents: () => WebContents | undefined,
+  getContents: (event: Parameters<typeof trustedSender>[0]) => WebContents | undefined,
   appUrl: string,
 ): void {
   const authorize = (event: Parameters<typeof trustedSender>[0]) => {
-    if (!trustedSender(event, getContents(), appUrl)) throw new Error("Untrusted local ASR request");
+    if (!trustedSender(event, getContents(event), appUrl)) throw new Error("Untrusted local ASR request");
   };
   bridge.handle(MAIN_CHANNELS.LOCAL_ASR_STATUS, (request, event) => {
     authorize(event);
