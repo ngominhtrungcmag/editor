@@ -25,6 +25,17 @@ type InFlight = {
 const CAPTURE_HARD_DEADLINE_MS = Number(process.env.ORBITAL_CAPTURE_HARD_DEADLINE_MS ?? 4 * 60 * 1000);
 const CAPTURE_CANCEL_GRACE_MS = 2_000;
 
+function captureDeadline(tool: string, args: unknown): number {
+  if (tool === "capture") return CAPTURE_HARD_DEADLINE_MS;
+  if (tool !== "production_frames" && tool !== "production_video_frames") return 0;
+  if (!(CAPTURE_HARD_DEADLINE_MS > 0)) return CAPTURE_HARD_DEADLINE_MS;
+  const request = args as { frames?: unknown[]; track?: { from: number; to: number } | null } | null;
+  const pictures = Array.isArray(request?.frames) ? request.frames.length : 0;
+  const span = request?.track ? request.track.to - request.track.from : 0;
+  const tracked = Number.isSafeInteger(span) ? Math.max(0, span) : 0;
+  return CAPTURE_HARD_DEADLINE_MS + Math.min(20 * 60_000, tracked * 250 + pictures * 2_000);
+}
+
 /** Where renderer calls find their window. */
 export type RendererHost = {
   /** The current window, created hidden when there is none; `fresh` when this call created it. */
@@ -213,7 +224,8 @@ export class RendererCalls {
         startedAt: Date.now(),
         lastPhase: "dispatch",
       };
-      if ((tool === "capture" || tool === "production_frames" || tool === "production_video_frames") && Number.isFinite(CAPTURE_HARD_DEADLINE_MS) && CAPTURE_HARD_DEADLINE_MS > 0) {
+      const deadline = captureDeadline(tool, args);
+      if (Number.isFinite(deadline) && deadline > 0) {
         call.timer = setTimeout(() => {
           const timeout = new DapiError(
             "capture-timeout",
@@ -222,9 +234,10 @@ export class RendererCalls {
           );
           // The renderer answers our own cancel with "canceled"; the caller must see the timeout.
           call.reject = () => finish(() => reject(timeout));
+          call.resolve = () => call.reject(timeout);
           if (!window.isDestroyed()) window.webContents.send(DAPI_WIRE.CANCEL, { id } satisfies DapiCancel);
           graceTimer = setTimeout(() => call.reject(timeout), CAPTURE_CANCEL_GRACE_MS);
-        }, CAPTURE_HARD_DEADLINE_MS);
+        }, deadline);
       }
       this.inFlight.set(id, call);
       window.webContents.send(DAPI_WIRE.CALL, { id, tool, args } satisfies DapiCall);

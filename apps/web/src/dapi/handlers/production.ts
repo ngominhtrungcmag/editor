@@ -2,120 +2,106 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
-import { Computed, FrameRate, Hidden, ItemIndex, Source, Workarea, entityQuad, getParentNode, getCameraMatrix } from "@orbital/runtime";
+import { ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink, Input } from "mediabunny";
+import { DapiError } from "@orbital/dapi";
+import { isAbsoluteSource } from "@orbital/assets";
 import { createCapture } from "@/engine/capture";
+import { createProjectFS } from "@/projects/fs";
 import { requireScene } from "../lib/scene";
-import { resolveAsset } from "../lib/assets";
+import { check } from "./check";
+import { inspectFrame, boundsCanvas, uniformity } from "../lib/production-frame";
 
-import type { Entity, World } from "koota";
-import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, Subject, TrackPoint } from "@orbital/dapi";
+import type { ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult } from "@orbital/dapi";
 import type { ToolContext } from "../handler";
 
 const READY_TIMEOUT_MS = 30_000;
 
-function nodeFor(world: World, id: string): Entity | undefined {
-  return world.query(Source).find((entity) => entity.get(Source)?.value === id);
-}
-
-function opacity(_world: World, entity: Entity): number {
-  let value = 1;
-  for (let current: Entity | null = entity; current; current = getParentNode(current)) {
-    value *= current.get(Computed)?.opacity ?? 1;
-    if (current.has(Hidden)) return 0;
-  }
-  return value;
-}
-
-function order(_world: World, entity: Entity): number {
-  const path: number[] = [];
-  for (let current: Entity | null = entity; current; current = getParentNode(current)) path.push(current.get(ItemIndex)?.value ?? 0);
-  return path.reverse().reduce((value, part) => value * 100_000 + part, 0);
-}
-
-function point(world: World, entity: Entity, frame: number, width: number, height: number): TrackPoint {
-  const quad = entityQuad(world, entity);
-  const xs = quad.map(({ x }) => x);
-  const ys = quad.map(({ y }) => y);
-  const x = Math.min(...xs) / width;
-  const y = Math.min(...ys) / height;
-  const w = (Math.max(...xs) - Math.min(...xs)) / width;
-  const h = (Math.max(...ys) - Math.min(...ys)) / height;
-  const alpha = opacity(world, entity);
-  const partlyInside = x < 1 && y < 1 && x + w > 0 && y + h > 0;
-  return { frame, visible: alpha > 0 && partlyInside, x, y, width: w, height: h, opacity: alpha, order: order(world, entity) };
-}
-
-function diagnostic(canvas: HTMLCanvasElement, tracks: Map<string, TrackPoint>, subjects: Subject[], pass: string): void {
-  if (pass !== "bounds") return;
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  context.save();
-  context.lineWidth = Math.max(2, canvas.width / 640);
-  for (const subject of subjects) {
-    const item = tracks.get(subject.id);
-    if (!item) continue;
-    context.strokeStyle = "#ff3355";
-    context.strokeRect(item.x * canvas.width, item.y * canvas.height, item.width * canvas.width, item.height * canvas.height);
-  }
-  context.restore();
-}
-
 export async function productionFrames(args: ProductionFramesRequest, ctx: ToolContext): Promise<ProductionFramesResult> {
   const { world: source, project } = ctx.requireSession();
+  ctx.signal.throwIfAborted();
   const scene = requireScene(source, args.scene, "production_frames");
+  const requested = new Set(args.frames);
+  const range = args.track;
+  const frames = new Set(requested);
+  if (range) for (let frame = range.from; frame < range.to; frame++) frames.add(frame);
+
+  ctx.reportPhase?.("check");
+  const { issues } = await check({ id: args.scene }, ctx);
+  ctx.signal.throwIfAborted();
+  ctx.reportPhase?.("compile");
   const capture = await createCapture(source, scene, { dir: project.dir() });
-  const requested = [...new Set(args.frames)];
-  const tracked = args.track ? Array.from({ length: Math.max(0, args.track.to - args.track.from) }, (_, i) => args.track!.from + i) : [];
-  const allFrames = [...new Set([...requested, ...tracked])].sort((a, b) => a - b);
-  const images = new Map<number, Uint8Array>();
-  const points = new Map<string, TrackPoint[]>();
-  const issues: ProductionFramesResult["issues"] = [];
-  const fullFrameImages: ProductionFramesResult["fullFrameImages"] = [];
   try {
-    if (ctx.signal.aborted) throw new Error("Capture canceled");
     const { createImageEncoder, encodePng } = await import("@orbital/encoder");
-    const encoder = await createImageEncoder(capture.world, { frames: allFrames.length ? allFrames : requested, resolution: args.height, readinessTimeoutMs: READY_TIMEOUT_MS, signal: ctx.signal, onPhase: ctx.reportPhase });
+    const encoder = await createImageEncoder(capture.world, {
+      frames: frames.size ? [...frames] : [0], resolution: args.height,
+      readinessTimeoutMs: READY_TIMEOUT_MS, signal: ctx.signal, onPhase: ctx.reportPhase,
+    });
     try {
-      const width = encoder.bounds.width;
-      const height = encoder.bounds.height;
-      const result = await encoder.renderFrames(async (frame, canvas, _timecode) => {
-        if (ctx.signal.aborted) throw new Error("Capture canceled");
-        const frameTracks = new Map<string, TrackPoint>();
-        for (const subject of args.subjects) {
-          const entity = nodeFor(capture.world, subject.node);
-          if (!entity) {
-            const prior = points.get(subject.id) ?? [];
-            prior.push({ frame, visible: false, x: 0, y: 0, width: 0, height: 0, opacity: 0, order: 0 });
-            points.set(subject.id, prior);
-            continue;
-          }
-          const measured = point(capture.world, entity, frame, width, height);
-          frameTracks.set(subject.id, measured);
-          const prior = points.get(subject.id) ?? [];
-          prior.push(measured);
-          points.set(subject.id, prior);
+      const output = encoder.resize(args.height);
+      const images = new Map<number, ProductionFramesResult["images"]>();
+      const fullFrameImages: ProductionFramesResult["fullFrameImages"] = [];
+      const colours: ProductionFramesResult["uniformity"] = [];
+      const camera: ProductionFramesResult["camera"] = [];
+      const tracks: ProductionFramesResult["tracks"] = args.subjects.map(({ id }) => ({ subject: id, found: false, points: [] }));
+      const wantBounds = args.passes?.includes("bounds");
+      const ordered = [...frames].sort((a, b) => a - b);
+      let currentHeight = args.height;
+      let size = output;
+      let observation: ReturnType<typeof inspectFrame>;
+      let lastYield = performance.now();
+      const tinyHeight = Math.min(args.height, Math.max(32, Math.ceil(2 * encoder.bounds.height / encoder.bounds.width)));
+
+      for (const frame of ordered) {
+        if (!Number.isSafeInteger(frame) || frame < 0 || frame >= encoder.durationInFrames) {
+          throw new DapiError("invalid-input", `Frame ${frame} is outside the ${encoder.durationInFrames}-frame workarea.`);
         }
-        if (requested.includes(frame)) {
-          const pass = args.passes?.find((candidate) => candidate === "bounds");
-          if (pass) diagnostic(canvas, frameTracks, args.subjects, pass);
-          images.set(frame, await encodePng(canvas));
+      }
+      const result = await encoder.renderFrames(async (frame, canvas) => {
+        ctx.signal.throwIfAborted();
+        recordTracks(frame, observation);
+        if (requested.has(frame)) {
+          fullFrameImages.push(...observation.fullFrameImages);
+          camera.push({ frame, matrix: observation.camera });
+          colours.push({ frame, share: uniformity(canvas) });
+          const pictures: ProductionFramesResult["images"] = [{ frame, png: await encodePng(canvas) }];
+          if (wantBounds) pictures.push({ frame, pass: "bounds", png: await encodePng(boundsCanvas(canvas, args.subjects, observation.subjects)) });
+          images.set(frame, pictures);
         }
         ctx.reportPhase?.(`frame:${frame}`);
+        if (performance.now() - lastYield > 50) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          lastYield = performance.now();
+        }
+      }, ordered, {
+        beforeFrame: (frame) => {
+          const height = requested.has(frame) ? args.height : tinyHeight;
+          if (height === currentHeight) return;
+          size = encoder.resize(height);
+          currentHeight = height;
+        },
+        beforeDraw: (frame) => {
+          // Rendering marks transition partners consumed, changing their schedule for the rest of the draw.
+          observation = inspectFrame(capture.world, capture.node, size, encoder.bounds, frame, args.subjects, requested.has(frame));
+        },
       });
-      if (result.type !== "success") throw result.type === "error" ? result.error : new Error("Capture canceled");
+      if (result.type !== "success") throw result.type === "error" ? result.error : new DapiError("canceled", "Capture canceled.");
       return {
-        images: requested.map((frame) => ({ frame, png: images.get(frame)! })),
-        width: encoder.bounds.width,
-        height: encoder.bounds.height,
-        fps: capture.world.get(FrameRate)?.value ?? 30,
-        durationInFrames: capture.composition?.durationInFrames ?? capture.node.get(Workarea)?.end ?? 0,
-        issues,
-        tracks: args.subjects.map((subject) => ({ subject: subject.id, found: nodeFor(capture.world, subject.node) !== undefined, points: points.get(subject.id) ?? [], ...(nodeFor(capture.world, subject.node) ? {} : { reason: `No node named ${subject.node} was found in the captured scene.` }) })),
-        fullFrameImages,
-        uniformity: requested.map((frame) => ({ frame, share: 0 })),
-        camera: requested.map((frame) => ({ frame, matrix: [...getCameraMatrix(capture.world)] })),
+        images: args.frames.flatMap((frame) => images.get(frame)!),
+        width: output.width, height: output.height, fps: encoder.composition.fps,
+        durationInFrames: encoder.durationInFrames, issues, tracks, fullFrameImages, uniformity: colours, camera,
       };
+
+      function recordTracks(frame: number, observation: ReturnType<typeof inspectFrame>): void {
+        if (range && (frame < range.from || frame >= range.to)) return;
+        observation.subjects.forEach((sample, i) => {
+          const track = tracks[i]!;
+          if (sample.point) {
+            track.found = true;
+            track.points.push(sample.point);
+            delete track.reason;
+          } else if (!track.found) track.reason = sample.reason;
+        });
+      }
     } finally {
       encoder.dispose();
     }
@@ -125,26 +111,54 @@ export async function productionFrames(args: ProductionFramesRequest, ctx: ToolC
 }
 
 export async function productionVideoFrames(args: ProductionVideoFramesRequest, ctx: ToolContext): Promise<ProductionVideoFramesResult> {
-  const asset = await resolveAsset(ctx, args.path);
-  const blob = await (await import("@orbital/runtime")).getAssetFile(asset);
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
+  ctx.signal.throwIfAborted();
+  if (!isAbsoluteSource(args.path)) throw new DapiError("invalid-input", "An absolute video file path is required.");
+  const file = await createProjectFS("").file(args.path);
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file, { useStreamReader: false }) });
+  const abort = () => input.dispose();
+  ctx.signal.addEventListener("abort", abort, { once: true });
   try {
+    ctx.signal.throwIfAborted();
     const track = await input.getPrimaryVideoTrack();
-    if (!track) throw new Error("The file has no video track.");
-    const first = (await track.getFirstTimestamp()) ?? 0;
-    const fps = 30;
-    const width = await track.getDisplayWidth();
-    const height = await track.getDisplayHeight();
-    const scale = Math.min(1, args.height / height);
-    const sink = new CanvasSink(track, scale < 1 ? { width: Math.max(1, Math.round(width * scale)) } : undefined);
-    const wanted = new Set(args.frames);
-    const images: { frame: number; png: Uint8Array }[] = [];
-    const { encodePng } = await import("@orbital/encoder");
-    for await (const item of sink.canvasesAtTimestamps(args.frames.map((frame) => first + frame / fps))) {
-      if (ctx.signal.aborted) throw new Error("Capture canceled");
-      const index = images.length;
-      if (item && wanted.has(args.frames[index]!)) images.push({ frame: args.frames[index]!, png: await encodePng(item.canvas) });
+    if (!track) throw new DapiError("wrong-kind", "The file has no video track.");
+    const ordered = [...new Set(args.frames)].sort((a, b) => a - b);
+    if (ordered.some((frame) => !Number.isSafeInteger(frame) || frame < 0)) throw new DapiError("invalid-input", "Expected non-negative integer frame numbers.");
+
+    // One packet per exported frame. Select by presentation order (even for
+    // B-frames / variable timestamps) rather than seeking on an average FPS.
+    const timestamps: number[] = [];
+    let first = Infinity;
+    let end = -Infinity;
+    for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+      ctx.signal.throwIfAborted();
+      timestamps.push(packet.timestamp);
+      first = Math.min(first, packet.timestamp);
+      end = Math.max(end, packet.timestamp + packet.duration);
     }
-    return { images, width: Math.round(width * scale), height: Math.round(height * scale), fps, durationSeconds: await input.computeDuration(), hasAudio: (await input.getTracks()).some((candidate) => candidate.type === "audio") };
-  } finally { input.dispose(); }
+    timestamps.sort((a, b) => a - b);
+    const fps = timestamps.length / (end - first);
+    if (!(fps > 0 && Number.isFinite(fps))) throw new DapiError("not-found", "The video has no timed frames.");
+    if (ordered.some((frame) => frame >= timestamps.length)) throw new DapiError("not-found", `Requested frame is past the ${timestamps.length}-frame video.`);
+
+    const displayHeight = await track.getDisplayHeight();
+    let height = Math.min(displayHeight, args.height);
+    let width = Math.max(1, Math.round((await track.getDisplayWidth()) * height / displayHeight));
+    const sink = new CanvasSink(track, { width, height, fit: "fill" });
+    const { encodePng } = await import("@orbital/encoder");
+    const images = new Map<number, Uint8Array>();
+    let i = 0;
+    for await (const item of sink.canvasesAtTimestamps(ordered.map((frame) => timestamps[frame]!))) {
+      ctx.signal.throwIfAborted();
+      const frame = ordered[i++]!;
+      if (!item || Math.abs(item.timestamp - timestamps[frame]!) > 1e-6) throw new DapiError("not-found", `Could not decode video frame ${frame}.`);
+      ({ width, height } = item.canvas);
+      images.set(frame, await encodePng(item.canvas));
+      ctx.reportPhase?.(`frame:${frame}`);
+    }
+    if (i !== ordered.length) throw new DapiError("not-found", `Could not decode video frame ${ordered[i]}.`);
+    return { images: args.frames.map((frame) => ({ frame, png: images.get(frame)! })), width, height, fps, durationSeconds: await input.computeDuration(), hasAudio: (await input.getAudioTracks()).length > 0 };
+  } finally {
+    ctx.signal.removeEventListener("abort", abort);
+    input.dispose();
+  }
 }
