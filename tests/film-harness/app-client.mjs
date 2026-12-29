@@ -98,12 +98,13 @@ export async function createAppClient({
 
   async function logged(tool, args, run) {
     const at = new Date().toISOString();
+    const start = performance.now();
     try {
       const result = await run();
-      await onCall({ at, tool, args, result });
+      await onCall({ at, elapsedMs: Math.round(performance.now() - start), tool, args, result });
       return result;
     } catch (error) {
-      await onCall({ at, tool, args, error: { message: error.message, code: error.code } });
+      await onCall({ at, elapsedMs: Math.round(performance.now() - start), tool, args, error: { message: error.message, code: error.code } });
       throw error;
     }
   }
