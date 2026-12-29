@@ -103,13 +103,17 @@ export async function review(harnesses: Harness[], env: HostEnv, request: Review
   const timeout = AbortSignal.timeout(timeoutMs);
   const stop = AbortSignal.any([signal, timeout]);
   let failure = unavailable;
+  const notReady: string[] = [];
   try {
     for (const harness of harnesses) {
       stop.throwIfAborted();
       if (disabled.has(harness.id)) continue;
       if (setting && setting.harness !== harness.id) continue;
       const info = await harness.probe(env, AbortSignal.any([stop, AbortSignal.timeout(20_000)])).catch(() => null);
-      if (info?.status !== "ready") continue;
+      if (info?.status !== "ready") {
+        notReady.push(`${HARNESS_LABELS[harness.id]}: ${info?.detail ?? info?.status ?? "did not answer"}`);
+        continue;
+      }
       const models = info.models.sort((a, b) => Number(b.id === info.defaultModel) - Number(a.id === info.defaultModel));
       for (const candidate of models) {
         stop.throwIfAborted();
@@ -130,6 +134,7 @@ export async function review(harnesses: Harness[], env: HostEnv, request: Review
       }
     }
     stop.throwIfAborted();
+    if (failure === unavailable && notReady.length) return failed("unavailable", `No reviewer is ready. ${notReady.join("; ")}`);
     return failure;
   } catch {
     if (signal.aborted) return failed("canceled", "Review canceled");

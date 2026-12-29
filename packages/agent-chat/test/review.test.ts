@@ -46,6 +46,12 @@ it("refuses a text model before sending any data", async () => {
   expect(fake.sessions).toHaveLength(0);
 });
 
+it("says what each reviewer is missing when none is ready", async () => {
+  const fake = new FakeHarness();
+  fake.probe = async () => ({ id: "claude", label: "Claude Code", status: "signed-out", detail: "Sign in first", models: [] });
+  expect(await run(fake)).toMatchObject({ status: "failed", reason: "unavailable", message: expect.stringMatching(/No reviewer is ready\. Claude.*: Sign in first/) });
+});
+
 it("never uses a harness switched off by the user", async () => {
   const disabled = new FakeHarness({ replies: [valid] });
   const used = new FakeHarness({ replies: [valid] });
