@@ -153,6 +153,12 @@ copyRequired(join(desktopDir, "assets", channel === "stable" ? "icon.icns" : "ic
 plist = plist.replace(/(<key>CFBundleIconFile<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${iconResource}$2`);
 writeFileSync(plistPath, plist);
 const projectTypes = JSON.parse(readFileSync(join(desktopDir, "assets", "project-types.json"), "utf8"));
+for (const docType of projectTypes.CFBundleDocumentTypes ?? []) {
+  docType.CFBundleTypeIconFile = iconResource;
+}
+for (const uti of projectTypes.UTExportedTypeDeclarations ?? []) {
+  uti.UTTypeIconFile = iconResource;
+}
 for (const [key, value] of Object.entries(projectTypes)) {
   execFileSync("/usr/bin/plutil", ["-replace", key, "-json", JSON.stringify(value), plistPath]);
 }

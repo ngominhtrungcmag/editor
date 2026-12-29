@@ -42,6 +42,7 @@ export function registerProjectType(channel: OrbitalChannel, exe: string, remove
     return;
   }
   reg("add", key, "/ve", "/d", "Orbital Studio Project", "/f");
+  reg("add", `${key}\\DefaultIcon`, "/ve", "/d", `"${exe}",0`, "/f");
   reg("add", `${key}\\shell\\open\\command`, "/ve", "/d", `"${exe}" "%1"`, "/f");
   reg("add", `${ext}\\OpenWithProgids`, "/v", id, "/t", "REG_NONE", "/f");
   if (!current) reg("add", ext, "/ve", "/d", id, "/f");

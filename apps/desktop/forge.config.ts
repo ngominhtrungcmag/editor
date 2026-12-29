@@ -22,6 +22,14 @@ const version = channel === 'stable' ? requestedVersion.replace(/-.+$/, '')
 const productName = channel === 'stable' ? 'Orbital Studio' : 'Orbital Studio Beta';
 const bundleId = channel === 'stable' ? 'studio.diffusion.editor' : 'studio.diffusion.editor.beta';
 const iconBase = channel === 'stable' ? './assets/icon' : './assets/icon-beta';
+const iconResource = channel === 'stable' ? 'orbital-studio.icns' : 'orbital-studio-beta.icns';
+const projectTypes = JSON.parse(readFileSync(join(__dirname, 'assets', 'project-types.json'), 'utf8'));
+for (const docType of projectTypes.CFBundleDocumentTypes ?? []) {
+  docType.CFBundleTypeIconFile = iconResource;
+}
+for (const uti of projectTypes.UTExportedTypeDeclarations ?? []) {
+  uti.UTTypeIconFile = iconResource;
+}
 
 
 const sign = windowsSign();
@@ -40,7 +48,7 @@ const config: ForgeConfig = {
       'application-manifest': join(__dirname, 'assets', 'app.manifest'),
     },
     protocols: [{ name: productName, schemes: [channel === 'stable' ? 'diffusion' : 'diffusion-beta'] }],
-    extendInfo: JSON.parse(readFileSync(join(__dirname, 'assets', 'project-types.json'), 'utf8')),
+    extendInfo: { CFBundleIconFile: iconResource, ...projectTypes },
     prune: false,
     ignore: (path) =>
       path !== '' &&

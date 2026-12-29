@@ -30,6 +30,7 @@ describe("squirrelEvent", () => {
     const reg = vi.fn((..._args: string[]) => "    (Default)    REG_SZ    OrbitalStudio.Project\r\n");
     registerProjectType("beta", exe, false, reg);
     const calls = reg.mock.calls.map((call) => call.join(" "));
+    expect(calls.some((c) => c.includes(`OrbitalStudioBeta.Project\\DefaultIcon`) && c.includes(`"${exe}",0`))).toBe(true);
     expect(calls.some((c) => c.includes(`OrbitalStudioBeta.Project\\shell\\open\\command`) && c.includes(`"${exe}" "%1"`))).toBe(true);
     expect(calls.some((c) => c.includes(".orbital\\OpenWithProgids /v OrbitalStudioBeta.Project"))).toBe(true);
     expect(calls.some((c) => c.includes(".orbital /ve") && c.startsWith("add"))).toBe(false);

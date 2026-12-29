@@ -2,6 +2,7 @@
   "CFBundleDocumentTypes": [{
     "CFBundleTypeName": "Orbital Studio Project",
     "CFBundleTypeRole": "Editor",
+    "LSHandlerRank": "Owner",
     "CFBundleTypeExtensions": ["orbital"],
     "LSItemContentTypes": ["studio.diffusion.orbital-project"]
   }],

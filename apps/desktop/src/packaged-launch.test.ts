@@ -33,10 +33,17 @@ describe("packaged application launch", () => {
     const channel = process.env.ORBITAL_CHANNEL === "stable" ? "stable" : "beta";
     expect(channelFromVersion(manifest.version)).toBe(channel);
     const info = readFileSync(join(contents, "Info.plist"), "utf8");
+    const iconResource = channel === "stable" ? "orbital-studio.icns" : "orbital-studio-beta.icns";
     expect(info).toContain(`<string>studio.diffusion.editor${channel === "beta" ? ".beta" : ""}</string>`);
     expect(info).toContain("<key>CFBundleDocumentTypes</key>");
     expect(info).toContain("<key>UTExportedTypeDeclarations</key>");
     expect(info).toContain("<string>orbital</string>");
+    expect(info).toContain("<key>LSHandlerRank</key>");
+    expect(info).toContain("<string>Owner</string>");
+    expect(info).toContain("<key>CFBundleTypeIconFile</key>");
+    expect(info).toContain("<key>UTTypeIconFile</key>");
+    expect(info).toContain(`<string>${iconResource}</string>`);
+    expect(existsSync(join(contents, "Resources", iconResource))).toBe(true);
   });
 
   it.skipIf(process.platform !== "darwin" || !existsSync(appExecutable))("stays alive with an isolated profile", async () => {
