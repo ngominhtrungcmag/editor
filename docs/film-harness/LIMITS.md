@@ -29,7 +29,7 @@ Out of scope: a process running as the same user with a shell. It can edit `user
 - 2D bounds are the node's box, not its painted pixels: an element that paints nothing can measure as visible. `visible` does not notice a 2D subject covered by another.
 - `facing` measures the named object's +Z axis, whatever is modelled there.
 - No depth, normal, silhouette or wireframe pass exists. The types name them; only `bounds` is implemented.
-- The cover-up check (G2) looks only at an image or video covering at least 95% of the canvas at a sampled frame. It fails one painted on top, and holds for a person one painted underneath, when its bytes equal a reference or an earlier render.
+- The cover-up check (G2) looks only at an image or video covering at least 80% of the canvas at a sampled frame. It fails one painted on top (nothing over it at half opacity or more on 5% of the canvas), and holds for a person one painted underneath, when its bytes equal a reference or an earlier render.
 - Re-encoded or resized copies are matched by decoded pixels against the references and the last 100 pictures of this shot, for at most 32 files of up to 32 MB. Copies of other shots' renders, videos, formats the app cannot decode, smaller or canvas-drawn copies pass it. A file an earlier render already drew full-frame is not compared with that render.
 - A shot that is nothing but one full-frame image looks like a copy of it: if the same pixels later arrive as a different file, G2 fails.
 - Anything taken from a URL blocks G2, as far as the renderer reports it.
