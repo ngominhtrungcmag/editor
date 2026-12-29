@@ -130,7 +130,8 @@ export async function launchRenderProbe({ mcpPort = 3401, debugPort = 9481 } = {
     main = main.replace(/^ {4}(?:refreshCliShim|healMcpRegistrations|startAnalytics|tray\.start)\([^\n]*\);$/gm, "");
     main = replaceOnce(main, / {4}dapi\.start\(\);/, `$&
     require("electron").ipcMain.handle("render-probe:call", async (event, tool, args, project) => {
-      if (event.sender !== windows.current()?.webContents) throw new Error("Unexpected probe renderer");
+      // Each opened project gets its own window, so current() is no longer the probe's.
+      if (!require("electron").BrowserWindow.fromWebContents(event.sender)) throw new Error("Unexpected probe renderer");
       return dapi.renderer.call(tool, args, AbortSignal.timeout(20 * 60 * 1000), project);
     });`);
     await writeFile(mainPath, main);

@@ -10,9 +10,9 @@ import { matchesDefect, report } from "./score.mjs";
 
 const defaultRoot = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const json = async path => JSON.parse(await readFile(path, "utf8"));
-const install = (source, variant, dir) => copyFile(join(source, "variants", variant, "index.tsx"), join(dir, "index.tsx"));
+export const install = (source, variant, dir) => copyFile(join(source, "variants", variant, "index.tsx"), join(dir, "index.tsx"));
 
-async function prepare(source, dir) {
+export async function prepare(source, dir) {
   const pkg = await json(join(source, "package.json"));
   await writeFile(join(dir, "package.json"), JSON.stringify({ ...pkg, projectId: randomUUID() }));
   for (const file of await readdir(source)) {
