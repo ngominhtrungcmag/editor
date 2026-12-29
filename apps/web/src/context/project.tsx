@@ -44,6 +44,13 @@ export type ProjectContextValue = {
 
 const ProjectContext = createContext<ProjectContextValue>();
 
+let activeFlush: (() => Promise<void>) | null = null;
+
+/** Flushes the open project's pending edits in this window, before quitting. */
+export async function flushActiveProject(): Promise<void> {
+	await activeFlush?.();
+}
+
 export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Element }) {
 	// Seeded once: the subtree is keyed on the project, so a different one
 	// arrives as a new provider rather than as a new value here.
@@ -59,6 +66,10 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	let flushFiles: (() => Promise<void>) | undefined;
 	const setFlush = (flush?: () => Promise<void>) => { flushFiles = flush; };
 	const flush = async () => { await Promise.all([flushProjectEdits(dir()), flushFiles?.()]); };
+	activeFlush = flush;
+	onCleanup(() => {
+		if (activeFlush === flush) activeFlush = null;
+	});
 
 	// Memos, not plain reads: a refresh that found nothing new must not look
 	// like a change.

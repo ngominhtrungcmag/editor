@@ -43,6 +43,7 @@ import { installedEditors, openInEditor } from "./editors";
 import { installAcpAgent, installedAcpAgents } from "./acp-installer";
 import { AppTray } from "./tray";
 import { WindowHost } from "./window-host";
+import { WindowState } from "./window-state";
 import { QuitGuard } from "./quit";
 import { handleSquirrelEvent } from "./squirrel";
 import { mainBridge } from "./main-manager";
@@ -188,8 +189,10 @@ if (app.isPackaged && !squirrelLaunch && !(isBeta && existsSync(join(process.res
 const openWrites = new Map<string, { handle: FileHandle; path: string; temp: string; reserved: boolean }>();
 
 const openProjects = new OpenProjects();
+// The projects whose windows are out, for the next launch to restore.
+const windowState = new WindowState(join(app.getPath("userData"), "open-projects.json"));
 // The project opened last, for a window created later to reopen.
-let lastProject: string | null = null;
+let lastProject: string | null = windowState.last();
 let memoryMonitor: MemoryMonitor | null = null;
 let startupPainted = false;
 let gpuFallbackStarted = process.argv.includes("--gpu-fallback") || process.argv.includes("--disable-gpu");
@@ -221,21 +224,81 @@ const windows = new WindowHost({
     tray.refresh();
     offerUpdate();
   },
+  onClose: (window) => {
+    const dir = openProjects.dirOf(window);
+    if (dir) windowState.forget(dir);
+  },
+  onOut: rememberProject,
 });
 
 const tray = new AppTray({
   beta: isBeta,
   visible: () => windows.visible(),
   active: () => windows.active(),
+  projects: () => windows.all().map((window) => openProjects.dirOf(window)).filter((dir): dir is string => dir !== null),
   project: () => lastProject,
-  show: () => void windows.show(),
+  showProject: (dir) => {
+    const window = openProjects.windowOf(dir);
+    if (window) void windows.show(window);
+  },
+  show: () => void showApp(),
   hide: () => windows.hide(),
 });
+
+// Only a window the user has out counts, either way: agents open and leave projects in hidden ones.
+const isOut = (window: BrowserWindow): boolean => window.isVisible() || window.isMinimized();
+
+/** Keeps the project in `window` for the next launch. */
+function rememberProject(window: BrowserWindow): void {
+  const dir = openProjects.dirOf(window);
+  if (!dir || !isOut(window)) return;
+  if (window.isFocused()) windowState.remember(dir);
+  else windowState.ensure(dir);
+}
+
+let restoring: Promise<BrowserWindow[]> | null = null;
+
+/** Opens, not shown, a window for each remembered project that has none. */
+function restoreWindows(): Promise<BrowserWindow[]> {
+  restoring ??= (async () => {
+    const created: BrowserWindow[] = [];
+    for (const dir of windowState.list()) {
+      if (openProjects.windowOf(dir)) continue;
+      const project = await getProject(dir, true).catch(() => null);
+      if (!project) {
+        windowState.forget(dir);
+        if (lastProject === dir) lastProject = windowState.last();
+        continue;
+      }
+      // An agent may have opened it meanwhile.
+      if (openProjects.windowOf(dir)) continue;
+      const window = windows.open(`/projects/${encodeURIComponent(project.id || project.name)}`);
+      openProjects.claim(window, dir);
+      created.push(window);
+    }
+    return created;
+  })().finally(() => { restoring = null; });
+  return restoring;
+}
+
+/** Brings the app out: the windows there are, and those of the remembered projects that have none. */
+async function showApp(): Promise<void> {
+  const existing = windows.current();
+  const last = windowState.last();
+  const restored = await restoreWindows();
+  if (!restored.length) return windows.show();
+  const front = existing ?? (last ? openProjects.windowOf(last) : null) ?? restored.at(-1)!;
+  for (const window of restored) {
+    if (window !== front) await windows.show(window, false);
+  }
+  await windows.show(front);
+}
 
 // Deep links that arrived before the renderer could take them, keyed by the
 // channel they belong to so auth and checkout never drain each other's link.
 const pendingDeepLinks = new Map<DeepLinkChannel, string>();
 let pendingProjectFile: string | null = null;
+const pendingProjectFiles = new WeakMap<BrowserWindow, string>();
 
 // Renderer console mirror, served to the CLI via LOGS_GET. Lives in main so
 // it survives reloads and captures everything the devtools console shows
@@ -307,7 +370,7 @@ const dapi = new DapiServer({
   production,
   window: {
     visible: () => windows.visible(),
-    show: () => windows.show(),
+    show: () => showApp(),
     hide: () => windows.hide(),
     acquire: () => windows.acquire(),
     openWindow: (path) => {
@@ -359,17 +422,28 @@ function isHiddenLaunch(argv: string[]): boolean {
   return argv.includes("--hidden");
 }
 
-function deliverProjectFile(filePath: string): void {
-  if (!isProjectFile(filePath)) return;
+function deliverProjectFile(filePath: string, target: BrowserWindow): void {
   // Keep the request until the renderer takes it, including during a reload.
-  pendingProjectFile = filePath;
-  mainBridge.emit(windows.current(), MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED, undefined);
+  pendingProjectFiles.set(target, filePath);
+  mainBridge.emit(target, MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED, undefined);
 }
 
-function takePendingProjectFile(): string | null {
-  const path = pendingProjectFile;
-  pendingProjectFile = null;
+function takePendingProjectFile(window: BrowserWindow | null): string | null {
+  const path = (window && pendingProjectFiles.get(window)) ?? null;
+  if (window) pendingProjectFiles.delete(window);
   return path;
+}
+
+async function openIncomingProjectFile(filePath: string): Promise<void> {
+  if (!isProjectFile(filePath)) return;
+  // A window already there asks where the project goes; restored ones keep theirs.
+  const running = windows.current() !== null;
+  await showApp();
+  const current = windows.current();
+  const target = openProjects.windowOf(filePath)
+    ?? (current && (running || !openProjects.dirOf(current)) ? current : windows.open("/"));
+  if (openProjects.windowOf(filePath) !== target) deliverProjectFile(filePath, target);
+  await windows.show(target);
 }
 
 // The channel-specific protocol's auth and checkout hosts route separately.
@@ -430,6 +504,7 @@ function releaseProject(window: BrowserWindow): void {
   const dir = openProjects.dirOf(window);
   if (!dir) return;
   openProjects.release(window);
+  tray.refresh();
   unwatchProject(dir);
 }
 
@@ -547,31 +622,37 @@ if (squirrelLaunch) {
     app.dock?.hide();
   }
 
-  const quitGuard = new QuitGuard(windows);
+  const quitGuard = new QuitGuard({
+    visible: () => windows.visible(),
+    show: () => windows.show(),
+    current: () => windows.current(),
+    all: () => windows.all(),
+    projects: () => openProjects.list().length,
+  });
 
   app.on("second-instance", (_event, argv, cwd) => {
     const projectFile = projectFileFromArgv(argv, cwd);
-    if (projectFile) deliverProjectFile(projectFile);
+    if (projectFile) void openIncomingProjectFile(projectFile);
     const url = findProtocolUrl(argv);
     if (url) {
       deliverDeepLink(url);
     }
-    if (projectFile || !isHiddenLaunch(argv)) {
-      windows.show();
+    if (!projectFile && !isHiddenLaunch(argv)) {
+      void showApp();
     }
   });
 
   app.on("open-url", (event, url) => {
     event.preventDefault();
     deliverDeepLink(url);
-    windows.show();
+    void showApp();
   });
 
   app.on("open-file", (event, filePath) => {
     if (!isProjectFile(filePath)) return;
     event.preventDefault();
-    deliverProjectFile(filePath);
-    if (app.isReady()) void windows.show();
+    if (app.isReady()) void openIncomingProjectFile(filePath);
+    else pendingProjectFile = filePath;
   });
 
   mainBridge.handle(MAIN_CHANNELS.APP_OPEN_EXTERNAL, ({ url }) => {
@@ -678,7 +759,7 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FOLDER, (_request, event) => pickFolder(windowOf(event)));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_FILE, (_request, event) => pickProjectFile(windowOf(event)));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_OPEN_FILE, ({ filePath }, event) => openProjectFile(windowOf(event), filePath));
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE, () => takePendingProjectFile());
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_TAKE_OPEN_FILE, (_request, event) => takePendingProjectFile(windowOf(event)));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_GET, ({ dir, opening }) => getProject(dir, opening));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_INIT, ({ dir }, event) => initProject(windowOf(event), dir));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_RESOLVE, ({ dir }) => resolveProject(dir));
@@ -722,12 +803,20 @@ if (squirrelLaunch) {
     const window = windowOf(event);
     if (!window) return false;
     if (dir === null) {
+      // Not in releaseProject: a window torn down, by quitting or idling out, keeps its place.
+      const left = openProjects.dirOf(window);
+      if (left && isOut(window)) windowState.forget(left);
       releaseProject(window);
       return true;
     }
     const previous = openProjects.dirOf(window);
     if (openProjects.claim(window, dir)) {
-      if (previous && previous !== openProjects.dirOf(window)) unwatchProject(previous);
+      if (previous && previous !== openProjects.dirOf(window)) {
+        if (isOut(window)) windowState.forget(previous);
+        unwatchProject(previous);
+      }
+      rememberProject(window);
+      tray.refresh();
       return true;
     }
     await windows.show(openProjects.windowOf(dir) ?? undefined);
@@ -742,16 +831,20 @@ if (squirrelLaunch) {
     const window = windowOf(event);
     if (window && !openProjects.claim(window, dir)) throw new Error("This project is open in another window.");
     lastProject = dir;
+    if (window) rememberProject(window);
     tray.refresh();
     watchProject(window, dir);
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_UNWATCH, ({ dir }, event) => {
     const window = windowOf(event);
-    if (window && openProjects.windowOf(dir) === window) openProjects.release(window);
+    if (window && openProjects.windowOf(dir) === window) {
+      openProjects.release(window);
+      if (isOut(window)) windowState.forget(dir);
+    }
     if (lastProject === dir) {
       lastProject = openProjects.dirOf(windows.current());
-      tray.refresh();
     }
+    tray.refresh();
     unwatchProject(dir);
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_MANIFEST_READ, ({ dir }) => readManifest(dir));
@@ -843,7 +936,7 @@ if (squirrelLaunch) {
 
     setupAppMenu(
       () => {
-        void windows.show().then(() => {
+        void showApp().then(() => {
           const window = windows.current();
           if (window) mainBridge.emit(window, MAIN_CHANNELS.APP_SETTINGS, undefined);
         });
@@ -851,8 +944,7 @@ if (squirrelLaunch) {
       async () => {
         const filePath = await pickProjectFile(windows.current());
         if (!filePath) return;
-        deliverProjectFile(filePath);
-        await windows.show();
+        await openIncomingProjectFile(filePath);
       },
     );
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(true));
@@ -862,7 +954,7 @@ if (squirrelLaunch) {
     const url = findProtocolUrl(process.argv);
     if (url) deliverDeepLink(url);
     const projectFile = projectFileFromArgv(process.argv);
-    if (projectFile) deliverProjectFile(projectFile);
+    if (projectFile) pendingProjectFile = projectFile;
 
     dapi.start();
     byok.startRecovery(() => aiSource.get() === "byok", () => openProjects.list().map(({ dir }) => dir));
@@ -887,7 +979,8 @@ if (squirrelLaunch) {
 
     // Opened by a person (Finder, Dock, Start menu): show the editor
     if (pendingProjectFile || !isHiddenLaunch(process.argv)) {
-      windows.show();
+      void (pendingProjectFile ? openIncomingProjectFile(pendingProjectFile) : showApp());
+      pendingProjectFile = null;
     }
   });
 
@@ -908,7 +1001,7 @@ if (squirrelLaunch) {
   app.on("window-all-closed", () => { });
 
   // The Dock icon, or launching the app again while it runs.
-  app.on("activate", () => windows.show());
+  app.on("activate", () => void showApp());
 } else {
   app.quit();
 }
