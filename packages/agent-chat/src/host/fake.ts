@@ -18,6 +18,8 @@ import type { Emit, Harness, HarnessSession, OpenOptions, ResumeCursor, TurnMode
 export type FakeOptions = {
   /** Milliseconds between deltas. */
   tickMs?: number;
+  replies?: string[];
+  vision?: boolean;
   /** Words a "slow" reply streams. */
   slowWords?: number;
 };
@@ -42,6 +44,8 @@ class FakeSession implements HarnessSession {
   private abort: AbortController | null = null;
   private questions: QuestionBox | null = null;
   private turn: Promise<TurnOutcome> | null = null;
+  closed = false;
+  readonly inputs: { text: string; images?: string[] }[] = [];
   readonly opened: OpenOptions;
 
   constructor(options: OpenOptions, fake: FakeOptions) {
@@ -51,7 +55,8 @@ class FakeSession implements HarnessSession {
     this.resume = options.resume ?? { claude: { sessionId: `fake-${newItemId("s")}` } };
   }
 
-  send(text: string, { model }: TurnModel, emit: Emit): Promise<TurnOutcome> {
+  send(text: string, { model, images }: TurnModel, emit: Emit): Promise<TurnOutcome> {
+    this.inputs.push({ text, images });
     const abort = new AbortController();
     this.abort = abort;
     this.questions = new QuestionBox(emit);
@@ -65,6 +70,14 @@ class FakeSession implements HarnessSession {
 
   private async run(text: string, model: string, emit: Emit, signal: AbortSignal): Promise<TurnOutcome> {
     const tick = this.options.tickMs ?? 5;
+    const reply = this.options.replies?.[this.inputs.length - 1];
+    if (reply !== undefined) {
+      await sleep(tick, signal);
+      if (signal.aborted) return { status: "interrupted" };
+      emit({ type: "usage", usage: { input: 10, cached: 2, output: 3, context: 15 } });
+      emit({ type: "item.completed", item: { id: newItemId("a"), kind: "assistant", text: reply } });
+      return { status: "completed" };
+    }
     const lower = text.toLowerCase();
 
     if (lower.startsWith("fail")) throw new Error("The fake harness was told to fail");
@@ -138,6 +151,7 @@ class FakeSession implements HarnessSession {
   }
 
   async close(): Promise<void> {
+    this.closed = true;
     await this.interrupt();
   }
 }
@@ -162,7 +176,7 @@ export class FakeHarness implements Harness {
         { id: "fake-fast", label: "Fake Fast", efforts: ["low", "medium"], defaultEffort: "low" },
         { id: "fake-smart", label: "Fake Smart", efforts: ["medium", "high"], defaultEffort: "high" },
         { id: "fake-plain", label: "Fake Plain" },
-      ],
+      ].map(model => ({ ...model, vision: this.options.vision ?? true })),
       defaultModel: "fake-fast",
     };
   }

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 
 type FakeQuery = { options: Options; setModel: ReturnType<typeof vi.fn>; applyFlagSettings: ReturnType<typeof vi.fn> };
+const inputs: unknown[] = [];
 const queries = vi.hoisted(() => [] as FakeQuery[]);
 /** What the CLI streams before the next result. */
 const stream = vi.hoisted(() => [] as unknown[]);
@@ -26,6 +27,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
         next: async () => {
           if (stream.length) return { value: stream.shift(), done: false };
           const next = await Promise.race([input.next(), closed]);
+          if (!next.done) inputs.push(next.value);
           return next.done ? next : { value: { type: "result", subtype: "success", is_error: false, result: "" }, done: false };
         },
       }),
@@ -50,6 +52,15 @@ const open = (effort?: string) =>
   });
 
 describe("Claude session context", () => {
+  it("sends PNG blocks in the SDK user message", async () => {
+    const session = await open();
+    await session.send("look", { model: "opus", images: ["YWJj"] }, () => {});
+    expect(inputs.at(-1)).toMatchObject({ message: { content: [
+      { type: "text", text: "look" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "YWJj" } },
+    ] } });
+    await session.close();
+  });
+
   it("turns auto-compaction off unless asked for", async () => {
     await (await open()).send("one", { model: "opus" }, () => {});
     const env = queries.at(-1)!.options.env!;

@@ -23,7 +23,7 @@ const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }
 const update = (u) => send({ method: "session/update", params: { sessionId: "s1", update: u } });
 rl.on("line", (line) => {
   const m = JSON.parse(line);
-  if (m.method === "initialize") send({ id: m.id, result: { agentInfo: { version: "1.5.27" } } });
+  if (m.method === "initialize") send({ id: m.id, result: { agentCapabilities: { promptCapabilities: { image: !openCode } }, agentInfo: { version: "1.5.27" } } });
   else if (openCode && m.method === "session/new") send({ id: m.id, result: {
     sessionId: "oc", configOptions: [{ id: "model", currentValue: "a", options: [{ value: "a", name: "A" }, { value: "b", name: "B" }] }, effortConfig()]
   } });
@@ -38,6 +38,10 @@ rl.on("line", (line) => {
   else if (m.method === "session/prompt" && openCode && (!selected || m.params.prompt[0].text !== effort)) send({ id: m.id, error: { code: -1, message: "wrong model" } });
   else if (m.method === "session/new") send({ id: m.id, result: { sessionId: "s1", models: { availableModels: [{ modelId: "m-high", name: "M High" }], currentModelId: "m-high" } } });
   else if (m.method === "session/prompt") {
+    if (m.params.prompt[0].text === "hi") {
+      const image = m.params.prompt[1];
+      if (image?.type !== "image" || image.mimeType !== "image/png" || image.data !== "YWJj") return process.exit(1);
+    }
     update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } });
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "hel" } });
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "lo" } });
@@ -86,7 +90,7 @@ describe("AntigravityHarness over a fake ACP child", () => {
     const emit = (event: any) => events.push(event);
     const session = await harness.open({ cwd: tmpdir(), model: "m-high", mcp: null, env, emit });
     expect(session.resume).toEqual({ antigravity: { sessionId: "s1" } });
-    const outcome = await session.send("hi", { model: "m-high" }, emit);
+    const outcome = await session.send("hi", { model: "m-high", images: ["YWJj"] }, emit);
     await session.close();
     expect(outcome).toEqual({ status: "completed" });
     const text = events.filter((e) => e.type === "item.delta").map((e) => e.text).join("");
@@ -106,6 +110,7 @@ it("uses OpenCode 2 config options for model discovery and switching over ACP", 
   expect(info.models?.find((model) => model.id === "b")?.efforts).toBeUndefined();
   const session = await harness.open({ cwd: tmpdir(), env, mcp: null, model: "b", emit() {} });
   try {
+    expect(await session.send("default", { model: "b", images: ["YWJj"] }, () => {})).toMatchObject({ reason: "no-vision" });
     expect(session.resume).toEqual({ opencode2: { sessionId: "oc" } });
     expect(await session.send("high", { model: "b", effort: "high" }, () => {})).toEqual({ status: "completed" });
     expect(await session.send("default", { model: "b" }, () => {})).toEqual({ status: "completed" });

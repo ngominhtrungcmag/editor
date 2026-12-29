@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LocalHarness, parseLocalModel, spawnArgs } from "../src/host/codex";
+import { CodexHarness, LocalHarness, parseLocalModel, spawnArgs } from "../src/host/codex";
 import { inheritedEnv } from "../src/host/env";
 
 // A fake `codex app-server`: logs its argv and the thread/start params, answers the rest.
@@ -28,6 +28,10 @@ rl.on("line", (line) => {
   else if (m.method === "thread/start" || m.method === "thread/resume") {
     fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify({ argv: process.argv.slice(2), method: m.method, params: m.params }));
     send({ id: m.id, result: { thread: { id: "th1" } } });
+  } else if (m.method === "turn/start") {
+    fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(m.params));
+    send({ id: m.id, result: {} });
+    send({ method: "turn/completed", params: { threadId: "th1", turn: { status: "completed" } } });
   } else if (m.id !== undefined) send({ id: m.id, result: {} });
 });
 `,
@@ -48,6 +52,19 @@ const LMS = { "http://127.0.0.1:1234/v1/models": { data: [{ id: "gpt-oss-20b" }]
 afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env.OLLAMA_HOST;
+});
+
+it.each([new LocalHarness(), new CodexHarness()])("carries inline images to $id", async harness => {
+  const model = harness.id === "local" ? "ollama/eye" : "eye";
+  const session = await harness.open({ model, env, cwd: dir, mcp: null, textOnly: true, emit() {} });
+  try {
+    await session.send("look", { model, images: ["YWJj"] }, () => {});
+    expect(JSON.parse(readFileSync(log, "utf8"))).toMatchObject({ model: "eye", input: [
+      { type: "text", text: "look" }, { type: "image", url: "data:image/png;base64,YWJj" },
+    ] });
+  } finally {
+    await session.close();
+  }
 });
 
 describe("parseLocalModel", () => {

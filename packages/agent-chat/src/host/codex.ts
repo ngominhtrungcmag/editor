@@ -10,7 +10,7 @@
 import { spawn } from "node:child_process";
 
 import { COMPACT_AT, COMPACT_COMMAND, HARNESS_LABELS } from "../protocol";
-import { compareVersions, killTree, needsShell, parseVersion, quoteArg, resolveBinary } from "./env";
+import { compareVersions, guardReviewChild, killTree, needsShell, parseVersion, quoteArg, resolveBinary } from "./env";
 import { JsonRpcPeer, RpcError } from "./jsonrpc";
 import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
 
@@ -92,8 +92,9 @@ export function spawnArgs(mcpUrl: string | null, provider?: LocalProvider, autoC
   return args;
 }
 
-function spawnAppServer(binary: string, cwd: string, env: Record<string, string>, mcpUrl: string | null, provider?: LocalProvider, autoCompact?: boolean): ChildProcess {
+function spawnAppServer(binary: string, cwd: string, env: Record<string, string>, mcpUrl: string | null, provider?: LocalProvider, autoCompact?: boolean, isolated = false): ChildProcess {
   const args = spawnArgs(mcpUrl, provider, autoCompact);
+  if (isolated) args.push("-c", "mcp_servers={}", "-c", "features.hooks=false");
   const shell = needsShell(binary);
   return spawn(shell ? `"${binary}"` : binary, shell ? args.map(quoteArg) : args, {
     cwd,
@@ -101,6 +102,7 @@ function spawnAppServer(binary: string, cwd: string, env: Record<string, string>
     stdio: ["pipe", "pipe", "pipe"],
     shell,
     windowsHide: true,
+    detached: isolated && process.platform !== "win32",
   });
 }
 
@@ -119,6 +121,7 @@ export type CodexModelRow = {
   model?: string;
   displayName?: string;
   hidden?: boolean;
+  inputModalities?: string[];
   isDefault?: boolean;
   supportedReasoningEfforts?: { reasoningEffort?: string }[];
   defaultReasoningEffort?: string;
@@ -139,6 +142,7 @@ export function codexModels(rows: CodexModelRow[]): Pick<HarnessInfo, "models" |
       const defaultEffort = efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : row.defaultReasoningEffort;
       return {
         id: (row.id ?? row.model)!,
+        ...(row.inputModalities && { vision: row.inputModalities.includes("image") }),
         label: row.displayName ?? (row.id ?? row.model)!,
         ...(efforts.length ? { efforts, ...(defaultEffort ? { defaultEffort } : {}) } : {}),
       };
@@ -152,11 +156,11 @@ export function codexModels(rows: CodexModelRow[]): Pick<HarnessInfo, "models" |
  * model's advertised default rather than nothing: an earlier override, even
  * one from before a resume, would otherwise carry on.
  */
-export function turnStartParams(threadId: string, text: string, { model, effort, defaultEffort }: TurnModel, full: boolean) {
+export function turnStartParams(threadId: string, text: string, { model, effort, defaultEffort, images = [] }: TurnModel, full: boolean) {
   const level = effort ?? defaultEffort;
   return {
     threadId,
-    input: [{ type: "text", text }],
+    input: [{ type: "text", text }, ...images.map(data => ({ type: "image", url: `data:image/png;base64,${data}` }))],
     model,
     approvalPolicy: "never",
     sandboxPolicy: full ? { type: "dangerFullAccess" } : { type: "workspaceWrite" },
@@ -197,7 +201,9 @@ class CodexSession implements HarnessSession {
 
   static async start(options: OpenOptions, policy: Policy, binary: string, version: string, provider?: LocalProvider): Promise<CodexSession> {
     if (options.textOnly) policy = { full: false, readOnly: true };
-    const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null, provider, options.autoCompact);
+    options.signal?.throwIfAborted();
+    const child = spawnAppServer(binary, options.cwd, options.env.env, options.mcp?.url ?? null, provider, options.autoCompact, options.textOnly);
+    if (options.textOnly) guardReviewChild(child, options.signal);
     const peer = new JsonRpcPeer(child);
     try {
       await initialize(peer, version);
@@ -220,7 +226,7 @@ class CodexSession implements HarnessSession {
       approvalPolicy: "never",
       sandbox: policy.readOnly ? "read-only" : policy.full ? "danger-full-access" : "workspace-write",
       developerInstructions: options.instructions,
-      ...(options.textOnly ? { ephemeral: true } : {}),
+      ...(options.textOnly ? { ephemeral: true, isolatedDynamicTools: true, dynamicTools: [], environments: [] } : {}),
     };
   }
 
@@ -332,7 +338,8 @@ class CodexSession implements HarnessSession {
   }
 
   async close(): Promise<void> {
-    if (this.turn) await this.interrupt();
+    if (this.policy.readOnly) this.finish({ status: "interrupted" });
+    else if (this.turn) await this.interrupt();
     this.closed = true;
     try {
       this.child.stdin?.end();

@@ -22,7 +22,7 @@ export type HarnessInfo = {
   /** e.g. "Run `codex login` in a terminal" */
   detail?: string;
   version?: string;
-  models: { id: string; label: string; efforts?: string[]; defaultEffort?: string }[];
+  models: { id: string; label: string; vision?: boolean; efforts?: string[]; defaultEffort?: string }[];
   defaultModel?: string;
 };
 

@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 import { HARNESS_LABELS } from "../protocol";
 import { killTree, needsShell, quoteArg, resolveBinary, runOnce, parseVersion, which } from "./env";
 import { JsonRpcPeer, RpcError } from "./jsonrpc";
-import { QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
+import { imageBlocks, QuestionBox, newItemId, summarizeInput, truncateDetail } from "./harness";
 
 import type { ChildProcess } from "node:child_process";
 import type { HarnessInfo, Item, Question, RequestResponse, Usage } from "../protocol";
@@ -63,9 +63,9 @@ function spawnAcp(command: AntigravityCommand, cwd: string, env: Record<string, 
   });
 }
 
-async function initialize(peer: JsonRpcPeer): Promise<{ version?: string }> {
-  const result = (await peer.request("initialize", { protocolVersion: 1, clientCapabilities: {} })) as { agentInfo?: { version?: string } };
-  return { version: result.agentInfo?.version };
+async function initialize(peer: JsonRpcPeer): Promise<{ version?: string; vision: boolean }> {
+  const result = (await peer.request("initialize", { protocolVersion: 1, clientCapabilities: {} })) as { agentCapabilities?: { promptCapabilities?: { image?: boolean } }; agentInfo?: { version?: string } };
+  return { version: result.agentInfo?.version, vision: result.agentCapabilities?.promptCapabilities?.image === true };
 }
 
 /** The picker's models from `session/new`; the static fallback when the agent lists none. */
@@ -139,6 +139,8 @@ class AcpSession implements HarnessSession {
   private questions: QuestionBox | null = null;
   private interrupting = false;
   private closed = false;
+  private vision = false;
+  private textOnly = false;
   private model: string | null;
   private effort?: ConfigOption;
   private pendingInstructions: string | undefined;
@@ -173,7 +175,7 @@ class AcpSession implements HarnessSession {
     const abort = () => { closing ??= killTree(child); };
     options.signal?.addEventListener("abort", abort, { once: true });
     try {
-      await initialize(peer);
+      const { vision } = await initialize(peer);
       const mcpServers = options.mcp ? [{ type: "http", name: "diffusion", url: options.mcp.url, headers: [] }] : [];
       const cursor = options.resume;
       const resumeId = agent === "opencode2"
@@ -198,6 +200,8 @@ class AcpSession implements HarnessSession {
       }
       const current = state && (modelConfig(state)?.currentValue ?? state.models?.currentModelId);
       const session = new AcpSession(agent, child, peer, sessionId, current ?? null, resumeId === sessionId ? undefined : options.instructions);
+      session.vision = vision;
+      session.textOnly = !!options.textOnly;
       session.effort = effortConfig(state);
       await session.selectModel(options.model);
       options.signal?.throwIfAborted();
@@ -223,6 +227,7 @@ class AcpSession implements HarnessSession {
   }
 
   async send(text: string, selection: TurnModel, emit: Emit, signal?: AbortSignal, beforePrompt?: () => Promise<void>): Promise<TurnOutcome> {
+    if (selection.images?.length && !this.vision) return { status: "failed", reason: "no-vision" };
     if (this.turn) throw new Error("A turn is already running");
     if (this.closed) throw new Error(HARNESS_LABELS[this.agent] + " exited");
     this.interrupting = false;
@@ -245,7 +250,7 @@ class AcpSession implements HarnessSession {
     return new Promise<TurnOutcome>((resolve, reject) => {
       this.turn = { emit, resolve, text: null, tools: new Map() };
       this.peer
-        .request("session/prompt", { sessionId: this.sessionId, prompt: [{ type: "text", text: prompt }] })
+        .request("session/prompt", { sessionId: this.sessionId, prompt: [{ type: "text", text: prompt }, ...imageBlocks(selection.images)] })
         .then((result) => {
           const reason = ((result ?? {}) as { stopReason?: string }).stopReason;
           this.finish(reason === "cancelled" || this.interrupting ? { status: "interrupted" } : { status: "completed" });
@@ -361,7 +366,7 @@ class AcpSession implements HarnessSession {
     const options = (request.options ?? []).filter((option) => option.optionId);
     const cancelled = { outcome: { outcome: "cancelled" } };
     const box = this.questions;
-    if (!box || !options.length) return cancelled;
+    if (this.textOnly || !box || !options.length) return cancelled;
     const question: Question = {
       id: "permission",
       header: "Permission",
@@ -418,9 +423,10 @@ export class AcpHarness implements Harness {
     const onAbort = () => void killTree(child);
     signal.addEventListener("abort", onAbort, { once: true });
     try {
-      const { version } = await initialize(peer);
+      const { version, vision } = await initialize(peer);
       const created = (await peer.request("session/new", { cwd, mcpServers: [] })) as SessionResult;
-      return { id: this.id, label, status: "ready", version, ...(this.id === "opencode2" ? openCodeModels(created) : antigravityModels(created)) };
+      const listed = this.id === "opencode2" ? openCodeModels(created) : antigravityModels(created);
+      return { id: this.id, label, status: "ready", version, ...listed, models: listed.models.map(model => ({ ...model, vision })) };
     } catch (error) {
       const message = (error as Error)?.message ?? String(error);
       if (this.id === "opencode2") {

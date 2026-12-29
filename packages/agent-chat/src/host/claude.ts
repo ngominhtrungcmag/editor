@@ -8,11 +8,12 @@
 // and folds it into the running turn. Interrupt closes the query — the
 // next send re-opens it from the session id we chose up front.
 
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
 import { COMPACT_AT, COMPACT_COMMAND, HARNESS_LABELS } from "../protocol";
-import { compareVersions, parseVersion, resolveBinary, resolveClaudeExecutable, runOnce } from "./env";
+import { compareVersions, guardReviewChild, parseVersion, resolveBinary, resolveClaudeExecutable, runOnce } from "./env";
 import { QuestionBox, collectResult, newItemId, summarizeInput, toolTitle, truncateDetail } from "./harness";
 import { ITEM_TEXT_MAX } from "../reduce";
 
@@ -172,6 +173,7 @@ type Turn = {
   emit: Emit;
   resolve(outcome: TurnOutcome): void;
   text: string;
+  images?: string[];
   /** Open text / thinking items, oldest first, waiting for their final block. */
   openText: string[];
   openThinking: string[];
@@ -239,7 +241,7 @@ class ClaudeSession implements HarnessSession {
       settingSources: ["user", "project", "local"],
       systemPrompt: { type: "preset", preset: "claude_code", append: this.options.instructions },
       ...(this.options.textOnly
-        ? { tools: [], strictMcpConfig: true, persistSession: false, settingSources: ["user"] as const satisfies Options["settingSources"], systemPrompt: this.options.instructions }
+        ? { tools: [], settings: JSON.stringify({ disableAllHooks: true }), strictMcpConfig: true, persistSession: false, settingSources: ["user"] as const satisfies Options["settingSources"], systemPrompt: this.options.instructions }
         : {}),
       mcpServers: mcp ? { [mcp.name]: { type: "http", url: mcp.url } } : {},
       // Under bypassPermissions the CLI approves every call before
@@ -254,6 +256,13 @@ class ClaudeSession implements HarnessSession {
         this.stderr = (this.stderr + data).slice(-8192);
       },
     };
+    if (this.options.textOnly) {
+      options.spawnClaudeCodeProcess = ({ command, args, cwd, env }) => {
+        const child = spawn(command, args, { cwd, env, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "ignore"] });
+        guardReviewChild(child, this.options.signal);
+        return child;
+      };
+    }
     const q = query({ prompt: queue, options });
     this.q = q;
     this.started = true;
@@ -284,7 +293,7 @@ class ClaudeSession implements HarnessSession {
         item: { id: newItemId("n"), kind: "notice", level: "info", text: "Your organization doesn't allow full access. Some actions will be blocked." },
       });
       this.open(this.model);
-      this.queue!.push(this.userMessage(turn.text));
+      this.queue!.push(this.userMessage(turn.text, turn.images));
       return;
     }
     this.finish(this.interrupting ? { status: "interrupted" } : { status: "failed", error: failure?.message ?? "Claude Code exited" });
@@ -299,8 +308,12 @@ class ClaudeSession implements HarnessSession {
     return true;
   }
 
-  private userMessage(text: string): SDKUserMessage {
-    return { type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, session_id: this.sessionId };
+  private userMessage(text: string, images?: string[]): SDKUserMessage {
+    const content = images?.length ? [
+      { type: "text" as const, text },
+      ...images.map(data => ({ type: "image", source: { type: "base64", media_type: "image/png", data } } as const)),
+    ] : text;
+    return { type: "user", message: { role: "user", content }, parent_tool_use_id: null, session_id: this.sessionId };
   }
 
   async send(text: string, selection: TurnModel, emit: Emit): Promise<TurnOutcome> {
@@ -324,8 +337,8 @@ class ClaudeSession implements HarnessSession {
     }
     this.questions = new QuestionBox(emit);
     return new Promise<TurnOutcome>((resolve) => {
-      this.turn = { emit, resolve, text, openText: [], openThinking: [], blocks: new Map(), streamed: new Map(), tools: new Map(), prompt: { input: 0, cached: 0 }, compacted: false };
-      this.queue!.push(this.userMessage(text));
+      this.turn = { emit, resolve, text, images: selection.images, openText: [], openThinking: [], blocks: new Map(), streamed: new Map(), tools: new Map(), prompt: { input: 0, cached: 0 }, compacted: false };
+      this.queue!.push(this.userMessage(text, selection.images));
     });
   }
 

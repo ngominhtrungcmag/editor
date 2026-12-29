@@ -37,7 +37,7 @@ it.skipIf(!resolveBinary("pi", env))("Pi discovers models, resumes a project and
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("No test port");
-    const mock = { baseUrl: "http://127.0.0.1:" + address.port, api: "openai-completions", apiKey: "fake", models: [{ id: "test", reasoning: true }, { id: "plain" }] };
+    const mock = { baseUrl: "http://127.0.0.1:" + address.port, api: "openai-completions", apiKey: "fake", models: [{ id: "test", reasoning: true, input: ["text", "image"] }, { id: "plain" }] };
     writeFileSync(join(cwd, "models.json"), JSON.stringify({ providers: { mock } }));
     const harness = new PiHarness();
     const isolated = { ...env, env: { PATH: env.env.PATH, HOME: cwd, PI_CODING_AGENT_DIR: cwd, PI_OFFLINE: "1", DIFFUSION_PI_PATH: resolveBinary("pi", env)! } };
@@ -55,6 +55,10 @@ it.skipIf(!resolveBinary("pi", env))("Pi discovers models, resumes a project and
     const next = await harness.open({ ...options, resume: first.resume });
     expect(await next.send("second prompt", { model }, emit)).toEqual({ status: "completed" });
     expect(requests[1]).toContain("first prompt");
+    const review = await harness.open({ ...options, textOnly: true });
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    expect(await review.send("look", { model, images: [png] }, emit)).toEqual({ status: "completed" });
+    expect(requests[2]).toContain("data:image/png;base64," + png);
     const pending = next.send("cancel", { model }, emit);
     await next.interrupt();
     expect(await pending).toEqual({ status: "interrupted" });

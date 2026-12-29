@@ -6,13 +6,13 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { HARNESS_LABELS } from "../protocol";
-import { killTree, resolveBinary, which } from "./env";
-import { collectResult, newItemId, summarizeInput } from "./harness";
+import { guardReviewChild, killTree, resolveBinary, which } from "./env";
+import { imageBlocks, collectResult, newItemId, summarizeInput } from "./harness";
 import type { HarnessInfo, Item, Usage } from "../protocol";
 import type { HostEnv } from "./env";
 import type { Harness, HarnessSession, OpenOptions, TurnOutcome } from "./harness";
 
-type PiModel = { provider: string; id: string; name: string; reasoning?: boolean };
+type PiModel = { provider: string; id: string; name: string; input?: string[]; reasoning?: boolean };
 
 type PiUsageEvent = { message?: { usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number } } };
 
@@ -65,7 +65,7 @@ export class PiHarness implements Harness {
         const selected = model.reasoning && await request("set_model", { provider: model.provider, modelId: model.id });
         const efforts = selected ? (await request<{ levels: string[] }>("get_available_thinking_levels"))?.levels : undefined;
         const defaultEffort = id === defaultModel && current?.thinkingLevel;
-        models.push({ id, label: model.name + " · " + model.provider, efforts,
+        models.push({ id, vision: model.input?.includes("image"), label: model.name + " · " + model.provider, efforts,
           defaultEffort: defaultEffort && efforts?.includes(defaultEffort) ? defaultEffort : undefined });
       }
       return { ...base, status: "ready", models, defaultModel: defaultModel ?? models[0]!.id };
@@ -89,10 +89,13 @@ export class PiHarness implements Harness {
       resume: { pi: { sessionId } },
       interrupt, close: interrupt, respond() {},
       async send(text, model, emit) {
-        const child = spawn(binary, ["--mode", "json", "-p", ...(options.textOnly ? ["--no-session", "--no-tools"] : ["--session-id", sessionId]),
+        const rpc = !!model.images?.length;
+        const child = spawn(binary, ["--mode", ...(rpc ? ["rpc"] : ["json", "-p"]), ...(options.textOnly ? ["--no-session", "--no-tools", "--no-extensions"] : ["--session-id", sessionId]),
           "--model", model.model, ...(model.effort ? ["--thinking", model.effort] : []), "--append-system-prompt", instructions], {
+          detached: !!options.textOnly && process.platform !== "win32",
           cwd: options.cwd, env: { ...options.env.env, ORBITAL_CLI: cli ?? "dapi", ...(options.mcp ? { ORBITAL_PROJECT: options.cwd } : {}) },
         });
+        if (options.textOnly) guardReviewChild(child, options.signal);
         let cancelled = false;
         let error = "";
         let stderr = "";
@@ -105,7 +108,7 @@ export class PiHarness implements Harness {
           child.on("close", code => {
             stop = undefined;
             if (cancelled) resolve({ status: "interrupted" });
-            else if (error || code !== 0 || !finished) resolve({ status: "failed", error: error || stderr || "Pi exited before completing the turn" });
+            else if (error || (!rpc && code !== 0) || !finished) resolve({ status: "failed", error: error || stderr || "Pi exited before completing the turn" });
             else resolve({ status: "completed" });
           });
         });
@@ -129,9 +132,16 @@ export class PiHarness implements Harness {
           } else if (event.type === "tool_execution_end") {
             const item = tools.get(event.toolCallId);
             if (item) emit({ type: "item.completed", item: { ...item, ...collectResult(event.result?.content ?? []), status: event.isError ? "failed" : "done" } });
-          } else if (event.type === "agent_end") finished = true;
+          } else if (event.type === "agent_end") {
+            finished = true;
+            if (rpc) void killTree(child);
+          } else if (rpc && event.type === "response" && !event.success) {
+            error = event.error || "Pi rejected the prompt";
+            void killTree(child);
+          }
         });
-        child.stdin.end(text);
+        if (rpc) child.stdin.write(JSON.stringify({ type: "prompt", message: text, images: imageBlocks(model.images) }) + "\n");
+        else child.stdin.end(text);
         return result;
       },
     };

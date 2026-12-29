@@ -33,7 +33,8 @@ export function inProject(mcp: McpConfig, cwd: string): McpConfig {
 
 export type Emit = (event: ChatEvent) => void;
 
-export type TurnModel = { model: string; effort?: string; defaultEffort?: string };
+/** Inline PNGs (base64) in prompt order. Never resolve paths supplied by a project. */
+export type TurnModel = { images?: string[]; model: string; effort?: string; defaultEffort?: string };
 
 export type OpenOptions = {
   cwd: string;
@@ -54,7 +55,11 @@ export type OpenOptions = {
 };
 
 /** How a turn ended. The host turns it into `turn.completed`. */
-export type TurnOutcome = { status: TurnStatus; error?: string };
+export type TurnOutcome = { status: TurnStatus; reason?: "no-vision"; error?: string };
+
+export function imageBlocks(images: string[] = []) {
+  return images.map(data => ({ type: "image", mimeType: "image/png", data }));
+}
 
 export interface HarnessSession {
   /** Persisted after every turn; what the next `open` resumes from. */

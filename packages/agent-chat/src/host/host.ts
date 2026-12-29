@@ -16,6 +16,7 @@ import { basename, join } from "node:path";
 import { emptyTranscript, isPersistedEvent, reduce, truncateItemImages, truncateItemText, ITEM_TEXT_MAX } from "../reduce";
 import { HARNESS_IDS, HARNESS_LABELS, isHarnessId, titleFor } from "../protocol";
 import { ENHANCE_INSTRUCTIONS, withAttachments, chatInstructions, inProject } from "./harness";
+import { review } from "./review";
 
 import type {
   ChatEvent,
@@ -152,6 +153,10 @@ export class AgentHost {
         chat.session = null;
       }),
     );
+  }
+
+  async visualReview(request: import("@orbital/dapi").ReviewRequest, setting?: ModelRef): Promise<import("@orbital/dapi").ReviewOutcome> {
+    return review(this.options.harnesses, await this.options.env, request, new AbortController().signal, setting);
   }
 
   // ---------------------------------------------------------------------

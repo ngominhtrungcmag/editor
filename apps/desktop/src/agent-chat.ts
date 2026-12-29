@@ -7,6 +7,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dapiBinary } from "./mcp-install";
+import type { ModelRef } from "@orbital/agent-chat";
+import type { ReviewOutcome, ReviewRequest } from "@orbital/dapi";
 
 import type { UtilityProcess } from "electron";
 
@@ -27,6 +29,7 @@ let restartTimer: ReturnType<typeof setTimeout> | null = null;
 let stopped = false;
 
 const waiting = new Set<() => void>();
+const reviews = new Map<string, { resolve(value: ReviewOutcome): void; reject(error: Error): void }>();
 
 function editorCli(): string | undefined {
   const bundled = dapiBinary();
@@ -55,7 +58,7 @@ function spawn(): void {
     });
   });
 
-  proc.on("message", (message: { type?: string; url?: string; message?: string }) => {
+  proc.on("message", (message: { type?: string; url?: string; message?: string; id?: string; outcome?: ReviewOutcome; error?: string }) => {
     if (message?.type === "listening" && typeof message.url === "string") {
       endpoint = { url: message.url };
       restarts = 0;
@@ -63,6 +66,12 @@ function spawn(): void {
         wake();
       }
       console.log(`[agent-chat] host listening at ${message.url.replace(/token=.*$/, "token=…")}`);
+    } else if (message?.type === "reviewResult" && message.id) {
+      const pending = reviews.get(message.id);
+      if (!pending) return;
+      reviews.delete(message.id);
+      if (message.outcome) pending.resolve(message.outcome);
+      else pending.reject(new Error(message.error ?? "Review host failed"));
     } else if (message?.type === "error") {
       console.error(`[agent-chat] host failed to start: ${message.message}`);
     }
@@ -72,6 +81,8 @@ function spawn(): void {
     if (child !== proc) return;
     child = null;
     endpoint = null;
+    for (const pending of reviews.values()) pending.reject(new Error(`Agent host exited (${code ?? "unknown"})`));
+    reviews.clear();
     if (stopped) return;
     const delay = RESTART_DELAYS_MS[Math.min(restarts, RESTART_DELAYS_MS.length - 1)]!;
     restarts += 1;
@@ -80,6 +91,28 @@ function spawn(): void {
       restartTimer = null;
       spawn();
     }, delay);
+  });
+}
+
+export async function agentChatReview(request: ReviewRequest, setting: ModelRef | undefined, signal: AbortSignal): Promise<ReviewOutcome> {
+  const running = await agentChatEndpoint();
+  if (!running || !child) return { status: "failed", reason: "unavailable", message: "Agent host is unavailable" };
+  const id = randomBytes(16).toString("hex");
+  return new Promise<ReviewOutcome>((resolve) => {
+    const reject = (error: Error) => resolve({ status: "failed", reason: signal.aborted ? "canceled" : "unavailable", message: error.message });
+    reviews.set(id, { resolve, reject });
+    const cancel = () => {
+      reviews.delete(id);
+      resolve({ status: "failed", reason: "canceled", message: "Review canceled" });
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      child!.postMessage({ type: "review", id, request, setting });
+    } catch (error) {
+      signal.removeEventListener("abort", cancel);
+      reviews.delete(id);
+      reject(error as Error);
+    }
   });
 }
 

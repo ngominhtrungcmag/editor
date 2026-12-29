@@ -247,6 +247,22 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** Review children run in their own POSIX process group. A stuck RPC must not delay cancellation. */
+export function guardReviewChild(child: ChildProcess, signal?: AbortSignal): void {
+  const stop = () => {
+    if (IS_WINDOWS) void killTree(child);
+    else if (child.pid) {
+      try { process.kill(-child.pid, "SIGKILL"); } catch { /* Already exited. */ }
+    }
+  };
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+  child.once("exit", () => {
+    signal?.removeEventListener("abort", stop);
+    if (!IS_WINDOWS) stop();
+  });
+}
+
 /**
  * Ends a child and everything under it. POSIX: SIGTERM, then SIGKILL after
  * 2 s. Windows: `taskkill /T /F`, which is what reaches a tree started with
