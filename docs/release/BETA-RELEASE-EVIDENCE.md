@@ -1,5 +1,11 @@
 # Orbital Studio Beta Release Evidence
 
+## 0.216.9-beta.1 — 2026-12-30
+
+- **Scope:** local macOS arm64 Beta candidate. Stable 0.216.9 is on hold pending Developer ID signing, notarization and live updater verification.
+- **Preview:** in a synthetic three-window 4K test over 12 cycles, median atlas storage fell from 949 to 506 MiB. The budget remains soft when active clips exceed the minimum tile capacity. Long-session process memory still needs verification.
+- **Export:** FFmpeg and AVFoundation confirmed 48,000 samples per channel for a one-second AAC selection at 48 kHz. WebM/Opus timing and padding remain under investigation (#58, #60).
+
 ## 0.216.8-beta.1 — 2026-12-29
 
 - **Scope:** source pre-release and local macOS arm64 install. Public installer and auto-update distribution remain on hold pending Developer ID signing, notarization and a live updater check. No Stable release.

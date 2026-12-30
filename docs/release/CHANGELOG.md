@@ -1,5 +1,23 @@
 # Orbital Studio changelog
 
+## 0.216.9-beta.1
+
+- Share preview memory across project windows and reduce background media work under memory or thermal pressure.
+- Reuse unchanged shader textures, release replaced GPU buffers and keep the source visible during shader compilation.
+- Reduce CPU use during offline export, restore audio at the first frame and align AAC playback with the selected workarea in MP4 and MOV.
+- Retry unloading hidden editors after reload while requiring a fresh save confirmation.
+
+## 0.216.8
+
+- Promoted 0.216.8-beta.2 to the Stable macOS application.
+
+## 0.216.8-beta.2
+
+- Added the film production harness: a Film tab to review and approve a production, shot review backed by rendered evidence, visual reviewers, and final export verification.
+- Open several projects at once, one window each, and bring them back on the next start. Each agent, chat and CLI command stays in its own project.
+- Import GLB models as assets.
+- Fixed playback isolation between scenes, a crash when project code throws on a frame, and the `.orbital` file icon.
+
 ## 0.216.8-beta.1
 
 - Added a Film harness switch in Settings. Turning it off hides the Film tab and disables the production and shot tools without deleting films.
