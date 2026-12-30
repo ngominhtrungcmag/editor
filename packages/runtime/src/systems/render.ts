@@ -49,7 +49,7 @@ import {
 } from './gradients';
 import {
 	MaskDecoder, resolveImageDecoder, resolveVideoDecoder, constrainPreviewSize,
-	resolveCaptionDecoder, resolveShaderHost, resolveWaveformPeaks,
+	resolveCaptionDecoder, resolveShaderHost, resolveWaveformPeaks, VideoBuffer,
 } from '../media';
 
 import type { Entity, World } from 'koota';
@@ -464,7 +464,7 @@ function shaderSourceBitmap(
 	source: Entity,
 	w: number,
 	h: number,
-): { source: GPUCopyExternalImageSource; width: number; height: number } | null {
+): { source: GPUCopyExternalImageSource; width: number; height: number; revision?: number } | null {
 	const kind = shaderMediaKind(world, source);
 
 	if (kind === 'IMAGE') {
@@ -473,8 +473,10 @@ function shaderSourceBitmap(
 		return bitmap ? { source: bitmap, width: bitmap.width, height: bitmap.height } : null;
 	}
 	if (kind === 'VIDEO') {
-		const frame = resolveVideoDecoder(world, source)?.toBitmap();
-		return frame ? { source: frame, width: frame.width, height: frame.height } : null;
+		const decoder = resolveVideoDecoder(world, source);
+		const frame = decoder?.toBitmap();
+		const revision = decoder instanceof VideoBuffer ? decoder.getBitmapRevision() : undefined;
+		return frame ? { source: frame, width: frame.width, height: frame.height, revision } : null;
 	}
 	return null;
 }
@@ -559,7 +561,7 @@ function renderShaderFill(world: World, entity: Entity, fills: Entity[], index: 
 
 	ctx.save();
 	ctx.clip(shapeFillRule);
-	host.draw(ctx, w, h, input?.source ?? null, input?.width ?? 1, input?.height ?? 1, fit, time, store(world, Shader).uniforms[fills[index]!.id()] ?? null);
+	host.draw(ctx, w, h, input?.source ?? null, input?.width ?? 1, input?.height ?? 1, fit, time, store(world, Shader).uniforms[fills[index]!.id()] ?? null, input?.revision);
 	ctx.restore();
 }
 

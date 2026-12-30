@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { flushActiveProject } from "@/context/project";
+import { renderOverlay } from "@/context/render";
 import { mainBridge } from "@/lib/ipc";
 import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { createSignal, onCleanup } from "solid-js";
@@ -29,10 +30,16 @@ export function QuitDialog() {
     setOpen(true);
     void mainBridge.call(MAIN_CHANNELS.APP_QUIT_SHOWN, undefined);
   });
-  const stopFlush = mainBridge.handle(MAIN_CHANNELS.APP_FLUSH_REQUESTED, ({ id }) => {
-    void flushActiveProject()
-      .catch((error) => console.warn("Could not flush project edits before quitting.", error))
-      .finally(() => void mainBridge.call(MAIN_CHANNELS.APP_FLUSH_DONE, { id }).catch(() => {}));
+  const stopFlush = mainBridge.handle(MAIN_CHANNELS.APP_FLUSH_REQUESTED, ({ id, unloading }) => {
+    const acknowledge = (saved: boolean) => mainBridge.call(MAIN_CHANNELS.APP_FLUSH_DONE, { id, saved }).catch(() => {});
+    if (unloading && renderOverlay()) {
+      void acknowledge(false);
+      return;
+    }
+    void flushActiveProject(unloading).then(() => acknowledge(true), (error) => {
+      console.warn("Could not flush project edits before closing the editor.", error);
+      return acknowledge(false);
+    });
   });
   onCleanup(() => {
     stopQuit();

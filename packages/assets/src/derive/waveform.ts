@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { WaveformRequest, WaveformResponse } from './waveform-worker';
+import { runMediaJob } from './media-jobs';
 
 /**
  * Peaks a second a derived waveform holds: finer than any zoom the timeline
@@ -17,15 +18,18 @@ export const WAVEFORM_PEAKS_PER_SECOND = 800;
  * gone when it answers.
  */
 export function deriveWaveform(file: Blob, peaksPerSecond = WAVEFORM_PEAKS_PER_SECOND): Promise<Uint8ClampedArray | null> {
-	const worker = new Worker(new URL('./waveform-worker.ts', import.meta.url), { type: 'module' });
-	return new Promise<Uint8ClampedArray | null>((resolve, reject) => {
-		worker.onmessage = ({ data }: MessageEvent<WaveformResponse>) => {
-			if ('error' in data) reject(new Error(data.error));
-			else resolve(data.peaks);
-		};
-		worker.onerror = (event) => reject(new Error(event.message || 'The waveform worker failed'));
-		worker.postMessage({ file, peaksPerSecond } satisfies WaveformRequest);
-	}).finally(() => worker.terminate());
+	return runMediaJob(() => {
+		const worker = new Worker(new URL('./waveform-worker.ts', import.meta.url), { type: 'module' });
+		return new Promise<Uint8ClampedArray | null>((resolve, reject) => {
+			worker.onmessage = ({ data }: MessageEvent<WaveformResponse>) => {
+				if ('error' in data) reject(new Error(data.error));
+				else resolve(data.peaks);
+			};
+			worker.onerror = (event) => reject(new Error(event.message || 'The waveform worker failed'));
+			worker.onmessageerror = () => reject(new Error('Could not read the waveform worker response'));
+			worker.postMessage({ file, peaksPerSecond } satisfies WaveformRequest);
+		}).finally(() => worker.terminate());
+	});
 }
 
 /**

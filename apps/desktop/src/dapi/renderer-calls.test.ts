@@ -26,6 +26,7 @@ function fakeWindow() {
 }
 
 const settleWindow = vi.fn();
+const keepWindow = vi.fn(() => () => {});
 
 const pageReady = (window: { webContents: unknown }) => ipc.get(DAPI_WIRE.READY)!({ sender: window.webContents }, null);
 
@@ -43,6 +44,8 @@ function start(...dirs: string[]) {
       return added.window;
     },
     settleWindow,
+    hold: keepWindow,
+    canReopen: (dir: string) => dir === "/parked",
     openProjects: () => open,
     windowOf: (path: string) => open.find(({ dir }) => dir === path)?.window ?? null,
     lastProject: () => null,
@@ -72,6 +75,23 @@ it("never runs a session's call in the one other project that is open", async ()
   const { calls, windows: [b] } = start("/b");
   await expect(calls.call("check", {}, signal(), "/a")).rejects.toMatchObject({ code: "no-project" });
   expect(b!.send).not.toHaveBeenCalled();
+});
+
+it("reopens a parked project in its own window before running queued calls there", async () => {
+  const { calls, windows, send } = start("/a");
+  const first = calls.call("check", {}, signal(), "/parked");
+  const second = calls.call("check", {}, signal(), "/parked");
+  await vi.waitFor(() => expect(windows[1]?.send).toHaveBeenCalledTimes(1));
+  const parked = windows[1]!;
+  expect(parked.send.mock.calls[0]?.[1]).toMatchObject({ tool: "open", args: { dir: "/parked", existing: true } });
+  reply(parked.send, { dir: "/parked" });
+  await vi.waitFor(() => expect(parked.send).toHaveBeenCalledTimes(2));
+  reply(parked.send, "first");
+  await vi.waitFor(() => expect(parked.send).toHaveBeenCalledTimes(3));
+  reply(parked.send, "second");
+  await expect(Promise.all([first, second])).resolves.toEqual(["first", "second"]);
+  expect(windows).toHaveLength(2);
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("refuses a waiting call when its window moves to another project", async () => {

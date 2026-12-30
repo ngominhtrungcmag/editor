@@ -9,6 +9,7 @@ import './index.css'
 import App from './app'
 import { initAnalytics, isRendererTelemetryDisabled } from './lib/analytics'
 import { restoreLastRoute } from './lib/persist-route'
+import { connectMediaResources } from './lib/media-resources'
 
 if (import.meta.env.PROD && !isRendererTelemetryDisabled()) {
   Sentry.init({
@@ -30,6 +31,7 @@ document.addEventListener('contextmenu', (e) => {
 })
 
 if (window.desktop) {
+  connectMediaResources()
   document.documentElement.dataset.platform = window.desktop.platform;
 
   const origRequest = FileSystemHandle.prototype.requestPermission;

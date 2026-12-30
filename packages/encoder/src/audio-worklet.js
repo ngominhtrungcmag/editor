@@ -4,29 +4,28 @@
 
 export function registerSink() {
 	class SinkProcessor extends AudioWorkletProcessor {
-		constructor(options) {
+		constructor({ processorOptions }) {
 			super();
+			this.remaining = processorOptions.frames;
 
-			this.buffer = options.processorOptions.buffer;
 			this.port.onmessage = () => {
 				this.port.postMessage(new Float32Array(0));
 			};
 		}
 
 		process(inputs, outputs) {
+			if (this.remaining === 0) return false;
 			const input = inputs[0];
 			const output = outputs[0];
-			const renderQuantum = output[0].length;
+			const frames = Math.min(this.remaining, output[0].length);
 
-			while (Atomics.load(this.buffer, 0) < renderQuantum);
-
-			const planarBuffer = new Float32Array(output.length * renderQuantum);
+			const planarBuffer = new Float32Array(output.length * frames);
 			for (let channel = 0; channel < Math.min(input.length, output.length); channel++) {
-				planarBuffer.set(input[channel], channel * renderQuantum);
+				planarBuffer.set(input[channel].subarray(0, frames), channel * frames);
 			}
 
+			this.remaining -= frames;
 			this.port.postMessage(planarBuffer, [planarBuffer.buffer]);
-			Atomics.sub(this.buffer, 0, renderQuantum);
 
 			return true;
 		}

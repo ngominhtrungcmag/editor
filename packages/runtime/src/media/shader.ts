@@ -91,6 +91,8 @@ type UniformSlot = {
 	binding: number;
 	components: number;
 	buffer: GPUBuffer;
+	data: Float32Array<ArrayBuffer>;
+	provided: boolean;
 };
 
 type Pipeline = {
@@ -109,20 +111,23 @@ export class ShaderHost {
 	private gpu: Pipeline | null = null;
 	private sourceTexture: GPUTexture | null = null;
 	private group0: GPUBindGroup | null = null;
+	private uploadedSource: WeakRef<GPUCopyExternalImageSource> | null = null;
+	private uploadedRevision: number | undefined;
+	private globalsData = new Float32Array(8);
 	private code = "";
 	private generation = 0;
 	private compilePromise: Promise<void> | null = null;
 	private colorCache = new Map<string, number | null>();
 	private disposed = false;
 
-	/** Compiles when the code differs from the current pipeline's. */
+	/** Compiles new code; the media draws directly until it is ready. */
 	public setCode(code: string): void {
 		if (this.disposed || code === this.code) return;
 		this.code = code;
 		const gen = ++this.generation;
+		this.releasePipeline();
 		this.compilePromise = this.compile(code, gen).catch((error) => {
-			if (gen === this.generation) this.gpu = null;
-			console.error("[shader-paint]", error);
+			if (gen === this.generation) console.error("[shader-paint]", error);
 		});
 	}
 
@@ -138,7 +143,7 @@ export class ShaderHost {
 
 	private async compile(code: string, gen: number): Promise<void> {
 		const device = await sharedDevice();
-		if (!device || this.disposed) return;
+		if (!device || gen !== this.generation) return;
 
 		const module = device.createShaderModule({ code: PRELUDE + code });
 		const info = await module.getCompilationInfo();
@@ -147,52 +152,59 @@ export class ShaderHost {
 		const preludeLines = PRELUDE.split("\n").length;
 		const errors = info.messages.filter((m) => m.type === "error");
 		if (errors.length > 0) {
-			this.gpu = null;
 			const details = errors
 				.map((m) => `${Math.max(1, m.lineNum - preludeLines + 1)}:${m.linePos} ${m.message}`)
 				.join("\n");
 			throw new Error(`WGSL compile failed:\n${details}`);
 		}
 
-		const group0Layout = device.createBindGroupLayout({
-			entries: [
-				{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float" } },
-				{ binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "filtering" } },
-				{ binding: 2, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
-			],
-		});
-
 		// Declared @group(1) uniforms get one small buffer each, matched to the
 		// `uniforms` record by name. An explicit layout keeps declared-but-unused
 		// bindings valid (an "auto" layout would strip them).
-		const slots: UniformSlot[] = [];
+		const uniforms: Pick<UniformSlot, 'name' | 'binding' | 'components'>[] = [];
 		for (const match of code.matchAll(UNIFORM_RE)) {
 			const components = UNIFORM_COMPONENTS[match[3]];
 			if (components === undefined) {
 				console.warn(`[shader-paint] uniform \`${match[2]}\` has unsupported type ${match[3]} (use f32/vec2f/vec3f/vec4f)`);
 				continue;
 			}
-			slots.push({
+			uniforms.push({
 				name: match[2],
 				binding: Number(match[1]),
 				components,
-				buffer: device.createBuffer({
-					size: components * 4,
-					usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-				}),
 			});
 		}
 
-		const group1Layout = device.createBindGroupLayout({
-			entries: slots.map((slot) => ({
-				binding: slot.binding,
-				visibility: GPUShaderStage.FRAGMENT,
-				buffer: { type: "uniform" as const },
-			})),
-		});
+		let group0Layout: GPUBindGroupLayout;
+		let group1Layout: GPUBindGroupLayout;
+		let layout: GPUPipelineLayout;
+		let layoutError: GPUError | null;
+		device.pushErrorScope("validation");
+		try {
+			group0Layout = device.createBindGroupLayout({
+				entries: [
+					{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float" } },
+					{ binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "filtering" } },
+					{ binding: 2, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform", minBindingSize: 32 } },
+				],
+			});
+			group1Layout = device.createBindGroupLayout({
+				entries: uniforms.map((slot) => ({
+					binding: slot.binding,
+					visibility: GPUShaderStage.FRAGMENT,
+					buffer: { type: "uniform", minBindingSize: slot.components * 4 },
+				})),
+			});
+			layout = device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout] });
+		} finally {
+			// Pop before yielding: all hosts share the device's error scope stack.
+			layoutError = await device.popErrorScope();
+		}
+		if (gen !== this.generation) return;
+		if (layoutError) throw new Error(layoutError.message);
 
-		const pipeline = device.createRenderPipeline({
-			layout: device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout] }),
+		const pipeline = await device.createRenderPipelineAsync({
+			layout,
 			vertex: { module, entryPoint: "vs" },
 			fragment: {
 				module,
@@ -200,37 +212,59 @@ export class ShaderHost {
 				targets: [{ format: navigator.gpu.getPreferredCanvasFormat() }],
 			},
 		});
-		if (gen !== this.generation || this.disposed) return;
+		if (gen !== this.generation) return;
 
-		this.gpu = {
-			device,
-			pipeline,
-			sampler: device.createSampler({ magFilter: "linear", minFilter: "linear" }),
-			globals: device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-			slots,
-			group1: device.createBindGroup({
-				layout: group1Layout,
-				entries: slots.map((slot) => ({ binding: slot.binding, resource: { buffer: slot.buffer } })),
-			}),
-			group0Layout,
-		};
-		// The source texture and its bind group belong to the old pipeline's layout.
-		this.sourceTexture?.destroy();
-		this.sourceTexture = null;
+		const slots: UniformSlot[] = [];
+		let globals: GPUBuffer | undefined;
+		try {
+			for (const uniform of uniforms) {
+				const data = new Float32Array(uniform.components);
+				const buffer = device.createBuffer({
+					size: data.byteLength,
+					usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+				});
+				slots.push({ ...uniform, data, buffer, provided: false });
+			}
+			globals = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+			this.gpu = {
+				device,
+				pipeline,
+				sampler: device.createSampler({ magFilter: "linear", minFilter: "linear" }),
+				globals,
+				slots,
+				group1: device.createBindGroup({
+					layout: group1Layout,
+					entries: slots.map((slot) => ({ binding: slot.binding, resource: { buffer: slot.buffer } })),
+				}),
+				group0Layout,
+			};
+		} catch (error) {
+			globals?.destroy();
+			for (const slot of slots) slot.buffer.destroy();
+			throw error;
+		}
+	}
+
+	private releasePipeline(): void {
+		if (!this.gpu) return;
+		this.gpu.globals.destroy();
+		for (const slot of this.gpu.slots) slot.buffer.destroy();
+		this.gpu = null;
 		this.group0 = null;
 	}
 
 	private writeUniforms(uniforms: Record<string, UniformValue> | null): void {
 		const gpu = this.gpu!;
 		for (const slot of gpu.slots) {
-			const value = uniforms?.[slot.name];
-			if (value === undefined) continue;
-			const data = new Float32Array(slot.components);
+			const value = uniforms && Object.hasOwn(uniforms, slot.name) ? uniforms[slot.name] : undefined;
+			if (value === undefined && !slot.provided) continue;
+			const data = slot.data;
+			data.fill(0);
 			if (typeof value === "number") {
 				data[0] = value;
 			} else if (Array.isArray(value)) {
 				for (let i = 0; i < Math.min(slot.components, value.length); i++) data[i] = value[i];
-			} else {
+			} else if (typeof value === "string") {
 				if (!this.colorCache.has(value)) this.colorCache.set(value, parseColor(value));
 				const color = this.colorCache.get(value);
 				if (color == null) continue;
@@ -240,6 +274,7 @@ export class ShaderHost {
 				if (slot.components >= 4) data[3] = 1;
 			}
 			gpu.device.queue.writeBuffer(slot.buffer, 0, data);
+			slot.provided = value !== undefined;
 		}
 	}
 
@@ -262,6 +297,8 @@ export class ShaderHost {
 		fit: [dx: number, dy: number, sw: number, sh: number],
 		time: number,
 		uniforms: Record<string, UniformValue> | null,
+		// A token supplied by an owner that knows when a mutable canvas changed.
+		sourceRevision?: number,
 	): boolean {
 		const gpu = this.gpu;
 		if (!gpu || this.disposed) return false;
@@ -284,13 +321,17 @@ export class ShaderHost {
 
 		const sw = source ? Math.max(1, Math.round(sourceWidth)) : 1;
 		const sh = source ? Math.max(1, Math.round(sourceHeight)) : 1;
-		if (!this.sourceTexture || this.sourceTexture.width !== sw || this.sourceTexture.height !== sh || !this.group0) {
+		if (!this.sourceTexture || this.sourceTexture.width !== sw || this.sourceTexture.height !== sh || (!source && this.uploadedSource)) {
 			this.sourceTexture?.destroy();
 			this.sourceTexture = gpu.device.createTexture({
 				size: [sw, sh],
 				format: "rgba8unorm",
 				usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
 			});
+			this.group0 = null;
+			this.uploadedSource = null;
+		}
+		if (!this.group0) {
 			this.group0 = gpu.device.createBindGroup({
 				layout: gpu.group0Layout,
 				entries: [
@@ -301,19 +342,27 @@ export class ShaderHost {
 			});
 		}
 
-		if (source) {
+		const reusable = sourceRevision !== undefined || (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap);
+		if (source && !(reusable && this.uploadedSource?.deref() === source && this.uploadedRevision === sourceRevision)) {
 			gpu.device.queue.copyExternalImageToTexture(
 				{ source },
 				{ texture: this.sourceTexture, premultipliedAlpha: true },
 				[sw, sh],
 			);
+			if (this.uploadedSource?.deref() !== source) this.uploadedSource = new WeakRef(source);
+			this.uploadedRevision = sourceRevision;
 		}
 
 		const [dx, dy, dw, dh] = fit;
-		gpu.device.queue.writeBuffer(gpu.globals, 0, new Float32Array([
-			w, h, time, 0,
-			dx / w, dy / h, dw / w, dh / h,
-		]));
+		const data = this.globalsData;
+		data[0] = w;
+		data[1] = h;
+		data[2] = time;
+		data[4] = dx / w;
+		data[5] = dy / h;
+		data[6] = dw / w;
+		data[7] = dh / h;
+		gpu.device.queue.writeBuffer(gpu.globals, 0, data);
 		this.writeUniforms(uniforms);
 
 		const encoder = gpu.device.createCommandEncoder();
@@ -342,11 +391,8 @@ export class ShaderHost {
 		this.generation++;
 		this.sourceTexture?.destroy();
 		this.sourceTexture = null;
-		if (this.gpu) {
-			this.gpu.globals.destroy();
-			for (const slot of this.gpu.slots) slot.buffer.destroy();
-			this.gpu = null;
-		}
+		this.uploadedSource = null;
+		this.releasePipeline();
 		this.context?.unconfigure();
 		this.canvas.width = 0;
 		this.canvas.height = 0;

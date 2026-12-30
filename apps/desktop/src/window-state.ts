@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The projects whose editor windows are out, least recently used first, as a
-// small file the next launch can restore from. Tolerant of a missing or
+// Projects available in the tray, least recently used first, whether or not
+// their editor is loaded. Tolerant of a missing or
 // damaged file, and written whole beside its final path so a crash leaves the
 // previous list instead of half a list.
 
@@ -68,11 +68,12 @@ export class WindowState {
     return true;
   }
 
-  /** Adds `dir` without changing the order of the projects already remembered. */
+  /** Remembers a background project without replacing the frontmost project. */
   ensure(dir: string): boolean {
     const next = resolve(dir);
     if (this.dirs.includes(next)) return false;
-    this.dirs.push(next);
+    if (this.dirs.length) this.dirs.splice(this.dirs.length - 1, 0, next);
+    else this.dirs.push(next);
     this.write();
     return true;
   }

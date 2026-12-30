@@ -85,6 +85,8 @@ export class VideoBuffer {
 
 	private currentFrame: number = -1;
 	private isDirty: boolean = true;
+	private bitmapRevision = 0;
+	private needsRefill = false;
 	private keyframes: KeyframeIndex | null = null;
 
 	/**
@@ -115,7 +117,18 @@ export class VideoBuffer {
 		const pixels = Math.min(asset.width * asset.height, MAX_TILE_PIXELS);
 		const count = Math.min(MAX_CACHE_COUNT, Math.max(MIN_CACHE_COUNT, Math.floor(CACHE_PIXEL_BUDGET / pixels)));
 		this.cache = new FrameCache({ pixels, count });
-		this.cacheLease = registerMediaCache(this.cache, () => this.dropCache());
+		this.cacheLease = registerMediaCache(this.cache, (refill) => {
+			this.dropCache();
+			this.needsRefill = true;
+			// A budget change can cancel a seek before the first image has landed.
+			// Refill after all leases have their new reservations, even if the
+			// paused playhead does not emit another seek.
+			if (refill) queueMicrotask(() => {
+				if (this.needsRefill && this.mode === 'alive' && this.currentFrame >= 0) {
+					this.seekTo(this.currentFrame, this.asset.frameRate);
+				}
+			});
+		});
 
 		this.initialized = this.initialize();
 	}
@@ -159,12 +172,11 @@ export class VideoBuffer {
 		const targetFrame = Math.round((frame / frameRate) * this.asset.frameRate);
 
 		const isEmpty = !this.packetSink;
-		const isCurrentFrame = targetFrame === this.currentFrame;
-		const isCached = this.cache.has(targetFrame) && isCurrentFrame;
-		const isIdle = this.mode === 'idle' && isCurrentFrame;
+		const refill = this.needsRefill && this.mode === 'alive';
+		const isCurrentFrame = targetFrame === this.currentFrame && !refill;
 		const errored = this.errored;
 
-		if (isEmpty || isCurrentFrame || isCached || isIdle || errored) {
+		if (isEmpty || isCurrentFrame || errored) {
 			return;
 		}
 
@@ -174,6 +186,7 @@ export class VideoBuffer {
 
 		this.currentFrame = targetFrame;
 		this.isDirty = true;
+		this.needsRefill = false;
 
 		this.touch();
 
@@ -182,7 +195,7 @@ export class VideoBuffer {
 		// cancelled by the next one and nothing ever paints.
 		const jumped = Math.abs(targetFrame - previousFrame) > FORWARD_BIAS_FRAMES;
 
-		if (consecutive && jumped && this.scrubTo(targetFrame)) {
+		if (!refill && consecutive && jumped && this.scrubTo(targetFrame)) {
 			return;
 		}
 
@@ -403,30 +416,21 @@ export class VideoBuffer {
 	}
 
 	public toBitmap() {
+		this.cacheLease.present();
 		if (this.isDirty && this.displayFrame >= 0) {
-
 			const nearest = this.cache.findNearest(this.displayFrame, DISPLAY_TOLERANCE_FRAMES);
 			const tile = nearest === undefined ? undefined : this.cache.findTile(nearest);
-			const ctx = this.ctx;
-
-			if (tile && (this.canvas.width !== tile.width || this.canvas.height !== tile.height)) {
-				this.canvas.width = tile.width;
-				this.canvas.height = tile.height;
-				this.ctx.imageSmoothingEnabled = false;
-			}
 
 			if (tile) {
-				ctx.drawImage(
-					this.cache.atlas,
-					tile.x,
-					tile.y,
-					tile.width,
-					tile.height,
-					0,
-					0,
-					tile.width,
-					tile.height,
-				);
+				if (this.bitmapRevision !== tile.revision) {
+					if (this.canvas.width !== tile.width || this.canvas.height !== tile.height) {
+						this.canvas.width = tile.width;
+						this.canvas.height = tile.height;
+						this.ctx.imageSmoothingEnabled = false;
+					}
+					this.ctx.drawImage(this.cache.atlas, tile.x, tile.y, tile.width, tile.height, 0, 0, tile.width, tile.height);
+					this.bitmapRevision = tile.revision;
+				}
 				this.isDirty = false;
 			}
 		}
@@ -436,6 +440,11 @@ export class VideoBuffer {
 		}
 
 		return this.canvas;
+	}
+
+	/** Identifies the pixels most recently drawn into the reusable preview canvas. */
+	public getBitmapRevision(): number {
+		return this.bitmapRevision;
 	}
 
 	private touch() {
@@ -450,6 +459,7 @@ export class VideoBuffer {
 	public idle() {
 		if (this.mode !== 'alive') return;
 		this.mode = 'idle';
+		this.cacheLease.idle();
 
 		if (this.idleTimer !== null) {
 			clearTimeout(this.idleTimer);
@@ -471,6 +481,10 @@ export class VideoBuffer {
 		this.seekGeneration++;
 		this.pendingSeek = null;
 		this.pendingScrub.clear();
+		if (this.settleTimer !== null) {
+			clearTimeout(this.settleTimer);
+			this.settleTimer = null;
+		}
 		this.cache.dispose();
 		this.queue.dispose();
 		void this.iterator?.return();
@@ -541,8 +555,11 @@ class VideoDecoderQueue {
 			}
 		}
 
-		this.callback(frame);
-		frame.close();
+		try {
+			this.callback(frame);
+		} finally {
+			frame.close();
+		}
 	}
 
 	private handleDequeue() {

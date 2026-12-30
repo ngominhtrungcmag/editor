@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { registerMediaCache } from "./cache-budget";
+import { previewCachePixelBudget, registerMediaCache, setPreviewCacheResources } from "./cache-budget";
 import { gridOf } from "./frame-cache";
 
 type FakeCache = { allocatedPixels: number; config: { pixels: number; count: number } };
@@ -15,11 +15,168 @@ function fakeCache(pixels: number): FakeCache {
 describe("renderer media cache budget", () => {
   const leases: Array<{ release(): void }> = [];
 
-  beforeEach(() => { vi.useFakeTimers(); });
+  beforeEach(() => { vi.useFakeTimers(); setPreviewCacheResources(null, false); });
 
   afterEach(() => {
     vi.useRealTimers();
     for (const lease of leases.splice(0)) lease.release();
+    setPreviewCacheResources(null, false);
+  });
+
+  it('scales atlas capacity with known RAM and reduces it on pressure', () => {
+    const GiB = 1024 ** 3;
+    const small = previewCachePixelBudget(4 * GiB, false);
+    const large = previewCachePixelBudget(24 * GiB, false);
+    expect(small).toBeLessThan(previewCachePixelBudget(null, false));
+    expect(large).toBeGreaterThan(previewCachePixelBudget(null, false));
+    expect(previewCachePixelBudget(24 * GiB, true)).toBeLessThan(large);
+    expect(previewCachePixelBudget(128 * GiB, false)).toBe(large);
+  });
+
+  it('reclaims atlases when pressure starts and resizes the next decode window without changing tile quality', () => {
+    setPreviewCacheResources(24 * 1024 ** 3, false);
+    const cache = fakeCache(0);
+    const evict = vi.fn(() => { cache.allocatedPixels = 0; });
+    const lease = registerMediaCache(cache as never, evict);
+    leases.push(lease);
+    lease.touch();
+    cache.allocatedPixels = gridOf(cache.config.count).cells * cache.config.pixels;
+    lease.enforce();
+
+    setPreviewCacheResources(24 * 1024 ** 3, true);
+
+    expect(evict).toHaveBeenCalledOnce();
+    lease.touch();
+    expect(cache.config.count).toBeLessThan(30);
+    expect(cache.config.pixels).toBe(1280 * 720);
+    lease.release();
+    setPreviewCacheResources(24 * 1024 ** 3, false);
+    const next = fakeCache(0);
+    const nextLease = registerMediaCache(next as never, vi.fn());
+    leases.push(nextLease);
+    nextLease.touch();
+    expect(next.config.count).toBe(30);
+  });
+
+  it('invalidates a large reservation before its first frame arrives', () => {
+    const cache = fakeCache(0);
+    const evict = vi.fn();
+    const lease = registerMediaCache(cache as never, evict);
+    leases.push(lease);
+    lease.touch();
+    expect(cache.config.count).toBe(30);
+
+    setPreviewCacheResources(null, true);
+
+    expect(evict).toHaveBeenCalledOnce();
+    lease.touch();
+    expect(cache.config.count).toBe(16);
+  });
+
+  it('divides a single application atlas target across live renderer windows', () => {
+    const ram = 24 * 1024 ** 3;
+    for (const pressured of [false, true]) {
+      const available = previewCachePixelBudget(ram, pressured, 1);
+      expect(previewCachePixelBudget(ram, pressured, 3) * 3).toBeLessThanOrEqual(available);
+      expect(previewCachePixelBudget(ram, pressured, 3) * 3).toBeGreaterThan(available - 3);
+    }
+  });
+
+  it('reclaims for a smaller window share, without a second eviction on refresh or recovery', () => {
+    const ram = 24 * 1024 ** 3;
+    setPreviewCacheResources(ram, false, 1);
+    const cache = fakeCache(0);
+    const evict = vi.fn(() => { cache.allocatedPixels = 0; });
+    const lease = registerMediaCache(cache as never, evict);
+    leases.push(lease);
+    lease.touch();
+    cache.allocatedPixels = gridOf(cache.config.count).cells * cache.config.pixels;
+    lease.enforce();
+
+    setPreviewCacheResources(ram, false, 4);
+    expect(evict).toHaveBeenCalledOnce();
+    lease.touch();
+    const smaller = cache.config.count;
+    expect(smaller).toBeLessThan(30);
+    cache.allocatedPixels = gridOf(smaller).cells * cache.config.pixels;
+    lease.enforce();
+    setPreviewCacheResources(ram, false, 4);
+    setPreviewCacheResources(ram, false, 1);
+    lease.touch();
+    expect(evict).toHaveBeenCalledOnce();
+    expect(cache.config.count).toBe(smaller);
+  });
+
+  it('reserves the other active minima while three atlases refill after a window opens', () => {
+    const ram = 24 * 1024 ** 3;
+    setPreviewCacheResources(ram, false, 1);
+    const clips = Array.from({ length: 3 }, () => {
+      const cache = fakeCache(0);
+      const evict = vi.fn(() => { cache.allocatedPixels = 0; });
+      const lease = registerMediaCache(cache as never, evict);
+      leases.push(lease);
+      return { cache, lease, evict };
+    });
+    const refill = ({ cache, lease }: typeof clips[number]) => {
+      lease.touch();
+      cache.allocatedPixels = gridOf(cache.config.count).cells * cache.config.pixels;
+      lease.enforce();
+    };
+    clips.forEach(refill);
+    setPreviewCacheResources(ram, false, 2);
+    // Slow decoders may not have reached their first output before the usual
+    // recently-used window ends. Their refill reservations must remain counted.
+    vi.advanceTimersByTime(1100);
+    clips.forEach(refill);
+    expect(clips.reduce((sum, { cache }) => sum + cache.allocatedPixels * 4, 0)).toBeLessThanOrEqual(192 * 1024 ** 2);
+    expect(clips.every(({ cache }) => cache.config.count >= 16 && cache.config.pixels === 1280 * 720)).toBe(true);
+    setPreviewCacheResources(ram, false, 2);
+    clips.forEach(refill);
+    expect(clips.every(({ evict }) => evict.mock.calls.length <= 1)).toBe(true);
+  });
+
+  it('makes room for a newly active clip, with a soft limit when the floors alone exceed the share', () => {
+    const ram = 24 * 1024 ** 3;
+    setPreviewCacheResources(ram, false, 2);
+    const clips = Array.from({ length: 4 }, () => {
+      const cache = fakeCache(0);
+      const evict = vi.fn(() => { cache.allocatedPixels = 0; });
+      const lease = registerMediaCache(cache as never, evict);
+      leases.push(lease);
+      return { cache, lease, evict };
+    });
+    const refill = ({ cache, lease }: typeof clips[number]) => {
+      lease.touch();
+      cache.allocatedPixels = gridOf(cache.config.count).cells * cache.config.pixels;
+      lease.enforce();
+    };
+    clips.slice(0, 3).forEach(refill);
+    clips.slice(0, 3).forEach(refill);
+    expect(clips.reduce((sum, { cache }) => sum + cache.allocatedPixels * 4, 0)).toBeLessThanOrEqual(192 * 1024 ** 2);
+
+    clips.forEach(refill);
+    clips.forEach(refill);
+    expect(clips.map(({ cache }) => cache.config.count)).toEqual([16, 16, 16, 16]);
+    expect(clips.reduce((sum, { cache }) => sum + cache.allocatedPixels * 4, 0)).toBe(225 * 1024 ** 2);
+    const evictions = clips.map(({ evict }) => evict.mock.calls.length);
+    clips.forEach(refill);
+    expect(clips.map(({ evict }) => evict.mock.calls.length)).toEqual(evictions);
+  });
+
+  it('keeps a displayed paused frame in the active group when lowering the share', () => {
+    const ram = 24 * 1024 ** 3;
+    setPreviewCacheResources(ram, false, 1);
+    const cache = fakeCache(0);
+    const evict = vi.fn(() => { cache.allocatedPixels = 0; });
+    const lease = registerMediaCache(cache as never, evict);
+    leases.push(lease);
+    lease.touch();
+    cache.allocatedPixels = gridOf(cache.config.count).cells * cache.config.pixels;
+    lease.enforce();
+    vi.advanceTimersByTime(2500);
+    lease.present();
+    setPreviewCacheResources(ram, false, 4);
+    expect(evict).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it("evicts an idle cache, not the one being filled, to get below the limit", () => {

@@ -14,6 +14,7 @@ import { MASK_MIME_TYPE, MaskFile } from '../mask';
 import { traceMask } from '../mask-outline';
 import { GLB_MIME, renderModelStill } from '../glb';
 import { getSvgDimensions } from '../probe';
+import { runMediaJob } from './media-jobs';
 
 /** The width the asset bar shows; what the cache stores without a variant. */
 export const DEFAULT_THUMBNAIL_WIDTH = 300;
@@ -30,10 +31,10 @@ const MASK_BACKGROUND = '#1a1a1a';
 /** A WebP thumbnail of `file`, `width` wide, or null when it is no image, video with a picture, or mask. */
 export async function deriveThumbnail(file: Blob, mimeType: string, width = DEFAULT_THUMBNAIL_WIDTH): Promise<Blob | null> {
 	if (mimeType === GLB_MIME) return encodeBitmap(await renderModelStill(file, width));
-	if (mimeType === 'image/svg+xml') return svgThumbnail(file, width);
-	if (mimeType.startsWith('image/')) return imageThumbnail(file, width);
-	if (mimeType.startsWith('video/')) return videoThumbnail(file, width);
-	if (mimeType === MASK_MIME_TYPE) return maskThumbnail(file, width);
+	if (mimeType === 'image/svg+xml') return runMediaJob(() => svgThumbnail(file, width));
+	if (mimeType.startsWith('image/')) return runMediaJob(() => imageThumbnail(file, width));
+	if (mimeType.startsWith('video/')) return runMediaJob(() => videoThumbnail(file, width));
+	if (mimeType === MASK_MIME_TYPE) return runMediaJob(() => maskThumbnail(file, width));
 	return null;
 }
 

@@ -222,8 +222,8 @@ function forwardAudioDecoder(world: World, scene: Entity, entity: Entity, audioS
 	});
 
 	if (!decoder.ready) {
-		// The offline clock advances as soon as these promises settle.
-		framePromises(world)?.push(playing && world.get(Mode)?.value === 'offline-audio' && initPromise
+		// Schedule the current frame before the offline clock can advance.
+		framePromises(world)?.push(playing && world.get(Mode)?.value !== 'realtime' && initPromise
 			? initPromise.then(play)
 			: initPromise);
 	} else if (playing) {

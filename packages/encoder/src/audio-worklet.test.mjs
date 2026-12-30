@@ -23,18 +23,18 @@ function checkSink() {
 	return async (load) => {
 		try {
 			await load();
-			const buffer = new Uint32Array(new SharedArrayBuffer(4));
-			Atomics.store(buffer, 0, 2);
-			const processor = new Sink({ processorOptions: { buffer } });
+			const processor = new Sink({ processorOptions: { frames: 3 } });
 			const input = [[Float32Array.of(0.25, -0.5)]];
 			const output = [[new Float32Array(2), new Float32Array(2)]];
 
 			assert.equal(processor.process(input, output), true);
-			assert.equal(Atomics.load(buffer, 0), 0);
 			assert.deepEqual(Array.from(messages[0].data), [0.25, -0.5, 0, 0]);
 			assert.equal(messages[0].transfer[0], messages[0].data.buffer);
+			assert.equal(processor.process([[Float32Array.of(0.75, 9), Float32Array.of(-0.25, 8)]], output), true);
+			assert.deepEqual(Array.from(messages[1].data), [0.75, -0.25]);
+			assert.equal(processor.process(input, output), false);
 			processor.port.onmessage();
-			assert.equal(messages[1].data.length, 0);
+			assert.equal(messages[2].data.length, 0);
 		} finally {
 			delete globalThis.AudioWorkletProcessor;
 			delete globalThis.registerProcessor;

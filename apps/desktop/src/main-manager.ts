@@ -4,7 +4,7 @@
 
 import { ipcMain } from "electron";
 import type { BrowserWindow, IpcMainEvent } from "electron";
-import { MAIN_WIRE } from "./main-channels";
+import { MAIN_CHANNELS, MAIN_WIRE } from "./main-channels";
 import type {
   MainEvent,
   MainEventChannel,
@@ -69,10 +69,14 @@ class MainBridge {
     channel: C,
     data: MainEventMap[C],
   ): void {
-    if (!window || window.isDestroyed() || window.webContents.isLoading()) return;
+    if (!window || window.isDestroyed()) return;
+    const { webContents } = window;
+    // The page subscribes before requesting its first resource snapshot, even
+    // while it is loading. Dropping updates then can leave that snapshot stale.
+    if (channel !== MAIN_CHANNELS.MEDIA_RESOURCES_CHANGED && webContents.isLoading()) return;
 
     const envelope: MainEvent = { channel, data };
-    window.webContents.send(MAIN_WIRE.EVENT, envelope);
+    webContents.send(MAIN_WIRE.EVENT, envelope);
   }
 }
 

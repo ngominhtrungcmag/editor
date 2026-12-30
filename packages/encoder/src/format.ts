@@ -4,11 +4,12 @@
 
 import type { TargetBuffer } from './buffer';
 import type { ContainerFormat } from './types';
+import type { IsobmffOutputFormatOptions } from 'mediabunny';
 
 /**
  * Lazily imports the output format based on the format specified
  */
-export async function createOutputFormat(buffer: TargetBuffer, format?: ContainerFormat) {
+export async function createOutputFormat(buffer: TargetBuffer, format?: ContainerFormat, onMoov?: IsobmffOutputFormatOptions['onMoov']) {
   if (format == 'webm') {
     const { WebMOutputFormat } = await import('mediabunny');
     return new WebMOutputFormat();
@@ -17,9 +18,9 @@ export async function createOutputFormat(buffer: TargetBuffer, format?: Containe
     return new OggOutputFormat();
   } else if (format == 'mov') {
     const { MovOutputFormat } = await import('mediabunny');
-    return new MovOutputFormat();
+    return new MovOutputFormat(onMoov ? { fastStart: false, onMoov } : undefined);
   } else {
     const { Mp4OutputFormat } = await import('mediabunny');
-    return new Mp4OutputFormat({ fastStart: buffer.fastStart });
+    return new Mp4OutputFormat({ fastStart: buffer.fastStart, onMoov });
   }
 }

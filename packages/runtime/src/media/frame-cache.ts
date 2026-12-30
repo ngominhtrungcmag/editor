@@ -10,6 +10,7 @@ type FrameCacheConfig = {
 type FrameTile = {
   tileIndex: number;
   frameIndex: number;
+  revision: number;
 }
 
 type Frame = VideoFrame | ImageBitmap;
@@ -32,13 +33,12 @@ export class FrameCache {
   public readonly config: FrameCacheConfig;
   public readonly atlas = new OffscreenCanvas(0, 0);
   public readonly atlasCtx = this.atlas.getContext('2d')!;
-  public readonly source = new OffscreenCanvas(0, 0);
-  public readonly sourceCtx = this.source.getContext('2d')!;
 
   private tileWidth: number = 0;
   private tileHeight: number = 0;
   private columns: number = 0;
   private tiles: FrameTile[];
+  private nextRevision = 0;
 
   public rotation: number = 0;
   public leftFrameIndex: number;
@@ -90,33 +90,6 @@ export class FrameCache {
     }
   }
 
-  private drawRotated(frame: Frame) {
-    const ctx = this.sourceCtx;
-    const rotation = this.rotation;
-
-    const [displayWidth, displayHeight] = getDisplaySize(frame);
-
-    const width = rotation === 90 || rotation === 270
-      ? displayHeight
-      : displayWidth;
-
-    const height = rotation === 90 || rotation === 270
-      ? displayWidth
-      : displayHeight;
-
-    if (this.source.width !== width || this.source.height !== height) {
-      this.source.width = width;
-      this.source.height = height;
-      ctx.imageSmoothingEnabled = false;
-    }
-
-    ctx.resetTransform();
-    ctx.clearRect(0, 0, width, height);
-    ctx.translate(width / 2, height / 2);
-    ctx.rotate((rotation * Math.PI) / 180);
-    ctx.drawImage(frame, -displayWidth / 2, -displayHeight / 2, displayWidth, displayHeight);
-  }
-
   private evictTiles(nextFrameIndex: number) {
     if (this.tiles.length >= this.config.count) {
       this.tiles = this.tiles.filter(t => t.frameIndex >= this.leftFrameIndex && t.frameIndex <= this.rightFrameIndex);
@@ -139,20 +112,34 @@ export class FrameCache {
     }
   }
 
-  private insertTile(frameIndex: number) {
+  private insertTile(frame: Frame, frameIndex: number) {
     let tileIndex = 0;
     while (this.tiles.some(t => t.tileIndex === tileIndex)) {
       tileIndex++;
     }
-
-    this.tiles.push({ tileIndex, frameIndex });
 
     const ctx = this.atlasCtx;
     const x = (tileIndex % this.columns) * this.tileWidth;
     const y = Math.floor(tileIndex / this.columns) * this.tileHeight;
 
     ctx.clearRect(x, y, this.tileWidth, this.tileHeight);
-    ctx.drawImage(this.source, x, y, this.tileWidth, this.tileHeight);
+    // Rotate directly into the tile so a 4K source never needs a second 4K canvas.
+    if (this.rotation === 0) {
+      ctx.drawImage(frame, x, y, this.tileWidth, this.tileHeight);
+    } else {
+      const swap = this.rotation === 90 || this.rotation === 270;
+      const width = swap ? this.tileHeight : this.tileWidth;
+      const height = swap ? this.tileWidth : this.tileHeight;
+      ctx.save();
+      try {
+        ctx.translate(x + this.tileWidth / 2, y + this.tileHeight / 2);
+        ctx.rotate((this.rotation * Math.PI) / 180);
+        ctx.drawImage(frame, -width / 2, -height / 2, width, height);
+      } finally {
+        ctx.restore();
+      }
+    }
+    this.tiles.push({ tileIndex, frameIndex, revision: ++this.nextRevision });
   }
 
   public has(frameIndex: number) {
@@ -184,8 +171,7 @@ export class FrameCache {
 
     this.evictTiles(index);
     this.resizeCaches(frame);
-    this.drawRotated(frame);
-    this.insertTile(index);
+    this.insertTile(frame, index);
     this.lastInserted = index;
   }
 
@@ -197,14 +183,12 @@ export class FrameCache {
     const x = (tile.tileIndex % this.columns) * this.tileWidth;
     const y = Math.floor(tile.tileIndex / this.columns) * this.tileHeight;
 
-    return { x, y, width: this.tileWidth, height: this.tileHeight };
+    return { x, y, width: this.tileWidth, height: this.tileHeight, revision: tile.revision };
   }
 
   public dispose() {
     this.atlas.width = 0;
     this.atlas.height = 0;
-    this.source.width = 0;
-    this.source.height = 0;
     this.tileWidth = 0;
     this.tileHeight = 0;
     this.columns = 0;

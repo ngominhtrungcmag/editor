@@ -7,7 +7,6 @@
 // it is running, that an agent is working in it, and where the user opens
 // the editor or quits.
 
-import { basename } from "node:path";
 import { app, Menu, nativeImage, nativeTheme, Tray } from "electron";
 
 import idle1x from "../../../packages/desktop-host/assets/tray/idleTemplate.png";
@@ -45,10 +44,9 @@ export type AppTrayDeps = {
   visible(): boolean;
   /** Whether a tool call is running. */
   active(): boolean;
-  /** Folders with an open project, least recently used first. */
+  /** Remembered project folders, least recently used first. */
   projects(): string[];
-  /** The project the editor last had open. */
-  project(): string | null;
+  memoryWarning(): { label: string; release(): void } | null;
   /** Brings the window of `dir` out. */
   showProject(dir: string): void;
   show(): void;
@@ -150,19 +148,15 @@ export class AppTray {
 
     this.updateBusy();
     const visible = this.deps.visible();
-    const project = this.deps.project();
     const projects = [...this.deps.projects()].reverse();
     const labels = projectLabels(projects);
     const status = this.busy ? "An agent is working…" : "Ready for agents";
-    const projectRows = projects.length > 0
-      ? projects.map((dir, index) => ({
-        label: labels[index]!,
-        icon: this.icon("project"),
-        click: () => this.deps.showProject(dir),
-      }))
-      : project
-        ? [{ label: `Project: ${basename(project)}`, icon: this.icon("project"), enabled: false }]
-        : [];
+    const projectRows = projects.map((dir, index) => ({
+      label: labels[index]!,
+      icon: this.icon("project"),
+      click: () => this.deps.showProject(dir),
+    }));
+    const warning = this.deps.memoryWarning();
 
     tray.setImage(this.busy ? this.busyIcon! : this.idleIcon!);
     tray.setToolTip(`${app.name} — ${status}`);
@@ -173,6 +167,10 @@ export class AppTray {
           : { label: `Open ${app.name}`, icon: this.icon("open"), click: () => this.deps.show() },
         { type: "separator" },
         { label: status, icon: this.icon(this.busy ? "busy" : "ready"), enabled: false },
+        ...(warning ? [
+          { label: warning.label, enabled: false },
+          { label: "Release Idle Projects", click: warning.release },
+        ] : []),
         ...projectRows,
         { type: "separator" },
         { label: `Quit ${app.name}`, icon: this.icon("quit"), click: () => app.quit() },

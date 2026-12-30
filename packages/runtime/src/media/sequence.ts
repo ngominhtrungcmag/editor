@@ -50,7 +50,14 @@ export class SequenceDecoder {
 		this.hasCache = hasCache;
 		this.asset = asset;
 		this.frameRate = asset.frameRate;
-		this.cacheLease = registerMediaCache(this.cache, () => this.dropCache());
+		this.cacheLease = registerMediaCache(this.cache, (refill) => {
+			this.dropCache();
+			if (refill) queueMicrotask(() => {
+				if (this.hasCache && !this.disposed && this.mode === 'alive' && this.currentFrame >= 0) {
+					void this.seekTo(this.currentFrame, this.frameRate);
+				}
+			});
+		});
 		this.initialized = this.initialize();
 	}
 
@@ -108,6 +115,7 @@ export class SequenceDecoder {
 	}
 
 	public toBitmap() {
+		if (this.hasCache) this.cacheLease.present();
 		if (this.canvas.width === 0 || this.canvas.height === 0) {
 			return null;
 		}
@@ -154,24 +162,25 @@ export class SequenceDecoder {
 			const entry = this.frames[frame];
 			if (entry === undefined || this.disposed || generation !== this.seekGeneration) return;
 			const file = await entry.getFile();
+			if (this.disposed || generation !== this.seekGeneration) return;
 			const size = this.decodeSize(this.asset.width, this.asset.height);
 			const bitmap = size
 				? await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' })
 				: await createImageBitmap(file);
-			if (this.disposed || generation !== this.seekGeneration) {
+			try {
+				if (this.disposed || generation !== this.seekGeneration) return;
+
+				if (this.canvas.width !== bitmap.width || this.canvas.height !== bitmap.height) {
+					this.canvas.width = bitmap.width;
+					this.canvas.height = bitmap.height;
+					this.ctx.imageSmoothingEnabled = false;
+				}
+
+				this.ctx.clearRect(0, 0, bitmap.width, bitmap.height);
+				this.ctx.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height);
+			} finally {
 				bitmap.close();
-				return;
 			}
-
-			if (this.canvas.width !== bitmap.width || this.canvas.height !== bitmap.height) {
-				this.canvas.width = bitmap.width;
-				this.canvas.height = bitmap.height;
-				this.ctx.imageSmoothingEnabled = false;
-			}
-
-			this.ctx.clearRect(0, 0, bitmap.width, bitmap.height);
-			this.ctx.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height);
-			bitmap.close();
 		} catch { /** ignore */ }
 	}
 
@@ -254,15 +263,15 @@ export class SequenceDecoder {
 				const file = await entry.getFile();
 				if (this.disposed || generation !== this.seekGeneration) break;
 				const size = this.decodeSize(this.asset.width, this.asset.height);
-			const bitmap = size
-				? await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' })
-				: await createImageBitmap(file);
-				if (this.disposed || generation !== this.seekGeneration) {
+				const bitmap = size
+					? await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' })
+					: await createImageBitmap(file);
+				try {
+					if (this.disposed || generation !== this.seekGeneration) break;
+					this.cache.insert(bitmap, index);
+				} finally {
 					bitmap.close();
-					break;
 				}
-				this.cache.insert(bitmap, index);
-				bitmap.close();
 				this.cacheLease.enforce();
 				this.updateBitmap(this.currentFrame);
 			} catch { /** ignore */ }
@@ -283,6 +292,7 @@ export class SequenceDecoder {
 	public idle() {
 		if (this.mode !== 'alive') return;
 		this.mode = 'idle';
+		this.cacheLease.idle();
 
 		if (this.idleTimer !== null) {
 			clearTimeout(this.idleTimer);

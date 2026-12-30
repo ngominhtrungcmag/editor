@@ -6,13 +6,14 @@ import { isAbsoluteSource } from "@orbital/assets";
 import { DapiError } from "@orbital/dapi";
 
 import type { ToolHandler } from "../handler";
+import type { ToolArgs } from "@orbital/dapi";
 
 // The app has no working directory a relative path could mean anything
 // against (the CLI resolves one before calling), so it is refused here
 // rather than surfacing as an ENOENT from mkdir.
-export const open: ToolHandler<"open"> = ({ dir }, ctx) => {
+export const open: ToolHandler<"open"> = ({ dir, existing }: ToolArgs<"open"> & { existing?: boolean }, ctx) => {
   if (!isAbsoluteSource(dir)) {
     throw new DapiError("invalid-input", `The project folder must be an absolute path (got "${dir}").`);
   }
-  return ctx.app.openProject(dir);
+  return ctx.app.openProject(dir, existing);
 };

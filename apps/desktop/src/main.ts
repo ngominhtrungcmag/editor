@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync } from "node:fs";
 import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { totalmem } from "node:os";
 import type { IpcMainEvent, WebContents } from "electron";
 import type { FileHandle } from "node:fs/promises";
 import type { IUpdateInfo } from "update-electron-app";
@@ -50,6 +51,7 @@ import { QuitGuard } from "./quit";
 import { handleSquirrelEvent } from "./squirrel";
 import { mainBridge } from "./main-manager";
 import { MAIN_CHANNELS } from "./main-channels";
+import type { DeepLinkChannel, MediaResources, MemoryStatus } from "./main-channels";
 import {
   compileProject,
   nameElements,
@@ -84,8 +86,7 @@ import {
   writeProject,
 } from "./projects";
 import { isProjectFile, projectFileFromArgv } from "./project-file";
-import { OpenProjects } from "./open-projects";
-import type { DeepLinkChannel } from "./main-channels";
+import { OpenProjects, projectFolderAround, projectFolderIn } from "./open-projects";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
 import type { ByokImportedFile, LogEntry, ProductionCompareResult, ProductionFramesResult, ProductionVideoFramesResult } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
@@ -96,7 +97,7 @@ import { BlenderFilms } from "./blender-films";
 
 const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
-const WINDOW_IDLE_MS = 10 * 60 * 1000;
+const WINDOW_IDLE_MS = 60_000;
 const MACOS_CORNER_RADIUS = 18;
 // The tint is `--sidebar` in each theme: the page is transparent over it.
 const MACOS_BACKDROP_BLUR = 80;
@@ -192,13 +193,24 @@ if (app.isPackaged && !squirrelLaunch && !(isBeta && existsSync(join(process.res
 const openWrites = new Map<string, { handle: FileHandle; path: string; temp: string; reserved: boolean }>();
 
 const openProjects = new OpenProjects();
-// The projects whose windows are out, for the next launch to restore.
+// The projects in the tray, including those without a live editor.
 const windowState = new WindowState(join(app.getPath("userData"), "open-projects.json"));
-// The project opened last, for a window created later to reopen.
-let lastProject: string | null = windowState.last();
 let memoryMonitor: MemoryMonitor | null = null;
+let memoryStatus: MemoryStatus | null = null;
+let thermalPressure = false;
+let quitGuard: QuitGuard;
 let startupPainted = false;
 let gpuFallbackStarted = process.argv.includes("--gpu-fallback") || process.argv.includes("--disable-gpu");
+
+function mediaResources(windowCount = windows.all().length): MediaResources {
+  return { totalMemory: totalmem(), memoryPressure: memoryStatus !== null, thermalPressure, windowCount };
+}
+
+function emitMediaResources(): void {
+  const live = windows.all();
+  const resources = mediaResources(live.length);
+  for (const window of live) mainBridge.emit(window, MAIN_CHANNELS.MEDIA_RESOURCES_CHANGED, resources);
+}
 
 /**
  * A GPU process failure can kill the renderer before ready-to-show, leaving
@@ -223,6 +235,8 @@ app.on("child-process-gone", (_event, details) => {
 const windows = new WindowHost({
   create: createWindow,
   idleMs: WINDOW_IDLE_MS,
+  prepareToUnload: (window) => quitGuard.flush(window, true),
+  onWindowCountChange: emitMediaResources,
   onChange: () => {
     tray.refresh();
     offerUpdate();
@@ -238,63 +252,63 @@ const tray = new AppTray({
   beta: isBeta,
   visible: () => windows.visible(),
   active: () => windows.active(),
-  projects: () => windows.all().map((window) => openProjects.dirOf(window)).filter((dir): dir is string => dir !== null),
-  project: () => lastProject,
-  showProject: (dir) => {
-    const window = openProjects.windowOf(dir);
-    if (window) void windows.show(window);
-  },
+  projects: () => windowState.list(),
+  memoryWarning: () => memoryStatus && ({
+    label: memoryStatus.kind === "system" ? "System memory is low" : "High Orbital memory use",
+    release: () => { void windows.releaseIdle(); },
+  }),
+  showProject: (dir) => void showRememberedProject(dir).then((opened) => {
+    if (!opened) throw new Error(`Check that the project folder is available:\n${dir}`);
+  }).catch((error) => {
+    console.warn("[windows] Could not reopen project:", error);
+    return dialog.showMessageBox({ type: "warning", message: "Could not reopen the project", detail: error.message });
+  }),
   show: () => void showApp(),
   hide: () => windows.hide(),
 });
 
-// Only a window the user has out counts, either way: agents open and leave projects in hidden ones.
+// Hidden agent sessions do not change which editor the user last focused.
 const isOut = (window: BrowserWindow): boolean => window.isVisible() || window.isMinimized();
 
-/** Keeps the project in `window` for the next launch. */
+/** Updates the tray order when the user brings an editor to the front. */
 function rememberProject(window: BrowserWindow): void {
   const dir = openProjects.dirOf(window);
   if (!dir || !isOut(window)) return;
-  if (window.isFocused()) windowState.remember(dir);
-  else windowState.ensure(dir);
+  const changed = window.isFocused() ? windowState.remember(dir) : windowState.ensure(dir);
+  if (changed) tray.refresh();
 }
 
-let restoring: Promise<BrowserWindow[]> | null = null;
-
-/** Opens, not shown, a window for each remembered project that has none. */
-function restoreWindows(): Promise<BrowserWindow[]> {
-  restoring ??= (async () => {
-    const created: BrowserWindow[] = [];
-    for (const dir of windowState.list()) {
-      if (openProjects.windowOf(dir)) continue;
-      const project = await getProject(dir, true).catch(() => null);
-      if (!project) {
-        windowState.forget(dir);
-        if (lastProject === dir) lastProject = windowState.last();
-        continue;
-      }
-      // An agent may have opened it meanwhile.
-      if (openProjects.windowOf(dir)) continue;
-      const window = windows.open(`/projects/${encodeURIComponent(project.id || project.name)}`);
-      openProjects.claim(window, dir);
-      created.push(window);
+/** Reuses a live editor or loads just the selected project. */
+async function showRememberedProject(dir: string): Promise<boolean> {
+  let window = openProjects.windowOf(dir);
+  if (!window) {
+    const project = await getProject(dir, true);
+    // An agent or another tray click may have claimed it during the read.
+    window = openProjects.windowOf(dir);
+    if (!window) {
+      if (!project) return false;
+      window = windows.open(`/projects/${encodeURIComponent(project.id || project.name)}`);
+      openProjects.claim(window, project.dir);
     }
-    return created;
-  })().finally(() => { restoring = null; });
-  return restoring;
+  }
+  await windows.show(window);
+  return true;
 }
 
-/** Brings the app out: the windows there are, and those of the remembered projects that have none. */
-async function showApp(): Promise<void> {
-  const existing = windows.current();
-  const last = windowState.last();
-  const restored = await restoreWindows();
-  if (!restored.length) return windows.show();
-  const front = existing ?? (last ? openProjects.windowOf(last) : null) ?? restored.at(-1)!;
-  for (const window of restored) {
-    if (window !== front) await windows.show(window, false);
-  }
-  await windows.show(front);
+let showingApp: Promise<void> | null = null;
+
+function showApp(): Promise<void> {
+  showingApp ??= Promise.resolve().then(async () => {
+    if (windows.visible()) return windows.show();
+    for (const dir of windowState.list().reverse()) {
+      if (await showRememberedProject(dir).catch((error) => {
+        console.warn("[windows] Could not reopen project:", error);
+        return false;
+      })) return;
+    }
+    await windows.show();
+  }).finally(() => { showingApp = null; });
+  return showingApp;
 }
 
 // Deep links that arrived before the renderer could take them, keyed by the
@@ -394,13 +408,14 @@ const dapi = new DapiServer({
     },
     settleWindow: (window, opened) => {
       if (!opened) window.destroy();
-      else if (windows.visible()) void windows.show(window, false);
     },
-    hold: () => windows.hold(),
+    hold: (window) => windows.hold(window),
+    activity: () => windows.activity(),
     openProjects: () => openProjects.list(),
     windowOf: (path) => openProjects.windowOf(path),
-    projectAround: (path) => openProjects.around(path),
-    lastProject: () => lastProject,
+    projectAround: (path) => projectFolderAround(path, [...windowState.list(), ...openProjects.list().map(({ dir }) => dir)]),
+    canReopen: (path) => projectFolderIn(path, windowState.list()) !== null,
+    lastProject: () => windowState.last(),
   },
   onToolCall: (props) => track("tool_called", props),
   byok,
@@ -451,11 +466,9 @@ function takePendingProjectFile(window: BrowserWindow | null): string | null {
 async function openIncomingProjectFile(filePath: string): Promise<void> {
   if (!isProjectFile(filePath)) return;
   // A window already there asks where the project goes; restored ones keep theirs.
-  const running = windows.current() !== null;
-  await showApp();
-  const current = windows.current();
+  const current = windows.visible() ? windows.current() : null;
   const target = openProjects.windowOf(filePath)
-    ?? (current && (running || !openProjects.dirOf(current)) ? current : windows.open("/"));
+    ?? current ?? windows.open("/");
   if (openProjects.windowOf(filePath) !== target) deliverProjectFile(filePath, target);
   await windows.show(target);
 }
@@ -520,6 +533,12 @@ function releaseProject(window: BrowserWindow): void {
   openProjects.release(window);
   tray.refresh();
   unwatchProject(dir);
+}
+
+function transferRememberedProject(from: string, to: string): void {
+  if (from === to || !windowState.forget(from)) return;
+  windowState.remember(to);
+  tray.refresh();
 }
 
 /** The window a request came from. */
@@ -636,7 +655,7 @@ if (squirrelLaunch) {
     app.dock?.hide();
   }
 
-  const quitGuard = new QuitGuard({
+  quitGuard = new QuitGuard({
     visible: () => windows.visible(),
     show: () => windows.show(),
     current: () => windows.current(),
@@ -693,6 +712,9 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.WINDOW_SET_COLOR_MODE, ({ mode }, event) => setColorMode(windowOf(event), mode));
   mainBridge.handle(MAIN_CHANNELS.WINDOW_SET_BUSY, ({ busy }, event) => windows.setBusy(busy, windowOf(event)));
   mainBridge.handle(MAIN_CHANNELS.WINDOW_SHOW, (_request, event) => windows.show(windowOf(event) ?? undefined));
+  mainBridge.handle(MAIN_CHANNELS.MEMORY_STATUS, () => memoryStatus);
+  mainBridge.handle(MAIN_CHANNELS.MEMORY_RELEASE_IDLE, () => windows.releaseIdle());
+  mainBridge.handle(MAIN_CHANNELS.MEDIA_RESOURCES, () => mediaResources());
   mainBridge.handle(MAIN_CHANNELS.WINDOW_CAPTURE, async (_request, event) => {
     const image = await event.sender.capturePage(undefined, { stayHidden: true });
     const { width, height } = image.getSize();
@@ -788,10 +810,17 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_PICK_SAVE, ({ dir, name, startIn, action }, event) =>
     pickSaveLocation(windowOf(event), dir, name, startIn, action),
   );
-  mainBridge.handle(MAIN_CHANNELS.PROJECTS_SAVE, ({ dir, target }) => saveProject(dir, target));
+  mainBridge.handle(MAIN_CHANNELS.PROJECTS_SAVE, async ({ dir, target }) => {
+    const saved = await saveProject(dir, target);
+    transferRememberedProject(dir, saved.dir);
+    return saved;
+  });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_MOVE, ({ dir, target }, event) => {
     openProjects.refuseElsewhere(windowOf(event), dir);
-    return moveProject(dir, target);
+    return moveProject(dir, target).then((moved) => {
+      transferRememberedProject(dir, moved.dir);
+      return moved;
+    });
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_RENAME, ({ dir, displayName }, event) => {
     openProjects.refuseElsewhere(windowOf(event), dir);
@@ -800,7 +829,10 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_DUPLICATE, ({ dir, target, collect }) => duplicateProject(dir, target, collect));
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_DELETE, ({ dir }, event) => {
     openProjects.refuseElsewhere(windowOf(event), dir);
-    return deleteProject(dir).then(deleteProjectChats);
+    return deleteProject(dir).then((deleted) => {
+      if (windowState.forget(dir)) tray.refresh();
+      return deleteProjectChats(deleted);
+    });
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_SHOW_OPEN, async ({ dir }) => {
     const window = openProjects.windowOf(dir);
@@ -847,19 +879,18 @@ if (squirrelLaunch) {
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_WATCH, ({ dir }, event) => {
     const window = windowOf(event);
     if (window && !openProjects.claim(window, dir)) throw new Error("This project is open in another window.");
-    lastProject = dir;
+    if (window) windowState.ensure(dir);
     if (window) rememberProject(window);
     tray.refresh();
     watchProject(window, dir);
   });
   mainBridge.handle(MAIN_CHANNELS.PROJECTS_UNWATCH, ({ dir }, event) => {
     const window = windowOf(event);
-    if (window && openProjects.windowOf(dir) === window) {
+    const owner = openProjects.windowOf(dir);
+    if (owner && owner !== window) return;
+    if (window && owner === window) {
       openProjects.release(window);
       if (isOut(window)) windowState.forget(dir);
-    }
-    if (lastProject === dir) {
-      lastProject = openProjects.dirOf(windows.current());
     }
     tray.refresh();
     unwatchProject(dir);
@@ -940,6 +971,16 @@ if (squirrelLaunch) {
 
   app.whenReady().then(async () => {
     powerMonitor.on("shutdown", () => quitGuard.allow());
+    if (process.platform === "darwin") {
+      const updateThermalPressure = (state: Electron.PowerMonitorThermalStateChangeEventParams["state"]) => {
+        const next = state === "serious" || state === "critical";
+        if (next === thermalPressure) return;
+        thermalPressure = next;
+        emitMediaResources();
+      };
+      powerMonitor.on("thermal-state-change", ({ state }) => updateThermalPressure(state));
+      updateThermalPressure(powerMonitor.getCurrentThermalState());
+    }
     // A signal is a script or the system ending the app, with nobody to ask.
     process.on("SIGTERM", () => quitGuard.quit());
     process.on("SIGINT", () => quitGuard.quit());
@@ -991,7 +1032,18 @@ if (squirrelLaunch) {
     memoryMonitor = startMemoryMonitor(() => ({
       windowVisible: windows.visible(),
       rendererPid: windows.current()?.webContents.getOSProcessId() ?? null,
-    }));
+      windows: windows.all().map((window) => ({
+        pid: window.webContents.getOSProcessId(), visible: window.isVisible(), minimized: window.isMinimized(),
+      })),
+    }), (status) => {
+      const wasPressured = memoryStatus !== null;
+      const changed = memoryStatus?.kind !== status?.kind;
+      memoryStatus = status;
+      if (wasPressured !== (status !== null)) emitMediaResources();
+      if (!changed) return;
+      tray.refresh();
+      for (const window of windows.all()) mainBridge.emit(window, MAIN_CHANNELS.MEMORY_STATUS_CHANGED, status);
+    });
     tray.start();
 
     // Opened by a person (Finder, Dock, Start menu): show the editor

@@ -1,7 +1,7 @@
 {
   "name": "@orbital/encoder",
   "version": "0.1.0",
-  "description": "Offline video/audio/image encoding over @orbital/runtime worlds via mediabunny. Needs a browser-grade context (HTMLCanvasElement, OfflineAudioContext, AudioWorklet, SharedArrayBuffer).",
+  "description": "Offline video/audio/image encoding over @orbital/runtime worlds via mediabunny. Needs a browser-grade context (HTMLCanvasElement, OfflineAudioContext, AudioWorklet).",
   "license": "MPL-2.0",
   "type": "module",
   "sideEffects": false,

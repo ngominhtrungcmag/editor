@@ -65,6 +65,8 @@ function createServer(overrides?: Partial<DapiServerDeps>): DapiServer {
     production: api,
     window: {
       hold: () => () => {},
+      activity: () => () => {},
+      canReopen: () => false,
       openProjects: () => open,
       windowOf: (path: string) => open.find((entry) => entry.dir === path)?.window ?? null,
       projectAround: () => null,

@@ -312,10 +312,13 @@ export async function resolveProject(ref: string): Promise<ProjectInfo | null> {
  * `collectionId` when it is new to the list and one is given. How
  * `orbital open <path>` lands anywhere on disk.
  */
-export async function openProjectFolder(dir: string, collectionId?: string): Promise<ProjectInfo> {
+export async function openProjectFolder(dir: string, collectionId?: string, existing = false): Promise<ProjectInfo> {
 	if (!isDesktop()) throw new Error('Opening a project folder requires the desktop app.');
 
-	const project = await mainBridge.call(MAIN_CHANNELS.PROJECTS_INIT, { dir });
+	const project = existing
+		? await mainBridge.call(MAIN_CHANNELS.PROJECTS_RESOLVE, { dir })
+		: await mainBridge.call(MAIN_CHANNELS.PROJECTS_INIT, { dir });
+	if (!project) throw new Error(`Project folder is unavailable: ${dir}`);
 	await remember(project, collectionId);
 	return project;
 }

@@ -44,11 +44,11 @@ export type ProjectContextValue = {
 
 const ProjectContext = createContext<ProjectContextValue>();
 
-let activeFlush: (() => Promise<void>) | null = null;
+let activeFlush: ((unloading: boolean) => Promise<void>) | null = null;
 
 /** Flushes the open project's pending edits in this window, before quitting. */
-export async function flushActiveProject(): Promise<void> {
-	await activeFlush?.();
+export async function flushActiveProject(unloading = false): Promise<void> {
+	await activeFlush?.(unloading);
 }
 
 export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Element }) {
@@ -66,9 +66,13 @@ export function ProjectProvider(props: { project: ProjectInfo; children: JSX.Ele
 	let flushFiles: (() => Promise<void>) | undefined;
 	const setFlush = (flush?: () => Promise<void>) => { flushFiles = flush; };
 	const flush = async () => { await Promise.all([flushProjectEdits(dir()), flushFiles?.()]); };
-	activeFlush = flush;
+	const flushActive = async (unloading: boolean) => {
+		if (unloading && saving) throw new Error('A project save or move is in progress.');
+		await flush();
+	};
+	activeFlush = flushActive;
 	onCleanup(() => {
-		if (activeFlush === flush) activeFlush = null;
+		if (activeFlush === flushActive) activeFlush = null;
 	});
 
 	// Memos, not plain reads: a refresh that found nothing new must not look

@@ -93,7 +93,7 @@ beforeEach(async () => {
     docsDir: null,
     production: null as never,
     notes: null as never,
-    window: { hold: () => () => {}, projectAround: () => null } as never,
+    window: { activity: () => () => {}, projectAround: () => null } as never,
     byok: gateway,
     aiSource: () => aiSource,
     socketRoot: temp,

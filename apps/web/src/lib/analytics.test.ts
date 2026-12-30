@@ -17,6 +17,7 @@ vi.mock("solid-js/web", () => ({ render: vi.fn() }));
 vi.mock("../app", () => ({ default: vi.fn() }));
 vi.mock("../init", () => ({ store: { get: vi.fn() } }));
 vi.mock("./persist-route", () => ({ restoreLastRoute: vi.fn() }));
+vi.mock("./media-resources", () => ({ connectMediaResources: vi.fn() }));
 
 afterEach(() => {
   vi.useRealTimers();

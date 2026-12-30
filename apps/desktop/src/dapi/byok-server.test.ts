@@ -45,7 +45,7 @@ beforeEach(async () => {
     docsDir: null,
     production: null as never,
     notes: new NoteStore(join(temp, "notes.sqlite")),
-    window: { hold: () => () => {} } as never,
+    window: { activity: () => () => {} } as never,
     byok: gateway,
     aiSource: () => source,
     socketRoot: temp,
@@ -89,7 +89,7 @@ describe("BYOK on the local TCP endpoint", () => {
       docsDir: null,
       production: null as never,
     notes: null as never,
-      window: { hold: () => () => {} } as never,
+    window: { activity: () => () => {} } as never,
       byok: gateway,
       mcpPort: 3275,
     });

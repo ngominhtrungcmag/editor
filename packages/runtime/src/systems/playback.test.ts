@@ -3,7 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { expect, it, vi } from 'vitest';
-import { AssetId, Audio, AudioBusHandle, AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, FramePromises, Geometry, Group, Library, Mode, Playback, Root, Soloed, Time } from '../traits';
+import { applyFrameClockToWorld } from '../clock/frame-clock';
+import { awaitWorldReadiness } from '../readiness/barrier';
+import { AssetId, Audio, AudioBusHandle, AudioDecoderHandle, AudioEngine, AudioPlayback, ChildOf, Computed, FramePromises, FrameRate, Geometry, Group, Library, Mode, Playback, Root, Silent, Soloed, Time } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
 import { store } from '../world/store';
 import { playbackSystem, resolveAudioBus } from './playback';
@@ -41,17 +43,25 @@ it('reschedules nested audio after the preview and audio clocks diverge', () => 
 	}
 });
 
-it('schedules the first offline audio frame when a decoder initializes on that frame', async () => {
+it.each([
+	{ mode: 'offline-audio', subframes: 1, firstFrameCalls: 1 },
+	{ mode: 'offline-video', subframes: 1, firstFrameCalls: 1 },
+	{ mode: 'offline-video', subframes: 4, firstFrameCalls: 1 },
+	{ mode: 'realtime', subframes: 1, firstFrameCalls: 0 },
+] as const)('$mode schedules audio once per eligible frame ($subframes render samples)', async ({ mode, subframes, firstFrameCalls }) => {
 	const world = createRuntimeWorld('offline');
 	const ready = Promise.withResolvers<void>();
 	const init = vi.spyOn(AudioDecoder.prototype, 'init').mockImplementation(async function(this: AudioDecoder) {
 		await ready.promise;
 		this.ready = true;
 	});
-	const play = vi.spyOn(AudioDecoder.prototype, 'playTo').mockResolvedValue();
+	const firstPlay = Promise.withResolvers<void>();
+	const play = vi.spyOn(AudioDecoder.prototype, 'playTo').mockResolvedValue().mockReturnValueOnce(firstPlay.promise);
 	try {
-		world.set(Mode, { value: 'offline-audio' });
-		world.set(FramePromises, { list: [] });
+		world.set(Mode, { value: mode });
+		const stride = subframes === 1 ? 1 : subframes * 2; // Motion blur renders a half-open shutter.
+		world.set(FrameRate, { value: 30 * stride });
+		if (mode !== 'realtime') world.set(FramePromises, { list: [] });
 		world.set(AudioEngine, { context: {
 			currentTime: 0,
 			createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
@@ -59,20 +69,57 @@ it('schedules the first offline audio frame when a decoder initializes on that f
 		world.set(Library, {
 			get: () => ({ id: 'tone', type: 'AUDIO', duration: 1, sampleRate: 48000, channels: 1 }),
 		} as unknown as AssetLibrary);
-		const scene = world.spawn(Geometry, ChildOf(world.get(Root)!), Playback({ playing: true }), Computed({ duration: 30 }));
-		world.spawn(Geometry, Audio, ChildOf(scene), Computed({ start: 0, end: 30 }), AssetId({ value: 'tone' }));
+		const scene = world.spawn(Geometry, ChildOf(world.get(Root)!), Playback({ playing: true }), Computed({ duration: 30 * stride }));
+		world.spawn(Geometry, Audio, ChildOf(scene), Computed({ start: 0, end: 30 * stride }), AssetId({ value: 'tone' }));
+		const workareaStart = 15 * stride;
+		scene.add(AudioPlayback({ timelineOffsetInSeconds: 0.5 }));
+		applyFrameClockToWorld(world, scene.id(), 0, workareaStart);
+		world.set(Time, { delta: 0 }); // Hold the realtime playhead on the sampled frame.
 
 		playbackSystem(world);
 		expect(init).toHaveBeenCalledOnce();
 		expect(play).not.toHaveBeenCalled();
+		let frameReady = false;
+		const frame = awaitWorldReadiness(world).then(() => { frameReady = true; });
 		ready.resolve();
-		await Promise.all(world.get(FramePromises)!.list!);
-		expect(play).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({
-			relativeFrom: 0,
-			currentTime: 0,
-			relativeDelay: 0,
+		await new Promise<void>(resolve => setImmediate(resolve));
+		expect(play).toHaveBeenCalledTimes(firstFrameCalls);
+		if (firstFrameCalls) {
+			expect(frameReady).toBe(false);
+			expect(play).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+				relativeFrom: 0.5,
+				currentTime: 0.5,
+				relativeDelay: -0.5,
+			}));
+		}
+		firstPlay.resolve();
+		await frame;
+
+		// As in the encoder, silent motion-blur subframes must not enqueue audio.
+		if (subframes > 1) {
+			world.add(Silent);
+			for (let subframe = 1; subframe < subframes; subframe++) {
+				applyFrameClockToWorld(world, scene.id(), subframe, workareaStart);
+				playbackSystem(world);
+			}
+			world.remove(Silent);
+		}
+		expect(play).toHaveBeenCalledTimes(firstFrameCalls);
+		expect(world.get(FramePromises)?.list).toEqual(mode === 'realtime' ? null : []);
+
+		applyFrameClockToWorld(world, scene.id(), stride, workareaStart);
+		world.set(Time, { delta: 0 });
+		playbackSystem(world);
+		expect(init).toHaveBeenCalledOnce();
+		expect(play).toHaveBeenCalledTimes(firstFrameCalls + 1);
+		expect(play).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+			relativeFrom: 16 / 30,
+			currentTime: 16 / 30,
+			relativeDelay: -0.5,
 		}));
+		await awaitWorldReadiness(world);
 	} finally {
+		firstPlay.resolve();
 		init.mockRestore();
 		play.mockRestore();
 		world.destroy();

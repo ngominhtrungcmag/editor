@@ -15,6 +15,12 @@ import type { SourceEdit, WriteResult } from "./edit-types";
 
 export type BlenderQuality = "glance" | "small" | "full";
 
+/** Electron working sets and physical capacity, in bytes. */
+export type MemoryStatus = { kind: "system" | "orbital"; orbital: number; total: number };
+
+/** Resource limits for preview atlases and background asset derivations. */
+export type MediaResources = { totalMemory: number; memoryPressure: boolean; thermalPressure: boolean; windowCount: number };
+
 export type BlenderCheck = {
   /** Null until the Blender skill is on this machine. */
   skillDir: string | null;
@@ -84,6 +90,9 @@ export const MAIN_CHANNELS = {
   WINDOW_CAPTURE: "window:capture",
   WINDOW_SET_BUSY: "window:set-busy",
   WINDOW_SHOW: "window:show",
+  MEMORY_STATUS: "memory:status",
+  MEMORY_RELEASE_IDLE: "memory:release-idle",
+  MEDIA_RESOURCES: "media:resources",
   CLIPBOARD_PATHS: "clipboard:paths",
   FILE_TRANSFER: "file:transfer",
   FILE_WRITE_OPEN: "file:write-open",
@@ -190,6 +199,8 @@ export const MAIN_CHANNELS = {
   PRODUCTION_ENABLED_SET: "production:enabled-set",
   PRODUCTION_ENABLED_CHANGED: "production:enabled-changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
+  MEMORY_STATUS_CHANGED: "memory:status-changed",
+  MEDIA_RESOURCES_CHANGED: "media:resources-changed",
   PROJECTS_CHANGED: "projects:changed",
   PRODUCTION_CHANGED: "production:changed",
   PROJECTS_OPEN_REQUESTED: "projects:open-requested",
@@ -561,6 +572,9 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.WINDOW_CAPTURE]: { request: void; response: ScreenshotResult };
   [MAIN_CHANNELS.WINDOW_SET_BUSY]: { request: { busy: boolean }; response: void };
   [MAIN_CHANNELS.WINDOW_SHOW]: { request: void; response: void };
+  [MAIN_CHANNELS.MEMORY_STATUS]: { request: void; response: MemoryStatus | null };
+  [MAIN_CHANNELS.MEDIA_RESOURCES]: { request: void; response: MediaResources };
+  [MAIN_CHANNELS.MEMORY_RELEASE_IDLE]: { request: void; response: number };
   [MAIN_CHANNELS.CLIPBOARD_PATHS]: { request: void; response: string[] };
   [MAIN_CHANNELS.FILE_TRANSFER]: {
     request: { selector: string; absolutePath: string };
@@ -599,7 +613,7 @@ export type MainRequestMap = {
   // The page's quit dialog is up (else main asks natively), and its Quit button.
   [MAIN_CHANNELS.APP_QUIT_SHOWN]: { request: void; response: void };
   [MAIN_CHANNELS.APP_QUIT]: { request: void; response: void };
-  [MAIN_CHANNELS.APP_FLUSH_DONE]: { request: { id: string }; response: void };
+  [MAIN_CHANNELS.APP_FLUSH_DONE]: { request: { id: string; saved?: boolean }; response: void };
   [MAIN_CHANNELS.LOGS_GET]: { request: void; response: LogEntry[] };
   [MAIN_CHANNELS.PROJECTS_PICK_FOLDER]: {
     request: void;
@@ -794,14 +808,16 @@ export type MainEventMap = {
   [MAIN_CHANNELS.APP_SETTINGS]: undefined;
   // The user asked to quit; `name` is the app's, which differs per channel.
   [MAIN_CHANNELS.APP_QUIT_REQUESTED]: { name: string; count: number };
-  // Flush edits before quitting; the page answers with APP_FLUSH_DONE.
-  [MAIN_CHANNELS.APP_FLUSH_REQUESTED]: { id: string };
+  // Flush edits before quitting or unloading an idle editor.
+  [MAIN_CHANNELS.APP_FLUSH_REQUESTED]: { id: string; unloading?: boolean };
   [MAIN_CHANNELS.AUTH_CALLBACK]: { url: string };
   [MAIN_CHANNELS.CHECKOUT_CALLBACK]: { url: string };
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
   [MAIN_CHANNELS.LOCAL_SPEECH_CHANGED]: boolean;
   [MAIN_CHANNELS.PRODUCTION_ENABLED_CHANGED]: boolean;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
+  [MAIN_CHANNELS.MEMORY_STATUS_CHANGED]: MemoryStatus | null;
+  [MAIN_CHANNELS.MEDIA_RESOURCES_CHANGED]: MediaResources;
   [MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED]: undefined;
   // A file inside a watched project folder changed (path relative to `dir`).
   [MAIN_CHANNELS.PROJECTS_CHANGED]: { dir: string; path: string };

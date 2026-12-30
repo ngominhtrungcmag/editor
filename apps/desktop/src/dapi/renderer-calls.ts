@@ -43,8 +43,10 @@ export type RendererHost = {
   acquire(): { window: BrowserWindow; fresh: boolean };
   /** A window of its own for the project at `path`, not shown. */
   openWindow(path: string): BrowserWindow;
-  /** Settles a window from `openWindow`: brings it out beside the others, or ends it when the project did not open there. */
+  /** Ends a window created for a project that failed to open there. */
   settleWindow(window: BrowserWindow, opened: boolean): void;
+  hold(window: BrowserWindow): () => void;
+  canReopen(path: string): boolean;
   /** The projects open right now, and the window each is in. */
   openProjects(): { dir: string; window: BrowserWindow }[];
   /** The window that has `path` (a project folder, or its .orbital file) open. */
@@ -60,8 +62,8 @@ export type RendererHost = {
  * a call creates one, and waits for it to load and to reopen the project the
  * agent was working on. A window that reloads or dies fails the calls it was
  * answering. A call runs in the window of its session's project, and is
- * refused when that is not open, or not settled while several are: a guess
- * would capture, or write into, the wrong project.
+ * refused when that project cannot be reopened or several are open and
+ * the session has not picked one.
  */
 export class RendererCalls {
   private readonly host: RendererHost;
@@ -109,29 +111,34 @@ export class RendererCalls {
 
   /** `project` is the folder the caller's session works in. The call runs there or fails; without one, it runs in the only project open. */
   async call(tool: string, args: unknown, signal: AbortSignal, project: string | null = null): Promise<unknown> {
+    if (signal.aborted) throw new DapiError("canceled", "The call was canceled.");
     // These two name their project themselves.
     const named = tool === "open" ? (args as { dir?: unknown }).dir : tool === "byok_import" ? (args as { projectDir?: unknown }).projectDir : undefined;
-    const own = typeof named === "string" ? null : project;
-    const found = typeof named === "string" ? this.windowFor(named) : this.target(own);
+    const desired = typeof named === "string" ? named : project;
+    const found = tool === "open" && typeof named === "string" ? this.windowFor(named) : this.target(desired);
     // Opening a project never takes the window another one is being worked on in.
     const added = tool === "open" && typeof named === "string" && !this.host.windowOf(named) && this.host.openProjects().some(({ window }) => window === found.window);
     const { window: target, fresh } = added ? { window: this.host.openWindow(named), fresh: true } : found;
+    const release = this.host.hold(target);
     const state = this.track(target);
-    const reopen = fresh && tool !== "open" ? (own ?? this.host.lastProject()) : null;
+    const reopen = fresh && tool !== "open" ? (desired ?? this.host.lastProject()) : null;
     const run = state.queue.then(async () => {
-      if (signal.aborted) throw new DapiError("canceled", "The call was canceled.");
+      // If this call reserved a new window, initialize it for callers queued
+      // behind it even if this caller disconnected in the meantime.
+      if (signal.aborted && !reopen) throw new DapiError("canceled", "The call was canceled.");
       const window = await this.loaded(target, reopen);
+      if (signal.aborted) throw new DapiError("canceled", "The call was canceled.");
       if (window.isDestroyed()) {
         throw new Error("The app window closed before replying");
       }
       // The window may have moved to another project while the call waited.
-      if (own && this.host.windowOf(own) !== window && this.host.openProjects().some((open) => open.window === window)) throw this.notOpen(own);
+      if (tool !== "open" && desired && this.host.windowOf(desired) !== window) throw this.notOpen(desired);
       return this.send(window, tool, args, signal);
     });
     // Keep the queue usable after either a successful or failed call. The
     // caller still receives the original result or error from `run`.
     state.queue = run.then(() => undefined, () => undefined);
-    if (!added) return run;
+    if (!added) return run.finally(release);
     const settle = (dir?: string) => this.host.settleWindow(target, dir !== undefined && this.host.windowOf(dir) === target);
     return run.then(
       (result) => {
@@ -142,7 +149,7 @@ export class RendererCalls {
         settle();
         throw error;
       },
-    );
+    ).finally(release);
   }
 
   private windowFor(project: string): { window: BrowserWindow; fresh: boolean } {
@@ -153,7 +160,10 @@ export class RendererCalls {
   private target(project: string | null): { window: BrowserWindow; fresh: boolean } {
     const open = this.host.openProjects();
     if (project) {
-      if (open.length && !this.host.windowOf(project)) throw this.notOpen(project);
+      const window = this.host.windowOf(project);
+      if (window) return { window, fresh: false };
+      if (this.host.canReopen(project)) return { window: this.host.openWindow(project), fresh: true };
+      if (open.length) throw this.notOpen(project);
       return this.windowFor(project);
     }
     if (open.length < 2) return open[0] ? { window: open[0].window, fresh: false } : this.host.acquire();
@@ -172,9 +182,7 @@ export class RendererCalls {
   }
 
   // Waits for the window to answer on. One created for the call gets the last
-  // project reopened — unless the call is itself an `open` — since the calls
-  // that follow assume the project the agent opened is still open. A project
-  // that no longer opens is left to the call to report.
+  // project reopened — unless the call is itself an `open` — before dispatch.
   private loaded(window: BrowserWindow, dir: string | null): Promise<BrowserWindow> {
     const state = this.track(window);
     // Loaded before, but it may have reloaded since.
@@ -182,9 +190,12 @@ export class RendererCalls {
 
     const ready = this.listening(window).then(async (loadedWindow) => {
       if (dir) {
-        await this.send(loadedWindow, "open", { dir }, new AbortController().signal).catch((error: Error) =>
-          console.warn(`[dapi] could not reopen ${dir}: ${error.message}`),
-        );
+        try {
+          await this.send(loadedWindow, "open", { dir, existing: true }, new AbortController().signal);
+        } catch (error) {
+          if (this.host.windowOf(dir) === window) this.host.settleWindow(window, false);
+          throw error;
+        }
       }
       return loadedWindow;
     });

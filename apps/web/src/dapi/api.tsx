@@ -6,6 +6,7 @@ import { createEffect, createContext, useContext, onCleanup } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { useWorld } from "@orbital/koota-solid";
 import { Project } from "@orbital/runtime";
+import { DapiError } from "@orbital/dapi";
 import { useProject } from "@/context/project";
 import { useEngineContext } from "@/engine";
 import { rememberProject } from "@/lib/db";
@@ -31,13 +32,14 @@ const EditorApiContext = createContext<EditorApiContextValue>();
 
 const OPEN_WAIT_MS = 20_000;
 
-/** Resolves once the editor has the project in `dir` up, so the caller's next tool finds it. One that never comes up is left to that tool to report. */
+/** Resolves once the editor has the project in `dir` up, so the next tool finds it. */
 async function opened(dir: string, signal: AbortSignal): Promise<void> {
   const deadline = Date.now() + OPEN_WAIT_MS;
   while (editorSession()?.project.dir() !== dir && Date.now() < deadline) {
     signal.throwIfAborted();
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  if (editorSession()?.project.dir() !== dir) throw new DapiError("no-project", `Could not load ${dir} in the editor.`);
 }
 
 /**
@@ -55,8 +57,8 @@ export function EditorApi() {
     requireSession: requireEditorSession,
     signal,
     app: {
-      async openProject(dir) {
-        const project = await openProjectFolder(dir);
+      async openProject(dir, existing) {
+        const project = await openProjectFolder(dir, undefined, existing);
         navigate(projectRoute(project.id || project.name));
         await opened(project.dir, signal);
         return { id: project.id, name: project.displayName, dir: project.dir };

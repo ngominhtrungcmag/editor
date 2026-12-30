@@ -17,3 +17,4 @@ export * from './cache';
 export * from './derive/peaks';
 export * from './derive/waveform';
 export * from './derive/thumbnail';
+export { setMediaJobPressure } from './derive/media-jobs';

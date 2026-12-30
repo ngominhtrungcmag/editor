@@ -21,6 +21,7 @@ import { renderOverlay } from '@/context/render';
 import { UpgradeDialog } from '@/components/upgrade-dialog';
 import { PurchaseSuccess } from '@/components/purchase-success';
 import { QuitDialog } from '@/components/quit-dialog';
+import { MemoryWarning } from '@/components/memory-warning';
 import { ScreenTooSmall } from '@/components/screen-too-small';
 import { UnsupportedBrowser } from '@/components/unsupported-browser';
 import { ProjectPage } from '@/pages/project';
@@ -184,6 +185,7 @@ function App() {
           <EnvironmentOverlays />
           <OpenProjectDialog />
           <QuitDialog />
+          <MemoryWarning />
           <ReportRendering />
           <PersistRoute />
           <TitleBarColorMode />

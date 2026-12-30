@@ -82,8 +82,8 @@ export type DapiServerDeps = {
     lastProject(): string | null;
     /** The open project whose folder `path` is in. */
     projectAround(path: string): string | null;
-    /** Keeps the window from idling out while a call runs; returns the release. */
-    hold(): () => void;
+    /** Reports a call to the tray without pinning an editor. */
+    activity(): () => void;
   };
   /** The staged docs: INSTRUCTIONS.md, their path, and the skill headers, all for every session. Null when not staged. */
   docsDir: string | null;
@@ -225,7 +225,7 @@ export class DapiServer {
     const cwd = query.get("cwd");
     serveCatalog(session, async (tool, args, signal) => {
       if (!toolEnabled(tool.name)) throw new DapiError("unsupported", "The film harness is off. Turn it on in Settings > Film harness.");
-      const release = this.deps.window.hold();
+      const release = this.deps.window.activity();
       const startedAt = performance.now();
       // The failure's code (`not-found`, `busy`, …), never its message: messages name the user's files.
       let error: string | undefined;
@@ -288,7 +288,7 @@ export class DapiServer {
     const dirs = () => open.map(({ dir }) => dir).join(", ");
     if (project) {
       const shown = window.windowOf(project);
-      if (open.length && !shown) throw new DapiError("no-project", `${project} is not open in the editor; open now: ${dirs()}. Call \`open\` with the folder you mean first.`);
+      if (open.length && !shown && !window.canReopen(project)) throw new DapiError("no-project", `${project} is not open in the editor; open now: ${dirs()}. Call \`open\` with the folder you mean first.`);
       return open.find((entry) => entry.window === shown)?.dir ?? project;
     }
     if (open.length > 1) throw new DapiError("ambiguous", `Several projects are open: ${dirs()}. Pass \`dir\`, or call \`open\` with the folder you mean.`);

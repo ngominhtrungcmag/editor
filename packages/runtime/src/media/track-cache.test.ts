@@ -8,7 +8,8 @@ import { readFile } from 'node:fs/promises';
 import { EncodedPacketSink, Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearAudioTrackCache, getAudioTrack } from './audio';
-import { clearVideoTrackCache, getVideoTrack } from './video';
+import { setPreviewCacheResources } from './cache-budget';
+import { clearVideoTrackCache, getVideoTrack, VideoBuffer } from './video';
 import { clearKeyframeIndexCache, getKeyframeIndex } from './keyframe-index';
 
 import type { VideoAsset } from '@orbital/assets';
@@ -22,10 +23,107 @@ function mediaAsset(id: string, file = new File([], 'clip.mp4')): VideoAsset {
 }
 
 afterEach(() => {
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	clearAudioTrackCache();
 	clearVideoTrackCache();
 	clearKeyframeIndexCache();
+});
+
+it('closes a decoder output even when the preview cache throws', async () => {
+	vi.spyOn(EncodedPacketSink.prototype, 'getFirstKeyPacket').mockResolvedValue(null);
+	vi.stubGlobal('OffscreenCanvas', class { getContext() { return {}; } });
+	vi.stubGlobal('VideoDecoder', { isConfigSupported: async () => ({ supported: true }) });
+	vi.spyOn(Input.prototype, 'getPrimaryVideoTrack').mockImplementation(async function (this: Input) {
+		return Object.assign(Object.create(InputVideoTrack.prototype), {
+			input: this, getDecoderConfig: async () => ({}), getFirstTimestamp: async () => 0,
+		});
+	});
+	vi.spyOn(InputVideoTrack.prototype, 'rotation', 'get').mockReturnValue(0);
+	const buffer = new VideoBuffer(mediaAsset('draw-error'));
+	try {
+		await buffer.initialized;
+		expect(buffer.errored).toBe(false);
+		vi.spyOn(buffer.cache, 'insert').mockImplementation(() => { throw new Error('draw failed'); });
+		const frame = { timestamp: 0, close: vi.fn() } as unknown as VideoFrame;
+		expect(() => buffer.queue['handleOutput'](frame)).toThrow('draw failed');
+		expect(frame.close).toHaveBeenCalledOnce();
+	} finally {
+		buffer.dispose();
+	}
+});
+
+it('recopies preview pixels only when the drawn frame changes or its atlas is rebuilt', async () => {
+	vi.spyOn(EncodedPacketSink.prototype, 'getFirstKeyPacket').mockResolvedValue(null);
+	const drawImage = vi.fn();
+	vi.stubGlobal('OffscreenCanvas', class {
+		constructor(public width: number, public height: number) {}
+		getContext() { return { drawImage }; }
+	});
+	vi.stubGlobal('VideoDecoder', { isConfigSupported: async () => ({ supported: true }) });
+	vi.spyOn(Input.prototype, 'getPrimaryVideoTrack').mockImplementation(async function (this: Input) {
+		return Object.assign(Object.create(InputVideoTrack.prototype), {
+			input: this, getDecoderConfig: async () => ({}), getFirstTimestamp: async () => 0,
+		});
+	});
+	vi.spyOn(InputVideoTrack.prototype, 'rotation', 'get').mockReturnValue(0);
+	const buffer = new VideoBuffer(mediaAsset('preview-copy'));
+	try {
+		await buffer.initialized;
+		buffer.seekTo(0, 1);
+		vi.spyOn(buffer.cache, 'insert').mockImplementation(() => {});
+		vi.spyOn(buffer.cache, 'findNearest').mockReturnValue(0);
+		const tile = { x: 0, y: 0, width: 16, height: 16, revision: 1 };
+		vi.spyOn(buffer.cache, 'findTile').mockReturnValue(tile);
+		const frame = { timestamp: 0, close() {} } as unknown as VideoFrame;
+		const render = () => { buffer.queue['handleOutput'](frame); return buffer.toBitmap(); };
+		expect(render()).not.toBeNull();
+		const initialRevision = buffer.getBitmapRevision();
+		render();
+		expect(drawImage).toHaveBeenCalledTimes(1);
+		expect(buffer.getBitmapRevision()).toBe(initialRevision);
+		// The same rounded frame index can be decoded again after eviction.
+		tile.revision = 2;
+		render();
+		expect(buffer.getBitmapRevision()).toBe(initialRevision + 1);
+		buffer.idle();
+		tile.revision = 3;
+		render();
+		expect(buffer.getBitmapRevision()).toBe(initialRevision + 2);
+	} finally {
+		buffer.dispose();
+	}
+});
+
+it('refills the exact paused video frame after its reservation is downsized before first output', async () => {
+	vi.spyOn(EncodedPacketSink.prototype, 'getFirstKeyPacket').mockResolvedValue(null);
+	vi.stubGlobal('OffscreenCanvas', class {
+		constructor(public width: number, public height: number) {}
+		getContext() { return {}; }
+	});
+	vi.stubGlobal('VideoDecoder', { isConfigSupported: async () => ({ supported: true }) });
+	vi.spyOn(Input.prototype, 'getPrimaryVideoTrack').mockImplementation(async function (this: Input) {
+		return Object.assign(Object.create(InputVideoTrack.prototype), {
+			input: this, getDecoderConfig: async () => ({}), getFirstTimestamp: async () => 0,
+		});
+	});
+	vi.spyOn(InputVideoTrack.prototype, 'rotation', 'get').mockReturnValue(0);
+	const buffer = new VideoBuffer({ ...mediaAsset('pressure-refill'), width: 3840, height: 2160, frameRate: 30, duration: 5 });
+	try {
+		await buffer.initialized;
+		const testBuffer = buffer as unknown as { fillCache(range: [number, number]): Promise<void> };
+		const fill = vi.spyOn(testBuffer, 'fillCache').mockResolvedValue(undefined);
+		buffer.seekTo(30, 30);
+		await buffer['seekDrain'];
+		setPreviewCacheResources(24 * 1024 ** 3, false, 4);
+		await Promise.resolve();
+		await buffer['seekDrain'];
+		expect(fill).toHaveBeenCalledTimes(2);
+		expect(fill.mock.calls[1]?.[0][0]).toBe(30);
+	} finally {
+		buffer.dispose();
+		setPreviewCacheResources(null, false);
+	}
 });
 
 describe.each([

@@ -60,6 +60,16 @@ it("forgets projects, leaving no temp file behind", () => {
   expect(readdirSync(join(path, ".."))).toEqual(["open-projects.json"]);
 });
 
+it("prefers the last focused editor across restarts even if an agent adds a project", () => {
+  const path = file();
+  const state = new WindowState(path);
+  state.remember("/editor");
+  state.ensure("/agent");
+  const reopened = new WindowState(path);
+  expect(reopened.last()).toBe(resolve("/editor"));
+  expect(reopened.list()).toEqual([resolve("/agent"), resolve("/editor")]);
+});
+
 it("ignores malformed entries and duplicates in the saved file", () => {
   const path = file();
   const root = join(path, "..");

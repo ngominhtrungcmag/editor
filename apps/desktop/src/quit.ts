@@ -37,7 +37,7 @@ export class QuitGuard {
   private leaving = false;
   private done = false;
   private onShown: (() => void) | null = null;
-  private readonly pendingFlushes = new Map<string, () => void>();
+  private readonly pendingFlushes = new Map<string, { window: BrowserWindow; done(saved: boolean): void }>();
 
   constructor(windows: QuitWindows) {
     this.windows = windows;
@@ -52,11 +52,10 @@ export class QuitGuard {
     autoUpdater.on("before-quit-for-update", () => this.allow());
     mainBridge.handle(MAIN_CHANNELS.APP_QUIT_SHOWN, () => this.onShown?.());
     mainBridge.handle(MAIN_CHANNELS.APP_QUIT, () => this.quit());
-    mainBridge.handle(MAIN_CHANNELS.APP_FLUSH_DONE, ({ id }) => {
-      const resolve = this.pendingFlushes.get(id);
-      if (!resolve) return;
-      this.pendingFlushes.delete(id);
-      resolve();
+    mainBridge.handle(MAIN_CHANNELS.APP_FLUSH_DONE, ({ id, saved }, event) => {
+      const pending = this.pendingFlushes.get(id);
+      if (!pending || pending.window.isDestroyed() || pending.window.webContents !== event.sender) return;
+      pending.done(saved === true);
     });
   }
 
@@ -74,7 +73,7 @@ export class QuitGuard {
       this.finish();
       return;
     }
-    void this.flush(targets).then(() => this.finish());
+    void Promise.all(targets.map((window) => this.flush(window))).then(() => this.finish());
   }
 
   private finish(): void {
@@ -83,25 +82,20 @@ export class QuitGuard {
     app.quit();
   }
 
-  private async flush(windows: BrowserWindow[]): Promise<void> {
-    const ids: string[] = [];
-    const waits = windows.map((window) =>
-      new Promise<void>((resolve) => {
-        const id = randomUUID();
-        ids.push(id);
-        this.pendingFlushes.set(id, resolve);
-        mainBridge.emit(window, MAIN_CHANNELS.APP_FLUSH_REQUESTED, { id });
-      }),
-    );
-    let timer: NodeJS.Timeout | undefined;
-    await Promise.race([
-      Promise.all(waits),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, FLUSH_TIMEOUT);
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
-    for (const id of ids) this.pendingFlushes.delete(id);
+  /** An idle editor stays alive if writes fail or the renderer never answers. */
+  flush(window: BrowserWindow, unloading = false): Promise<boolean> {
+    if (isQuiet(window)) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const id = randomUUID();
+      const done = (saved: boolean) => {
+        clearTimeout(timeout);
+        this.pendingFlushes.delete(id);
+        resolve(saved);
+      };
+      const timeout = setTimeout(() => done(false), unloading ? 10_000 : FLUSH_TIMEOUT);
+      this.pendingFlushes.set(id, { window, done });
+      mainBridge.emit(window, MAIN_CHANNELS.APP_FLUSH_REQUESTED, unloading ? { id, unloading } : { id });
+    });
   }
 
   private detail(): string {

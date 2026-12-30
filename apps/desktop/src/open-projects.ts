@@ -20,6 +20,19 @@ function canonical(path: string): string {
   }
 }
 
+export function projectFolderIn(path: string, dirs: string[]): string | null {
+  const wanted = resolve(path);
+  const folders = [canonical(wanted), ...(isProjectFile(wanted) ? [canonical(dirname(wanted))] : [])];
+  return dirs.find((dir) => folders.includes(canonical(dir))) ?? null;
+}
+
+export function projectFolderAround(path: string, dirs: string[]): string | null {
+  const inside = canonical(path) + sep;
+  const folders = dirs.map((dir) => ({ dir, real: canonical(dir) }));
+  return folders.filter(({ real }) => inside.startsWith(real + sep))
+    .sort((a, b) => b.real.length - a.real.length)[0]?.dir ?? null;
+}
+
 export class OpenProjects {
   private readonly dirs = new Map<BrowserWindow, string>();
 
@@ -30,16 +43,14 @@ export class OpenProjects {
 
   /** The window that has `path` open: a project folder, or the `.orbital` file in it. */
   windowOf(path: string): BrowserWindow | null {
-    const wanted = resolve(path);
-    const folders = [canonical(wanted), ...(isProjectFile(wanted) ? [canonical(dirname(wanted))] : [])];
-    return this.list().find(({ dir }) => folders.includes(canonical(dir)))?.window ?? null;
+    const open = this.list();
+    const dir = projectFolderIn(path, open.map((entry) => entry.dir));
+    return open.find((entry) => entry.dir === dir)?.window ?? null;
   }
 
   /** The open project `path` is in, the innermost when they nest. */
   around(path: string): string | null {
-    const inside = canonical(path) + sep;
-    const around = this.list().map(({ dir }) => dir).filter((dir) => inside.startsWith(canonical(dir) + sep));
-    return around.sort((a, b) => canonical(b).length - canonical(a).length)[0] ?? null;
+    return projectFolderAround(path, this.list().map(({ dir }) => dir));
   }
 
   list(): { dir: string; window: BrowserWindow }[] {

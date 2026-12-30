@@ -27,6 +27,9 @@ import {
 import type { WaitUntilReadyOptions } from '@orbital/runtime';
 
 import { TargetBuffer } from './buffer';
+import { createAudioClock } from './audio-clock';
+import { createAacExport } from './aac-export';
+import { trimAacMovie } from './aac-movie';
 import { createOutputFormat } from './format';
 import { createFrameAccumulator } from './motion-blur';
 import { createProgressEvent, createProgressQueue, createRenderManifest } from './manifest';
@@ -154,6 +157,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const resolution = config.video?.resolution ?? 1080;
 	const { scale, width, height } = computeOutputSize(sceneWidth, sceneHeight, resolution);
 	const frameDuration = clock.frameDurationSeconds;
+	const audioFrames = Math.max(1, Math.round(duration * sampleRate));
 
 	// Fail before anything is written: mediabunny would reject the config on
 	// the first frame anyway, with a message in codec strings; this one names
@@ -178,7 +182,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	// Without audio a context would never render, and it would stay alive for good
 	// with every node scheduled on it, decoded samples included.
 	const offlineAudioCtx = audioEnabled
-		? new OfflineAudioContext(numberOfChannels, Math.ceil(duration * sampleRate), sampleRate)
+		? new OfflineAudioContext(numberOfChannels, audioFrames, sampleRate)
 		: null;
 	world.set(AudioEngine, { context: offlineAudioCtx });
 
@@ -198,8 +202,13 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	audioPlayback.timelineOffsetInSeconds[sceneId] = playheadStartSeconds;
 
 	// Set up mediabunny output
-	const buffer = await TargetBuffer.create(config.target);
-	const format = await createOutputFormat(buffer, config.format);
+	const aac = audioEnabled && audioCodec === 'aac' && (containerFormat === 'mp4' || containerFormat === 'mov')
+		? await createAacExport({ bitrate: audioBitrate, numberOfChannels, sampleRate }, audioFrames)
+		: undefined;
+	const buffer = await TargetBuffer.create(config.target, !!aac);
+	const format = await createOutputFormat(buffer, config.format, aac && ((data, position) => {
+		buffer.replaceTrailingMovie(trimAacMovie(data, aac.edit()), position);
+	}));
 	const output = new Output({ format, target: buffer.target });
 
 	if (config.comment) {
@@ -223,15 +232,14 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	});
 
 	if (audioEnabled) {
-		output.addAudioTrack(audioSource);
+		output.addAudioTrack(aac?.track ?? audioSource);
 	}
 
 	if (videoEnabled) {
 		output.addVideoTrack(videoSource);
 	}
 
-	assert(typeof SharedArrayBuffer === 'function', 'Export requires shared buffers in an isolated renderer');
-	const sharedUint32Array = new Uint32Array(new SharedArrayBuffer(4));
+	const audioClock = offlineAudioCtx && createAudioClock(offlineAudioCtx);
 	let sinkNode: AudioWorkletNode | null = null;
 
 	if (offlineAudioCtx) {
@@ -245,9 +253,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			numberOfInputs: 1,
 			numberOfOutputs: 1,
 			outputChannelCount: [numberOfChannels],
-			processorOptions: {
-				buffer: sharedUint32Array,
-			},
+			processorOptions: { frames: audioFrames },
 		});
 
 		const mixNode = offlineAudioCtx.createGain();
@@ -264,7 +270,8 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	}
 
 	let sampleIndex = 0;
-	let audioSourcePromise: Promise<void> | null = null;
+	let audioSourcePromise = Promise.resolve();
+	let audioError: unknown;
 
 	const allAudioReceived = Promise.withResolvers<void>();
 
@@ -282,18 +289,19 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 		const sampleCount = planarBuffer.length / numberOfChannels;
 
-		const audioSample = new AudioSample({
-			data: planarBuffer,
-			format: 'f32-planar',
-			numberOfChannels,
-			sampleRate,
-			timestamp: sampleIndex / sampleRate,
-		});
-		audioSourcePromise = audioSource.add(audioSample).finally(() => {
-			audioSample.close();
-		});
-
+		const timestamp = sampleIndex / sampleRate;
 		sampleIndex += sampleCount;
+		audioSourcePromise = audioSourcePromise.then(async () => {
+			if (audioError || output.state === 'canceled' || canceled) return;
+			const audioSample = new AudioSample({
+				data: planarBuffer, format: 'f32-planar', numberOfChannels, sampleRate, timestamp,
+			});
+			try {
+				await (aac ?? audioSource).add(audioSample);
+			} finally {
+				audioSample.close();
+			}
+		}).catch(error => { audioError = error; });
 	}
 
 	const progressQueue = createProgressQueue(config.onProgress);
@@ -359,20 +367,12 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 		try {
 			await output.start();
-
-			let audioRenderingDone = false;
-			let audioRenderingCompleted: Promise<AudioBuffer> | null = null;
-			if (offlineAudioCtx) {
-				audioRenderingCompleted = offlineAudioCtx.startRendering();
-				audioRenderingCompleted.then(() => { audioRenderingDone = true; });
-			}
-
-			let lastAudioSampleCount = 0;
+			await aac?.start();
 
 			for (let frame = 0; frame < totalFrames; frame++) {
 				if (canceled || abortController.signal.aborted) {
-					await output.cancel();
-					Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
+					await buffer.abortEdit().catch(() => {});
+					await output.cancel().catch(() => {});
 					reportProgress(completedFrames, 'cancelled');
 					await progressQueue.flush();
 					const manifest = await buildAndEmitManifest('cancelled', completedFrames, null);
@@ -411,17 +411,10 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 					await videoSource.add(timestamp, frameDuration);
 				}
 
-				if (audioEnabled) {
+				if (audioClock) {
 					await audioSourcePromise;
-
-					while (Atomics.load(sharedUint32Array, 0) > sampleRate && !audioRenderingDone) {
-						await new Promise(resolve => setTimeout(resolve, 0));
-					}
-
-					const totalAudioSampleCount = Math.floor(timestamp * sampleRate);
-					const diff = totalAudioSampleCount - lastAudioSampleCount;
-					Atomics.add(sharedUint32Array, 0, diff);
-					lastAudioSampleCount = totalAudioSampleCount;
+					if (audioError) throw audioError;
+					await audioClock.advance(timestamp);
 				}
 
 				completedFrames = frame + 1;
@@ -432,19 +425,18 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				`Encoded frames at ${((totalFrames * 1000) / (performance.now() - start)).toFixed(2)}FPS`
 			);
 
-			if (audioEnabled) {
-				assert(audioRenderingCompleted !== null, 'Audio rendering was not started');
-
-				Atomics.add(
-					sharedUint32Array,
-					0,
-					Math.ceil(duration * sampleRate) + sampleRate - lastAudioSampleCount,
-				);
-
-				await audioRenderingCompleted;
+			if (audioClock) {
+				await audioClock.finish();
 
 				sinkNode?.port.postMessage(null);
 				await allAudioReceived.promise;
+				await audioSourcePromise;
+				if (canceled || abortController.signal.aborted) {
+					throw abortController.signal.reason ?? new Error('Export canceled');
+				}
+				if (audioError) throw audioError;
+				if (sampleIndex !== audioFrames) throw new Error('Offline audio did not render the full workarea');
+				await aac?.finish();
 			}
 
 			console.info('Finalizing file');
@@ -464,17 +456,16 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				manifest,
 			};
 		} catch (e) {
+			await buffer.abortEdit().catch(() => {});
+			await aac?.cancel().catch(() => {});
+			await output.cancel().catch(() => {});
 			if (canceled || abortController.signal.aborted || isReadinessCancelledError(e)) {
-				await output.cancel().catch(() => {});
-				Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
 				reportProgress(completedFrames, 'cancelled');
 				await progressQueue.flush();
 				const manifest = await buildAndEmitManifest('cancelled', completedFrames, null);
 				return { type: 'canceled', status: 'cancelled', manifest };
 			}
 			const error = e instanceof Error ? e : new Error('Unknown error');
-			// Let the audio worklet run out, or its context waits on us forever.
-			Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
 			reportProgress(completedFrames, 'failed');
 			await progressQueue.flush();
 			const manifest = await buildAndEmitManifest('failed', completedFrames, null, [
@@ -486,6 +477,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				manifest,
 			};
 		} finally {
+			await aac?.cancel().catch(() => {});
 			cleanupSignal?.();
 			if (sinkNode) {
 				// An open port keeps the node alive, and with it the whole context.
@@ -493,6 +485,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				sinkNode.port.close();
 				sinkNode.disconnect();
 			}
+			await audioClock?.release().catch(() => {});
 		}
 	};
 

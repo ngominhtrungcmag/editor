@@ -22,7 +22,7 @@ export type ToolContext = {
   reportPhase?(phase: string): void;
   /** What only the app shell can do: navigate. */
   app: {
-    openProject(dir: string): Promise<ToolResult<"open">>;
+    openProject(dir: string, existing?: boolean): Promise<ToolResult<"open">>;
   };
 };
 

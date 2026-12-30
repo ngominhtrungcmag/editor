@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const updater = new EventEmitter();
 const showMessageBox = vi.fn(async () => ({ response: 1 }));
 const app = Object.assign(new EventEmitter(), { name: "Orbital", isReady: () => true, focus: vi.fn(), quit: vi.fn() });
-const handlers = new Map<string, (data?: unknown) => void>();
+const handlers = new Map<string, (data?: unknown, event?: unknown) => void>();
 const emit = vi.fn();
 
 vi.mock("electron", () => ({ app, autoUpdater: updater, dialog: { showMessageBox } }));
 vi.mock("./main-manager", () => ({
   mainBridge: {
-    handle: (channel: string, run: (data?: unknown) => void) => handlers.set(channel, run),
+    handle: (channel: string, run: (data?: unknown, event?: unknown) => void) => handlers.set(channel, run),
     emit: (window: unknown, channel: string, data: unknown) => emit(window, channel, data),
   },
 }));
@@ -34,7 +34,7 @@ function requestQuit(): boolean {
 const fakeWindow = (loading = false) => ({
   isDestroyed: () => false,
   webContents: { isLoading: () => loading },
-}) as never;
+}) as unknown as import("electron").BrowserWindow;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -51,6 +51,15 @@ afterEach(() => {
 });
 
 describe("QuitGuard", () => {
+  it("only accepts unload acknowledgements from the editor being unloaded", async () => {
+    const window = fakeWindow();
+    const other = fakeWindow();
+    const result = guard.flush(window, true);
+    const { id } = emit.mock.lastCall![2] as { id: string };
+    handlers.get("app:flush-done")!({ id, saved: true }, { sender: other.webContents });
+    handlers.get("app:flush-done")!({ id, saved: false }, { sender: window.webContents });
+    await expect(result).resolves.toBe(false);
+  });
   it("asks in the window, and quits once the page confirms", async () => {
     emit.mockImplementationOnce(() => handlers.get("app:quit-shown")!());
     expect(requestQuit()).toBe(true);
@@ -125,7 +134,7 @@ describe("QuitGuard", () => {
       .filter(([, channel]) => channel === "app:flush-requested")
       .map(([window, , data]) => ({ window, id: (data as { id: string }).id }));
     expect(flushes.map(({ window }) => window)).toEqual([first, second]);
-    for (const { id } of flushes) handlers.get("app:flush-done")!({ id });
+    for (const { id, window } of flushes) handlers.get("app:flush-done")!({ id, saved: true }, { sender: window.webContents });
     await vi.advanceTimersByTimeAsync(0);
     expect(app.quit).toHaveBeenCalledOnce();
   });
