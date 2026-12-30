@@ -266,12 +266,13 @@ describe("AI source refusal matrix", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("removes Cloud listen from the catalog and refuses it before the renderer when Local speech is on", async () => {
+  it("leaves Cloud listen alone in Cloud mode when Local speech is on: the setting covers transcription only", async () => {
     (server as unknown as { deps: { localSpeech: () => boolean } }).deps.localSpeech = () => true;
     const client = await session("tcp");
-    expect((await client.listTools()).tools.map(({ name }) => name)).not.toContain("listen");
-    expect(JSON.stringify((await client.callTool(cloudCalls[3]!)).content)).toContain("Cloud audio upload is off");
-    expect(render).not.toHaveBeenCalled();
+    expect((await client.listTools()).tools.map(({ name }) => name)).toContain("listen");
+    render.mockResolvedValueOnce({ result: "music" });
+    expect((await client.callTool(cloudCalls[3]!)).isError).toBeFalsy();
+    expect(render.mock.calls.map(([tool]) => tool)).toEqual(["listen"]);
   });
 
   it("Cloud mode refuses BYOK on the socket and still forwards Cloud calls", async () => {

@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { For } from "solid-js";
+import { filmHarness } from "@/lib/film-harness";
 
 import { setSidebarTab, sidebarTab, type SidebarTab } from "./store";
 
@@ -10,15 +11,15 @@ const TABS: { id: SidebarTab; label: string }[] = [
   { id: "assets", label: "Assets" },
   { id: "chat", label: "Chat" },
   { id: "blender", label: "Blender" },
-  // Film productions live in the desktop app's main process.
-  ...(window.desktop ? [{ id: "film" as const, label: "Film" }] : []),
+  { id: "film", label: "Film" },
 ];
 
 /** "Assets  Chat" as plain text labels, the unselected one muted. The choice persists. */
 export function SidebarTabs() {
+  const tabs = () => TABS.filter(({ id }) => id !== "film" || (window.desktop && filmHarness()));
   return (
     <div class="relative z-30 flex items-center gap-4" style="-webkit-app-region: no-drag;" role="tablist">
-      <For each={TABS}>
+      <For each={tabs()}>
         {(tab) => (
           <button
             type="button"

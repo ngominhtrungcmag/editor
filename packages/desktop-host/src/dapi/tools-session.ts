@@ -28,7 +28,15 @@ export type ToolRunner = (tool: GenericTool, args: unknown, signal: AbortSignal)
  * clients get instead is the same schema in 2020-12 (see `toolJsonSchemas`);
  * `tools/call` and the validation behind it stay the SDK's.
  */
-export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false), shrink?: ShrinkImage, localSpeech: () => boolean = () => false): void {
+export function serveCatalog(
+  session: McpServer,
+  run: ToolRunner,
+  source: () => AiSource = () => "cloud",
+  transcribeOk: () => Promise<boolean> = () => Promise.resolve(false),
+  shrink?: ShrinkImage,
+  localSpeech: () => boolean = () => false,
+  toolEnabled: (name: string) => boolean = () => true,
+): void {
   for (const tool of tools) {
     session.registerTool(
       tool.name,
@@ -50,7 +58,7 @@ export function serveCatalog(session: McpServer, run: ToolRunner, source: () => 
     return {
       // Read per request: a switch shows in the next list. Calls are checked separately.
       tools: tools.filter((tool) => {
-        if (local && tool.name === "listen") return false;
+        if (!toolEnabled(tool.name)) return false;
         if (currentSource !== "byok" || !BYOK_HIDDEN.has(tool.name)) return true;
         return tool.name === "transcribe" && onDevice;
       }).map((tool) => {

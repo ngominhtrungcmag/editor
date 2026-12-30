@@ -32,6 +32,7 @@ import { editorSession } from "@/dapi/session";
 import { track } from "@/lib/analytics";
 import { createStoredSignal } from "@/lib/store";
 import { isLegacyDesktop } from "@/lib/desktop";
+import { filmHarness } from "@/lib/film-harness";
 import { projectRoute } from "@/hooks/use-project-route";
 import type { ProjectInfo } from "@/projects";
 
@@ -88,8 +89,11 @@ const root = createRoot(() => {
   return { tab, setTab, model, setModel, active, setActive, efforts, setEfforts };
 });
 
-/** Which tab the left sidebar shows; persists across sessions. */
-export const sidebarTab = root.tab;
+/** Fall back without replacing the saved Film tab, so turning the harness back on restores it. */
+export function sidebarTab(): SidebarTab {
+  const tab = root.tab();
+  return tab === "film" && !filmHarness() ? "assets" : tab;
+}
 export const setSidebarTab = root.setTab;
 
 /** The remembered model, whether or not its harness is currently ready. */
