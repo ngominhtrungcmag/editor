@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mode = vi.hoisted(() => ({ byok: false, apple: false, local: false }));
-vi.mock("@/lib/byok-mode", () => ({ byokOnly: () => mode.byok, localOnly: () => mode.local, CLOUD_OFF: "cloud is off" }));
+const mode = vi.hoisted(() => ({ byok: false, apple: false, local: false, model: "/ggml-tiny.bin" }));
+vi.mock("@/lib/byok-mode", () => ({ byokOnly: () => mode.byok, readLocalSpeech: async () => mode.local, CLOUD_OFF: "cloud is off" }));
+vi.mock("@/lib/ipc", () => ({ mainBridge: { call: async () => ({ available: true, model: mode.model }) } }));
 const appleTranscribe = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/apple-ai", () => ({ appleCan: () => mode.apple, appleTranscribe, APPLE_OFF: "Enable Apple in Settings > AI Providers." }));
 const localTranscribe = vi.hoisted(() => vi.fn());
@@ -9,7 +10,8 @@ vi.mock("@/lib/local-asr", () => ({ localTranscribe }));
 const runJob = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/jobs", () => ({ runJob, jobFailure: vi.fn() }));
 const sha256 = vi.hoisted(() => vi.fn<(audio: Blob) => Promise<string>>());
-vi.mock("@/lib/uploads", () => ({ uploadFile: vi.fn(), sha256 }));
+const uploadFile = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/uploads", () => ({ uploadFile, sha256 }));
 const resolveAsset = vi.hoisted(() => vi.fn());
 vi.mock("../lib/assets", () => ({ resolveAsset, requireAssetType: vi.fn() }));
 const audioFile = vi.hoisted(() => vi.fn<() => Promise<Blob>>());
@@ -29,6 +31,7 @@ beforeEach(async () => {
   mode.byok = false;
   mode.apple = false;
   mode.local = false;
+  mode.model = "/ggml-tiny.bin";
   sha256.mockImplementation((audio: Blob) => audio.text());
   audioFile.mockResolvedValue(new Blob(["a"]));
   vi.stubGlobal("navigator", { language: "en-US" });
@@ -144,8 +147,59 @@ describe("transcribe routing by AI source", () => {
     mode.local = true;
     localTranscribe.mockResolvedValue(segments);
     await expect(run()).resolves.toEqual({ segments });
-    expect(localTranscribe).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(localTranscribe).toHaveBeenCalledWith(expect.any(Blob), { signal: expect.any(AbortSignal), expectedModel: mode.model });
     expect(requireSignIn).not.toHaveBeenCalled();
     expect(runJob).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("prefers Whisper in BYOK mode when Apple availability is %s", async (apple) => {
+    mode.byok = mode.local = true;
+    mode.apple = apple;
+    localTranscribe.mockResolvedValue(segments);
+    await expect(run()).resolves.toEqual({ segments });
+    expect(appleTranscribe).not.toHaveBeenCalled();
+    expect(requireSignIn).not.toHaveBeenCalled();
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("isolates completed transcripts by model and ignores the browser locale", async () => {
+    mode.local = true;
+    const base = [{ text: "Base result", words: [] }];
+    localTranscribe.mockResolvedValueOnce(segments).mockResolvedValueOnce(base);
+    await expect(run()).resolves.toEqual({ segments });
+    vi.stubGlobal("navigator", { language: "fr-CA" });
+    await expect(run()).resolves.toEqual({ segments });
+    mode.model = "/ggml-base.bin";
+    await expect(run()).resolves.toEqual({ segments: base });
+    expect(localTranscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not join the previous model's pending transcript after a switch", async () => {
+    mode.local = true;
+    const tiny = Promise.withResolvers<typeof segments>();
+    const base = [{ text: "Base result", words: [] }];
+    localTranscribe.mockReturnValueOnce(tiny.promise).mockResolvedValueOnce(base);
+    const inFlight = run();
+    await vi.waitFor(() => expect(localTranscribe).toHaveBeenCalledOnce());
+    mode.model = "/ggml-base.bin";
+    await expect(run()).resolves.toEqual({ segments: base });
+    tiny.resolve(segments);
+    await expect(inFlight).resolves.toEqual({ segments });
+  });
+
+  it("does not fall back to the Cloud on a Whisper error", async () => {
+    mode.local = true;
+    localTranscribe.mockRejectedValue(new Error("Whisper failed"));
+    await expect(run()).rejects.toThrow("Whisper failed");
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("does not upload when Local speech is enabled during audio extraction", async () => {
+    audioFile.mockImplementation(async () => {
+      mode.local = true;
+      return new Blob(["a"]);
+    });
+    await expect(run()).rejects.toThrow("Local speech was enabled");
+    expect(uploadFile).not.toHaveBeenCalled();
   });
 });

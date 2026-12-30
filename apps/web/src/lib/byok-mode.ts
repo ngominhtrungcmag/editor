@@ -8,6 +8,8 @@ import type { AiSource } from "@desktop-host/main-channels";
 /** The text a Cloud call fails with in BYOK mode (the contract's, shared with main). */
 export const CLOUD_OFF =
   "AI source is BYOK (your own keys), so Diffusion Studio Cloud is off. Use --provider <id>, or switch to Cloud in Settings > AI source.";
+export const LOCAL_SPEECH_CLOUD_AUDIO_OFF =
+  "Cloud audio upload is off while Local speech is enabled. Use semantic_listen with a local provider.";
 
 const desk = () => globalThis.window?.desktop;
 
@@ -36,6 +38,11 @@ export const currentAiSource = () => source();
 
 /** Whether local-only speech capabilities are enabled. */
 export const localOnly = () => localSpeechEnabled();
+
+/** Tool calls can arrive before the renderer has received the saved preference. */
+export async function readLocalSpeech(): Promise<boolean> {
+  return desk() ? mainBridge.call(MAIN_CHANNELS.LOCAL_SPEECH_GET, undefined) : localOnly();
+}
 
 /** Whether the local speech toggle is enabled. */
 export const localSpeech = () => localSpeechEnabled();

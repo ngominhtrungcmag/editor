@@ -3,13 +3,15 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, statfs, unlink, writeFile, open } from "node:fs/promises";
+import { statSync, unlinkSync } from "node:fs";
+import { mkdir, open, readdir, readFile, rename, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { writeFileAtomic } from "./atomic";
 import { trustedSender } from "./credentials/ipc";
 import { MAIN_CHANNELS } from "./main-channels";
 
-import type { WebContents } from "electron";
+import type { BrowserWindow, WebContents } from "electron";
 import type { LocalAsrModelState, LocalAsrModelsState } from "./main-channels";
 import type { mainBridge } from "./main-manager";
 
@@ -17,7 +19,7 @@ const REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1";
 const BASE_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/${REVISION}`;
 
 export const LOCAL_ASR_MODEL_CATALOG = [
-  ["tiny", "Tiny", "ggml-tiny.bin", 77691713, "be07e048e1e599ad463c8d2a135645097a538221678b7acdd1b1919c6e1b21", "Fastest, least accurate."],
+  ["tiny", "Tiny", "ggml-tiny.bin", 77691713, "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21", "Fastest, least accurate."],
   ["base", "Base", "ggml-base.bin", 147951465, "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe", "Fast, for clear speech."],
   ["small", "Small", "ggml-small.bin", 487601967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", "Better with accents and noise."],
   ["large-v3-turbo-q5", "Large v3 Turbo (compact)", "ggml-large-v3-turbo-q5_0.bin", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", "Close to the best accuracy in a smaller file. Recommended."],
@@ -25,8 +27,14 @@ export const LOCAL_ASR_MODEL_CATALOG = [
   ["large-v3", "Large v3", "ggml-large-v3.bin", 3095033483, "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2", "Most accurate, slowest."],
 ] as const;
 
-type CatalogEntry = typeof LOCAL_ASR_MODEL_CATALOG[number];
-export type LocalAsrModelId = CatalogEntry[0];
+type CatalogEntry = readonly [id: string, label: string, file: string, bytes: number, sha256: string, description: string];
+type Download = {
+  controller: AbortController;
+  status: "downloading" | "verifying";
+  received: number;
+  done: Promise<void>;
+};
+
 export type LocalAsrModelManagerDeps = {
   root: string;
   helperReady: boolean;
@@ -34,183 +42,316 @@ export type LocalAsrModelManagerDeps = {
   baseUrl?: string;
   fetch?: typeof fetch;
   catalog?: readonly CatalogEntry[];
+  statfs?(path: string): Promise<{ bavail: number; bsize: number }>;
   isModelInUse?(path: string): boolean;
-  emit?(state: LocalAsrModelsState): void;
 };
 
-function entryFor(catalog: readonly CatalogEntry[], id: unknown): CatalogEntry | undefined {
-  return catalog.find((entry) => entry[0] === id);
-}
-
-function modelPath(root: string, entry: CatalogEntry): string {
-  return join(root, entry[2]);
-}
-
-function stateModel(entry: CatalogEntry, status: LocalAsrModelState["status"], selected: boolean, received = 0, error?: string): LocalAsrModelState {
-  return { id: entry[0], label: entry[1], description: entry[5], bytes: entry[3], status, received, selected, ...(error ? { error } : {}) };
+function missing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException)?.code === "ENOENT";
 }
 
 export class LocalAsrModelManager {
-  private readonly deps: Required<Pick<LocalAsrModelManagerDeps, "baseUrl" | "fetch" | "catalog">> & LocalAsrModelManagerDeps;
-  private selected: LocalAsrModelId | null = null;
-  private readonly downloads = new Map<LocalAsrModelId, Promise<void>>();
-  private readonly controllers = new Map<LocalAsrModelId, AbortController>();
-  private readonly statuses = new Map<LocalAsrModelId, { status: LocalAsrModelState["status"]; received: number; error?: string }>();
+  private readonly deps: LocalAsrModelManagerDeps;
+  private readonly catalog: readonly CatalogEntry[];
+  private readonly selectionPath: string;
+  private selected: CatalogEntry | undefined;
+  private readonly downloads = new Map<string, Download>();
+  private readonly errors = new Map<string, string>();
+  private ready: Promise<void> | undefined;
+  private mutations = Promise.resolve();
+  private changed: ((state: LocalAsrModelsState) => void) | undefined;
+  private stopping = false;
   private lastEmit = 0;
   private pendingEmit: ReturnType<typeof setTimeout> | undefined;
 
   constructor(deps: LocalAsrModelManagerDeps) {
-    this.deps = { ...deps, baseUrl: deps.baseUrl ?? BASE_URL, fetch: deps.fetch ?? fetch, catalog: deps.catalog ?? LOCAL_ASR_MODEL_CATALOG };
-    void this.initialize();
+    this.deps = deps;
+    this.catalog = deps.catalog ?? LOCAL_ASR_MODEL_CATALOG;
+    this.selectionPath = join(deps.root, "selected.json");
+  }
+
+  prepare(): Promise<void> {
+    // All callers join initialization; a failed read can be retried from Settings.
+    return this.ready ??= this.initialize().catch((error: unknown) => {
+      this.ready = undefined;
+      throw error;
+    });
   }
 
   private async initialize(): Promise<void> {
     await mkdir(this.deps.root, { recursive: true });
-    for (const name of await readdir(this.deps.root).catch(() => [])) {
-      if (name.endsWith(".part")) await unlink(join(this.deps.root, name)).catch(() => {});
+    const files = await readdir(this.deps.root, { withFileTypes: true });
+    for (const file of files) {
+      if (file.name.endsWith(".part") && !file.isDirectory()) {
+        await rm(join(this.deps.root, file.name), { force: true });
+      }
     }
     try {
-      const saved = JSON.parse(await readFile(join(this.deps.root, "selected.json"), "utf8")) as { id?: unknown };
-      if (entryFor(this.deps.catalog, saved.id) && await this.isInstalled(saved.id as LocalAsrModelId)) this.selected = saved.id as LocalAsrModelId;
-    } catch { /* no selection is valid */ }
-    this.selected ??= (await Promise.all(this.deps.catalog.map(async (entry) => (await this.isInstalled(entry[0])) ? entry[0] : null))).find(Boolean) ?? null;
-    await this.persistSelection();
-    void this.emit();
-  }
-
-  private async isInstalled(id: LocalAsrModelId): Promise<boolean> {
-    const entry = entryFor(this.deps.catalog, id);
-    if (!entry) return false;
-    try { return (await stat(modelPath(this.deps.root, entry))).size === entry[3]; } catch { return false; }
-  }
-
-  private async persistSelection(): Promise<void> {
-    if (this.selected) await writeFile(join(this.deps.root, "selected.json"), JSON.stringify({ id: this.selected }));
-    else await rm(join(this.deps.root, "selected.json"), { force: true });
-  }
-
-  private async emit(): Promise<void> {
-    if (!this.deps.emit) return;
-    const now = Date.now();
-    if (now - this.lastEmit < 240) {
-      if (!this.pendingEmit) this.pendingEmit = setTimeout(() => { this.pendingEmit = undefined; void this.emit(); }, 240 - (now - this.lastEmit));
-      return;
+      const saved = JSON.parse(await readFile(this.selectionPath, "utf8")) as { id?: unknown } | null;
+      this.selected = this.catalog.find(([id]) => id === saved?.id);
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !missing(error)) throw error;
     }
-    this.lastEmit = now;
-    this.deps.emit(await this.state());
+  }
+
+  private entry(id: string): CatalogEntry {
+    const entry = this.catalog.find(([candidate]) => candidate === id);
+    if (!entry) throw new Error("Unknown local ASR model.");
+    return entry;
+  }
+
+  private modelPath(entry: CatalogEntry): string {
+    return join(this.deps.root, entry[2]);
+  }
+
+  private installed(entry: CatalogEntry): boolean {
+    const file = statSync(this.modelPath(entry), { throwIfNoEntry: false });
+    return file?.isFile() === true && file.size === entry[3];
+  }
+
+  private current(): CatalogEntry | undefined {
+    if (this.selected && this.installed(this.selected)) return this.selected;
+    return this.catalog.find((entry) => this.installed(entry));
+  }
+
+  async selectedPath(): Promise<string | null> {
+    if (this.deps.override) return this.deps.override;
+    await this.prepare();
+    const entry = this.current();
+    return entry ? this.modelPath(entry) : null;
+  }
+
+  private async persistSelection(entry: CatalogEntry | undefined): Promise<void> {
+    await writeFileAtomic(this.selectionPath, JSON.stringify({ id: entry?.[0] ?? null }));
+    this.selected = entry;
+  }
+
+  private mutate(change: () => Promise<void>): Promise<void> {
+    const result = this.mutations.then(change);
+    this.mutations = result.catch(() => {});
+    return result;
   }
 
   async state(): Promise<LocalAsrModelsState> {
-    const models = await Promise.all(this.deps.catalog.map(async (entry) => {
-      const current = this.statuses.get(entry[0]);
-      const installed = await this.isInstalled(entry[0]);
-      return stateModel(entry, installed ? "installed" : current?.status ?? "available", this.selected === entry[0], current?.received ?? (installed ? entry[3] : 0), current?.error);
-    }));
+    await this.prepare();
+    return this.snapshot();
+  }
+
+  private snapshot(): LocalAsrModelsState {
+    const selected = this.deps.override ? undefined : this.current();
+    const models = this.catalog.map((entry): LocalAsrModelState => {
+      const [id, label, , bytes, , description] = entry;
+      const download = this.downloads.get(id);
+      const installed = this.installed(entry);
+      const error = this.errors.get(id);
+      return {
+        id, label, description, bytes,
+        status: installed ? "installed" : download?.status ?? "available",
+        received: installed ? bytes : download?.received ?? 0,
+        selected: entry === selected,
+        ...(error ? { error } : {}),
+      };
+    });
     return { helperReady: this.deps.helperReady, override: this.deps.override, models };
   }
 
-  selectedPath(): string | null {
-    const entry = entryFor(this.deps.catalog, this.selected);
-    return entry && existsSync(modelPath(this.deps.root, entry)) ? modelPath(this.deps.root, entry) : null;
+  onChange(listener: (state: LocalAsrModelsState) => void): void {
+    this.changed = listener;
   }
 
-  async install(id: unknown): Promise<void> {
-    const entry = entryFor(this.deps.catalog, id);
-    if (!entry) throw new Error("Unknown local ASR model.");
-    if (!this.deps.helperReady) throw new Error("This build does not include the Whisper engine.");
-    const existing = this.downloads.get(entry[0]);
-    if (existing) return existing.then(() => undefined);
-    if (await this.isInstalled(entry[0])) { if (!this.selected) await this.select(entry[0]); return; }
-    const promise = this.download(entry).finally(() => this.downloads.delete(entry[0]));
-    this.downloads.set(entry[0], promise);
-    await Promise.resolve();
-  }
-
-  cancel(id: unknown): void {
-    const entry = entryFor(this.deps.catalog, id);
-    if (!entry) return;
-    this.statuses.get(entry[0]);
-    this.controllers.get(entry[0])?.abort();
-  }
-
-  cancelAll(): void {
-    for (const controller of this.controllers.values()) controller.abort();
-  }
-
-  async select(id: unknown): Promise<void> {
-    const entry = entryFor(this.deps.catalog, id);
-    if (!entry || !(await this.isInstalled(entry[0]))) throw new Error("The local ASR model is not installed.");
-    this.selected = entry[0];
-    await this.persistSelection();
-    void this.emit();
-  }
-
-  async remove(id: unknown): Promise<void> {
-    const entry = entryFor(this.deps.catalog, id);
-    if (!entry) throw new Error("Unknown local ASR model.");
-    const path = modelPath(this.deps.root, entry);
-    if (this.deps.isModelInUse?.(path)) throw new Error("This model is transcribing now. Try again when it finishes.");
-    await rm(path, { force: true });
-    if (this.selected === entry[0]) {
-      this.selected = null;
-      for (const candidate of this.deps.catalog) if (await this.isInstalled(candidate[0])) { this.selected = candidate[0]; break; }
-      await this.persistSelection();
+  private emit(progress = false): void {
+    if (!this.changed || this.stopping) return;
+    const delay = 250 - (Date.now() - this.lastEmit);
+    if (progress && delay > 0) {
+      this.pendingEmit ??= setTimeout(() => this.emit(), delay);
+      return;
     }
-    this.emit();
+    clearTimeout(this.pendingEmit);
+    this.pendingEmit = undefined;
+    this.lastEmit = Date.now();
+    try {
+      this.changed(this.snapshot());
+    } catch (error) {
+      console.error("[local speech] Could not publish model state", error);
+    }
   }
 
-  private async download(entry: CatalogEntry): Promise<void> {
-    const path = modelPath(this.deps.root, entry);
+  async install(id: string): Promise<LocalAsrModelsState> {
+    const entry = this.entry(id);
+    await this.prepare();
+    if (!this.deps.helperReady) throw new Error("This build does not include the Whisper engine.");
+    if (this.stopping) throw new Error("The app is quitting.");
+    if (!this.downloads.has(id) && !this.installed(entry)) {
+      const download: Download = {
+        controller: new AbortController(), status: "downloading", received: 0,
+        done: Promise.resolve().then(() => this.download(entry, download)),
+      };
+      this.downloads.set(id, download);
+      this.errors.delete(id);
+      this.emit();
+    }
+    return this.snapshot();
+  }
+
+  async cancel(id: string): Promise<LocalAsrModelsState> {
+    this.entry(id);
+    await this.prepare();
+    const download = this.downloads.get(id);
+    if (download) {
+      download.controller.abort();
+      await download.done;
+    }
+    return this.snapshot();
+  }
+
+  get downloading(): boolean {
+    return this.downloads.size > 0;
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    clearTimeout(this.pendingEmit);
+    const downloads = [...this.downloads.values()];
+    for (const download of downloads) download.controller.abort();
+    await Promise.all(downloads.map(({ done }) => done));
+  }
+
+  async select(id: string): Promise<LocalAsrModelsState> {
+    const entry = this.entry(id);
+    await this.prepare();
+    if (this.deps.override) throw new Error("The model is set by ORBITAL_ASR_MODEL.");
+    await this.mutate(async () => {
+      if (!this.installed(entry)) throw new Error("The local ASR model is not installed.");
+      await this.persistSelection(entry);
+    });
+    this.emit();
+    return this.snapshot();
+  }
+
+  async remove(id: string): Promise<LocalAsrModelsState> {
+    const entry = this.entry(id);
+    await this.prepare();
+    await this.mutate(async () => {
+      if (!this.installed(entry)) throw new Error("The local ASR model is not installed.");
+      const path = this.modelPath(entry);
+      if (this.deps.isModelInUse?.(path)) throw new Error("This model is transcribing now. Try again when it finishes.");
+      const selected = this.current() === entry;
+      // No await between the in-use check and removing the file.
+      unlinkSync(path);
+      if (selected) await this.persistSelection(this.current());
+    });
+    this.emit();
+    return this.snapshot();
+  }
+
+  private async fetchModel(file: string, signal: AbortSignal): Promise<Response> {
+    let url = new URL(`${this.deps.baseUrl ?? BASE_URL}/${file}`);
+    for (let redirects = 0; redirects <= 10; redirects++) {
+      const testLoopback = this.deps.baseUrl && url.protocol === "http:" && url.hostname === "127.0.0.1";
+      if ((!testLoopback && url.protocol !== "https:") || url.username || url.password) {
+        throw new Error("Model downloads require HTTPS.");
+      }
+      const response = await (this.deps.fetch ?? fetch)(url, { signal, redirect: "manual" });
+      const location = response.headers.get("location");
+      if (![301, 302, 303, 307, 308].includes(response.status) || !location) return response;
+      await response.body?.cancel();
+      url = new URL(location, url);
+    }
+    throw new Error("Too many redirects while downloading the model.");
+  }
+
+  private async download(entry: CatalogEntry, download: Download): Promise<void> {
+    const [id, , file, bytes, sha256] = entry;
+    const path = this.modelPath(entry);
     const part = `${path}.part`;
-    const controller = new AbortController();
-    this.controllers.set(entry[0], controller);
-    this.statuses.set(entry[0], { status: "downloading", received: 0 }); void this.emit();
+    const { signal } = download.controller;
     try {
-      const filesystem = await statfs(this.deps.root);
-      const available = filesystem.bavail * filesystem.bsize;
-      if (available < entry[3]) throw new Error(`Not enough disk space. Need ${formatBytes(entry[3])}.`);
-      const response = await this.deps.fetch(`${this.deps.baseUrl}/${entry[2]}`, { signal: controller.signal, redirect: "follow" });
-      if (!response.ok || !response.body) throw new Error(`Download failed (${response.status}).`);
-      const handle = await open(part, "w");
-      const hash = createHash("sha256"); let received = 0;
+      const { bavail, bsize } = await (this.deps.statfs ?? statfs)(this.deps.root);
+      if (bavail * bsize < bytes) throw new Error(`Not enough disk space. Need ${formatBytes(bytes)}.`);
+      signal.throwIfAborted();
+      const response = await this.fetchModel(file, signal);
+      if (!response.ok || !response.body) {
+        await response.body?.cancel();
+        throw new Error(`Download failed (${response.status}).`);
+      }
+      const hash = createHash("sha256");
+      const emitProgress = () => this.emit(true);
+      // Open before reading so even an immediate stream failure can close it before cleanup.
+      const handle = await open(part, "wx");
       try {
-        const reader = response.body.getReader();
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          if (!chunk.value) continue;
-          received += chunk.value.byteLength; hash.update(chunk.value); await handle.write(chunk.value);
-          this.statuses.set(entry[0], { status: "downloading", received }); void this.emit();
-        }
-      } finally { await handle.close(); }
-      this.statuses.set(entry[0], { status: "verifying", received }); void this.emit();
-      if (received !== entry[3]) throw new Error(`Downloaded file is ${formatBytes(received)}, expected ${formatBytes(entry[3])}.`);
-      if (hash.digest("hex") !== entry[4]) throw new Error("Downloaded file failed its checksum.");
-      await rename(part, path);
-      if (!this.selected) { this.selected = entry[0]; await this.persistSelection(); }
-      this.statuses.delete(entry[0]); void this.emit();
+        await pipeline(response.body, async function* (source: AsyncIterable<Uint8Array>) {
+          for await (const chunk of source) {
+            if (download.received + chunk.byteLength > bytes) {
+              throw new Error(`Downloaded file is larger than expected (${bytes} bytes).`);
+            }
+            hash.update(chunk);
+            download.received += chunk.byteLength;
+            yield chunk;
+            emitProgress();
+          }
+        }, handle.createWriteStream(), { signal });
+      } finally {
+        await handle.close();
+      }
+      download.status = "verifying";
+      this.emit();
+      if (download.received !== bytes) throw new Error(`Downloaded ${download.received} bytes; expected ${bytes}.`);
+      if (hash.digest("hex") !== sha256) throw new Error("Downloaded file failed its checksum.");
+      await this.mutate(async () => {
+        signal.throwIfAborted();
+        // A file copied in while the download ran already counts as installed.
+        if (this.installed(entry)) return;
+        const first = !this.current();
+        await rename(part, path);
+        if (first) await this.persistSelection(entry);
+      });
     } catch (error) {
-      await rm(part, { force: true });
-      this.statuses.set(entry[0], { status: "available", received: 0, error: controller.signal.aborted ? "Download cancelled." : error instanceof Error ? error.message : String(error) });
-      void this.emit();
-    } finally { this.controllers.delete(entry[0]); }
+      if (!signal.aborted) this.errors.set(id, error instanceof Error ? error.message : String(error));
+      download.controller.abort();
+    } finally {
+      await rm(part, { force: true }).catch((error: Error) => this.errors.set(id, error.message));
+      this.downloads.delete(id);
+      this.emit();
+    }
   }
 }
 
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
+  if (bytes < 1_000_000) return `${bytes} bytes`;
   return bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.round(bytes / 1_000_000)} MB`;
 }
 
 export function registerLocalAsrModelIpc(
-  bridge: Pick<typeof mainBridge, "handle">,
+  bridge: Pick<typeof mainBridge, "handle" | "emit">,
   manager: LocalAsrModelManager,
   getContents: (event: Parameters<typeof trustedSender>[0]) => WebContents | undefined,
   appUrl: string,
+  getWindows: () => BrowserWindow[],
 ): void {
-  const authorize = (event: Parameters<typeof trustedSender>[0]) => { if (!trustedSender(event, getContents(event), appUrl)) throw new Error("Untrusted local ASR model request"); };
-  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_MODELS, async (request, event) => { authorize(event); if (request !== undefined) throw new Error("Invalid local ASR models request"); return manager.state(); });
-  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_MODEL_INSTALL, async (request, event) => { authorize(event); await manager.install(request); });
-  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_MODEL_CANCEL, (request, event) => { authorize(event); manager.cancel(request); });
-  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_MODEL_SELECT, async (request, event) => { authorize(event); await manager.select(request); });
-  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_MODEL_REMOVE, async (request, event) => { authorize(event); await manager.remove((request as { id?: unknown })?.id); });
+  const authorize = (event: Parameters<typeof trustedSender>[0]) => {
+    if (!trustedSender(event, getContents(event), appUrl)) throw new Error("Untrusted local ASR model request");
+  };
+  bridge.handle(MAIN_CHANNELS.LOCAL_ASR_MODELS, (request, event) => {
+    authorize(event);
+    if (request !== undefined) throw new Error("Invalid local ASR models request");
+    return manager.state();
+  });
+  for (const [channel, action] of [
+    [MAIN_CHANNELS.LOCAL_ASR_MODEL_INSTALL, (id: string) => manager.install(id)],
+    [MAIN_CHANNELS.LOCAL_ASR_MODEL_CANCEL, (id: string) => manager.cancel(id)],
+    [MAIN_CHANNELS.LOCAL_ASR_MODEL_SELECT, (id: string) => manager.select(id)],
+    [MAIN_CHANNELS.LOCAL_ASR_MODEL_REMOVE, (id: string) => manager.remove(id)],
+  ] as const) {
+    bridge.handle(channel, (request, event) => {
+      authorize(event);
+      if (!request || typeof request !== "object" || Array.isArray(request) ||
+          Object.keys(request).length !== 1 || typeof request.id !== "string" || !request.id) {
+        throw new Error("Invalid local ASR model request");
+      }
+      return action(request.id);
+    });
+  }
+  manager.onChange((state) => {
+    for (const window of getWindows()) bridge.emit(window, MAIN_CHANNELS.LOCAL_ASR_MODELS_CHANGED, state);
+  });
 }

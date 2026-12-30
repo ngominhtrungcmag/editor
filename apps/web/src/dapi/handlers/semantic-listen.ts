@@ -4,7 +4,7 @@
 
 import { DapiError } from "@orbital/dapi";
 import { isLegacyDesktop } from "@/lib/desktop";
-import { currentAiSource, localOnly } from "@/lib/byok-mode";
+import { currentAiSource, readLocalSpeech } from "@/lib/byok-mode";
 import { localTranscribeDetailed } from "@/lib/local-asr";
 import { runSemanticListen } from "../../../../desktop/src/voicestudio/semantic-listen";
 import { requireAssetType, resolveAsset } from "../lib/assets";
@@ -24,12 +24,9 @@ export function setSemanticListenLlm(adapter: SemanticListenLlm): void {
 
 export const semanticListen: ToolHandler<"semantic_listen"> = async (request, ctx) => {
   if (isLegacyDesktop()) throw new DapiError("unsupported", "Semantic listen is available from the Electron editor.");
-  if (!localOnly()) throw new DapiError("unsupported", "Enable Local speech in Settings before using semantic listen.");
-  const selectedSource = request.source === "voicestudio-local" ? (localOnly() ? request.source : currentAiSource()) : currentAiSource();
-  if (selectedSource !== request.source) {
-    throw new DapiError("unsupported", request.source === "voicestudio-local"
-      ? "Enable Local speech in Settings before using semantic listen."
-      : `Semantic listen source is ${currentAiSource()}. Select ${request.source} explicitly in Settings > AI source first.`);
+  if (!await readLocalSpeech()) throw new DapiError("unsupported", "Enable Local speech in Settings before using semantic listen.");
+  if (request.source !== "voicestudio-local" && currentAiSource() !== request.source) {
+    throw new DapiError("unsupported", `Semantic listen source is ${currentAiSource()}. Select ${request.source} explicitly in Settings > AI source first.`);
   }
   const asset = await resolveAsset(ctx, request.path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");

@@ -5,7 +5,7 @@
 import { DapiError } from "@orbital/dapi";
 
 import { isLegacyDesktop } from "@/lib/desktop";
-import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
+import { CLOUD_OFF, LOCAL_SPEECH_CLOUD_AUDIO_OFF, byokOnly, readLocalSpeech } from "@/lib/byok-mode";
 import { jobFailure, runJob } from "@/lib/jobs";
 import { uploadFile } from "@/lib/uploads";
 import { requireAssetType, resolveAsset } from "../lib/assets";
@@ -18,6 +18,7 @@ import type { ToolHandler } from "../handler";
 /** The asset's audio, or a window of it, analyzed on the API; times in the answer count from `start`, echoed with `end` when a window was given. */
 export const listen: ToolHandler<"listen"> = async ({ path, prompt, start, end }, ctx) => {
   if (byokOnly()) throw new DapiError("unsupported", CLOUD_OFF);
+  if (await readLocalSpeech()) throw new DapiError("unsupported", LOCAL_SPEECH_CLOUD_AUDIO_OFF);
   const asset = await resolveAsset(ctx, path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
 
@@ -32,6 +33,7 @@ export const listen: ToolHandler<"listen"> = async ({ path, prompt, start, end }
   try {
     const audio = windowed ? await audioFile(asset, from, to) : await audioFile(asset);
     checkLegacyAudio(audio);
+    if (await readLocalSpeech()) throw new DapiError("unsupported", LOCAL_SPEECH_CLOUD_AUDIO_OFF);
     ctx.signal.throwIfAborted();
     const media = await uploadFile(audio);
     const job = await runJob({ model: "qwen3.8-omni-flash", media, prompt }, () => {}, ctx.signal);

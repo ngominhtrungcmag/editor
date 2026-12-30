@@ -4,7 +4,9 @@
 
 import { APPLE_OFF, appleCan, appleTranscribe } from "@/lib/apple-ai";
 import { isLegacyDesktop } from "@/lib/desktop";
-import { CLOUD_OFF, byokOnly } from "@/lib/byok-mode";
+import { CLOUD_OFF, byokOnly, readLocalSpeech } from "@/lib/byok-mode";
+import { MAIN_CHANNELS } from "@desktop-host/main-channels";
+import { mainBridge } from "@/lib/ipc";
 import { localTranscribe } from "@/lib/local-asr";
 import { DapiError } from "@orbital/dapi";
 import { jobFailure, runJob } from "@/lib/jobs";
@@ -27,20 +29,11 @@ const localTranscripts = new Map<string, Transcript>();
 const pendingLocalTranscripts = new Map<string, Promise<Transcript>>();
 const MAX_LOCAL_TRANSCRIPTS = 16;
 
-async function useLocalTranscription(): Promise<boolean> {
-  try {
-    const mode = await import("@/lib/byok-mode");
-    return typeof mode.localOnly === "function" && mode.localOnly();
-  } catch {
-    return false;
-  }
-}
-
 /** Transcribes the asset's audio; the main process writes the transcript to its file. */
 export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
   const apple = byokOnly();
-  const local = await useLocalTranscription();
-  if (apple && isLegacyDesktop()) throw new DapiError("unsupported", "Apple transcription is available from the editor. Legacy private agents do not have Apple access.");
+  const local = await readLocalSpeech();
+  if (apple && !local && isLegacyDesktop()) throw new DapiError("unsupported", "Apple transcription is available from the editor. Legacy private agents do not have Apple access.");
   if (apple && !local && !appleCan("transcribe")) throw new DapiError("unsupported", `${CLOUD_OFF} ${APPLE_OFF}`);
   if (local && isLegacyDesktop()) throw new DapiError("unsupported", "Embedded local transcription is available from the Electron editor.");
   const asset = await resolveAsset(ctx, path);
@@ -70,13 +63,16 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
     return { segments: await transcript };
   }
   if (local) {
-    const key = JSON.stringify([audioHash, audio.type, "local"]);
+    const { available, model, reason } = await mainBridge.call(MAIN_CHANNELS.LOCAL_ASR_STATUS, undefined);
+    ctx.signal.throwIfAborted();
+    if (!available || !model) throw new DapiError("unsupported", reason ?? "The Whisper engine is unavailable.");
+    const key = JSON.stringify([audioHash, audio.type, model]);
     const cached = localTranscripts.get(key);
     if (cached) return { segments: cached };
 
     let transcript = pendingLocalTranscripts.get(key);
     if (!transcript) {
-      transcript = localTranscribe(audio, { signal: ctx.signal })
+      transcript = localTranscribe(audio, { signal: ctx.signal, expectedModel: model })
         .then((segments) => {
           localTranscripts.set(key, segments);
           const oldest = localTranscripts.keys().next();
@@ -109,6 +105,8 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
 /** `audio` uploaded and transcribed; aborting `signal` cancels the job. */
 async function transcribeOnApi(audio: Blob, signal: AbortSignal): Promise<Transcript> {
   try {
+    if (await readLocalSpeech()) throw new DapiError("unsupported", "Local speech was enabled. Run transcription again to use Whisper.");
+    signal.throwIfAborted();
     const job = await runJob({ model: "universal-3.5-pro", audio: await uploadFile(audio) }, () => {}, signal);
     if (job.status !== "succeeded") throw new Error(jobFailure(job));
 

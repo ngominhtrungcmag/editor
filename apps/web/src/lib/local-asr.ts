@@ -2,44 +2,54 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { MAIN_CHANNELS } from "@desktop-host/main-channels";
+import { LOCAL_ASR_MAX_AUDIO_BYTES, MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { mainBridge } from "./ipc";
 import { BlobSource, BufferTarget, Conversion, Input, Output, WavOutputFormat, ALL_FORMATS } from "mediabunny";
 
 import type { Transcript } from "@diffusionstudio/api-contract";
-import type { LocalAsrTranscribeResponse } from "@desktop-host/main-channels";
+import type { LocalAsrTranscribeRequest, LocalAsrTranscribeResponse } from "@desktop-host/main-channels";
 
 export type LocalAsrResponse = LocalAsrTranscribeResponse;
+type LocalAsrOptions = Pick<LocalAsrTranscribeRequest, "language" | "diarize" | "expectedModel"> & { signal?: AbortSignal };
 
-async function toWhisperWav(file: Blob, signal?: AbortSignal): Promise<Blob> {
+async function toWhisperWav(file: Blob, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   signal?.throwIfAborted();
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file, { useStreamReader: false }) });
+  const dispose = () => input.dispose();
+  signal?.addEventListener("abort", dispose, { once: true });
   try {
-    const track = await input.getPrimaryAudioTrack();
-    if (!track) throw new Error("The asset has no audio track.");
-    const format = new WavOutputFormat();
     const target = new BufferTarget();
     const conversion = await Conversion.init({
       input,
-      output: new Output({ format, target }),
+      output: new Output({ format: new WavOutputFormat(), target }),
       tracks: "primary",
       video: { discard: true },
       audio: { numberOfChannels: 1, sampleRate: 16_000, sampleFormat: "s16", codec: "pcm-s16", forceTranscode: true },
+      tags: {},
       showWarnings: false,
     });
-    if (!conversion.isValid) throw new Error("Could not convert audio for local transcription.");
-    if (signal?.aborted) { await conversion.cancel(); signal.throwIfAborted(); }
-    const abort = () => { void conversion.cancel(); };
-    signal?.addEventListener("abort", abort, { once: true });
-    try { await conversion.execute(); } finally { signal?.removeEventListener("abort", abort); }
     signal?.throwIfAborted();
-    return new Blob([target.buffer!], { type: "audio/wav" });
+    if (!conversion.isValid) throw new Error("The file has no readable audio track.");
+    target.onwrite = (_start, end) => {
+      if (end > LOCAL_ASR_MAX_AUDIO_BYTES) throw new Error("The converted WAV exceeds the 200 MiB limit. Transcribe a shorter clip.");
+    };
+    const abort = () => { void conversion.cancel().catch(() => {}); };
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      await conversion.execute();
+      signal?.throwIfAborted();
+      if (!target.buffer) throw new Error("No WAV was produced.");
+      return new Uint8Array(target.buffer);
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
   } catch (error) {
-    // Keep malformed legacy test/media payloads on the bridge so the helper can
-    // return its own diagnostic; real assets are converted before this point.
-    if (error instanceof Error && /unsupported|unrecognizable format/i.test(error.message)) return file;
-    throw error;
-  } finally { input.dispose(); }
+    signal?.throwIfAborted();
+    throw new Error(`Could not convert audio for local transcription: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    signal?.removeEventListener("abort", dispose);
+    input.dispose();
+  }
 }
 
 function toTranscript(response: LocalAsrResponse): Transcript {
@@ -58,49 +68,36 @@ function toTranscript(response: LocalAsrResponse): Transcript {
 }
 
 /** Run the embedded ASR helper through the trusted Electron main bridge. */
-export async function localTranscribe(file: Blob, options: {
-  language?: string;
-  diarize?: boolean;
-  signal?: AbortSignal;
-} = {}): Promise<Transcript> {
+export async function localTranscribe(file: Blob, options: LocalAsrOptions = {}): Promise<Transcript> {
   return toTranscript(await localTranscribeDetailed(file, options));
 }
 
 /** Run local ASR while retaining cue timings and engine metadata. */
-export async function localTranscribeDetailed(file: Blob, options: {
-  language?: string;
-  diarize?: boolean;
-  signal?: AbortSignal;
-} = {}): Promise<LocalAsrResponse> {
-  options.signal?.throwIfAborted();
+export async function localTranscribeDetailed(file: Blob, { signal, ...options }: LocalAsrOptions = {}): Promise<LocalAsrResponse> {
+  const bytes = await toWhisperWav(file, signal);
+  signal?.throwIfAborted();
   const requestId = crypto.randomUUID();
-  let cancelled = false;
+  const abort = Promise.withResolvers<never>();
   const cancel = () => {
-    cancelled = true;
     void mainBridge.call(MAIN_CHANNELS.LOCAL_ASR_CANCEL, { requestId }).catch(() => {});
+    abort.reject(signal?.reason);
   };
-  options.signal?.addEventListener("abort", cancel, { once: true });
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
-    const wav = await toWhisperWav(file, options.signal);
     const request = mainBridge.call(MAIN_CHANNELS.LOCAL_ASR_TRANSCRIBE, {
-      bytes: new Uint8Array(await wav.arrayBuffer()),
-      mediaType: wav === file ? (file.type || "audio/ogg") : "audio/wav",
-      ...(options.language ? { language: options.language } : {}),
-      ...(options.diarize === undefined ? {} : { diarize: options.diarize }),
+      ...options,
+      bytes,
+      mediaType: "audio/wav",
       requestId,
-    }) as Promise<LocalAsrResponse>;
-    const abort = options.signal
-      ? new Promise<never>((_, reject) => options.signal!.addEventListener("abort", () => reject(new DOMException("The transcription was cancelled", "AbortError")), { once: true }))
-      : null;
-    const response = await (abort ? Promise.race([request, abort]) : request);
-    if (cancelled) throw new DOMException("The transcription was cancelled", "AbortError");
-    options.signal?.throwIfAborted();
+    });
+    const response = await Promise.race([request, abort.promise]);
+    signal?.throwIfAborted();
     if (!response?.transcript || !Array.isArray(response.transcript.cues)) {
       throw new Error("Local ASR returned an invalid transcript.");
     }
     return response;
   } finally {
-    options.signal?.removeEventListener("abort", cancel);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 

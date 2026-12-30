@@ -394,6 +394,7 @@ export type DeepLinkChannel =
   typeof MAIN_CHANNELS.AUTH_CALLBACK | typeof MAIN_CHANNELS.CHECKOUT_CALLBACK;
 
 export type LocalAsrDevice = "cpu" | "metal" | "vulkan" | "unknown";
+export const LOCAL_ASR_MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 export type LocalAsrStatus = {
   available: boolean;
   engine: "whisper.cpp";
@@ -408,6 +409,8 @@ export type LocalAsrTranscribeRequest = {
   language?: string;
   diarize?: boolean;
   requestId?: string;
+  /** Reject if Settings changed models between the status lookup and this call. */
+  expectedModel?: string;
 };
 export type LocalAsrWord = {
   text: string;
@@ -493,10 +496,10 @@ export type MainRequestMap = {
     response: void;
   };
   [MAIN_CHANNELS.LOCAL_ASR_MODELS]: { request: void; response: LocalAsrModelsState };
-  [MAIN_CHANNELS.LOCAL_ASR_MODEL_INSTALL]: { request: string; response: void };
-  [MAIN_CHANNELS.LOCAL_ASR_MODEL_CANCEL]: { request: string; response: void };
-  [MAIN_CHANNELS.LOCAL_ASR_MODEL_SELECT]: { request: string; response: void };
-  [MAIN_CHANNELS.LOCAL_ASR_MODEL_REMOVE]: { request: { id: string }; response: void };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_INSTALL]: { request: { id: string }; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_CANCEL]: { request: { id: string }; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_SELECT]: { request: { id: string }; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_REMOVE]: { request: { id: string }; response: LocalAsrModelsState };
   [MAIN_CHANNELS.CREDENTIALS_SAVE]: {
     request: { provider: CredentialProvider; key: string };
     response: CredentialSummary;

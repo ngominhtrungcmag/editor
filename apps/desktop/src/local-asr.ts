@@ -6,10 +6,10 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { trustedSender } from "./credentials/ipc";
-import { MAIN_CHANNELS } from "./main-channels";
+import { LOCAL_ASR_MAX_AUDIO_BYTES, MAIN_CHANNELS } from "./main-channels";
 
 import type { WebContents } from "electron";
 import type {
@@ -22,7 +22,6 @@ import type {
 } from "./main-channels";
 import type { mainBridge } from "./main-manager";
 
-const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 const TRANSCRIBE_TIMEOUT_MS = 20 * 60_000;
 const AUDIO_EXTENSIONS: Record<string, string> = {
   "audio/wav": "wav",
@@ -55,7 +54,7 @@ const run: LocalAsrRun = (file, args, { timeout, signal }) =>
 
 export type LocalAsrDeps = {
   helper: string | null;
-  model: string | null | (() => string | null);
+  model: string | null | (() => Promise<string | null>);
   device?: LocalAsrDevice;
   tmp?: string;
   run?: LocalAsrRun;
@@ -190,24 +189,22 @@ function whisperLanguage(language?: string): string {
 
 export class LocalSpeechService {
   private readonly deps: LocalAsrDeps;
-  private readonly active = new Map<string, AbortController>();
+  private readonly active = new Map<string, { controller: AbortController; model: string | null }>();
 
   constructor(deps: LocalAsrDeps) {
     this.deps = deps;
   }
 
-  status(): LocalAsrStatus {
+  async status(): Promise<LocalAsrStatus> {
     const helper = this.deps.helper;
-    const model = typeof this.deps.model === "function" ? this.deps.model() : this.deps.model;
+    const model = typeof this.deps.model === "function" ? await this.deps.model() : this.deps.model;
     const reason = !helper
       ? "Local ASR helper is not configured."
       : !existsSync(helper)
         ? "Local ASR helper is missing."
-        : !model
-          ? "Local ASR model is not configured."
-          : !existsSync(model)
-            ? "Local ASR model is missing. Set ORBITAL_ASR_MODEL or place ggml-base.bin in the app models/whisper directory."
-            : undefined;
+        : !model || !existsSync(model)
+          ? "No Whisper model is installed. Install one in Settings > Local speech."
+          : undefined;
     return {
       available: reason === undefined,
       engine: "whisper.cpp",
@@ -219,27 +216,37 @@ export class LocalSpeechService {
   }
 
   async transcribe(request: LocalAsrTranscribeRequest): Promise<LocalAsrTranscribeResponse> {
-    if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength === 0 || request.bytes.byteLength > MAX_AUDIO_BYTES) {
+    if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength === 0 || request.bytes.byteLength > LOCAL_ASR_MAX_AUDIO_BYTES) {
       throw new Error("Local ASR audio must be a non-empty file no larger than 200 MiB.");
     }
     const extension = AUDIO_EXTENSIONS[request.mediaType];
     if (!extension) throw new Error(`Local ASR does not support media type ${request.mediaType}.`);
-    const status = this.status();
-    if (!status.available) throw new Error(status.reason ?? "Local ASR is unavailable.");
     const requestId = request.requestId || randomUUID();
+    if (this.active.has(requestId)) throw new Error("This local ASR request is already running.");
     const controller = new AbortController();
-    this.active.set(requestId, controller);
-    const dir = await mkdtemp(join(this.deps.tmp ?? tmpdir(), "orbital-local-asr-"));
-    const input = join(dir, `input.${extension}`);
-    const output = outputPath(dir);
+    const active = { controller, model: null as string | null };
+    this.active.set(requestId, active);
+    let dir: string | undefined;
     try {
-      await writeFile(input, request.bytes);
+      const status = await this.status();
+      controller.signal.throwIfAborted();
+      if (!status.helper || !status.model || !status.available || !existsSync(status.model)) {
+        throw new Error(status.reason ?? "No Whisper model is installed. Install one in Settings > Local speech.");
+      }
+      if (request.expectedModel !== undefined && request.expectedModel !== status.model) {
+        throw new Error("The selected Whisper model changed. Run transcription again.");
+      }
+      active.model = resolve(status.model);
+      dir = await mkdtemp(join(this.deps.tmp ?? tmpdir(), "orbital-local-asr-"));
+      const input = join(dir, `input.${extension}`);
+      const output = outputPath(dir);
+      await writeFile(input, request.bytes, { signal: controller.signal });
       // `-ojf` includes token timing and confidence data. The normal JSON
       // output only contains segment timestamps, which is insufficient for
       // caption cuts and semantic evidence at word level.
       const language = whisperLanguage(request.language);
-      const args = ["-m", status.model!, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints", "-l", language];
-      const result = await (this.deps.run ?? run)(status.helper!, args, { timeout: TRANSCRIBE_TIMEOUT_MS, signal: controller.signal });
+      const args = ["-m", status.model, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints", "-l", language];
+      const result = await (this.deps.run ?? run)(status.helper, args, { timeout: TRANSCRIBE_TIMEOUT_MS, signal: controller.signal });
       if (!existsSync(output)) {
         const outputText = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
         throw new Error(outputText || "The Whisper engine exited without producing a transcript.");
@@ -257,12 +264,16 @@ export class LocalSpeechService {
       throw new Error(`Local ASR failed. ${errorMessage(error)}`);
     } finally {
       this.active.delete(requestId);
-      await rm(dir, { recursive: true, force: true });
+      if (dir) await rm(dir, { recursive: true, force: true });
     }
   }
 
   cancel(requestId: string): void {
-    this.active.get(requestId)?.abort();
+    this.active.get(requestId)?.controller.abort();
+  }
+
+  isModelInUse(path: string): boolean {
+    return [...this.active.values()].some(({ model }) => model === resolve(path));
   }
 }
 
@@ -282,7 +293,11 @@ export function registerLocalAsrIpc(
   });
   bridge.handle(MAIN_CHANNELS.LOCAL_ASR_TRANSCRIBE, async (request, event) => {
     authorize(event);
-    if (!request || !(request.bytes instanceof Uint8Array) || typeof request.mediaType !== "string") {
+    if (!request || !(request.bytes instanceof Uint8Array) || typeof request.mediaType !== "string" ||
+        (request.language !== undefined && typeof request.language !== "string") ||
+        (request.diarize !== undefined && typeof request.diarize !== "boolean") ||
+        (request.requestId !== undefined && (typeof request.requestId !== "string" || !request.requestId)) ||
+        (request.expectedModel !== undefined && typeof request.expectedModel !== "string")) {
       throw new Error("Invalid local ASR request");
     }
     return service.transcribe(request);

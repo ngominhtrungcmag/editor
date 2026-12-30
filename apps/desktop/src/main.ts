@@ -327,12 +327,12 @@ const localAsrHelper = process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
 const localAsrModelManager = new LocalAsrModelManager({
   root: join(app.getPath("userData"), "models", "whisper"),
   helperReady: existsSync(localAsrHelper),
-  override: process.env.ORBITAL_ASR_MODEL ?? null,
-  emit: (state) => { for (const window of windows.all()) mainBridge.emit(window, MAIN_CHANNELS.LOCAL_ASR_MODELS_CHANGED, state); },
+  override: process.env.ORBITAL_ASR_MODEL || null,
+  isModelInUse: (path): boolean => localAsr.isModelInUse(path),
 });
 const localAsr = new LocalSpeechService({
   helper: localAsrHelper,
-  model: process.env.ORBITAL_ASR_MODEL ?? (() => localAsrModelManager.selectedPath()),
+  model: () => localAsrModelManager.selectedPath(),
   device: process.env.ORBITAL_ASR_DEVICE === "metal" || process.env.ORBITAL_ASR_DEVICE === "vulkan" || process.env.ORBITAL_ASR_DEVICE === "cpu"
     ? process.env.ORBITAL_ASR_DEVICE
     : "unknown",
@@ -747,7 +747,8 @@ if (squirrelLaunch) {
   registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => windows.all(), appUrl);
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
-  registerLocalAsrModelIpc(mainBridge, localAsrModelManager, trustedContents, appUrl);
+  registerLocalAsrModelIpc(mainBridge, localAsrModelManager, trustedContents, appUrl, () => windows.all());
+  void localAsrModelManager.prepare().catch((error) => console.error("[local speech] Could not read models", error));
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
   registerProductionIpc(mainBridge, production, trustedContents, appUrl, (event, dir) => {
     const window = windowOf(event);
@@ -1004,9 +1005,16 @@ if (squirrelLaunch) {
     unwatchAll();
     stopAgentChat();
     blenderFilms.stopAll();
-    localAsrModelManager.cancelAll();
     dapi.stop();
     tray.destroy();
+  });
+  app.on("will-quit", (event) => {
+    if (!localAsrModelManager.downloading) return;
+    event.preventDefault();
+    void localAsrModelManager.stop().then(() => app.quit(), (error) => {
+      console.error("[local speech] Could not stop model downloads", error);
+      app.quit();
+    });
   });
 
   // No window is no reason to quit: the app keeps serving agents from the

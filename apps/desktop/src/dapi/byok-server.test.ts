@@ -239,6 +239,41 @@ describe("AI source refusal matrix", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it.each(["tcp", "socket"] as const)("uses the Local speech toggle in the BYOK catalog and on %s calls", async (transport) => {
+    source = "byok";
+    let localSpeech = false;
+    const deps = (server as unknown as { deps: { localSpeech: () => boolean; byokTranscribe: () => Promise<boolean> } }).deps;
+    deps.localSpeech = () => localSpeech;
+    deps.byokTranscribe = vi.fn(async () => false);
+    const client = await session(transport);
+    const transcribe = cloudCalls[2]!;
+    const semanticListen = { name: "semantic_listen", arguments: {
+      path: "/tmp/a.wav", question: "What is said?", source: "voicestudio-local", provider: "local-llm",
+    } };
+    const names = async () => (await client.listTools()).tools.map(({ name }) => name);
+    expect(await names()).not.toContain("transcribe");
+    expect((await client.callTool(semanticListen)).isError).toBe(true);
+    expect(render).not.toHaveBeenCalled();
+    vi.mocked(deps.byokTranscribe).mockClear();
+
+    localSpeech = true;
+    expect(await names()).toEqual(expect.arrayContaining(["transcribe", "semantic_listen"]));
+    await client.callTool(transcribe);
+    await client.callTool(semanticListen);
+    expect(render.mock.calls.map(([tool]) => tool)).toEqual(["transcribe", "semantic_listen"]);
+    expect(deps.byokTranscribe).not.toHaveBeenCalled();
+    expect((await client.callTool(cloudCalls[0]!)).isError).toBe(true);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("removes Cloud listen from the catalog and refuses it before the renderer when Local speech is on", async () => {
+    (server as unknown as { deps: { localSpeech: () => boolean } }).deps.localSpeech = () => true;
+    const client = await session("tcp");
+    expect((await client.listTools()).tools.map(({ name }) => name)).not.toContain("listen");
+    expect(JSON.stringify((await client.callTool(cloudCalls[3]!)).content)).toContain("Cloud audio upload is off");
+    expect(render).not.toHaveBeenCalled();
+  });
+
   it("Cloud mode refuses BYOK on the socket and still forwards Cloud calls", async () => {
     const client = await session("socket");
     for (const call of [{ name: "generate", arguments: speech }, { name: "job", arguments: { id: "byok:00000000-0000-4000-8000-000000000000" } }]) {

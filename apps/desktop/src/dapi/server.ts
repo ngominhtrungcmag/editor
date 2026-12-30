@@ -51,13 +51,17 @@ function isByokRequest(tool: string, args: unknown): boolean {
  */
 function refuseByokMode(source: AiSource, tool: string, args: unknown, transport: Transport, transcribeOk = false, localSpeech = false): void {
   const byokRequest = isByokRequest(tool, args);
-  if (localSpeech && (tool === "transcribe" || (tool === "semantic_listen" && (args as { source?: unknown }).source === "voicestudio-local"))) return;
+  if (localSpeech) {
+    if (tool === "transcribe" || (tool === "semantic_listen" && !byokRequest)) return;
+    if (tool === "listen" && source === "cloud") {
+      throw new DapiError("unsupported", "Cloud audio upload is off while Local speech is enabled. Use semantic_listen with a local provider.");
+    }
+  }
   if (source === "cloud") {
     if (byokRequest && transport === "socket") throw new DapiError("unsupported", CLOUD_REFUSES_BYOK);
     return;
   }
   if (source === "byok" && byokRequest) return; // the TCP rule is runByok's
-  if (source === "byok" && tool === "transcribe" && transcribeOk) return;
   if (source === "voicestudio-local") {
     if (byokRequest) throw new DapiError("unsupported", LOCAL_REFUSES_OTHER);
     // Embedded ASR and semantic_listen are local capabilities. They must
@@ -225,7 +229,10 @@ export class DapiServer {
       let error: string | undefined;
       try {
         const project = opened ?? (cwd ? this.deps.window.projectAround(cwd) : null);
-        refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true, this.deps.localSpeech?.() === true);
+        const currentSource = source();
+        const localSpeech = this.deps.localSpeech?.() === true;
+        const apple = !localSpeech && tool.name === "transcribe" && currentSource === "byok" && (await this.deps.byokTranscribe?.()) === true;
+        refuseByokMode(currentSource, tool.name, args, transport, apple, localSpeech);
         if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal, project);
         if (tool.environment === "main") return await this.runInMain(tool.name as MainToolName, args, signal, project);
         const result = await this.renderer.call(tool.name, args, signal, project);
