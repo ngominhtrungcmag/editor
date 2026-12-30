@@ -257,11 +257,13 @@ export function DashboardLocalSpeechSection() {
           <Show when={state.override}>
             <p class="text-xs text-muted-foreground">The Whisper model is set by ORBITAL_ASR_MODEL.</p>
           </Show>
-          <DashboardDividedStack>
-            <For each={state.models}>
-              {(model) => <ModelRow model={model} helperReady={state.helperReady} override={state.override} apply={apply} />}
-            </For>
-          </DashboardDividedStack>
+          <div class="border-t border-border pt-4">
+            <DashboardDividedStack>
+              <For each={state.models}>
+                {(model) => <ModelRow model={model} helperReady={state.helperReady} override={state.override} apply={apply} />}
+              </For>
+            </DashboardDividedStack>
+          </div>
         </Match>
       </Switch>
     </DashboardSurfaceSection>
