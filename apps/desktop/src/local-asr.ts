@@ -28,13 +28,6 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
   "audio/wav": "wav",
   "audio/x-wav": "wav",
   "audio/mpeg": "mp3",
-  "audio/mp4": "m4a",
-  "audio/x-m4a": "m4a",
-  "audio/ogg": "ogg",
-  "audio/opus": "opus",
-  "audio/flac": "flac",
-  "audio/aac": "aac",
-  "audio/aiff": "aiff",
 };
 
 export type LocalAsrRun = (
@@ -62,7 +55,7 @@ const run: LocalAsrRun = (file, args, { timeout, signal }) =>
 
 export type LocalAsrDeps = {
   helper: string | null;
-  model: string | null;
+  model: string | null | (() => string | null);
   device?: LocalAsrDevice;
   tmp?: string;
   run?: LocalAsrRun;
@@ -191,6 +184,10 @@ function outputPath(dir: string): string {
   return join(dir, "transcript.json");
 }
 
+function whisperLanguage(language?: string): string {
+  return language ? language.toLowerCase().split("-")[0]! : "auto";
+}
+
 export class LocalSpeechService {
   private readonly deps: LocalAsrDeps;
   private readonly active = new Map<string, AbortController>();
@@ -201,7 +198,7 @@ export class LocalSpeechService {
 
   status(): LocalAsrStatus {
     const helper = this.deps.helper;
-    const model = this.deps.model;
+    const model = typeof this.deps.model === "function" ? this.deps.model() : this.deps.model;
     const reason = !helper
       ? "Local ASR helper is not configured."
       : !existsSync(helper)
@@ -240,11 +237,15 @@ export class LocalSpeechService {
       // `-ojf` includes token timing and confidence data. The normal JSON
       // output only contains segment timestamps, which is insufficient for
       // caption cuts and semantic evidence at word level.
-      const args = ["-m", status.model!, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints"];
-      if (request.language) args.push("-l", request.language);
-      await (this.deps.run ?? run)(status.helper!, args, { timeout: TRANSCRIBE_TIMEOUT_MS, signal: controller.signal });
+      const language = whisperLanguage(request.language);
+      const args = ["-m", status.model!, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints", "-l", language];
+      const result = await (this.deps.run ?? run)(status.helper!, args, { timeout: TRANSCRIBE_TIMEOUT_MS, signal: controller.signal });
+      if (!existsSync(output)) {
+        const outputText = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
+        throw new Error(outputText || "The Whisper engine exited without producing a transcript.");
+      }
       const parsed = JSON.parse(await readFile(output, "utf8")) as unknown;
-      const normalized = normalizeWhisperCppTranscript(parsed, request.language);
+      const normalized = normalizeWhisperCppTranscript(parsed, request.language ? language : undefined);
       return {
         ...normalized,
         engine: "whisper.cpp",

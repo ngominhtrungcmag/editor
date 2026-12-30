@@ -34,7 +34,6 @@ export const semanticListen: ToolHandler<"semantic_listen"> = async (request, ct
   const asset = await resolveAsset(ctx, request.path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
   const audio = await audioFile(asset);
-  const locale = globalThis.navigator?.language;
   const result = await runSemanticListen(
     {
       path: request.path,
@@ -44,7 +43,7 @@ export const semanticListen: ToolHandler<"semantic_listen"> = async (request, ct
       rawAudio: request.rawAudio,
     },
     async () => {
-      const response = await localTranscribeDetailed(audio, { language: locale, signal: ctx.signal });
+      const response = await localTranscribeDetailed(audio, { signal: ctx.signal });
       return {
         transcript: {
           version: 1 as const,

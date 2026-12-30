@@ -12,7 +12,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { GenericTool, ToolName } from "@orbital/dapi";
 
 /** Cloud-only tools, not offered in a BYOK session. `transcribe` returns when on-device Apple transcription is available. */
-const BYOK_HIDDEN: ReadonlySet<string> = new Set(["transcribe", "listen"]);
+const BYOK_HIDDEN: ReadonlySet<string> = new Set(["listen"]);
 
 /** Runs one tool wherever it lives (main or renderer) and returns the handler's raw result. */
 export type ToolRunner = (tool: GenericTool, args: unknown, signal: AbortSignal) => Promise<unknown>;
@@ -28,7 +28,7 @@ export type ToolRunner = (tool: GenericTool, args: unknown, signal: AbortSignal)
  * clients get instead is the same schema in 2020-12 (see `toolJsonSchemas`);
  * `tools/call` and the validation behind it stay the SDK's.
  */
-export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false), shrink?: ShrinkImage): void {
+export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false), shrink?: ShrinkImage, localSpeech: () => boolean = () => false): void {
   for (const tool of tools) {
     session.registerTool(
       tool.name,
@@ -47,7 +47,7 @@ export function serveCatalog(session: McpServer, run: ToolRunner, source: () => 
     const apple = source() === "byok" && (await transcribeOk());
     return {
     // Read per request: a switch shows in the next list. Calls are refused by the server either way.
-    tools: tools.filter((tool) => !(source() === "byok" && BYOK_HIDDEN.has(tool.name) && !(apple && tool.name === "transcribe"))).map((tool) => {
+      tools: tools.filter((tool) => !(source() === "byok" && ((BYOK_HIDDEN.has(tool.name) && !(apple && tool.name === "transcribe")) || (tool.name === "transcribe" && !localSpeech() && !apple)))).map((tool) => {
       const schemas = toolJsonSchemas(tool);
       if (source() === "cloud" && tool.name === "generate") {
         const { provider: _, ...properties } = (schemas.inputSchema as { properties: Record<string, unknown> }).properties;

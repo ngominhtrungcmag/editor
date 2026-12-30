@@ -38,6 +38,7 @@ import { createByokGateway } from "./ai-providers";
 import { FalRecovery } from "./ai-providers/fal-recovery";
 import { AppleAi, registerAppleAiIpc } from "./apple-ai";
 import { LocalSpeechService, registerLocalAsrIpc } from "./local-asr";
+import { LocalAsrModelManager, registerLocalAsrModelIpc } from "./local-asr-models";
 import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { installAcpAgent, installedAcpAgents } from "./acp-installer";
@@ -320,11 +321,18 @@ function docsDir(): string | null {
 // files are imported by the renderer, into the project the job was bound to.
 const appleAi = new AppleAi({ helper: app.isPackaged ? join(process.resourcesPath, "apple-ai") : join(app.getAppPath(), "dist", "apple-ai") });
 const appleEnabled = async () => (await credentialVault().getCredential("apple", "desktop")) !== null;
+const localAsrHelper = process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
+  ? join(process.resourcesPath, "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")
+  : join(app.getAppPath(), "dist", "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"));
+const localAsrModelManager = new LocalAsrModelManager({
+  root: join(app.getPath("userData"), "models", "whisper"),
+  helperReady: existsSync(localAsrHelper),
+  override: process.env.ORBITAL_ASR_MODEL ?? null,
+  emit: (state) => { for (const window of windows.all()) mainBridge.emit(window, MAIN_CHANNELS.LOCAL_ASR_MODELS_CHANGED, state); },
+});
 const localAsr = new LocalSpeechService({
-  helper: process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
-    ? join(process.resourcesPath, "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")
-    : join(app.getAppPath(), "dist", "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")),
-  model: process.env.ORBITAL_ASR_MODEL ?? join(app.getPath("userData"), "models", "whisper", "ggml-base.bin"),
+  helper: localAsrHelper,
+  model: process.env.ORBITAL_ASR_MODEL ?? (() => localAsrModelManager.selectedPath()),
   device: process.env.ORBITAL_ASR_DEVICE === "metal" || process.env.ORBITAL_ASR_DEVICE === "vulkan" || process.env.ORBITAL_ASR_DEVICE === "cpu"
     ? process.env.ORBITAL_ASR_DEVICE
     : "unknown",
@@ -395,6 +403,7 @@ const dapi = new DapiServer({
   byok,
   aiSource: () => aiSource.get(),
   byokTranscribe: async () => (await appleEnabled()) && (await appleAi.status()).transcribe,
+  localSpeech: () => aiSource.getLocalSpeechEnabled(),
 });
 
 function pushLog(level: LogEntry["level"], message: string, source: string) {
@@ -738,6 +747,7 @@ if (squirrelLaunch) {
   registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => windows.all(), appUrl);
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
+  registerLocalAsrModelIpc(mainBridge, localAsrModelManager, trustedContents, appUrl);
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
   registerProductionIpc(mainBridge, production, trustedContents, appUrl, (event, dir) => {
     const window = windowOf(event);
@@ -994,6 +1004,7 @@ if (squirrelLaunch) {
     unwatchAll();
     stopAgentChat();
     blenderFilms.stopAll();
+    localAsrModelManager.cancelAll();
     dapi.stop();
     tray.destroy();
   });

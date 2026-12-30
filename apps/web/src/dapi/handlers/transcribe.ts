@@ -41,7 +41,7 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
   const apple = byokOnly();
   const local = await useLocalTranscription();
   if (apple && isLegacyDesktop()) throw new DapiError("unsupported", "Apple transcription is available from the editor. Legacy private agents do not have Apple access.");
-  if (apple && !appleCan("transcribe")) throw new DapiError("unsupported", `${CLOUD_OFF} ${APPLE_OFF}`);
+  if (apple && !local && !appleCan("transcribe")) throw new DapiError("unsupported", `${CLOUD_OFF} ${APPLE_OFF}`);
   if (local && isLegacyDesktop()) throw new DapiError("unsupported", "Embedded local transcription is available from the Electron editor.");
   const asset = await resolveAsset(ctx, path);
   requireAssetType(asset, ["AUDIO", "VIDEO"], "a video or audio asset");
@@ -51,7 +51,7 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
   checkLegacyAudio(audio);
   ctx.signal.throwIfAborted();
   const audioHash = await sha256(audio);
-  if (apple) {
+  if (apple && !local) {
     const locale = globalThis.navigator?.language;
     const key = JSON.stringify([audioHash, audio.type, locale]);
     const cached = appleTranscripts.get(key);
@@ -70,14 +70,13 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
     return { segments: await transcript };
   }
   if (local) {
-    const locale = globalThis.navigator?.language;
-    const key = JSON.stringify([audioHash, audio.type, locale]);
+    const key = JSON.stringify([audioHash, audio.type, "local"]);
     const cached = localTranscripts.get(key);
     if (cached) return { segments: cached };
 
     let transcript = pendingLocalTranscripts.get(key);
     if (!transcript) {
-      transcript = localTranscribe(audio, { language: locale, signal: ctx.signal })
+      transcript = localTranscribe(audio, { signal: ctx.signal })
         .then((segments) => {
           localTranscripts.set(key, segments);
           const oldest = localTranscripts.keys().next();

@@ -49,13 +49,15 @@ function isByokRequest(tool: string, args: unknown): boolean {
  * The AI source is a billing boundary: refused here, before any renderer,
  * network or credential use, whatever the catalog showed when the session opened.
  */
-function refuseByokMode(source: AiSource, tool: string, args: unknown, transport: Transport, transcribeOk = false): void {
+function refuseByokMode(source: AiSource, tool: string, args: unknown, transport: Transport, transcribeOk = false, localSpeech = false): void {
   const byokRequest = isByokRequest(tool, args);
+  if (localSpeech && (tool === "transcribe" || (tool === "semantic_listen" && (args as { source?: unknown }).source === "voicestudio-local"))) return;
   if (source === "cloud") {
     if (byokRequest && transport === "socket") throw new DapiError("unsupported", CLOUD_REFUSES_BYOK);
     return;
   }
   if (source === "byok" && byokRequest) return; // the TCP rule is runByok's
+  if (source === "byok" && tool === "transcribe" && transcribeOk) return;
   if (source === "voicestudio-local") {
     if (byokRequest) throw new DapiError("unsupported", LOCAL_REFUSES_OTHER);
     // Embedded ASR and semantic_listen are local capabilities. They must
@@ -100,6 +102,8 @@ export type DapiServerDeps = {
   aiSource?(): AiSource;
   /** BYOK mode: whether on-device transcription is on and available (Apple enabled, macOS offers it). */
   byokTranscribe?(): Promise<boolean>;
+  /** Whether embedded Whisper is enabled, independent of the billing source. */
+  localSpeech?(): boolean;
   /** Test-only override for the per-user runtime directory the socket lives under. */
   socketRoot?: string;
   /** Channel-specific MCP port. Stable defaults to 3274, beta uses 3275. */
@@ -221,7 +225,7 @@ export class DapiServer {
       let error: string | undefined;
       try {
         const project = opened ?? (cwd ? this.deps.window.projectAround(cwd) : null);
-        refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true);
+        refuseByokMode(source(), tool.name, args, transport, tool.name === "transcribe" && source() === "byok" && (await this.deps.byokTranscribe?.()) === true, this.deps.localSpeech?.() === true);
         if (isByokRequest(tool.name, args)) return await this.runByok(tool.name, args as Record<string, unknown>, transport, signal, project);
         if (tool.environment === "main") return await this.runInMain(tool.name as MainToolName, args, signal, project);
         const result = await this.renderer.call(tool.name, args, signal, project);
@@ -242,7 +246,7 @@ export class DapiServer {
           duration_ms: Math.round(performance.now() - startedAt),
         });
       }
-    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false), this.deps.shrinkImage);
+    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false), this.deps.shrinkImage, () => this.deps.localSpeech?.() === true);
     return session;
   }
 
