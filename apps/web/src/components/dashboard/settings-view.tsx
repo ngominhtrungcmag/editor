@@ -9,19 +9,21 @@ import { MAIN_CHANNELS } from "@desktop-host/main-channels";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem, RadioGroupItemControl, RadioGroupItemIndicator, RadioGroupItemInput, RadioGroupItemLabel, RadioGroupLabel } from "@/components/ui/radio-group";
 import { Switch as SettingSwitch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
-import { byokOnly, canChooseSource, currentAiSource, localSpeech, setAiSource, setLocalSpeechEnabled } from "@/lib/byok-mode";
+import { byokOnly, canChooseSource, currentAiSource, setAiSource } from "@/lib/byok-mode";
 import { mainBridge } from "@/lib/ipc";
 import { isLegacyDesktop } from "@/lib/desktop";
 import { openTarget, setOpenTarget } from "@/lib/open-target";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
 import { DashboardAiProvidersSection } from "./ai-providers-section";
+import { DashboardFilmHarnessSection } from "./film-harness-section";
 import {
   DashboardDividedStack,
   DashboardInfoActionRow,
   DashboardScrollView,
   DashboardSurfaceSection,
 } from "./shared";
+import { DashboardLocalSpeechSection } from "./local-speech-section";
 
 type PermissionActionButtonProps = {
   state: PermissionState;
@@ -244,45 +246,6 @@ function DashboardOpenProjectSection() {
   );
 }
 
-function DashboardLocalSpeechSection() {
-  const [error, setError] = createSignal<string>();
-  const [busy, setBusy] = createSignal(false);
-  const toggle = async (enabled: boolean) => {
-    if (enabled === localSpeech()) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await setLocalSpeechEnabled(enabled);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The local speech setting could not be changed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <DashboardSurfaceSection title="Local speech">
-      <SettingSwitch
-        checked={localSpeech()}
-        disabled={busy()}
-        onChange={(enabled) => void toggle(enabled)}
-        class="flex items-center gap-4"
-      >
-        <div class="min-w-0 flex-1">
-          <SwitchLabel class="cursor-pointer">Use embedded Whisper for transcription</SwitchLabel>
-          <p id="local-speech-description" class="text-xs text-muted-foreground">
-            Transcribes on this Mac with no audio upload. This setting is independent of Cloud and BYOK generation.
-          </p>
-        </div>
-        <SwitchInput aria-describedby="local-speech-description" />
-        <SwitchControl class="peer-focus-visible/switch-input:ring-2 peer-focus-visible/switch-input:ring-ring">
-          <SwitchThumb />
-        </SwitchControl>
-      </SettingSwitch>
-      <p role="alert" class="text-xs text-destructive empty:hidden">{error()}</p>
-    </DashboardSurfaceSection>
-  );
-}
-
 function DashboardAnalyticsSection() {
   const [enabled, setEnabled] = createSignal<boolean>();
   const [saving, setSaving] = createSignal(false);
@@ -338,6 +301,9 @@ export function DashboardSettingsView(props: { providersRequested: boolean }) {
       <Show when={canChooseSource()}>
         <DashboardAiSourceSection onChoose={() => setSourceChosen(true)} />
         <DashboardLocalSpeechSection />
+      </Show>
+      <Show when={window.desktop && !isLegacyDesktop()}>
+        <DashboardFilmHarnessSection />
       </Show>
       <Show when={isLegacyDesktop()}>
         <DashboardAnalyticsSection />

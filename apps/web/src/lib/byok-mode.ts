@@ -37,6 +37,11 @@ export const currentAiSource = () => source();
 /** Whether local-only speech capabilities are enabled. */
 export const localOnly = () => localSpeechEnabled();
 
+/** Tool calls can arrive before the renderer has received the saved preference. */
+export async function readLocalSpeech(): Promise<boolean> {
+  return desk() ? mainBridge.call(MAIN_CHANNELS.LOCAL_SPEECH_GET, undefined) : localOnly();
+}
+
 /** Whether the local speech toggle is enabled. */
 export const localSpeech = () => localSpeechEnabled();
 

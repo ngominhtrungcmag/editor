@@ -33,9 +33,9 @@ describe("local ASR", () => {
     expect(result.transcript.cues[0]).toMatchObject({ startMs: 1_000, endMs: 2_000 });
   });
 
-  it("reports unavailable when helper or model is missing", () => {
+  it("reports unavailable when helper or model is missing", async () => {
     const service = new LocalSpeechService({ helper: "/missing/whisper-cli", model: "/missing/model.bin" });
-    expect(service.status()).toMatchObject({ available: false, engine: "whisper.cpp", reason: "Local ASR helper is missing." });
+    expect(await service.status()).toMatchObject({ available: false, engine: "whisper.cpp", reason: "Local ASR helper is missing." });
   });
 
   it("runs through an injected helper without a shell and cleans temporary input", async () => {
@@ -61,6 +61,46 @@ describe("local ASR", () => {
     expect(received?.file).toBe(helper);
     expect(received?.args).toEqual(expect.arrayContaining(["-m", model, "-l", "en", "--no-prints"]));
     expect(result.transcript.cues[0]?.text).toBe("hello");
+  });
+
+  it("maps omitted and regional languages to whisper language arguments", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orbital-asr-language-test-"));
+    dirs.push(dir);
+    const helper = join(dir, "whisper-cli");
+    const model = join(dir, "model.bin");
+    await writeFile(helper, "binary");
+    await writeFile(model, "model");
+    const calls: string[][] = [];
+    const local = new LocalSpeechService({ helper, model, tmp: dir, run: async (_file, args) => {
+      calls.push(args);
+      const outputBase = args[args.indexOf("-of") + 1]!;
+      await writeFile(`${outputBase}.json`, JSON.stringify({ segments: [{ start: 0, end: 1, text: "hello" }] }));
+      return { stdout: "" };
+    } });
+    await local.transcribe({ bytes: new Uint8Array([1]), mediaType: "audio/wav" });
+    await local.transcribe({ bytes: new Uint8Array([1]), mediaType: "audio/wav", language: "en-US" });
+    expect(calls.map((args) => args[args.indexOf("-l") + 1])).toEqual(["auto", "en"]);
+  });
+
+  it("uses helper output when it exits successfully without JSON", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orbital-asr-output-test-"));
+    dirs.push(dir);
+    const helper = join(dir, "whisper-cli");
+    const model = join(dir, "model.bin");
+    await writeFile(helper, "binary");
+    await writeFile(model, "model");
+    const local = new LocalSpeechService({ helper, model, tmp: dir, run: async () => ({ stdout: "usage: whisper-cli -m MODEL" }) });
+    await expect(local.transcribe({ bytes: new Uint8Array([1]), mediaType: "audio/wav" })).rejects.toThrow("usage: whisper-cli -m MODEL");
+  });
+
+  it("rejects a request when the model changed after the renderer's cache lookup", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orbital-asr-model-test-"));
+    dirs.push(dir);
+    const model = join(dir, "ggml-base.bin");
+    await writeFile(model, "model");
+    const local = new LocalSpeechService({ helper: model, model, tmp: dir });
+    await expect(local.transcribe({ bytes: new Uint8Array([1]), mediaType: "audio/wav", expectedModel: "ggml-tiny.bin" }))
+      .rejects.toThrow("The selected Whisper model changed");
   });
 
   it("rejects unsupported media types before writing input", async () => {

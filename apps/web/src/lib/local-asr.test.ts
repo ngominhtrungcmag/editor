@@ -3,12 +3,36 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const call = vi.hoisted(() => vi.fn());
 vi.mock("./ipc", () => ({ mainBridge: { call } }));
 
+import { Conversion } from "mediabunny";
 import { localTranscribe } from "./local-asr";
 
-beforeEach(() => call.mockReset());
+beforeEach(() => {
+  call.mockReset();
+  vi.restoreAllMocks();
+});
+
+function wav(type = "audio/wav"): Blob {
+  const pcm = new Uint8Array(4_800 * 2 * 2);
+  const header = new DataView(new ArrayBuffer(44));
+  header.setUint32(0, 0x52494646); // RIFF
+  header.setUint32(4, pcm.length + 36, true);
+  header.setUint32(8, 0x57415645); // WAVE
+  header.setUint32(12, 0x666d7420); // fmt
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true); // PCM
+  header.setUint16(22, 2, true);
+  header.setUint32(24, 48_000, true);
+  header.setUint32(28, 48_000 * 4, true);
+  header.setUint16(32, 4, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(36, 0x64617461); // data
+  header.setUint32(40, pcm.length, true);
+  return new Blob([header.buffer, pcm], { type });
+}
 
 describe("embedded local ASR bridge", () => {
   it("sends media bytes and maps millisecond cues to the DAPI transcript", async () => {
+    const convert = vi.spyOn(Conversion, "init");
     call.mockResolvedValueOnce({
       transcript: {
         version: 1,
@@ -26,7 +50,7 @@ describe("embedded local ASR bridge", () => {
       model: "ggml-base.bin",
       device: "metal",
     });
-    const audio = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/wav" });
+    const audio = wav();
     await expect(localTranscribe(audio, { language: "vi", diarize: true })).resolves.toEqual([{
       text: "Xin chào",
       words: [{ text: "Xin", start: 0.1, end: 0.4 }],
@@ -38,6 +62,15 @@ describe("embedded local ASR bridge", () => {
       requestId: expect.any(String),
       bytes: expect.any(Uint8Array),
     }));
+    expect(convert).toHaveBeenCalledWith(expect.objectContaining({
+      audio: expect.objectContaining({ sampleRate: 16_000, numberOfChannels: 1, codec: "pcm-s16" }),
+    }));
+    const sent: Uint8Array = call.mock.calls[0]![1].bytes;
+    const header = new DataView(sent.buffer, sent.byteOffset, sent.byteLength);
+    expect(header.getUint32(0)).toBe(0x52494646);
+    expect(header.getUint16(22, true)).toBe(1);
+    expect(header.getUint32(24, true)).toBe(16_000);
+    expect(header.getUint16(34, true)).toBe(16);
   });
 
   it("cancels the native request when the caller aborts", async () => {
@@ -46,8 +79,8 @@ describe("embedded local ASR bridge", () => {
       ? new Promise((done) => { resolve = done; })
       : Promise.resolve());
     const controller = new AbortController();
-    const pending = localTranscribe(new Blob(["audio"], { type: "audio/ogg" }), { signal: controller.signal });
-    await new Promise((done) => setTimeout(done, 0));
+    const pending = localTranscribe(wav(), { signal: controller.signal });
+    await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
     controller.abort();
     expect(call).toHaveBeenCalledTimes(2);
     expect(call.mock.calls[1]![0]).toMatch(/local-asr:cancel/);
@@ -57,16 +90,38 @@ describe("embedded local ASR bridge", () => {
 
   it("rejects a malformed response before exposing an empty transcript", async () => {
     call.mockResolvedValueOnce({ transcript: null });
-    await expect(localTranscribe(new Blob(["audio"], { type: "audio/wav" }))).rejects.toThrow(/invalid transcript/i);
+    await expect(localTranscribe(wav())).rejects.toThrow(/invalid transcript/i);
   });
 
-  it("uses audio/ogg when the blob has no media type", async () => {
+  it("detects input with no media type and still sends WAV", async () => {
     call.mockResolvedValueOnce({
       transcript: { version: 1, cues: [{ id: "cue", startMs: 0, endMs: 10, text: "ok" }] },
       wordTiming: "missing", engine: "whisper.cpp", model: null, device: "cpu",
     });
-    await localTranscribe(new Blob(["audio"]));
-    expect(call.mock.calls[0]![1]).toMatchObject({ mediaType: "audio/ogg" });
+    await localTranscribe(wav(""));
+    expect(call.mock.calls[0]![1]).toMatchObject({ mediaType: "audio/wav" });
+  });
+
+  it("reports an unreadable file at conversion time without sending the original audio", async () => {
+    await expect(localTranscribe(new Blob(["not audio"], { type: "audio/ogg" }))).rejects.toThrow(/Could not convert audio for local transcription/);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("cancels an in-progress conversion without making any native request", async () => {
+    const started = Promise.withResolvers<void>();
+    const converting = Promise.withResolvers<void>();
+    const cancel = vi.fn(async () => converting.reject(new Error("conversion canceled")));
+    vi.spyOn(Conversion, "init").mockResolvedValue({ isValid: true, cancel, execute: () => {
+      started.resolve();
+      return converting.promise;
+    } } as never);
+    const controller = new AbortController();
+    const pending = localTranscribe(wav(), { signal: controller.signal });
+    await started.promise;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("filters blank cues and words while trimming transcript text", async () => {
@@ -80,7 +135,7 @@ describe("embedded local ASR bridge", () => {
       },
       wordTiming: "complete", engine: "whisper.cpp", model: null, device: "cpu",
     });
-    await expect(localTranscribe(new Blob(["audio"], { type: "audio/wav" }))).resolves.toEqual([{ text: "hello", words: [{ text: "hi", start: 0.01, end: 0.02 }] }]);
+    await expect(localTranscribe(wav())).resolves.toEqual([{ text: "hello", words: [{ text: "hi", start: 0.01, end: 0.02 }] }]);
   });
 
   it("does not call the native bridge when already aborted", async () => {

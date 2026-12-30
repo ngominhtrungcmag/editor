@@ -2,6 +2,9 @@
 
 ## 0.216.8-beta.1
 
+- Added a Film harness switch in Settings. Turning it off hides the Film tab and disables the production and shot tools without deleting films.
+- Added six local Whisper models to Settings, with download and selection controls.
+- Fixed local transcription language detection, Opus and AAC support, and BYOK mode.
 - Open the `.orbital` document inside a project folder. Legacy folders and version 1 shortcuts migrate on first open.
 - Save As creates an independent project. Collect Project copies linked library files and image sequences. Relink reconnects missing local files.
 - Validate save destinations and draft documents before moving files. Preserve malformed legacy package metadata for recovery.

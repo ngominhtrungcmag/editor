@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/byok-mode", () => ({ byokOnly: () => true, CLOUD_OFF: "cloud is off" }));
+vi.mock("@/lib/byok-mode", () => ({ byokOnly: () => true, readLocalSpeech: async () => false, CLOUD_OFF: "cloud is off" }));
 vi.mock("@/lib/apple-ai", () => ({ appleCan: () => false, appleTranscribe: vi.fn(), APPLE_OFF: "apple off" }));
 vi.mock("@/lib/jobs", () => ({ runJob: vi.fn(), jobFailure: vi.fn() }));
 vi.mock("@/lib/uploads", () => ({ uploadFile: vi.fn(), sha256: vi.fn() }));

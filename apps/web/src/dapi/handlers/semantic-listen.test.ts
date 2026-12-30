@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const current = vi.hoisted(() => ({ source: "voicestudio-local" as string, local: true, legacy: false }));
-vi.mock("@/lib/byok-mode", () => ({ currentAiSource: () => current.source, localOnly: () => current.local }));
+vi.mock("@/lib/byok-mode", () => ({ currentAiSource: () => current.source, readLocalSpeech: async () => current.local }));
 vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => current.legacy }));
 vi.mock("../lib/assets", () => ({
   resolveAsset: vi.fn(async () => ({ type: "AUDIO", id: "a" })),

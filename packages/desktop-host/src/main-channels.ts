@@ -150,6 +150,11 @@ export const MAIN_CHANNELS = {
   LOCAL_ASR_STATUS: "local-asr:status",
   LOCAL_ASR_TRANSCRIBE: "local-asr:transcribe",
   LOCAL_ASR_CANCEL: "local-asr:cancel",
+  LOCAL_ASR_MODELS: "local-asr:models",
+  LOCAL_ASR_MODEL_INSTALL: "local-asr:model-install",
+  LOCAL_ASR_MODEL_CANCEL: "local-asr:model-cancel",
+  LOCAL_ASR_MODEL_SELECT: "local-asr:model-select",
+  LOCAL_ASR_MODEL_REMOVE: "local-asr:model-remove",
   BYOK_GENERATE: "byok:generate",
   BYOK_JOB: "byok:job",
   BYOK_DIAGNOSTICS: "byok:diagnostics",
@@ -180,6 +185,10 @@ export const MAIN_CHANNELS = {
   LOCAL_SPEECH_GET: "local-speech:get",
   LOCAL_SPEECH_SET: "local-speech:set",
   LOCAL_SPEECH_CHANGED: "local-speech:changed",
+  LOCAL_ASR_MODELS_CHANGED: "local-asr:models-changed",
+  PRODUCTION_ENABLED_GET: "production:enabled-get",
+  PRODUCTION_ENABLED_SET: "production:enabled-set",
+  PRODUCTION_ENABLED_CHANGED: "production:enabled-changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
   PRODUCTION_CHANGED: "production:changed",
@@ -388,6 +397,7 @@ export type DeepLinkChannel =
   typeof MAIN_CHANNELS.AUTH_CALLBACK | typeof MAIN_CHANNELS.CHECKOUT_CALLBACK;
 
 export type LocalAsrDevice = "cpu" | "metal" | "vulkan" | "unknown";
+export const LOCAL_ASR_MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 export type LocalAsrStatus = {
   available: boolean;
   engine: "whisper.cpp";
@@ -402,6 +412,8 @@ export type LocalAsrTranscribeRequest = {
   language?: string;
   diarize?: boolean;
   requestId?: string;
+  /** Reject if Settings changed models between the status lookup and this call. */
+  expectedModel?: string;
 };
 export type LocalAsrWord = {
   text: string;
@@ -425,6 +437,22 @@ export type LocalAsrTranscribeResponse = {
   device: LocalAsrDevice;
 };
 
+export type LocalAsrModelState = {
+  id: string;
+  label: string;
+  description: string;
+  bytes: number;
+  status: "available" | "downloading" | "verifying" | "installed";
+  received: number;
+  selected: boolean;
+  error?: string;
+};
+export type LocalAsrModelsState = {
+  helperReady: boolean;
+  override: string | null;
+  models: LocalAsrModelState[];
+};
+
 export type MainRequestMap = {
   [MAIN_CHANNELS.APP_OPEN_EXTERNAL]: {
     request: { url: string };
@@ -435,6 +463,8 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.AI_SOURCE_SET]: { request: { source: AiSource }; response: AiSource };
   [MAIN_CHANNELS.LOCAL_SPEECH_GET]: { request: void; response: boolean };
   [MAIN_CHANNELS.LOCAL_SPEECH_SET]: { request: boolean; response: boolean };
+  [MAIN_CHANNELS.PRODUCTION_ENABLED_GET]: { request: undefined; response: boolean };
+  [MAIN_CHANNELS.PRODUCTION_ENABLED_SET]: { request: boolean; response: boolean };
   [MAIN_CHANNELS.CREDENTIALS_STATUS]: { request: void; response: CredentialStatus };
   /** On-device Apple AI: `supported` is false off macOS or without the helper; each flag is what this Mac's OS offers. */
   [MAIN_CHANNELS.APPLE_AI_STATUS]: {
@@ -470,6 +500,11 @@ export type MainRequestMap = {
     request: { requestId: string };
     response: void;
   };
+  [MAIN_CHANNELS.LOCAL_ASR_MODELS]: { request: void; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_INSTALL]: { request: { id: string }; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_CANCEL]: { request: { id: string }; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_SELECT]: { request: { id: string }; response: LocalAsrModelsState };
+  [MAIN_CHANNELS.LOCAL_ASR_MODEL_REMOVE]: { request: { id: string }; response: LocalAsrModelsState };
   [MAIN_CHANNELS.CREDENTIALS_SAVE]: {
     request: { provider: CredentialProvider; key: string };
     response: CredentialSummary;
@@ -765,6 +800,7 @@ export type MainEventMap = {
   [MAIN_CHANNELS.CHECKOUT_CALLBACK]: { url: string };
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
   [MAIN_CHANNELS.LOCAL_SPEECH_CHANGED]: boolean;
+  [MAIN_CHANNELS.PRODUCTION_ENABLED_CHANGED]: boolean;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
   [MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED]: undefined;
   // A file inside a watched project folder changed (path relative to `dir`).
@@ -777,6 +813,7 @@ export type MainEventMap = {
     message: string;
     progress?: number;
   };
+  [MAIN_CHANNELS.LOCAL_ASR_MODELS_CHANGED]: LocalAsrModelsState;
 };
 export type MainEventChannel = keyof MainEventMap;
 

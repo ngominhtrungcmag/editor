@@ -24,9 +24,9 @@ describe("LocalSpeechService input and cancellation boundaries", () => {
   it.each([
     [{ helper: null, model: null }, "Local ASR helper is not configured."],
     [{ helper: "/missing/whisper-cli", model: null }, "Local ASR helper is missing."],
-  ])("reports a deterministic unavailable reason for %j", (deps, reason) => {
+  ])("reports a deterministic unavailable reason for %j", async (deps, reason) => {
     const local = new LocalSpeechService(deps);
-    expect(local.status()).toMatchObject({ available: false, engine: "whisper.cpp", reason });
+    expect(await local.status()).toMatchObject({ available: false, engine: "whisper.cpp", reason });
   });
 
   it("reports a missing model after the helper is present", async () => {
@@ -35,7 +35,7 @@ describe("LocalSpeechService input and cancellation boundaries", () => {
     const helper = join(root, "whisper-cli");
     await writeFile(helper, "binary");
     const local = new LocalSpeechService({ helper, model: join(root, "missing.bin"), tmp: root });
-    expect(local.status()).toMatchObject({ available: false, reason: expect.stringMatching(/model is missing/i) });
+    expect(await local.status()).toMatchObject({ available: false, reason: "No Whisper model is installed. Install one in Settings > Local speech." });
   });
 
   it("normalizes legacy segments, drops non-speech tokens, and sorts cues", () => {
@@ -113,7 +113,7 @@ describe("LocalSpeechService input and cancellation boundaries", () => {
   it("cleans temporary files when the helper fails", async () => {
     const local = await service(async () => { throw new Error("helper failed"); });
     await expect(local.transcribe({ bytes: new Uint8Array([1]), mediaType: "audio/wav" })).rejects.toThrow(/Local ASR failed/);
-    const status = local.status();
+    const status = await local.status();
     expect(status.available).toBe(true);
   });
 });

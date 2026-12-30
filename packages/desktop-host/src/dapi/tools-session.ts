@@ -11,7 +11,7 @@ import type { ShrinkImage } from "./present";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { GenericTool, ToolName } from "@orbital/dapi";
 
-/** Cloud-only tools, not offered in a BYOK session. `transcribe` returns when on-device Apple transcription is available. */
+/** Cloud-only tools, not offered in a BYOK session. */
 const BYOK_HIDDEN: ReadonlySet<string> = new Set(["transcribe", "listen"]);
 
 /** Runs one tool wherever it lives (main or renderer) and returns the handler's raw result. */
@@ -28,7 +28,15 @@ export type ToolRunner = (tool: GenericTool, args: unknown, signal: AbortSignal)
  * clients get instead is the same schema in 2020-12 (see `toolJsonSchemas`);
  * `tools/call` and the validation behind it stay the SDK's.
  */
-export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false), shrink?: ShrinkImage): void {
+export function serveCatalog(
+  session: McpServer,
+  run: ToolRunner,
+  source: () => AiSource = () => "cloud",
+  transcribeOk: () => Promise<boolean> = () => Promise.resolve(false),
+  shrink?: ShrinkImage,
+  localSpeech: () => boolean = () => false,
+  toolEnabled: (name: string) => boolean = () => true,
+): void {
   for (const tool of tools) {
     session.registerTool(
       tool.name,
@@ -44,17 +52,23 @@ export function serveCatalog(session: McpServer, run: ToolRunner, source: () => 
     );
   }
   session.server.setRequestHandler(ListToolsRequestSchema, async () => {
-    const apple = source() === "byok" && (await transcribeOk());
+    const currentSource = source();
+    const local = localSpeech();
+    const onDevice = local || (currentSource === "byok" && await transcribeOk());
     return {
-    // Read per request: a switch shows in the next list. Calls are refused by the server either way.
-    tools: tools.filter((tool) => !(source() === "byok" && BYOK_HIDDEN.has(tool.name) && !(apple && tool.name === "transcribe"))).map((tool) => {
-      const schemas = toolJsonSchemas(tool);
-      if (source() === "cloud" && tool.name === "generate") {
-        const { provider: _, ...properties } = (schemas.inputSchema as { properties: Record<string, unknown> }).properties;
-        return { name: tool.name, title: tool.title, description: tool.description, ...schemas, inputSchema: { ...schemas.inputSchema, properties } };
-      }
-      return { name: tool.name, title: tool.title, description: tool.description, ...schemas };
-    }),
+      // Read per request: a switch shows in the next list. Calls are checked separately.
+      tools: tools.filter((tool) => {
+        if (!toolEnabled(tool.name)) return false;
+        if (currentSource !== "byok" || !BYOK_HIDDEN.has(tool.name)) return true;
+        return tool.name === "transcribe" && onDevice;
+      }).map((tool) => {
+        const schemas = toolJsonSchemas(tool);
+        if (currentSource === "cloud" && tool.name === "generate") {
+          const { provider: _, ...properties } = (schemas.inputSchema as { properties: Record<string, unknown> }).properties;
+          return { name: tool.name, title: tool.title, description: tool.description, ...schemas, inputSchema: { ...schemas.inputSchema, properties } };
+        }
+        return { name: tool.name, title: tool.title, description: tool.description, ...schemas };
+      }),
     };
   });
 }

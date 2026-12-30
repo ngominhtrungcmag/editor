@@ -6,13 +6,14 @@ import { expect, it, vi } from "vitest";
 import { setEditorSession, type EditorSession } from "@/dapi/session";
 import type { ChatSummary } from "@orbital/agent-chat";
 
-const { request, unsubscribe, open } = vi.hoisted(() => {
+const { request, unsubscribe, open, filmHarness } = vi.hoisted(() => {
   const unsubscribe = vi.fn();
-  return { request: vi.fn(), unsubscribe, open: vi.fn(() => unsubscribe) };
+  return { request: vi.fn(), unsubscribe, open: vi.fn(() => unsubscribe), filmHarness: vi.fn(() => true) };
 });
 
 vi.mock("@/init", () => ({ store: { define: (_key: string, initial: unknown) => ({ value: initial }) } }));
 vi.mock("@/lib/desktop", () => ({ isLegacyDesktop: () => true }));
+vi.mock("@/lib/film-harness", () => ({ filmHarness }));
 vi.mock("@/lib/store", () => ({
   createStoredSignal: ({ value }: { value: unknown }) => [() => value, (next: unknown) => { value = next; }],
 }));
@@ -25,11 +26,25 @@ vi.mock("./connection", () => ({
 }));
 
 import { activateDashboardChat, activeChatId, autoCompact, cancelDashboardChat, chatState, draft, forgetClearedChats, openChat, refreshChats, send, setActiveChat, setAutoCompact, setDraftText, stageDashboardChat, startChat } from "./store";
+import { ASSETS_SIDEBAR_WIDTH, CHAT_SIDEBAR_WIDTH, leftSidebarWidth, setSidebarTab, sidebarTab } from "./store";
 import { videoSkillFor } from "./video-skill-state";
 import { DEFAULT_VIDEO_SKILL } from "./video-skills";
 
 const summary = (id: string, projectId: string): ChatSummary => ({
   id, projectId, harness: "claude", model: "fixture", status: "idle", title: id, createdAt: 1, updatedAt: 1,
+});
+
+it("shows Assets at its normal width with Film disabled and remembers the Film selection", () => {
+  setSidebarTab("film");
+  expect(sidebarTab()).toBe("film");
+  filmHarness.mockReturnValue(false);
+  expect(sidebarTab()).toBe("assets");
+  expect(leftSidebarWidth()).toBe(ASSETS_SIDEBAR_WIDTH);
+  filmHarness.mockReturnValue(true);
+  expect(sidebarTab()).toBe("film");
+  expect(leftSidebarWidth()).toBe(CHAT_SIDEBAR_WIDTH);
+  setSidebarTab("assets");
+  vi.unstubAllGlobals();
 });
 
 it("refreshes the visible history after a partial clear and ignores stale list replies", async () => {

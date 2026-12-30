@@ -21,6 +21,7 @@ import { registerProductionIpc } from "./production/ipc";
 import { ProductionEngine } from "./production/engine";
 import { createReviewer } from "./production/reviewer";
 import { ProductionStore } from "./production/store";
+import { ProductionSettings, registerProductionSettingsIpc } from "./production/settings";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
 import { applyMcp, dapiBinary, healMcpRegistrations, mcpStatus } from "./mcp-install";
@@ -38,6 +39,7 @@ import { createByokGateway } from "./ai-providers";
 import { FalRecovery } from "./ai-providers/fal-recovery";
 import { AppleAi, registerAppleAiIpc } from "./apple-ai";
 import { LocalSpeechService, registerLocalAsrIpc } from "./local-asr";
+import { LocalAsrModelManager, registerLocalAsrModelIpc } from "./local-asr-models";
 import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { installAcpAgent, installedAcpAgents } from "./acp-installer";
@@ -320,11 +322,18 @@ function docsDir(): string | null {
 // files are imported by the renderer, into the project the job was bound to.
 const appleAi = new AppleAi({ helper: app.isPackaged ? join(process.resourcesPath, "apple-ai") : join(app.getAppPath(), "dist", "apple-ai") });
 const appleEnabled = async () => (await credentialVault().getCredential("apple", "desktop")) !== null;
+const localAsrHelper = process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
+  ? join(process.resourcesPath, "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")
+  : join(app.getAppPath(), "dist", "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"));
+const localAsrModelManager = new LocalAsrModelManager({
+  root: join(app.getPath("userData"), "models", "whisper"),
+  helperReady: existsSync(localAsrHelper),
+  override: process.env.ORBITAL_ASR_MODEL || null,
+  isModelInUse: (path): boolean => localAsr.isModelInUse(path),
+});
 const localAsr = new LocalSpeechService({
-  helper: process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
-    ? join(process.resourcesPath, "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")
-    : join(app.getAppPath(), "dist", "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")),
-  model: process.env.ORBITAL_ASR_MODEL ?? join(app.getPath("userData"), "models", "whisper", "ggml-base.bin"),
+  helper: localAsrHelper,
+  model: () => localAsrModelManager.selectedPath(),
   device: process.env.ORBITAL_ASR_DEVICE === "metal" || process.env.ORBITAL_ASR_DEVICE === "vulkan" || process.env.ORBITAL_ASR_DEVICE === "cpu"
     ? process.env.ORBITAL_ASR_DEVICE
     : "unknown",
@@ -341,6 +350,7 @@ const aiSource = new AiSourceStore(join(app.getPath("userData"), "ai-source.json
 
 // The film production harness: main renders, measures and judges; the renderer only draws what it is asked for.
 const productionDir = join(app.getPath("userData"), "production");
+const productionSettings = new ProductionSettings(join(productionDir, "settings.json"));
 const production: ProductionEngine = new ProductionEngine(new ProductionStore(join(productionDir, "production.sqlite"), join(productionDir, "artifacts")), {
   version: app.getVersion(),
   frames: (request, project, signal) => dapi.callRenderer("production_frames", request, signal, project) as Promise<ProductionFramesResult>,
@@ -370,6 +380,7 @@ const dapi = new DapiServer({
   shrinkImage: (image) => nativeImage.createFromBuffer(Buffer.from(image)).toJPEG(80),
   notes: new NoteStore(join(app.getPath("userData"), "agent-notes.sqlite")),
   production,
+  productionEnabled: () => productionSettings.get(),
   window: {
     visible: () => windows.visible(),
     show: () => showApp(),
@@ -395,6 +406,7 @@ const dapi = new DapiServer({
   byok,
   aiSource: () => aiSource.get(),
   byokTranscribe: async () => (await appleEnabled()) && (await appleAi.status()).transcribe,
+  localSpeech: () => aiSource.getLocalSpeechEnabled(),
 });
 
 function pushLog(level: LogEntry["level"], message: string, source: string) {
@@ -736,8 +748,11 @@ if (squirrelLaunch) {
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
   registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => windows.all(), appUrl);
+  registerProductionSettingsIpc(mainBridge, productionSettings, () => windows.all(), appUrl);
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
+  registerLocalAsrModelIpc(mainBridge, localAsrModelManager, trustedContents, appUrl, () => windows.all());
+  void localAsrModelManager.prepare().catch((error) => console.error("[local speech] Could not read models", error));
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);
   registerProductionIpc(mainBridge, production, trustedContents, appUrl, (event, dir) => {
     const window = windowOf(event);
@@ -996,6 +1011,14 @@ if (squirrelLaunch) {
     blenderFilms.stopAll();
     dapi.stop();
     tray.destroy();
+  });
+  app.on("will-quit", (event) => {
+    if (!localAsrModelManager.downloading) return;
+    event.preventDefault();
+    void localAsrModelManager.stop().then(() => app.quit(), (error) => {
+      console.error("[local speech] Could not stop model downloads", error);
+      app.quit();
+    });
   });
 
   // No window is no reason to quit: the app keeps serving agents from the
