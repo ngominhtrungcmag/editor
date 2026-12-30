@@ -16,6 +16,7 @@ import { openTarget, setOpenTarget } from "@/lib/open-target";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
 import { DashboardAiProvidersSection } from "./ai-providers-section";
+import { DashboardFilmHarnessSection } from "./film-harness-section";
 import {
   DashboardDividedStack,
   DashboardInfoActionRow,
@@ -338,6 +339,9 @@ export function DashboardSettingsView(props: { providersRequested: boolean }) {
       <Show when={canChooseSource()}>
         <DashboardAiSourceSection onChoose={() => setSourceChosen(true)} />
         <DashboardLocalSpeechSection />
+      </Show>
+      <Show when={window.desktop && !isLegacyDesktop()}>
+        <DashboardFilmHarnessSection />
       </Show>
       <Show when={isLegacyDesktop()}>
         <DashboardAnalyticsSection />

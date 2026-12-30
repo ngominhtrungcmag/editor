@@ -90,6 +90,7 @@ export type DapiServerDeps = {
   notes: NoteStore;
   /** The film production harness. */
   production: ProductionApi;
+  productionEnabled?(): boolean;
   /** Makes a picture small enough to answer with; without it, big ones are answered by path. */
   shrinkImage?: ShrinkImage;
   /** Told about every finished call, as `tool_called` analytics props. */
@@ -208,13 +209,19 @@ export class DapiServer {
    */
   private createSession(transport: Transport, query = new URLSearchParams()): McpServer {
     this.instructionsText ??= instructions(this.deps.docsDir);
+    const productionEnabled = () => this.deps.productionEnabled?.() ?? true;
+    const toolEnabled = (name: string) => (name !== "production" && name !== "shot") || productionEnabled();
+    const sessionInstructions = productionEnabled()
+      ? this.instructionsText
+      : this.instructionsText.split("\n").filter((line) => !line.includes("`skills/film-production.md`")).join("\n");
     // `name` is the machine identity, and matches the key we write into agent
     // configs; `title` is what a client shows a person.
-    const session = new McpServer({ name: SERVER_NAME, title: "Orbital Studio", version: this.deps.version }, { instructions: this.instructionsText });
+    const session = new McpServer({ name: SERVER_NAME, title: "Orbital Studio", version: this.deps.version }, { instructions: sessionInstructions });
     const source = () => this.deps.aiSource?.() ?? "cloud";
     let opened = query.get("project");
     const cwd = query.get("cwd");
     serveCatalog(session, async (tool, args, signal) => {
+      if (!toolEnabled(tool.name)) throw new DapiError("unsupported", "The film harness is off. Turn it on in Settings > Film harness.");
       const release = this.deps.window.hold();
       const startedAt = performance.now();
       // The failure's code (`not-found`, `busy`, …), never its message: messages name the user's files.
@@ -242,7 +249,7 @@ export class DapiServer {
           duration_ms: Math.round(performance.now() - startedAt),
         });
       }
-    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false), this.deps.shrinkImage);
+    }, source, () => this.deps.byokTranscribe?.() ?? Promise.resolve(false), this.deps.shrinkImage, toolEnabled);
     return session;
   }
 

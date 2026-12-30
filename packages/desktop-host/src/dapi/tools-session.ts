@@ -28,7 +28,14 @@ export type ToolRunner = (tool: GenericTool, args: unknown, signal: AbortSignal)
  * clients get instead is the same schema in 2020-12 (see `toolJsonSchemas`);
  * `tools/call` and the validation behind it stay the SDK's.
  */
-export function serveCatalog(session: McpServer, run: ToolRunner, source: () => AiSource = () => "cloud", transcribeOk: () => Promise<boolean> = () => Promise.resolve(false), shrink?: ShrinkImage): void {
+export function serveCatalog(
+  session: McpServer,
+  run: ToolRunner,
+  source: () => AiSource = () => "cloud",
+  transcribeOk: () => Promise<boolean> = () => Promise.resolve(false),
+  shrink?: ShrinkImage,
+  toolEnabled: (name: string) => boolean = () => true,
+): void {
   for (const tool of tools) {
     session.registerTool(
       tool.name,
@@ -47,7 +54,7 @@ export function serveCatalog(session: McpServer, run: ToolRunner, source: () => 
     const apple = source() === "byok" && (await transcribeOk());
     return {
     // Read per request: a switch shows in the next list. Calls are refused by the server either way.
-    tools: tools.filter((tool) => !(source() === "byok" && BYOK_HIDDEN.has(tool.name) && !(apple && tool.name === "transcribe"))).map((tool) => {
+    tools: tools.filter((tool) => toolEnabled(tool.name) && !(source() === "byok" && BYOK_HIDDEN.has(tool.name) && !(apple && tool.name === "transcribe"))).map((tool) => {
       const schemas = toolJsonSchemas(tool);
       if (source() === "cloud" && tool.name === "generate") {
         const { provider: _, ...properties } = (schemas.inputSchema as { properties: Record<string, unknown> }).properties;

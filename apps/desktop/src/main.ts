@@ -21,6 +21,7 @@ import { registerProductionIpc } from "./production/ipc";
 import { ProductionEngine } from "./production/engine";
 import { createReviewer } from "./production/reviewer";
 import { ProductionStore } from "./production/store";
+import { ProductionSettings, registerProductionSettingsIpc } from "./production/settings";
 import { agentChatEndpoint, configureAgentChat, deleteProjectChats, stopAgentChat } from "./agent-chat";
 import { cliStatus, installCli, refreshCliShim, uninstallCli } from "./cli-install";
 import { applyMcp, dapiBinary, healMcpRegistrations, mcpStatus } from "./mcp-install";
@@ -341,6 +342,7 @@ const aiSource = new AiSourceStore(join(app.getPath("userData"), "ai-source.json
 
 // The film production harness: main renders, measures and judges; the renderer only draws what it is asked for.
 const productionDir = join(app.getPath("userData"), "production");
+const productionSettings = new ProductionSettings(join(productionDir, "settings.json"));
 const production: ProductionEngine = new ProductionEngine(new ProductionStore(join(productionDir, "production.sqlite"), join(productionDir, "artifacts")), {
   version: app.getVersion(),
   frames: (request, project, signal) => dapi.callRenderer("production_frames", request, signal, project) as Promise<ProductionFramesResult>,
@@ -370,6 +372,7 @@ const dapi = new DapiServer({
   shrinkImage: (image) => nativeImage.createFromBuffer(Buffer.from(image)).toJPEG(80),
   notes: new NoteStore(join(app.getPath("userData"), "agent-notes.sqlite")),
   production,
+  productionEnabled: () => productionSettings.get(),
   window: {
     visible: () => windows.visible(),
     show: () => showApp(),
@@ -736,6 +739,7 @@ if (squirrelLaunch) {
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;
   registerCredentialIpc(mainBridge, credentialVault(), trustedContents, appUrl);
   registerAiSourceIpc(mainBridge, aiSource, () => byok.activeProvider(), () => windows.all(), appUrl);
+  registerProductionSettingsIpc(mainBridge, productionSettings, () => windows.all(), appUrl);
   registerAppleAiIpc(mainBridge, appleAi, appleEnabled, () => aiSource.get(), trustedContents, appUrl);
   registerLocalAsrIpc(mainBridge, localAsr, trustedContents, appUrl);
   registerByokIpc(mainBridge, byok, trustedContents, appUrl, () => dapi.byokSocketListening);

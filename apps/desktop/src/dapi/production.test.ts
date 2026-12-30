@@ -10,6 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { DapiServer } from "./server";
 
+import type { DapiServerDeps } from "./server";
 import type { ProductionApi } from "../production/api";
 
 vi.mock("electron", () => ({ ipcMain: { on: vi.fn() }, app: { getPath: () => "/nowhere" }, shell: {}, BrowserWindow: class {}, clipboard: {}, dialog: {} }));
@@ -55,8 +56,8 @@ beforeEach(async () => {
 
 afterEach(() => rm(temp, { recursive: true, force: true }));
 
-async function connect(query = new URLSearchParams()): Promise<Client> {
-  const server = new DapiServer({
+function createServer(overrides?: Partial<DapiServerDeps>): DapiServer {
+  return new DapiServer({
     version: "0",
     logs: () => [],
     docsDir: null,
@@ -70,7 +71,11 @@ async function connect(query = new URLSearchParams()): Promise<Client> {
       lastProject: () => last,
     } as never,
     byok: null as never,
+    ...overrides,
   });
+}
+
+async function connect(query = new URLSearchParams(), server = createServer()): Promise<Client> {
   const session = (server as unknown as { createSession(t: string, q: URLSearchParams): { connect(t: unknown): Promise<void> } }).createSession("tcp", query);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await session.connect(serverSide);
@@ -82,6 +87,44 @@ async function connect(query = new URLSearchParams()): Promise<Client> {
 const text = (result: unknown) => JSON.stringify((result as { content: unknown }).content);
 
 describe("production and shot tools", () => {
+  it("applies the switch to existing sessions and the instructions of new sessions", async () => {
+    await writeFile(join(temp, "INSTRUCTIONS.md"), "Read these skills:\n- `skills/film-production.md` for films.\n- `skills/editor.md` for edits.\n");
+    let enabled = true;
+    const server = createServer({ docsDir: temp, productionEnabled: () => enabled });
+    const client = await connect(undefined, server);
+    const calls = [
+      { name: "production", arguments: { operation: "status" } },
+      { name: "shot", arguments: { operation: "list" } },
+    ];
+    const listed = async (session: Client) => (await session.listTools()).tools.map(({ name }) => name);
+    expect(client.getInstructions()).toContain("skills/film-production.md");
+    expect(await listed(client)).toEqual(expect.arrayContaining(["production", "shot"]));
+
+    enabled = false;
+    for (const call of calls) {
+      const result = await client.callTool(call);
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain("The film harness is off. Turn it on in Settings > Film harness.");
+    }
+    expect(api.run).not.toHaveBeenCalled();
+    expect(api.shot).not.toHaveBeenCalled();
+    const hidden = await listed(client);
+    expect(hidden).not.toContain("production");
+    expect(hidden).not.toContain("shot");
+    expect(hidden).toContain("context");
+    const offSession = await connect(undefined, server);
+    expect(offSession.getInstructions()).not.toContain("skills/film-production.md");
+    expect(offSession.getInstructions()).toContain("skills/editor.md");
+    expect(await listed(offSession)).toEqual(hidden);
+
+    enabled = true;
+    for (const call of calls) expect((await offSession.callTool(call)).isError).toBeFalsy();
+    expect(await listed(client)).toEqual(expect.arrayContaining(["production", "shot"]));
+    const onSession = await connect(undefined, server);
+    expect(onSession.getInstructions()).toContain("skills/film-production.md");
+    await Promise.all([client.close(), offSession.close(), onSession.close()]);
+  });
+
   it("routes every operation to the engine, in the session's project", async () => {
     const client = await connect();
     for (const args of [

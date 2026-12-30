@@ -4,9 +4,10 @@
 
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import solid from "vite-plugin-solid";
 
-// Only the aliases the handler tests load through; the app's Vite config carries the plugins.
 export default defineConfig({
+  plugins: [solid({ ssr: true, include: "**/film-harness-section.tsx" })],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

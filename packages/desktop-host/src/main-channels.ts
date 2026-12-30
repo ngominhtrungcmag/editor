@@ -180,6 +180,9 @@ export const MAIN_CHANNELS = {
   LOCAL_SPEECH_GET: "local-speech:get",
   LOCAL_SPEECH_SET: "local-speech:set",
   LOCAL_SPEECH_CHANGED: "local-speech:changed",
+  PRODUCTION_ENABLED_GET: "production:enabled-get",
+  PRODUCTION_ENABLED_SET: "production:enabled-set",
+  PRODUCTION_ENABLED_CHANGED: "production:enabled-changed",
   WINDOW_FULLSCREEN_CHANGE: "window:fullscreen-change",
   PROJECTS_CHANGED: "projects:changed",
   PRODUCTION_CHANGED: "production:changed",
@@ -435,6 +438,8 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.AI_SOURCE_SET]: { request: { source: AiSource }; response: AiSource };
   [MAIN_CHANNELS.LOCAL_SPEECH_GET]: { request: void; response: boolean };
   [MAIN_CHANNELS.LOCAL_SPEECH_SET]: { request: boolean; response: boolean };
+  [MAIN_CHANNELS.PRODUCTION_ENABLED_GET]: { request: undefined; response: boolean };
+  [MAIN_CHANNELS.PRODUCTION_ENABLED_SET]: { request: boolean; response: boolean };
   [MAIN_CHANNELS.CREDENTIALS_STATUS]: { request: void; response: CredentialStatus };
   /** On-device Apple AI: `supported` is false off macOS or without the helper; each flag is what this Mac's OS offers. */
   [MAIN_CHANNELS.APPLE_AI_STATUS]: {
@@ -765,6 +770,7 @@ export type MainEventMap = {
   [MAIN_CHANNELS.CHECKOUT_CALLBACK]: { url: string };
   [MAIN_CHANNELS.AI_SOURCE_CHANGED]: AiSource;
   [MAIN_CHANNELS.LOCAL_SPEECH_CHANGED]: boolean;
+  [MAIN_CHANNELS.PRODUCTION_ENABLED_CHANGED]: boolean;
   [MAIN_CHANNELS.WINDOW_FULLSCREEN_CHANGE]: { fullscreen: boolean };
   [MAIN_CHANNELS.PROJECTS_OPEN_REQUESTED]: undefined;
   // A file inside a watched project folder changed (path relative to `dir`).
