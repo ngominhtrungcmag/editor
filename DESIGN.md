@@ -14,6 +14,8 @@ Skill evon:ui-ux đọc file này trước khi dựng. Sửa tay được; file 
 - Thiết lập video là lựa chọn thêm, nằm trên ô nhập, tắt được để gửi prompt thuần.
 
 ## Màn đã dựng
+- Settings → General, Local speech: công tắc ở trên, dưới là 6 model whisper.cpp; bên phải có Install kèm dung lượng, tiến độ + Cancel, Use, Selected và menu ⋮ có Remove. Chỉ bật khi có engine và model đã cài hoặc model qua `ORBITAL_ASR_MODEL`; tắt được trừ lúc đang lưu.
+- Settings → General, Film harness: một công tắc mặc định bật; tắt thì ẩn tab Film và hai công cụ, giữ phim đã làm.
 - Chat và Trang chủ, Video setup: một chip trên ô nhập, bấm mở bảng thiết lập. Mặc định tắt; mở bảng chưa bật, chọn một mục mới bật.
 - Chat và Trang chủ, Enhance prompt: nút icon cạnh nút thêm file. Kết quả thay bản nháp, có Undo, không tự gửi.
 - Tab Blender (cạnh Assets và Chat): danh sách cảnh 3D, bấm vào ra chi tiết. Mỗi lúc chỉ một nút chính ở chân cột: Render quick preview, Render final, Add to timeline.

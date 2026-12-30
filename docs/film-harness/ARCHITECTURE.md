@@ -2,6 +2,8 @@
 
 Correct rendered output is the deliverable. The harness makes a wrong picture detectable and keeps it from being approved through the app's normal interfaces.
 
+The Film harness switch is on by default and is saved in `userData/production/settings.json`. Each production and shot tool call checks it. Turning it off deletes nothing.
+
 ## What existed, and the gap
 
 | Need | Already here | Gap |
