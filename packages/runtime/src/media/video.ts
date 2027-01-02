@@ -635,6 +635,8 @@ export class VideoExporter {
 	public asset: VideoAsset;
 	public initialized: Promise<void>;
 
+	private disposed = false;
+	private seeking: Promise<void> | null = null;
 	private input: Input | null = null;
 	private canvasSink: CanvasSink | null = null;
 	private iterator: AsyncGenerator<WrappedCanvas, void, unknown> | null = null;
@@ -649,23 +651,46 @@ export class VideoExporter {
 	private async initialize() {
 		try {
 			const blob = await getAssetFile(this.asset);
+			if (this.disposed) return;
 			this.input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob, { useStreamReader: false }) });
 			const track = await this.input.getPrimaryVideoTrack();
+			if (this.disposed) return;
 			assert(track, 'Video track not found');
 			// See VideoBuffer.initialize: clamp so an edit-list head trim (negative first
 			// timestamp) doesn't offset every exported frame relative to the audio.
-			this.firstTimestamp = Math.max(0, await track.getFirstTimestamp() ?? 0);
+			const timestamp = await track.getFirstTimestamp();
+			if (this.disposed) return;
+			this.firstTimestamp = Math.max(0, timestamp ?? 0);
 			this.canvasSink = new CanvasSink(track, { poolSize: 2 });
 		} catch (e) {
+			if (this.disposed) return;
+			this.input?.dispose();
+			this.input = null;
 			console.error('Error initializing video exporter', e);
 			this.errored = true;
 		}
 	}
 
 	public async seekTo(frame: number, frameRate: number): Promise<void> {
-		await this.initialized;
+		if (this.disposed) return;
+		// Most exports seek sequentially. If a second request arrives while a
+		// decode is pending, finish the first before rewinding its iterator.
+		const read = () => this.readTo(frame, frameRate);
+		const pending = this.seeking ? this.seeking.then(read, read) : read();
+		this.seeking = pending;
+		try {
+			await pending;
+		} catch (error) {
+			// Disposing the input can reject an outstanding Mediabunny read.
+			if (!this.disposed) throw error;
+		} finally {
+			if (this.seeking === pending) this.seeking = null;
+		}
+	}
 
-		if (this.errored || !this.canvasSink) return;
+	private async readTo(frame: number, frameRate: number): Promise<void> {
+		await this.initialized;
+		if (this.disposed || this.errored || !this.canvasSink) return;
 
 		const targetFrame = Math.round((frame / frameRate) * this.asset.frameRate);
 		const lastFrame = this.currentCanvas
@@ -674,15 +699,18 @@ export class VideoExporter {
 
 		if (targetFrame === lastFrame) return;
 
-		if (!this.iterator || targetFrame < lastFrame) {
-			this.iterator = this.canvasSink?.canvases(this.framesToSeconds(targetFrame)) ?? null;
+		if (this.iterator && targetFrame < lastFrame) {
+			const old = this.iterator;
+			this.iterator = null;
+			await old.return();
+			if (this.disposed) return;
 		}
-		if (!this.iterator) return;
+		const iterator = this.iterator ??= this.canvasSink.canvases(this.framesToSeconds(targetFrame));
 
 		// Walk forward while the lookahead frame still starts at/before target.
 		while (true) {
-			const { value, done } = await this.iterator.next();
-			if (done || !value) break;
+			const { value, done } = await iterator.next();
+			if (this.disposed || done || !value) break;
 
 			this.currentCanvas = value;
 
@@ -711,9 +739,16 @@ export class VideoExporter {
 	public idle(): void { }
 
 	public dispose(): void {
-		this.iterator?.return();
+		if (this.disposed) return;
+		this.disposed = true;
+		const iterator = this.iterator;
 		this.iterator = null;
+		this.seeking = null;
+		this.canvasSink = null;
+		this.currentCanvas = null; // Drop our reference; never resize a canvas borrowed by a caller.
+		void iterator?.return().catch(() => {}); // The input may already have interrupted its read.
 		this.input?.dispose();
+		this.input = null;
 	}
 }
 
