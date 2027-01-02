@@ -1,0 +1,28 @@
+name: Architecture guardrails
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Only the separately locked TypeScript parser is installed. No workspace
+      # app dependencies, Electron downloads, lifecycle scripts or signing keys.
+      - run: npm ci --prefix scripts/architecture --ignore-scripts --workspaces=false --no-audit --no-fund
+      - run: npm run lint:architecture
+      - run: npm run test:architecture

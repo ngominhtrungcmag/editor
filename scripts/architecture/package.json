@@ -1,0 +1,13 @@
+{
+  "name": "orbital-architecture-guardrails",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node lint.mjs",
+    "test": "node --test lint.test.mjs boundaries.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

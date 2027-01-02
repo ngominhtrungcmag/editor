@@ -278,6 +278,18 @@ npm run lint     # lint all workspaces
 npm run test     # ensure tests are green
 ```
 
+The contributor lint/test commands include the source-only
+[architecture guardrails](docs/ARCHITECTURE-GUARDRAILS.md). To run only the
+guardrails without installing Electron or the full workspace:
+
+```sh
+npm ci --prefix scripts/architecture --ignore-scripts --workspaces=false
+npm run lint:architecture
+npm run test:architecture
+```
+
+These tests do not replace workspace typechecks or native release acceptance.
+
 ## Credits
 
 Export motion blur follows the subframe approach of [seek2mp4](https://github.com/TongDucThanhNam/seek2mp4) by Tong Duc Thanh Nam (Apache-2.0). The implementation is our own; no seek2mp4 code is included.
