@@ -21,11 +21,13 @@
     "make": "npm run make --workspace=@orbital/desktop",
     "release": "node scripts/release.mjs",
     "postinstall": "patch-package",
-    "lint": "eslint .",
+    "lint": "npm run lint:architecture && eslint .",
     "lint:fix": "eslint . --fix",
     "check": "npm run check --workspaces --if-present && npm run check:blocks",
     "check:blocks": "tsc -p docs/blocks --noEmit",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test:architecture && npm run test --workspaces --if-present",
+    "lint:architecture": "node scripts/architecture/lint.mjs",
+    "test:architecture": "node --test scripts/architecture/lint.test.mjs scripts/architecture/boundaries.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
