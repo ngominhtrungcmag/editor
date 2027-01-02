@@ -23,6 +23,19 @@ also bounds source labels (1,024 units plus marker) and keeps the last 2,000
 entries across renderer documents. The benchmark uses only synthetic labels
 and reports counts and memory deltas, not log contents.
 
+The `Desktop performance regressions` workflow runs the deterministic mirror
+and DAPI log fixtures on relevant changes, using only the locked DAPI, JSX and
+AI-provider workspace dependencies (no Electron installation or lifecycle
+scripts). To run the same check locally from the root:
+
+```sh
+npm ci --workspace=@orbital/dapi --workspace=@orbital/jsx --workspace=@orbital/ai-providers --include-workspace-root=false --ignore-scripts --no-audit --no-fund
+node_modules/.bin/vitest run apps/desktop/src/console-mirror.test.ts apps/desktop/src/dapi/handlers/logs.test.ts
+```
+
+Run the scoped `npm ci` in a clean checkout; it replaces installed modules.
+The forced-GC measurement is opt-in, not a hosted-runner memory threshold.
+
 One run on Node 24.24.0 (V8 13.6, Linux), after forced GC:
 
 | Input | Heap delta, reference → current | External delta, reference → current |
