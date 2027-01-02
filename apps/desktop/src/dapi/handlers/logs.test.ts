@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import { LOG_MESSAGE_MAX, LOG_TAIL } from "@orbital/dapi";
-import { logs } from "./logs";
+import { formatLogEntry, logs } from "./logs";
+import { createConsoleMirror } from "../../console-mirror";
 
 import type { LogEntry } from "@orbital/dapi";
 import type { MainContext } from "../handler";
@@ -36,8 +37,13 @@ describe("logs", () => {
     expect(all.entries.map((e) => e.ts)).toEqual([2, 4, 5]);
   });
 
-  it("cuts long messages and says how much was dropped", async () => {
-    const { entries } = await logs({}, ctx([entry(1, "x".repeat(LOG_MESSAGE_MAX + 10))]));
-    expect(entries[0]!.message).toBe(`${"x".repeat(LOG_MESSAGE_MAX)}… (10 more chars)`);
+  it("returns the original truncation count from the console mirror in both tool output and report lines", async () => {
+    const mirror = createConsoleMirror(LOG_MESSAGE_MAX);
+    const prefix = "x".repeat(LOG_MESSAGE_MAX);
+    mirror.pushLog("error", prefix + "y".repeat(100_000), "project.js:12");
+    const { entries } = await logs({ contains: "X", level: "error" }, ctx(mirror.entries));
+    const message = prefix + "… (100000 more chars)";
+    expect(entries[0]!.message).toBe(message);
+    expect(formatLogEntry(entries[0]!)).toContain(`[error] ${message}  (project.js:12)`);
   });
 });

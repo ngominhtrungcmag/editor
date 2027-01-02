@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { LOG_MESSAGE_MAX, LOG_TAIL } from "@orbital/dapi";
+import { LOG_TAIL } from "@orbital/dapi";
 
 import type { LogEntry, LogLevel } from "@orbital/dapi";
 import type { MainHandler } from "../handler";
@@ -20,13 +20,9 @@ export const logs: MainHandler<"logs"> = async ({ tail = LOG_TAIL, level, since,
         (since === undefined || e.ts > since) &&
         (needle === undefined || e.message.toLowerCase().includes(needle)),
     );
-  return { entries: entries.slice(-tail).map(clip) };
+  // The main-process mirror has already clipped each entry at ingestion.
+  return { entries: entries.slice(-tail) };
 };
-
-function clip(entry: LogEntry): LogEntry {
-  const over = entry.message.length - LOG_MESSAGE_MAX;
-  return over > 0 ? { ...entry, message: `${entry.message.slice(0, LOG_MESSAGE_MAX)}… (${over} more chars)` } : entry;
-}
 
 /** One log entry as a line: local time, level, message, source. */
 export function formatLogEntry(entry: LogEntry): string {

@@ -88,7 +88,8 @@ import {
 import { isProjectFile, projectFileFromArgv } from "./project-file";
 import { OpenProjects, projectFolderAround, projectFolderIn } from "./open-projects";
 import { LOG_MESSAGE_MAX } from "@orbital/dapi";
-import type { ByokImportedFile, LogEntry, ProductionCompareResult, ProductionFramesResult, ProductionVideoFramesResult } from "@orbital/dapi";
+import { createConsoleMirror } from "./console-mirror";
+import type { ByokImportedFile, ProductionCompareResult, ProductionFramesResult, ProductionVideoFramesResult } from "@orbital/dapi";
 import { channelFromVersion, mcpPortForChannel, protocolForChannel } from "./channel";
 import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
 import { gpuFallbackArgs, isUnexpectedChildProcessExit } from "./gpu-recovery";
@@ -320,8 +321,7 @@ const pendingProjectFiles = new WeakMap<BrowserWindow, string>();
 // Renderer console mirror, served to the CLI via LOGS_GET. Lives in main so
 // it survives reloads and captures everything the devtools console shows
 // (page logs, worker logs, uncaught errors) without touching the web bundle.
-const LOG_BUFFER_MAX = 2000;
-const logBuffer: LogEntry[] = [];
+const { entries: logBuffer, pushLog } = createConsoleMirror(LOG_MESSAGE_MAX);
 
 // The docs the MCP instructions point agents at: staged into the bundle by
 // scripts/stage-docs.mjs (Contents/Resources/docs) when packaged; the repo's
@@ -423,13 +423,6 @@ const dapi = new DapiServer({
   byokTranscribe: async () => (await appleEnabled()) && (await appleAi.status()).transcribe,
   localSpeech: () => aiSource.getLocalSpeechEnabled(),
 });
-
-function pushLog(level: LogEntry["level"], message: string, source: string) {
-  const over = message.length - LOG_MESSAGE_MAX;
-  const bounded = over > 0 ? `${message.slice(0, LOG_MESSAGE_MAX)}… (${over} more chars)` : message;
-  logBuffer.push({ ts: Date.now(), level, message: bounded, source });
-  if (logBuffer.length > LOG_BUFFER_MAX) logBuffer.shift();
-}
 
 function captureConsole(window: BrowserWindow) {
   window.webContents.on("console-message", ({ level, message, lineNumber, sourceId }) => {
