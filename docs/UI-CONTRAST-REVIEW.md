@@ -42,6 +42,8 @@ uses its contrasting foreground when keyboard-focused.
 node --test tests/ui-theme-contrast.test.mjs
 ```
 
+The existing read-only architecture workflow also runs this check on pull
+requests and main branch pushes without installing workspace dependencies.
 The no-dependency regression uses actual CSS declarations, resolves aliases,
 checks the Tailwind mapping and verifies enabled normal-size text pairs across
 background, card and popover surfaces in both themes (including normal,
