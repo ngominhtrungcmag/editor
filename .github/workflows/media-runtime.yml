@@ -1,0 +1,32 @@
+name: Media runtime checks
+
+on:
+  pull_request:
+    paths:
+      - 'packages/runtime/**'
+      - 'packages/assets/**'
+      - 'packages/jsx/**'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'patches/koota+0.6.6.patch'
+      - '.github/workflows/media-runtime.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Assets supplies the pinned Vitest runner. No app install or lifecycle hooks.
+      - run: npm ci --workspace=@orbital/runtime --workspace=@orbital/assets --include-workspace-root=false --ignore-scripts --no-audit --no-fund
+      - run: git apply --include='node_modules/koota/dist/*' patches/koota+0.6.6.patch
+      - run: npm run check --workspace=@orbital/runtime
+      - run: npm test --workspace=@orbital/runtime
