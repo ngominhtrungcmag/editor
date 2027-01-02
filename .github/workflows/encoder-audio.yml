@@ -1,0 +1,24 @@
+name: Encoder audio transport
+
+on:
+  pull_request:
+    paths:
+      - 'packages/encoder/src/audio-worklet.*'
+      - 'packages/encoder/src/encoder.ts'
+      - '.github/workflows/encoder-audio.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pcm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test packages/encoder/src/audio-worklet.test.mjs

@@ -10,6 +10,30 @@ npm run check
 node scripts/benchmarks/m2.mjs
 ```
 
+### Offline encoder audio transport (standalone)
+
+Run the deterministic PCM regression and message-count check without installing
+any dependencies or starting a graphical session:
+
+```sh
+node --test packages/encoder/src/audio-worklet.test.mjs
+```
+
+The fixture simulates one minute of stereo, 48 kHz audio with 128-frame render
+quanta. Batching 2,048 frames reduces the data messages from 22,500 to 1,407
+(93.75% fewer), while transferring the same 23,040,000 PCM bytes. The tests also
+compare deterministic three-channel PCM byte for byte, cover missing input
+channels and variable quantum sizes, detach transferred buffers, check an
+unpadded final batch and confirm the completion marker follows the final data.
+
+A local software-rendered Chromium 158.0.8127.0 smoke used the real worklet in an
+OfflineAudioContext with generated two-channel PCM at 48 kHz. It delivered all
+48,017 source frames in 24 data messages, with an exact 913-frame final batch
+and zero differing samples. This is a transport check, not an Electron
+end-to-end export, hardware encoder benchmark or measurement of peak RSS.
+The `Encoder audio transport` workflow runs the deterministic Node suite on
+relevant pull requests.
+
 ### Desktop console retention (standalone, no npm install or GUI)
 
 ```sh
