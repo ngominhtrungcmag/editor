@@ -9,7 +9,7 @@ import { CreativeIntent, DapiError, ReviewAnswer, ShotContract } from "@orbital/
 import { badness, judgeContinuity, judgeFinal, judgeShot, mandatoryFrames, planFrames, requirementsFor, shotState, stuck } from "./judge";
 import { assetPath, fileHash, insideProject, sourceRevision } from "./source";
 
-import type { GateResult, PictureDifference, ProductionCompareRequest, ProductionCompareResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, VisualReviewer } from "@orbital/dapi";
+import type { GateResult, PictureDifference, ProductionCompareRequest, ProductionCompareResult, ProductionFramesRequest, ProductionFramesResult, ProductionVideoFramesRequest, ProductionVideoFramesResult, ProductionView, Reference, Requirement, ReviewImage, ReviewOutcome, ReviewRequest, ShotView, ToolResult, Usage, VisualReviewer } from "@orbital/dapi";
 import type { ProductionApi } from "./api";
 import type { EvidenceRecord, NewEvidence, ProductionRow, ProductionStore, RenderFacts, ShotRow, StoredRender } from "./store";
 
@@ -567,7 +567,7 @@ export class ProductionEngine implements ProductionApi {
     try {
       const request = { intent, shot: contract, requirements: requirementsFor(intent, contract), images: [...images.map(image => ({ ...image, label: `frame ${image.frame}`, kind: "render" as const })), ...refs.pictures],
         measurements: `Selected frames: ${render.facts.plan.map(sample => `${sample.frame} (${sample.why})`).join(", ")}. Motion between these images is not visual evidence.` };
-      const outcome = await this.review(request, signal);
+      const outcome = await this.review(request, signal, usage => this.store.recordReviewUsage(job.id, id, usage));
       await this.assertRevision(production, signal);
       const evidence = Object.fromEntries(previewEvidence(render.evidence).map(row => [row.frame, row.id]));
       const gates = judgeShot({ intent, shot: contract, frames: { ...render.facts.frames, images }, review: outcome, sourceRevision: production.sourceRevision, evidence,
@@ -580,7 +580,7 @@ export class ProductionEngine implements ProductionApi {
       await this.assertRevision(production, signal);
       const reviewer = outcome.status === "reviewed" ? `${outcome.reviewer.id}/${outcome.reviewer.model}` : null;
       const retryable = outcome.status === "failed" && outcome.reason !== "no-vision" ? outcome.reason : null;
-      this.store.recordResults(id, shot.id, job.id, render.job.id, gates, outcome.status === "reviewed" ? outcome.usage : {}, hold, checkpoint, reviewer, retryable);
+      this.store.recordResults(id, shot.id, job.id, render.job.id, gates, hold, checkpoint, reviewer, retryable);
       this.changed(id);
       return { shots: [this.store.shot(id, shot.id)], images: toolImages(images), gates, review: outcome, samples: render.facts.plan };
     } catch (error) {
@@ -591,15 +591,16 @@ export class ProductionEngine implements ProductionApi {
     }
   }
 
-  private async review(request: ReviewRequest, signal: AbortSignal): Promise<ReviewOutcome> {
+  private async review(request: ReviewRequest, signal: AbortSignal, received: (usage: Usage) => void): Promise<ReviewOutcome> {
     const outcome = await this.deps.reviewer.review(request, signal);
+    received(outcome.usage ?? {});
     checkSignal(signal);
     if (outcome.status === "failed") return outcome;
     const parsed = ReviewAnswer.safeParse(outcome.answer);
     const expected = new Set(request.requirements.map(item => item.id));
     const samples = new Set(request.images.filter(item => item.kind === "render").map(item => item.frame));
     if (!parsed.success || parsed.data.verdicts.some(verdict => !expected.delete(verdict.requirementId) || (verdict.frame !== null && !samples.has(verdict.frame))) || expected.size) {
-      return { status: "failed", reason: "malformed", message: "Reviewer verdicts do not match this request and its samples" };
+      return { status: "failed", reason: "malformed", message: "Reviewer verdicts do not match this request and its samples", usage: outcome.usage };
     }
     return { ...outcome, answer: parsed.data };
   }
@@ -629,7 +630,7 @@ export class ProductionEngine implements ProductionApi {
     if (!info.isFile() || await fileHash(evidence.artifact, true) !== evidence.content_hash) throw new DapiError("invalid-input", "Artifact hash mismatch");
   }
 
-  private async continuity(production: ProductionRow, shots: { contract: ShotContract; images: ProductionImage[]; offset: number }[], signal: AbortSignal) {
+  private async continuity(jobId: string, production: ProductionRow, shots: { contract: ShotContract; images: ProductionImage[]; offset: number }[], signal: AbortSignal) {
     const intents = new Map<string, { shot: string; state: string; change?: string }[]>();
     for (const { contract } of shots) for (const key of contract.continuity) {
       const list = intents.get(key.key) ?? [];
@@ -641,7 +642,7 @@ export class ProductionEngine implements ProductionApi {
       text: `Verify continuity of ${key} across these shots, allowing only the documented changes: ${JSON.stringify(states)}` }));
     const keys = shared.map(([key, states]) => ({ key, shots: [...new Set(states.map(state => state.shot))], change: states.flatMap(state => state.change ?? []).join("; ") || undefined }));
     const stamp = { sourceRevision: production.sourceRevision, createdAt: new Date().toISOString() };
-    if (!keys.length) return { gate: judgeContinuity({ keys, requirements, review: null, ...stamp }), usage: null };
+    if (!keys.length) return { gate: judgeContinuity({ keys, requirements, review: null, ...stamp }) };
     const involved = new Set(keys.flatMap(key => key.shots));
     const images: ReviewImage[] = shots.filter(item => involved.has(item.contract.id)).flatMap(({ contract, images, offset }) => {
       const first = images[0]!;
@@ -652,8 +653,8 @@ export class ProductionEngine implements ProductionApi {
     });
     // These are approved render pixels, so continuity can use them as evidence.
     const outcome = await this.review({ intent: intentOf(production), shot: shots.find(item => involved.has(item.contract.id))!.contract,
-      requirements, images, measurements: "The render images are approved continuity anchors. Frame numbers refer to the final film's shot order." }, signal);
-    return { gate: judgeContinuity({ keys, requirements, review: outcome, ...stamp }), usage: outcome.status === "reviewed" ? outcome.usage : {} };
+      requirements, images, measurements: "The render images are approved continuity anchors. Frame numbers refer to the final film's shot order." }, signal, usage => this.store.recordReviewUsage(jobId, production.id, usage));
+    return { gate: judgeContinuity({ keys, requirements, review: outcome, ...stamp }) };
   }
 
   private async finalize(production: ProductionRow, path: string | undefined, signal: AbortSignal): Promise<ToolResult<"production">> {
@@ -674,11 +675,11 @@ export class ProductionEngine implements ProductionApi {
     const job = this.store.startJob(id, null, "finalize", production.state, path);
     this.changed(id);
     try {
-      const continuity = await this.continuity(production, shots, signal);
+      const continuity = await this.continuity(job.id, production, shots, signal);
       continuity.gate.evidence = shots.flatMap(shot => shot.evidence);
       await this.assertRevision(production, signal);
       if (!personMayApprove(continuity.gate)) {
-        this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate], [], continuity.usage);
+        this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate], []);
         this.changed(id);
         return this.currentView(id);
       }
@@ -737,7 +738,7 @@ export class ProductionEngine implements ProductionApi {
       if (await fileHash(artifact.path, true) !== artifact.hash) throw new DapiError("invalid-input", "Stored export changed during decoding");
       for (const shot of shots) for (const evidenceId of shot.evidence) this.artifactBytes(this.store.evidence(evidenceId));
       await this.assertRevision(production, signal);
-      this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate, ...gates], records, continuity.usage);
+      this.store.commitFinal(job.id, production.sourceRevision, [continuity.gate, ...gates], records);
       this.changed(id);
       return this.currentView(id);
     } catch (error) {

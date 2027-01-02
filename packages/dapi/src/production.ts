@@ -205,11 +205,18 @@ export const ReviewAnswer = z.object({ verdicts: z.array(ReviewVerdict), otherDe
 export type ReviewVerdict = z.output<typeof ReviewVerdict>;
 export type ReviewAnswer = z.output<typeof ReviewAnswer>;
 
-export type Usage = { inputTokens?: number; outputTokens?: number; costUsd?: number };
+/** Provider-reported tokens only. Cache and reasoning are diagnostic breakdowns, not extra tokens. */
+export type TokenCounts = { inputTokens?: number; outputTokens?: number; cachedInputTokens?: number; reasoningOutputTokens?: number };
+export type Usage = TokenCounts & {
+  costUsd?: number;
+  /** Some attempted work was interrupted or lacked counters; known figures are a subtotal. */
+  partial?: boolean;
+  byReviewer?: (TokenCounts & { harness: string; model: string; partial?: boolean })[];
+};
 export type ReviewOutcome =
   | { status: "reviewed"; reviewer: { id: string; model: string; version: string }; answer: ReviewAnswer; usage: Usage }
   /** `no-vision`, `unavailable`, `malformed` and `timeout` all leave the gate waiting for a person. */
-  | { status: "failed"; reason: "no-vision" | "unavailable" | "malformed" | "timeout" | "canceled"; message: string };
+  | { status: "failed"; reason: "no-vision" | "unavailable" | "malformed" | "timeout" | "canceled"; message: string; usage?: Usage };
 
 export interface VisualReviewer {
   review(request: ReviewRequest, signal: AbortSignal): Promise<ReviewOutcome>;

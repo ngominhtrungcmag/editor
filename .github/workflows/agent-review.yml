@@ -5,6 +5,10 @@ on:
     paths:
       - "packages/agent-chat/**"
       - "packages/dapi/**"
+      - "apps/desktop/src/production/**"
+      - "apps/desktop/src/agent-chat.ts"
+      - "apps/desktop/src/agent-chat-usage.test.ts"
+      - "apps/web/src/production/**"
       - "package-lock.json"
       - ".github/workflows/agent-review.yml"
 
@@ -24,5 +28,21 @@ jobs:
           node-version: 24
       - run: npm ci --workspace=@orbital/agent-chat --include-workspace-root=false --ignore-scripts --no-audit --no-fund
       - run: npm run check --workspace=@orbital/agent-chat
+      - run: npm run check --workspace=@orbital/dapi
+      - run: npm run test --workspace=@orbital/dapi
       # Explicit files exclude opt-in live-provider tests.
-      - run: npm test --workspace=@orbital/agent-chat -- test/review.test.ts test/claude-session.test.ts test/codex.test.ts test/pi.test.ts
+      - run: npm test --workspace=@orbital/agent-chat -- test/review.test.ts test/review-usage.test.ts test/claude-session.test.ts test/codex.test.ts test/pi.test.ts
+
+  production-usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Real SQLite; fake renderers/reviewers. No Electron binary or AI account required.
+      - run: node_modules/.bin/vitest run apps/desktop/src/agent-chat-usage.test.ts apps/desktop/src/production apps/web/src/production

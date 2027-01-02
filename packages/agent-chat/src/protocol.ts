@@ -82,7 +82,7 @@ export type ChatEvent =
   | { type: "item.completed"; item: Item }
   | { type: "turn.completed"; turnId: string; status: TurnStatus; error?: string }
   /** One model request: `context` replaces the last one, the counts add up. */
-  | { type: "usage"; usage: Usage }
+  | { type: "usage"; usage: Usage; /** Provider fields actually reported, or null for a context-only update. */ reported?: import("@orbital/dapi").TokenCounts | null }
   | { type: "request.opened"; request: PendingRequest }
   | { type: "request.resolved"; requestId: string; outcome: "answered" | "skipped" | "cancel" }
   | { type: "chat.updated"; chat: ChatSummary };

@@ -87,12 +87,15 @@ describe("Claude session context", () => {
     stream.push(
       { type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { usage: { input_tokens: 5, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000 } } } },
       { type: "stream_event", parent_tool_use_id: null, event: { type: "message_delta", usage: { output_tokens: 20 } } },
+      { type: "stream_event", parent_tool_use_id: null, event: { type: "message_delta", usage: { output_tokens: 20 } } },
+      { type: "stream_event", parent_tool_use_id: null, event: { type: "message_delta", usage: { output_tokens: 25 } } },
       { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150_000, post_tokens: 10_000 } },
     );
     await session.send("one", { model: "opus" }, (event) => events.push(event));
     expect(session.retainsReviewContext).toBe(false);
     expect(events.filter((event) => event.type === "usage").map((event) => event.usage)).toEqual([
       { context: 1125, input: 105, cached: 1000, output: 20 },
+      { context: 1130, input: 0, cached: 0, output: 5 },
       { context: 10_000, input: 0, cached: 0, output: 0 },
     ]);
     expect(events).toContainEqual(expect.objectContaining({ item: expect.objectContaining({ kind: "notice", text: "Context compacted: 150K → 10K tokens" }) }));

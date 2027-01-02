@@ -14,9 +14,9 @@ import type { ChatEvent } from "../src/protocol";
 const env = inheritedEnv();
 
 it("maps Pi message usage to the shared usage shape", () => {
-  expect(piUsage({ message: { usage: { input: 100, output: 25, cacheRead: 40 } } })).toEqual({
-    context: 165,
-    input: 100,
+  expect(piUsage({ message: { usage: { input: 100, output: 25, cacheRead: 40, cacheWrite: 7 } } })).toEqual({
+    context: 172,
+    input: 107,
     cached: 40,
     output: 25,
   });

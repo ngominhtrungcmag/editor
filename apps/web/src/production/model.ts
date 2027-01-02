@@ -160,11 +160,14 @@ export function frameLabel(picture: { frame: number | null; timeSeconds: number 
 /** Absent figures are "unknown", never zero. */
 export function usageRows(usage: ProductionView["usage"]): [string, string][] {
   const count = (value: Usage["inputTokens"]) => value === undefined ? "unknown" : value.toLocaleString("en-US");
+  const subtotal = (value: number | undefined) => count(value) + (value !== undefined && usage.partial ? " (reported subtotal)" : "");
   return [
     ["Reviews", count(usage.reviews)],
     ["Renders", count(usage.renders)],
-    ["Input tokens", count(usage.inputTokens)],
-    ["Output tokens", count(usage.outputTokens)],
-    ["Cost", usage.costUsd === undefined ? "unknown" : `$${usage.costUsd.toFixed(2)}`],
+    ["Input tokens", subtotal(usage.inputTokens)],
+    ["Output tokens", subtotal(usage.outputTokens)],
+    ...(usage.cachedInputTokens === undefined ? [] : [["Cached input (included)", subtotal(usage.cachedInputTokens)] as [string, string]]),
+    ...(usage.reasoningOutputTokens === undefined ? [] : [["Reasoning output (reported)", subtotal(usage.reasoningOutputTokens)] as [string, string]]),
+    ["Cost", usage.costUsd === undefined ? "unknown" : `$${usage.costUsd.toFixed(2)}${usage.partial ? " (reported subtotal)" : ""}`],
   ];
 }

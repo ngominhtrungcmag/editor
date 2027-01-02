@@ -70,7 +70,7 @@ async function main(): Promise<void> {
       if (message?.type === "stop") void stop();
       if (message?.type === "deleteProject") running?.deleteChats(message.projectId);
       if (message?.type === "review") {
-        running?.visualReview(message.id, message.request, message.setting).then(
+        running?.visualReview(message.id, message.request, message.setting, usage => parentPort.postMessage({ type: "reviewUsage", id: message.id, usage })).then(
           outcome => parentPort.postMessage({ type: "reviewResult", id: message.id, outcome }),
           error => parentPort.postMessage({ type: "reviewResult", id: message.id, error: String(error) }),
         );

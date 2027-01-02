@@ -20,7 +20,7 @@ type PiUsageEvent = { message?: { usage?: { input?: number; output?: number; cac
 export function piUsage(event: PiUsageEvent): Usage | null {
   const raw = event.message?.usage;
   if (!raw) return null;
-  const input = typeof raw.input === "number" ? Math.max(0, raw.input) : 0;
+  const input = (typeof raw.input === "number" ? Math.max(0, raw.input) : 0) + (typeof raw.cacheWrite === "number" ? Math.max(0, raw.cacheWrite) : 0);
   const cached = typeof raw.cacheRead === "number" ? Math.max(0, raw.cacheRead) : 0;
   const output = typeof raw.output === "number" ? Math.max(0, raw.output) : 0;
   if (input === 0 && cached === 0 && output === 0) return null;
@@ -120,7 +120,13 @@ export class PiHarness implements Harness {
             const message = event.message;
             if (message.stopReason === "error") error = message.errorMessage || "Pi failed";
             const usage = piUsage(event);
-            if (usage) emit({ type: "usage", usage });
+            if (usage) {
+              const raw = message.usage;
+              emit({ type: "usage", usage, reported: {
+                inputTokens: raw.input === undefined && raw.cacheRead === undefined && raw.cacheWrite === undefined ? undefined : usage.input + usage.cached,
+                cachedInputTokens: raw.cacheRead, outputTokens: raw.output,
+              } });
+            }
             for (const part of message.content) {
               if (part.type === "text") emit({ type: "item.completed", item: { kind: "assistant", id: newItemId("pi"), text: part.text } });
             }

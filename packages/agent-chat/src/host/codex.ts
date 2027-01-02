@@ -54,7 +54,7 @@ type ThreadItem = {
 type ItemNotification = { threadId?: string; turnId?: string; item?: ThreadItem };
 type DeltaNotification = { threadId?: string; turnId?: string; itemId?: string; delta?: string };
 type TurnCompleted = { threadId?: string; turn?: { id?: string; status?: string; error?: { message?: string } | string | null } };
-type TokenUsageUpdated = { tokenUsage?: { total?: { totalTokens?: number }; last?: { totalTokens?: number; inputTokens?: number; cachedInputTokens?: number; outputTokens?: number } } };
+type TokenUsageUpdated = { tokenUsage?: { total?: { totalTokens?: number }; last?: { totalTokens?: number; inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; reasoningOutputTokens?: number } } };
 type ErrorNotification = { threadId?: string; turnId?: string; error?: { message?: string } | string; willRetry?: boolean };
 type UserInputRequest = {
   threadId?: string;
@@ -460,7 +460,8 @@ class CodexSession implements HarnessSession {
         this.totalTokens = sum;
         if (!turn || !last || repeated) return;
         const cached = last.cachedInputTokens ?? 0;
-        turn.emit({ type: "usage", usage: { context: last.totalTokens ?? 0, input: Math.max(0, (last.inputTokens ?? 0) - cached), cached, output: last.outputTokens ?? 0 } });
+        turn.emit({ type: "usage", usage: { context: last.totalTokens ?? 0, input: Math.max(0, (last.inputTokens ?? 0) - cached), cached, output: last.outputTokens ?? 0 },
+          reported: { inputTokens: last.inputTokens, cachedInputTokens: last.cachedInputTokens, outputTokens: last.outputTokens, reasoningOutputTokens: last.reasoningOutputTokens } });
         return;
       }
       case "turn/completed": {

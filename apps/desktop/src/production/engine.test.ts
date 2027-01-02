@@ -137,6 +137,22 @@ it("retries transient reviews at most three times on the same evidence, even aft
   expect(calls).toBe(4);
 });
 
+it("persists reported usage even if the caller cancels before a gate can commit", async () => {
+  const fixture = await setup("fixed");
+  await fixture.shot("render");
+  const abort = new AbortController();
+  fixture.deps.reviewer = { async review() {
+    abort.abort();
+    return { status: "failed", reason: "canceled", message: "Canceled", usage: { inputTokens: 7, partial: true } };
+  } };
+  await expect(fixture.engine.shot({ operation: "review", dir: fixture.dir, shotId: "shot" }, abort.signal)).rejects.toThrow();
+  fixture.restart();
+  const view = (await fixture.engine.view(fixture.dir))!;
+  expect(view.usage).toMatchObject({ reviews: 1, inputTokens: 7, partial: true });
+  expect(view.usage).not.toHaveProperty("outputTokens");
+  expect(view.shots[0]!.state).not.toBe("APPROVED");
+});
+
 it("can retry a malformed review to approval and shows the real evidence IDs", async () => {
   const fixture = await setup("fixed");
   await fixture.shot("render");
@@ -147,10 +163,12 @@ it("can retry a malformed review to approval and shows the real evidence IDs", a
     return result;
   } };
   expect((await fixture.shot("review")).shots).toMatchObject([{ state: "NEEDS_HUMAN_REVIEW" }]);
+  expect((await fixture.engine.view(fixture.dir))!.usage).toMatchObject({ reviews: 1, inputTokens: 50 });
   fixture.deps.reviewer = reviewer;
   const reviewed = await fixture.shot("review");
   expect(reviewed.shots).toMatchObject([{ state: "APPROVED" }]);
   const view = (await fixture.engine.view(fixture.dir))!;
+  expect(view.usage).toMatchObject({ reviews: 2, inputTokens: 100 });
   const evidence = view.shots[0]!.render!.pictures.map(picture => picture.evidenceId);
   expect(reviewed.gates).toContainEqual(expect.objectContaining({ gate: "G2", evidence }));
 });

@@ -183,7 +183,7 @@ type Turn = {
   streamed: Map<string, string>;
   tools: Map<string, Extract<Item, { kind: "tool" }>>;
   /** The prompt of the request being streamed; its output count arrives at the end. */
-  prompt: { input: number; cached: number };
+  prompt: { input: number; cached: number; knownInput?: boolean; previousOutput?: number };
   compacted: boolean;
 };
 
@@ -448,7 +448,7 @@ class ClaudeSession implements HarnessSession {
         const { pre_tokens: before, post_tokens: after } = message.compact_metadata;
         const text = `Context compacted: ${Math.round(before / 1000)}K${after === undefined ? "" : ` → ${Math.round(after / 1000)}K`} tokens`;
         turn.emit({ type: "item.completed", item: { id: newItemId("n"), kind: "notice", level: "info", text } });
-        if (after !== undefined) turn.emit({ type: "usage", usage: { context: after, input: 0, cached: 0, output: 0 } });
+        if (after !== undefined) turn.emit({ type: "usage", usage: { context: after, input: 0, cached: 0, output: 0 }, reported: null });
         return;
       }
 
@@ -457,11 +457,17 @@ class ClaudeSession implements HarnessSession {
         if (event.type === "message_start") {
           turn.blocks.clear();
           const usage = event.message.usage;
-          turn.prompt = { input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0), cached: usage.cache_read_input_tokens ?? 0 };
+          turn.prompt = { knownInput: true, input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0), cached: usage.cache_read_input_tokens ?? 0 };
         } else if (event.type === "message_delta") {
-          const { input, cached } = turn.prompt;
+          const { input, cached, previousOutput } = turn.prompt;
           const output = event.usage.output_tokens;
-          turn.emit({ type: "usage", usage: { context: input + cached + output, input, cached, output } });
+          // message_delta contains this message's cumulative output; a repeated update is not another request.
+          if (previousOutput !== undefined && output <= previousOutput) return;
+          const first = previousOutput === undefined;
+          const delta = output - (previousOutput ?? 0);
+          turn.prompt.previousOutput = output;
+          turn.emit({ type: "usage", usage: { context: input + cached + output, input: first ? input : 0, cached: first ? cached : 0, output: delta },
+            reported: { inputTokens: turn.prompt.knownInput ? (first ? input + cached : 0) : undefined, cachedInputTokens: turn.prompt.knownInput ? (first ? cached : 0) : undefined, outputTokens: delta } });
         } else if (event.type === "content_block_start") {
           const block = event.content_block;
           if (block.type === "text") {

@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReviewAnswer } from "@orbital/dapi";
+import { ReviewUsage } from "./review-usage";
 import { HARNESS_LABELS } from "../protocol";
 import type { ReviewOutcome, ReviewRequest, Usage } from "@orbital/dapi";
 import type { ModelRef } from "../protocol";
@@ -44,19 +45,17 @@ const failed = (reason: Extract<ReviewOutcome, { status: "failed" }>["reason"], 
 const unavailable = failed("unavailable", "No isolated reviewer is available");
 const noVision = (label: string): ReviewOutcome => failed("no-vision", `${label} cannot review pictures`);
 
-async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, selection: ModelRef, version: string, signal: AbortSignal): Promise<ReviewOutcome> {
+async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, selection: ModelRef, version: string, signal: AbortSignal, ledger: ReviewUsage): Promise<ReviewOutcome> {
   const { model, effort } = selection;
   const cwd = await mkdtemp(join(tmpdir(), "orbital-review-"));
   const abort = new AbortController();
   const stop = AbortSignal.any([signal, abort.signal]);
   const replies = new Map<string, string>();
-  const usage: Usage = {};
+  let accounting: ReturnType<ReviewUsage["start"]> | undefined;
   const emit: Emit = event => {
     if (event.type === "request.opened" || ("item" in event && event.item.kind === "tool")) abort.abort();
-    else if (event.type === "usage") {
-      usage.inputTokens = (usage.inputTokens ?? 0) + event.usage.input + event.usage.cached;
-      usage.outputTokens = (usage.outputTokens ?? 0) + event.usage.output;
-    } else if (event.type === "item.delta") {
+    else if (event.type === "usage") accounting?.report(event);
+    else if (event.type === "item.delta") {
       const text = replies.get(event.itemId);
       if (text !== undefined) replies.set(event.itemId, text + event.text);
     } else if ("item" in event && event.item.kind === "assistant") replies.set(event.item.id, event.item.text);
@@ -79,14 +78,16 @@ async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, s
       // A fresh candidate or a stateless/compacted session still needs every sample.
       const reuse = attempt > 0 && session.retainsReviewContext === true;
       const prompt = reuse ? `${correction}Use the preceding request and its original images.` : correction + fullPrompt;
+      accounting = ledger.start(selection);
       const outcome = await session.send(prompt, { model, effort, ...(reuse ? {} : { images }) }, emit, stop);
       stop.throwIfAborted();
+      if (outcome.status === "completed") accounting.finish();
       if (outcome.reason === "no-vision") return noVision(HARNESS_LABELS[harness.id]);
       if (outcome.status !== "completed") throw new Error(outcome.error);
       const text = [...replies.values()].join("").trim();
       if (text === "no-vision") return noVision(HARNESS_LABELS[harness.id]);
       const answer = parse(text, request);
-      if (typeof answer !== "string") return { status: "reviewed", reviewer: { id: harness.id, model, version }, answer, usage };
+      if (typeof answer !== "string") return { status: "reviewed", reviewer: { id: harness.id, model, version }, answer, usage: ledger.snapshot() ?? {} };
       correction = `Validation error: ${answer}. Return corrected JSON.\n`;
     }
     return failed("malformed", correction.trim());
@@ -102,7 +103,14 @@ async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, s
   }
 }
 
-export async function review(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting?: ModelRef, timeoutMs = 300_000, disabled = new Set<string>()): Promise<ReviewOutcome> {
+export async function review(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting?: ModelRef, timeoutMs = 300_000, disabled = new Set<string>(), progress?: (usage: Usage) => void): Promise<ReviewOutcome> {
+  const ledger = new ReviewUsage(progress);
+  const outcome = await selectReviewer(harnesses, env, request, signal, setting, timeoutMs, disabled, ledger);
+  const usage = ledger.snapshot();
+  return usage ? { ...outcome, usage } : outcome;
+}
+
+async function selectReviewer(harnesses: Harness[], env: HostEnv, request: ReviewRequest, signal: AbortSignal, setting: ModelRef | undefined, timeoutMs: number, disabled: Set<string>, ledger: ReviewUsage): Promise<ReviewOutcome> {
   if (!request.images.some(image => image.kind === "render" && image.png.length)) return failed("unavailable", "Missing render samples");
   const timeout = AbortSignal.timeout(timeoutMs);
   const stop = AbortSignal.any([signal, timeout]);
@@ -130,7 +138,7 @@ export async function review(harnesses: Harness[], env: HostEnv, request: Review
         }
         if (setting?.effort && !candidate.efforts?.includes(setting.effort)) return failed("unavailable", `${HARNESS_LABELS[harness.id]} model ${candidate.id} does not support effort ${setting.effort}`);
         const selection = setting ?? { harness: harness.id, model: candidate.id };
-        const result = await inspect(harness, env, request, selection, info.version ?? "unknown", stop);
+        const result = await inspect(harness, env, request, selection, info.version ?? "unknown", stop, ledger);
         stop.throwIfAborted();
         if (result.status === "reviewed" || result.reason === "malformed" || setting) return result;
         failure = result;
