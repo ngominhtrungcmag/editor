@@ -26,3 +26,5 @@ jobs:
       - run: npm ci --prefix scripts/architecture --ignore-scripts --workspaces=false --no-audit --no-fund
       - run: npm run lint:architecture
       - run: npm run test:architecture
+      - name: Renderer theme contrast
+        run: node --test tests/ui-theme-contrast.test.mjs

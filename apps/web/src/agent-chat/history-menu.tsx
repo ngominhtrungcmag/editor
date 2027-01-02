@@ -79,7 +79,7 @@ export function HistoryMenu(props: HistoryMenuProps) {
                       <Icon name="spinner-loader" class="animate-spin -mr-1 shrink-0" />
                     </Show>
                     <Show when={chat.status === "waiting"}>
-                      <Icon name="dot" class="-mr-1 shrink-0 text-primary" />
+                      <Icon name="dot" class="-mr-1 shrink-0 text-primary-ink" />
                     </Show>
                     <span class="min-w-0 flex-1 truncate" title={chat.title}>
                       {chat.title}

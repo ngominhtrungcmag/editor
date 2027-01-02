@@ -61,7 +61,7 @@ export function Contract(props: { contract: ShotContract }) {
       <Show when={shot().allowedDeviations.length} fallback={<p>No allowed deviations.</p>}>
         <div class="flex flex-col gap-1 rounded-md border border-primary p-2">
           <p class="flex items-center gap-1 font-450">
-            <span aria-hidden="true" class="contents"><Icon name="alert-warning" class="size-3.5 shrink-0 text-primary" /></span>
+            <span aria-hidden="true" class="contents"><Icon name="alert-warning" class="size-3.5 shrink-0 text-primary-ink" /></span>
             Allowed deviations: these loosen the plan
           </p>
           <List items={shot().allowedDeviations}>{(text) => text}</List>

@@ -212,7 +212,7 @@ function VolumeKnob(props: VolumeKnobProps) {
         <svg
           aria-hidden="true"
           viewBox="0 0 28 28"
-          class="absolute inset-0 text-primary"
+          class="absolute inset-0 text-primary-ink"
         >
           <g transform={shouldFlipArc() ? "translate(28 0) scale(-1 1)" : undefined}>
             <circle

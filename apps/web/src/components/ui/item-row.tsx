@@ -52,7 +52,7 @@ export function ItemRow(props: ItemRowProps) {
                 onClick={handleClick}
             >
                 <Show when={local.icon}>
-                    <div class="text-foreground size-5 rounded-sm flex items-center justify-center bg-primary overflow-clip">
+                    <div class="text-primary-foreground size-5 rounded-sm flex items-center justify-center bg-primary overflow-clip">
                         {local.icon}
                     </div>
                 </Show>

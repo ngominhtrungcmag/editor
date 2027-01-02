@@ -102,7 +102,7 @@ export function CaptionSettings(props: CaptionSettingsProps) {
           )}
         >
           <SelectTrigger class="pl-1 gap-2">
-            <div class="text-foreground size-5 rounded-sm flex items-center justify-center bg-primary overflow-clip shrink-0">
+            <div class="text-primary-foreground size-5 rounded-sm flex items-center justify-center bg-primary overflow-clip shrink-0">
               <Icon name="captions" class="text-foreground" />
             </div>
             <SelectValue<CaptionPresetOption> class="text-xs">

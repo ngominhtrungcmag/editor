@@ -258,7 +258,7 @@ function DashboardMcpServerSection() {
       </DashboardSurfaceCard>
       <p class="px-2 pt-3 text-xs text-muted-foreground">
         <span>Available locally while Orbital Studio is running. </span>
-        <a href={MCP_DOCS_URL} target="_blank" class="text-primary hover:underline">
+        <a href={MCP_DOCS_URL} target="_blank" class="text-primary-ink hover:underline">
           What is MCP?
         </a>
       </p>

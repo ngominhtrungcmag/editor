@@ -327,7 +327,7 @@ export function AcpAgentDialog(props: AcpAgentDialogProps) {
                     <button
                       type="button"
                       onClick={() => setEnvRows([...envRows(), { key: "", value: "" }])}
-                      class="text-[11px] text-primary hover:underline"
+                      class="text-[11px] text-primary-ink hover:underline"
                     >
                       + Add variable
                     </button>

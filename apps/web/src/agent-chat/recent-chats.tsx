@@ -38,7 +38,7 @@ export function RecentChats(props: RecentChatsProps) {
                 <Icon name="spinner-loader" class="size-4 shrink-0 animate-spin text-muted-foreground" />
               </Show>
               <Show when={chat.status === "waiting"}>
-                <Icon name="dot" class="size-4 shrink-0 text-primary" />
+                <Icon name="dot" class="size-4 shrink-0 text-primary-ink" />
               </Show>
               <span class="min-w-0 flex-1 truncate" title={chat.title}>
                 {chat.title}

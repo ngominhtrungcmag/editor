@@ -52,7 +52,7 @@ function formatCredits(value: number): string {
 function FeatureRow(props: { label: string }) {
   return (
     <div class="flex items-center gap-2">
-      <span class="size-4 flex items-center justify-center text-primary">
+      <span class="size-4 flex items-center justify-center text-primary-ink">
         <Icon name="confirm-check" />
       </span>
       <p class="text-xs text-muted-foreground">{props.label}</p>

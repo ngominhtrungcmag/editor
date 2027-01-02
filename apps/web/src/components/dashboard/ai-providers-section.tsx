@@ -115,7 +115,7 @@ function ProviderRow(props: {
           <>
             {model.displayName} · {model.capability}
             <Show when={pricingPages[props.provider]}>
-              {(url) => <> · <a href={url()} target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">View pricing</a></>}
+              {(url) => <> · <a href={url()} target="_blank" rel="noopener noreferrer" class="text-primary-ink hover:underline">View pricing</a></>}
             </Show>
             <br />
             <Show when={summary()} fallback="Not configured">
