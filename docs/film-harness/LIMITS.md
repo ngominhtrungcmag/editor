@@ -37,6 +37,7 @@ Out of scope: a process running as the same user with a shell. It can edit `user
 ## Review
 
 - **The reviewer sees sampled stills and hears nothing.** At most 24 frames per shot, more only when the plan's mandatory frames exceed that. Sound and motion between samples are not judged; a G7 requirement rests on the model answering "uncertain".
+- Malformed review JSON gets at most one correction. A live, uncompacted Claude or Codex thread (including local Codex) receives only the validation error and a reference to its original evidence. Pi runs each isolated send in a separate process; it and unknown or compacted sessions need the full data and original images again. Switching candidates always sends the evidence anew. Fewer duplicate attachment bytes at this boundary do not measure billed tokens: providers can still replay or cache conversation history.
 - One model, one answer per render. It can be wrong, has passed and failed the same picture on an ambiguous requirement, and text inside a picture can try to steer it; the instructions say to ignore it.
 - **OpenCode and Antigravity cannot review**: their built-in tools and session storage cannot be switched off. With no other ready vision harness, shots wait for a person.
 - The reviewer is chosen by `userData/production/reviewer.json`, or else the first ready harness. No screen sets it.

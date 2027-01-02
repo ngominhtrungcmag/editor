@@ -1,0 +1,28 @@
+name: Offline reviewer checks
+
+on:
+  pull_request:
+    paths:
+      - "packages/agent-chat/**"
+      - "packages/dapi/**"
+      - "package-lock.json"
+      - ".github/workflows/agent-review.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --workspace=@orbital/agent-chat --include-workspace-root=false --ignore-scripts --no-audit --no-fund
+      - run: npm run check --workspace=@orbital/agent-chat
+      # Explicit files exclude opt-in live-provider tests.
+      - run: npm test --workspace=@orbital/agent-chat -- test/review.test.ts test/claude-session.test.ts test/codex.test.ts test/pi.test.ts

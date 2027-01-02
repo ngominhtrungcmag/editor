@@ -22,6 +22,14 @@ it("maps Pi message usage to the shared usage shape", () => {
   });
 });
 
+it("does not assume ephemeral Pi can reuse review images across sends", async () => {
+  // open resolves the executable path but is lazy: no CLI or provider is started.
+  const session = await new PiHarness().open({ cwd: tmpdir(), model: "mock", mcp: null, textOnly: true,
+    env: { env: { DIFFUSION_PI_PATH: process.execPath }, extraDirs: [] }, emit: () => {} });
+  expect(session.retainsReviewContext).not.toBe(true);
+  await session.close();
+});
+
 it.skipIf(!resolveBinary("pi", env))("Pi discovers models, resumes a project and interrupts a turn", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "orbital-pi-"));
   const requests: string[] = [];
