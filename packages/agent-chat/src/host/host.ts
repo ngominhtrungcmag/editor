@@ -157,11 +157,11 @@ export class AgentHost {
     );
   }
 
-  async visualReview(id: string, request: import("@orbital/dapi").ReviewRequest, setting?: ModelRef): Promise<import("@orbital/dapi").ReviewOutcome> {
+  async visualReview(id: string, request: import("@orbital/dapi").ReviewRequest, setting?: ModelRef, progress?: (usage: import("@orbital/dapi").Usage) => void): Promise<import("@orbital/dapi").ReviewOutcome> {
     const abort = new AbortController();
     this.reviews.set(id, abort);
     try {
-      return await review(this.options.harnesses, await this.options.env, request, abort.signal, setting, undefined, this.disabled);
+      return await review(this.options.harnesses, await this.options.env, request, abort.signal, setting, undefined, this.disabled, progress);
     } finally {
       this.reviews.delete(id);
     }

@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dapiBinary } from "./mcp-install";
 import type { ModelRef } from "@orbital/agent-chat";
-import type { ReviewOutcome, ReviewRequest } from "@orbital/dapi";
+import type { ReviewOutcome, ReviewRequest, Usage } from "@orbital/dapi";
 
 import type { UtilityProcess } from "electron";
 
@@ -29,7 +29,7 @@ let restartTimer: ReturnType<typeof setTimeout> | null = null;
 let stopped = false;
 
 const waiting = new Set<() => void>();
-const reviews = new Map<string, { resolve(value: ReviewOutcome): void; reject(error: Error): void; cancel(): void; signal: AbortSignal }>();
+const reviews = new Map<string, { update(usage: Usage): void; resolve(value: ReviewOutcome): void; reject(error: Error): void; cancel(): void; signal: AbortSignal }>();
 
 function editorCli(): string | undefined {
   const bundled = dapiBinary();
@@ -58,7 +58,7 @@ function spawn(): void {
     });
   });
 
-  proc.on("message", (message: { type?: string; url?: string; message?: string; id?: string; outcome?: ReviewOutcome; error?: string }) => {
+  proc.on("message", (message: { type?: string; url?: string; message?: string; id?: string; outcome?: ReviewOutcome; usage?: Usage; error?: string }) => {
     if (message?.type === "listening" && typeof message.url === "string") {
       endpoint = { url: message.url };
       restarts = 0;
@@ -66,6 +66,8 @@ function spawn(): void {
         wake();
       }
       console.log(`[agent-chat] host listening at ${message.url.replace(/token=.*$/, "token=…")}`);
+    } else if (message?.type === "reviewUsage" && message.id && message.usage) {
+      reviews.get(message.id)?.update(message.usage);
     } else if (message?.type === "reviewResult" && message.id) {
       const pending = reviews.get(message.id);
       if (!pending) return;
@@ -82,7 +84,10 @@ function spawn(): void {
     if (child !== proc) return;
     child = null;
     endpoint = null;
-    for (const pending of reviews.values()) pending.reject(new Error(`Agent host exited (${code ?? "unknown"})`));
+    for (const pending of reviews.values()) {
+      pending.signal.removeEventListener("abort", pending.cancel);
+      pending.reject(new Error(`Agent host exited (${code ?? "unknown"})`));
+    }
     reviews.clear();
     if (stopped) return;
     const delay = RESTART_DELAYS_MS[Math.min(restarts, RESTART_DELAYS_MS.length - 1)]!;
@@ -104,9 +109,10 @@ export async function agentChatReview(request: ReviewRequest, setting: ModelRef 
   if (combined.aborted) return { status: "failed", reason: signal.aborted ? "canceled" : "timeout", message: "The review ended before it started" };
   const id = randomBytes(16).toString("hex");
   return new Promise<ReviewOutcome>((resolve) => {
-    const reject = (error: Error) => resolve({ status: "failed", reason: signal.aborted ? "canceled" : deadline.aborted ? "timeout" : "unavailable", message: error.message });
+    let latest: Usage | undefined;
+    const reject = (error: Error) => resolve({ status: "failed", reason: signal.aborted ? "canceled" : deadline.aborted ? "timeout" : "unavailable", message: error.message, ...(latest ? { usage: { ...latest, partial: true } } : {}) });
     const cancel = () => { child?.postMessage({ type: "reviewCancel", id }); reviews.delete(id); reject(new Error(deadline.aborted ? "Review timed out" : "Review canceled")); };
-    reviews.set(id, { resolve, reject, cancel, signal: combined });
+    reviews.set(id, { update: usage => { latest = usage; }, resolve, reject, cancel, signal: combined });
     combined.addEventListener("abort", cancel, { once: true });
     try {
       child!.postMessage({ type: "review", id, request, setting });

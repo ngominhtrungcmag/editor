@@ -563,14 +563,24 @@ export class ProductionStore {
     });
   }
 
+  /** Usage already reported is not rolled back if approval, a revision check or the remaining export fails. */
+  recordReviewUsage(jobId: string, productionId: string, usage: Usage): void {
+    this.open().prepare("INSERT OR IGNORE INTO usage VALUES (?, ?, ?, ?)").run(jobId, productionId, JSON.stringify(usage), new Date().toISOString());
+  }
+
   usage(productionId: string): ProductionView["usage"] {
     const rows = this.open().prepare("SELECT usage FROM usage WHERE production_id = ?").all(productionId) as { usage: string }[];
     const renders = this.open().prepare("SELECT COUNT(*) AS count FROM jobs WHERE production_id = ? AND kind = 'render' AND state = 'succeeded'").get(productionId) as { count: number };
     const usage: ProductionView["usage"] = { reviews: rows.length, renders: renders.count };
+    const counters = ["inputTokens", "outputTokens", "cachedInputTokens", "reasoningOutputTokens", "costUsd"] as const;
+    const unknown = new Set<string>();
     for (const row of rows) {
       const value = JSON.parse(row.usage) as Usage;
-      for (const key of ["inputTokens", "outputTokens", "costUsd"] as const) if (value[key] !== undefined) usage[key] = (usage[key] ?? 0) + value[key];
+      if (value.partial) usage.partial = true;
+      for (const key of counters) if (value[key] === undefined) unknown.add(key);
+      for (const key of counters) if (value[key] !== undefined) usage[key] = (usage[key] ?? 0) + value[key];
     }
+    if (counters.some(key => unknown.has(key) && usage[key] !== undefined)) usage.partial = true;
     return usage;
   }
 
@@ -581,7 +591,7 @@ export class ProductionStore {
     return row ? { job: row.job, revision: row.revision, contractHash: row.contract_hash, gates: JSON.parse(row.gates) as GateResult[], evidenceId: row.evidence_id } : null;
   }
 
-  commitFinal(jobId: string, revision: string, gates: GateResult[], records: NewEvidence[], usage: Usage | null): void {
+  commitFinal(jobId: string, revision: string, gates: GateResult[], records: NewEvidence[]): void {
     this.transaction(db => {
       const job = this.job(jobId);
       const production = this.production(job.productionId);
@@ -598,7 +608,6 @@ export class ProductionStore {
       const now = new Date().toISOString();
       for (const row of records) this.insertEvidenceRow(db, row);
       this.recordGates(db, production.id, null, jobId, gates, now);
-      if (usage) db.prepare("INSERT INTO usage VALUES (?, ?, ?, ?)").run(jobId, production.id, JSON.stringify(usage), now);
       db.prepare("INSERT INTO final_reviews VALUES (?, ?, ?, ?, ?, ?)").run(jobId, production.id, revision, production.contractHash, JSON.stringify(gates), files[0]?.id ?? null);
       this.productionState(db, production, gates.length === 3 ? "FINAL_REVIEW" : "BLOCKED");
       this.completeJob(db, job, "succeeded");
@@ -795,7 +804,7 @@ export class ProductionStore {
     };
   }
 
-  recordResults(productionId: string, shotId: string, reviewJob: string, renderJob: string, gates: GateResult[], usage: Usage, hold: string | null, checkpoint?: Record<string, string>, reviewer: string | null = null, retryable: string | null = null): ShotState {
+  recordResults(productionId: string, shotId: string, reviewJob: string, renderJob: string, gates: GateResult[], hold: string | null, checkpoint?: Record<string, string>, reviewer: string | null = null, retryable: string | null = null): ShotState {
     return this.transaction(db => {
       const production = this.production(productionId);
       const current = this.shot(productionId, shotId);
@@ -817,7 +826,6 @@ export class ProductionStore {
       db.prepare("INSERT INTO shot_reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(reviewJob, productionId, shotId, renderJob,
         current.sourceRevision, JSON.stringify(gates), state, state === "BLOCKED" ? hold ?? "measurement" : null, now, production.contractHash, reviewer, retryable);
       this.recordGates(db, productionId, shotId, reviewJob, gates, now);
-      db.prepare("INSERT INTO usage VALUES (?, ?, ?, ?)").run(reviewJob, productionId, JSON.stringify(usage), now);
       if (result === "REVISION") db.prepare("UPDATE shots SET retries = retries + 1 WHERE production_id = ? AND id = ?").run(productionId, shotId);
       if (state === "APPROVED") {
         this.approval(db, production, shotId, renderJob, gates, "judge", null);

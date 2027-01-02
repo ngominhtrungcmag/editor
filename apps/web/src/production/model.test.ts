@@ -36,6 +36,7 @@ describe("production model", () => {
 
   it("says unknown, not zero, for absent usage", () => {
     expect(usageRows({ reviews: 0, renders: 2 })).toEqual([["Reviews", "0"], ["Renders", "2"], ["Input tokens", "unknown"], ["Output tokens", "unknown"], ["Cost", "unknown"]]);
+    expect(usageRows({ reviews: 2, renders: 1, inputTokens: 12, partial: true }).slice(2)).toEqual([["Input tokens", "12 (reported subtotal)"], ["Output tokens", "unknown"], ["Cost", "unknown"]]);
     expect(usageRows({ reviews: 1, renders: 1, inputTokens: 1500, costUsd: 0 }).slice(2)).toEqual([["Input tokens", "1,500"], ["Output tokens", "unknown"], ["Cost", "$0.00"]]);
   });
 
