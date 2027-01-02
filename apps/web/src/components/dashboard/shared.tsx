@@ -356,7 +356,7 @@ type DashboardFeatureRowProps = {
 export function DashboardFeatureRow(props: DashboardFeatureRowProps) {
   return (
     <div class="flex items-center gap-2">
-      <span class="size-4 flex items-center justify-center text-primary overflow-clip">
+      <span class="size-4 flex items-center justify-center text-primary-ink overflow-clip">
         <Icon name="confirm-check" />
       </span>
       <p class="text-muted-foreground text-xs">

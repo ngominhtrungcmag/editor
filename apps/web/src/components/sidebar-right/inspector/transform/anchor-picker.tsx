@@ -46,7 +46,7 @@ export function AnchorPointPicker(props: AnchorPointPickerProps) {
                     <div class="size-0.5 rounded-full bg-muted-foreground" />
                   }
                 >
-                  <div classList={{ "text-primary": active(), "text-muted-foreground": !active() }}>
+                  <div classList={{ "text-primary-ink": active(), "text-muted-foreground": !active() }}>
                     <Icon name={pos.icon} />
                   </div>
                 </Show>

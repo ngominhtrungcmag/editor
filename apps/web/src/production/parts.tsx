@@ -22,7 +22,7 @@ const TONE_ICON: Record<Tone, { icon: string; class: string }> = {
   done: { icon: "confirm-check", class: "" },
   failed: { icon: "close-remove", class: "text-destructive" },
   waiting: { icon: "history", class: "text-muted-foreground" },
-  person: { icon: "alert-warning", class: "text-primary" },
+  person: { icon: "alert-warning", class: "text-primary-ink" },
   idle: { icon: "dot", class: "text-muted-foreground" },
 };
 

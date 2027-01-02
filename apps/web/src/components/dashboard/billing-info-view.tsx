@@ -85,7 +85,7 @@ function DashboardBillingCurrentPlan(props: DashboardBillingCurrentPlanProps) {
 
       <div class="flex h-11 items-center px-2 text-xs text-muted-foreground">
         <span>Looking for enterprise features? </span>
-        <a href="https://cal.com/konstantinpaulus" target="_blank" class="cursor-pointer text-primary hover:underline ml-0.5">
+        <a href="https://cal.com/konstantinpaulus" target="_blank" class="cursor-pointer text-primary-ink hover:underline ml-0.5">
           Contact sales
         </a>
       </div>

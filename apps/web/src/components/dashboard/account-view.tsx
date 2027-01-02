@@ -65,7 +65,7 @@ function DashboardAccountStatus(props: DashboardAccountStatusProps) {
     <span
       class="truncate text-xs"
       classList={{
-        "text-primary": props.tone === "primary",
+        "text-primary-ink": props.tone === "primary",
         "text-muted-foreground": props.tone !== "primary",
       }}
     >

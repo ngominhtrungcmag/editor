@@ -24,11 +24,11 @@ export const buttonVariants = cva({
     variant: {
       default: tw`focus-visible:outline-primary-foreground bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressing data-[expanded]:bg-primary-hover`,
       secondary: tw`bg-secondary text-foreground hover:bg-secondary-hover active:bg-secondary-pressing data-[expanded]:bg-secondary-hover`,
-      on: tw`bg-tertiary text-tertiary-foreground hover:bg-tertiary-hover active:bg-tertiary-pressing data-[expanded]:bg-tertiary-hover`,
+      on: tw`focus-visible:outline-tertiary-foreground bg-tertiary text-tertiary-foreground hover:bg-tertiary-hover active:bg-tertiary-pressing data-[expanded]:bg-tertiary-hover`,
       ghost: tw`hover:bg-accent active:bg-muted data-[expanded]:bg-accent`,
       link: tw`px-0 bg-transparent text-muted-foreground hover:text-foreground active:text-foreground data-[expanded]:text-foreground`,
       destructive:
-        tw`bg-destructive text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-pressing data-[expanded]:bg-destructive-hover`,
+        tw`focus-visible:outline-destructive-foreground bg-destructive-solid text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-pressing data-[expanded]:bg-destructive-hover`,
       outline: tw`bg-transparent border border-border-input text-foreground hover:bg-input`,
     },
     size: {

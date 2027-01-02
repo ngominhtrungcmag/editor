@@ -227,7 +227,7 @@ export function DashboardPlansView() {
 
       <div class="px-2 pt-1 text-xs text-muted-foreground">
         <span>AI credits reset monthly, on yearly plans too. Looking for enterprise features? </span>
-        <a href="https://cal.com/konstantinpaulus" target="_blank" class="text-primary hover:underline">
+        <a href="https://cal.com/konstantinpaulus" target="_blank" class="text-primary-ink hover:underline">
           Contact sales
         </a>
       </div>
