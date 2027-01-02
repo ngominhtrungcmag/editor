@@ -52,7 +52,7 @@ async function waitForModel(models: LocalAsrModelManager, fields: object) {
 }
 
 describe("Whisper model manager", () => {
-  it("uses the six pinned catalog hashes from the brief", () => {
+  it("uses the pinned catalog hashes", () => {
     const hashes = LOCAL_ASR_MODEL_CATALOG.map((entry) => entry[4]);
     expect(hashes).toEqual([
       "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
@@ -61,8 +61,25 @@ describe("Whisper model manager", () => {
       "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
       "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
       "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+      "57435cb0ccc03aabd571b15fe550dcb5474f7abc75d4e7f541aaa7d5cf6d25fe",
+      "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
     ]);
     for (const digest of hashes) expect(digest).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("downloads each model from its engine's repository", async () => {
+    const urls: string[] = [];
+    const models = manager({
+      catalog: [["base", "Base", "ggml-base.bin", 4, hash(BASE), ""], ["vi", "Vi", "vi.tzf.gz", 4, hash(BASE), ""]],
+      fetch: async (url) => { urls.push(String(url)); return new Response(null, { status: 404 }); },
+    });
+    await models.install("base");
+    await models.install("vi");
+    await vi.waitFor(() => expect(urls).toHaveLength(2));
+    expect(urls).toEqual(expect.arrayContaining([
+      expect.stringMatching(/ggerganov\/whisper\.cpp\/.*\/ggml-base\.bin$/),
+      expect.stringMatching(/TelegramMessenger\/TinyASR\/.*\/models\/vi\.tzf\.gz$/),
+    ]));
   });
 
   it("follows a redirect and streams a verified model from a local HTTP server", async () => {
@@ -164,13 +181,21 @@ describe("Whisper model manager", () => {
     expect((await models.state()).models[1]).toMatchObject({ status: "installed", selected: true });
   });
 
+  it("requires the override file and its own engine even if another engine is ready", async () => {
+    const override = join(root, "custom.tzf.gz");
+    const models = manager({ override });
+    await writeFile(override, "custom");
+    expect(await models.state()).toMatchObject({ helperReady: true, overrideReady: false });
+    expect(await manager({ override: join(root, "missing.bin") }).state()).toMatchObject({ overrideReady: false });
+  });
+
   it("prefers the override, suppresses selected badges, and rejects changing the model", async () => {
     const override = join(root, "custom.bin");
     await writeFile(override, "custom");
     await writeFile(join(root, "ggml-base.bin"), BASE);
     const models = manager({ override });
     expect(await models.selectedPath()).toBe(override);
-    expect(await models.state()).toMatchObject({ override, models: [{ selected: false }, { selected: false }] });
+    expect(await models.state()).toMatchObject({ override, overrideReady: true, models: [{ selected: false }, { selected: false }] });
     await expect(models.select("base")).rejects.toThrow("ORBITAL_ASR_MODEL");
   });
 

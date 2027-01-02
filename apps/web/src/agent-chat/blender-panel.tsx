@@ -11,20 +11,24 @@ import { createStore, reconcile } from "solid-js/store";
 import { useWorld } from "@orbital/koota-solid";
 import { toast } from "somoto";
 
-import { MAIN_CHANNELS, type BlenderFilm, type BlenderQuality } from "@desktop-host/main-channels";
+import { MAIN_CHANNELS, type BlenderFilm, type BlenderQuality, type BlenderQueueAction, type BlenderRenderMode } from "@desktop-host/main-channels";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { useProject } from "@/context/project";
 import { insertAssetsAtPlayhead } from "@/engine/asset-actions";
+import { useSelection } from "@/engine/hooks/use-selection";
 import { useLibrary } from "@/engine/library";
 import { cx } from "@/lib/cva";
 import { ElectronFileHandle } from "@/lib/electron-file-handle";
 import { mainBridge } from "@/lib/ipc";
 
 import { BlenderComposer, BlenderConversation, createBlenderAgent, type BlenderAgent } from "./blender-agent";
-import { importBlenderAsset, importedBlenderAssetPath } from "./blender-import";
+import { diagnoseBlenderRender } from "./blender-diagnostics";
+import { getSelectedBlenderClips, importBlenderAsset, importedBlenderAssetPath, replaceBlenderClips } from "./blender-import";
+import { BlenderMcpDialog } from "./blender-mcp-dialog";
+import { BlenderTemplateGallery } from "./blender-templates";
 import {
   QUALITIES,
   agentOpen,
@@ -33,9 +37,11 @@ import {
   openFilm,
   openedFilms,
   progressOf,
+  renderMode,
   runSetup,
   setOpenFilm,
   setOpenedFilms,
+  setRenderMode,
   setSkillDir,
   setupError,
   setupStep,
@@ -97,33 +103,52 @@ export function BlenderPanel() {
       await refresh();
     },
   });
+  const [templates, setTemplates] = createSignal(false);
+  const [queueOpen, setQueueOpen] = createSignal(false);
+  const [mcpOpen, setMcpOpen] = createSignal(false);
+  const queue = createMemo(() => (films.list ?? [])
+    .filter((entry) => entry.found && (entry.job || entry.queue))
+    .sort((a, b) => (a.queue ? a.queue.position ?? Number.MAX_SAFE_INTEGER : 0) - (b.queue ? b.queue.position ?? Number.MAX_SAFE_INTEGER : 0)));
+  let panel: HTMLDivElement | undefined;
+  const chooseTemplate = (prompt: string) => {
+    agent.addExample(prompt);
+    if (templates()) setTemplates(false);
+    else panel?.querySelector<HTMLTextAreaElement>("[data-chat-composer]")?.focus();
+  };
+  const templatesDisabled = () => agent.blocked() !== null || agent.waiting();
 
   return (
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="blender-panel">
+    <div ref={panel} class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="blender-panel">
       <div class="flex h-12 shrink-0 items-center border-y border-border px-4 [[data-platform=win32]_&]:border-t-0">
         <SidebarTabs />
-        <Show when={check()?.ready}>
-          <DropdownMenu placement="bottom-end">
-            <DropdownMenuTrigger
-              as={(triggerProps: object) => (
-                <Button variant="ghost" size="icon-square" class="ml-auto text-muted-foreground" aria-label="More" title="More" {...triggerProps}>
-                  <Icon name="more-three-dots" />
-                </Button>
-              )}
-            />
-            <DropdownMenuPortal>
-              <DropdownMenuContent class="w-52">
+        <DropdownMenu placement="bottom-end">
+          <DropdownMenuTrigger
+            as={(triggerProps: object) => (
+              <Button variant="ghost" size="icon-square" class="ml-auto text-muted-foreground" aria-label="More" title="More" data-blender-menu-trigger {...triggerProps}>
+                <Icon name="more-three-dots" />
+              </Button>
+            )}
+          />
+          <DropdownMenuPortal>
+            <DropdownMenuContent class="w-52" onCloseAutoFocus={(event) => { if (mcpOpen()) event.preventDefault(); }}>
+              <Show when={check()?.ready}>
                 <Show when={film()}>
                   {(entry) => (
                     <DropdownMenuItem onSelect={() => void mainBridge.call(MAIN_CHANNELS.APP_SHOW_IN_FOLDER, { path: entry().dir })}>Show film folder</DropdownMenuItem>
                   )}
                 </Show>
+                <DropdownMenuItem onSelect={() => setQueueOpen(true)}>Render queue ({queue().length})</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => {
+                  show(null);
+                  setTemplates(true);
+                }}>Browse templates</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void pickFilm().catch(failed("Could not open the film"))}>Open existing film folder…</DropdownMenuItem>
                 <DropdownMenuItem disabled={setupStep() !== null} onSelect={() => void recheck()}>Check setup</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenuPortal>
-          </DropdownMenu>
-        </Show>
+              </Show>
+              <DropdownMenuItem onSelect={() => setMcpOpen(true)}>Blender MCP…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuPortal>
+        </DropdownMenu>
       </div>
 
       <Switch>
@@ -147,7 +172,10 @@ export function BlenderPanel() {
           <Scroll class="p-2">
             <Show when={check() && films.list} fallback={<Skeleton />}>
               {(list) => (
-                <Show when={list().length > 0} fallback={<Empty />}>
+                <Show when={list().length > 0} fallback={<Empty onSelect={chooseTemplate} disabled={templatesDisabled()} />}>
+                  <Show when={queue().length > 0}>
+                    <Button variant="secondary" onClick={() => setQueueOpen(true)}>Render queue ({queue().length})</Button>
+                  </Show>
                   <ul class="flex flex-col gap-1">
                     <For each={list()}>
                       {(entry) => <FilmRow film={entry} onOpen={() => show(entry.dir)} onLocate={() => void pickFilm(entry.dir).catch(failed("Could not open the film"))} />}
@@ -162,6 +190,38 @@ export function BlenderPanel() {
           </div>
         </Match>
       </Switch>
+      <BlenderMcpDialog open={mcpOpen()} onOpenChange={setMcpOpen} restoreFocus={() => panel?.querySelector<HTMLButtonElement>("[data-blender-menu-trigger]")?.focus()} />
+      <Dialog open={templates()} onOpenChange={setTemplates}>
+        <DialogPortal>
+          <DialogContent class="gap-3 p-4" onCloseAutoFocus={(event) => {
+            const composer = panel?.querySelector<HTMLTextAreaElement>("[data-chat-composer]:enabled");
+            if (!composer) return;
+            event.preventDefault();
+            composer.focus();
+          }}>
+            <DialogTitle>3D shot templates</DialogTitle>
+            <p class="text-xs text-muted-foreground">Choose a starting point and edit the brief before sending.</p>
+            <div class="max-h-[65vh] overflow-y-auto">
+              <BlenderTemplateGallery onSelect={chooseTemplate} disabled={templatesDisabled()} />
+            </div>
+          </DialogContent>
+        </DialogPortal>
+      </Dialog>
+      <Dialog open={queueOpen()} onOpenChange={setQueueOpen}>
+        <DialogPortal>
+          <DialogContent class="gap-3 p-4">
+            <DialogTitle>Project render queue</DialogTitle>
+            <p class="text-xs text-muted-foreground">Orbital runs one render job at a time across all projects. Choose a shot to manage its job.</p>
+            <Show when={queue().length > 0} fallback={<p class="text-xs text-muted-foreground">No active, queued or paused renders in this project.</p>}>
+              <ul class="max-h-[65vh] overflow-y-auto">
+                <For each={queue()}>{(entry) => (
+                  <FilmRow film={entry} onOpen={() => { setQueueOpen(false); show(entry.dir); agent.open(entry.dir, false); }} />
+                )}</For>
+              </ul>
+            </Show>
+          </DialogContent>
+        </DialogPortal>
+      </Dialog>
     </div>
   );
 }
@@ -196,12 +256,14 @@ function Skeleton() {
   );
 }
 
-function Empty() {
+function Empty(props: { onSelect(prompt: string): void; disabled: boolean }) {
   return (
-    <div class="flex flex-col items-center gap-1 px-6 py-10 text-center">
-      <Icon name="video" class="text-muted-foreground" />
-      <h2 class="text-xs font-450">No 3D shots yet</h2>
-      <p class="text-xs leading-4 text-muted-foreground">Describe one below. The agent writes the scene, you review a quick preview.</p>
+    <div class="flex flex-col gap-3 px-2 py-3">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-xs font-450">Create your first 3D shot</h2>
+        <p class="text-xs leading-4 text-muted-foreground">Describe a shot below or start from a template. You can edit the draft before sending.</p>
+      </div>
+      <BlenderTemplateGallery onSelect={props.onSelect} disabled={props.disabled} />
     </div>
   );
 }
@@ -392,7 +454,7 @@ function MissingPart(props: { name: string; fix: string }) {
 
 // --- the list ---------------------------------------------------------------
 
-function FilmRow(props: { film: BlenderFilm; onOpen(): void; onLocate(): void }) {
+function FilmRow(props: { film: BlenderFilm; onOpen(): void; onLocate?(): void }) {
   const status = () => statusOf(props.film);
   const thumb = () => {
     const shown = shownVersion(props.film);
@@ -426,9 +488,9 @@ function FilmRow(props: { film: BlenderFilm; onOpen(): void; onLocate(): void })
           </span>
         </span>
       </button>
-      <Show when={!props.film.found}>
+      <Show when={!props.film.found && props.onLocate}>
         <span class="pr-2">
-          <Button variant="secondary" onClick={() => props.onLocate()}>Locate</Button>
+          <Button variant="secondary" onClick={() => props.onLocate?.()}>Locate</Button>
         </span>
       </Show>
     </li>
@@ -436,20 +498,22 @@ function FilmRow(props: { film: BlenderFilm; onOpen(): void; onLocate(): void })
 }
 
 /** A rendered film from disk. `at` is when it was written: a new render is a new file under the same path. */
-function FilmVideo(props: { path: string; at: number; still?: boolean; class?: string; ref?: (element: HTMLVideoElement) => void; onTime?: (video: HTMLVideoElement) => void; onPlaying?: (playing: boolean) => void; controls?: boolean }) {
-  const [url] = createResource(
+function FilmVideo(props: { path: string; at: number; start?: number; still?: boolean; class?: string; ref?: (element: HTMLVideoElement) => void; onTime?: (video: HTMLVideoElement) => void; onPlaying?: (playing: boolean) => void; controls?: boolean }) {
+  const [file] = createResource(
     () => `${props.at}|${props.path}`,
-    async () => {
-      const next = URL.createObjectURL(await new ElectronFileHandle(props.path).getFile());
-      return next;
-    },
+    () => new ElectronFileHandle(props.path).getFile(),
   );
-  createEffect(on(url, (_next, before) => { if (before) URL.revokeObjectURL(before); return undefined; }));
-  onCleanup(() => { if (!url.error && url()) URL.revokeObjectURL(url()!); });
+  const url = createMemo(() => {
+    const source = !file.error && file();
+    if (!source) return;
+    const src = URL.createObjectURL(source);
+    onCleanup(() => URL.revokeObjectURL(src));
+    return src;
+  });
   return (
     <video
       ref={(element) => props.ref?.(element)}
-      src={url.error ? undefined : url()}
+      src={url()}
       class={props.class}
       preload={props.still ? "metadata" : "auto"}
       muted={props.still}
@@ -459,6 +523,7 @@ function FilmVideo(props: { path: string; at: number; still?: boolean; class?: s
       onLoadedMetadata={(event) => {
         // The opening picture is often black; a third of the way in shows the shot.
         if (props.still) event.currentTarget.currentTime = event.currentTarget.duration / 3;
+        else if (props.start && Number.isFinite(event.currentTarget.duration)) event.currentTarget.currentTime = Math.min(props.start, event.currentTarget.duration);
         props.onTime?.(event.currentTarget);
       }}
       onTimeUpdate={(event) => props.onTime?.(event.currentTarget)}
@@ -476,6 +541,7 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
   const project = useProject();
   const world = useWorld();
   const library = useLibrary();
+  const selection = useSelection();
   const [busy, setBusy] = createSignal(false);
 
   const act = (title: string, run: () => Promise<unknown>) => {
@@ -483,20 +549,48 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
     setBusy(true);
     run().then(props.onRefresh).catch(failed(title)).finally(() => setBusy(false));
   };
-  const render = (quality: BlenderQuality) =>
-    act("Could not start the render", () => mainBridge.call(MAIN_CHANNELS.BLENDER_RENDER, { dir: props.film.dir, skillDir: props.skillDir, quality }));
-  const add = () =>
-    act("Could not add the shot", async () => {
-      const src = importedBlenderAssetPath(await mainBridge.call(MAIN_CHANNELS.BLENDER_ADD, { dir: props.film.dir, projectDir: project.dir() }));
-      const lib = library();
-      if (!src || !lib) throw new Error("The project's assets are not loaded yet.");
-      insertAssetsAtPlayhead(world, [await importBlenderAsset(lib, src)]);
+  const render = (quality: BlenderQuality, mode: BlenderRenderMode = renderMode()) =>
+    act("Could not queue the render", () => mainBridge.call(MAIN_CHANNELS.BLENDER_RENDER, { dir: props.film.dir, skillDir: props.skillDir, quality, mode }));
+  const queueAction = (action: BlenderQueueAction) =>
+    act(`Could not ${action} the render`, () => mainBridge.call(MAIN_CHANNELS.BLENDER_QUEUE_ACTION, { dir: props.film.dir, action }));
+  const reveal = () => void mainBridge.call(MAIN_CHANNELS.APP_SHOW_IN_FOLDER, { path: props.film.dir }).catch(failed("Could not show the Blender source folder"));
+  const eligibleClips = createMemo(() => {
+    const lib = library();
+    return lib ? getSelectedBlenderClips(world, lib, props.film.importedAssets, selection.nodes()) : [];
+  });
+  const applyFinal = (update = false) => {
+    const dir = props.film.dir;
+    const imported = props.film.importedAssets ?? [];
+    const clips = update ? eligibleClips() : [];
+    const projectDir = project.dir();
+    const lib = library();
+    act(update ? "Could not update the selected clips" : "Could not add the shot", async () => {
+      if (!lib || !projectDir) throw new Error("The project's assets are not loaded yet.");
+      if (update && !clips.length) throw new Error("Select a clip from this Blender shot first.");
+      const src = importedBlenderAssetPath(await mainBridge.call(MAIN_CHANNELS.BLENDER_ADD, { dir, projectDir }));
+      if (!src) throw new Error("Orbital could not read the imported render path.");
+      const asset = await importBlenderAsset(lib, src);
+      if (library() !== lib || project.dir() !== projectDir) throw new Error("The project changed while the render was being imported.");
+      if (!update) return insertAssetsAtPlayhead(world, [asset]);
+      const count = replaceBlenderClips(world, lib, clips, asset, [...imported, src]);
+      if (count) toast.success(count === 1 ? "Clip updated" : `${count} clips updated`);
+      else toast("The selected clips already use this final render.");
     });
+  };
 
   const talking = () => agentOpen()[props.film.dir] ?? false;
-  const shown = createMemo(() => shownVersion(props.film));
+  const [selected, select] = createSignal<BlenderQuality>();
+  let compareAt = 0;
+  // Follow newly completed renders, but keep the user's choice across progress polls.
+  const best = createMemo(() => shownVersion(props.film));
+  createEffect(on([() => props.film.dir, best], () => {
+    compareAt = 0;
+    select(undefined);
+  }));
+  const shown = createMemo(() => shownVersion(props.film, selected()));
   const fresh = (quality: BlenderQuality) => props.film.versions[quality].path !== null && !props.film.versions[quality].stale;
   const versionState = (quality: BlenderQuality) => {
+    if (props.film.queue?.quality === quality) return props.film.queue.state === "paused" ? "Paused" : "Queued";
     if (props.film.job?.quality === quality) return "Rendering";
     if (props.film.error?.quality === quality) return "Stopped";
     const version = props.film.versions[quality];
@@ -536,6 +630,7 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
       <Show when={!talking()}>
         <Scroll>
           <Show
+            keyed
             when={shown()}
             fallback={
               <div class="flex aspect-video w-full shrink-0 flex-col items-center justify-center gap-1 rounded-md bg-accent text-center">
@@ -547,7 +642,18 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
               </div>
             }
           >
-            {(quality) => <Preview name={props.film.name} path={props.film.versions[quality()].path!} at={props.film.versions[quality()].updatedAt} />}
+            {(quality) => (
+              <Preview
+                name={`${props.film.name} · ${QUALITIES.find((q) => q.id === quality)!.label}`}
+                path={props.film.versions[quality].path!}
+                at={props.film.versions[quality].updatedAt}
+                start={compareAt}
+                onPosition={(seconds) => (compareAt = seconds)}
+              />
+            )}
+          </Show>
+          <Show when={shown() && props.film.versions[shown()!].stale}>
+            <p class="text-xs text-muted-foreground" role="status">This version predates the latest changes.</p>
           </Show>
           <div class="flex flex-col gap-2">
             <div class="flex items-center justify-between text-xs">
@@ -561,20 +667,60 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
                 {(quality) => {
                   const current = () => shown() === quality.id;
                   return (
-                    <li class={cx("flex h-7 items-center gap-2 rounded-md px-2 text-xs", current() && "bg-tertiary text-tertiary-foreground")} aria-current={current() ? "true" : undefined}>
-                      <span class="font-450">{quality.label}</span>
-                      <span class={cx("tabular-nums", !current() && "text-muted-foreground")}>{sizeLabel(props.film.size, quality.edge)}</span>
-                      <span class={cx("ml-auto tabular-nums", !current() && versionState(quality.id) !== "Ready" && "text-muted-foreground")}>{versionState(quality.id)}</span>
+                    <li>
+                      <button
+                        type="button"
+                        class={cx("flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs focus-ring enabled:cursor-pointer enabled:hover:bg-accent", current() && "bg-tertiary text-tertiary-foreground")}
+                        disabled={!props.film.versions[quality.id].path}
+                        aria-pressed={current()}
+                        onClick={() => select(quality.id)}
+                      >
+                        <span class="font-450">{quality.label}</span>
+                        <span class={cx("tabular-nums", !current() && "text-muted-foreground")}>{sizeLabel(props.film.size, quality.edge)}</span>
+                        <span class={cx("ml-auto tabular-nums", !current() && versionState(quality.id) !== "Ready" && "text-muted-foreground")}>{versionState(quality.id)}</span>
+                      </button>
                     </li>
                   );
                 }}
               </For>
             </ul>
           </div>
+          <div class="flex flex-col gap-2 border-t border-border pt-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-450">
+                Render mode
+                <select class="ml-2 rounded-md border border-border bg-background px-2 py-1 text-xs focus-ring" value={renderMode()} onChange={(event) => setRenderMode(event.currentTarget.value as BlenderRenderMode)}>
+                  <option value="auto">Auto</option>
+                  <option value="low-load">Low load</option>
+                  <option value="cpu">CPU (Cycles)</option>
+                </select>
+              </label>
+              <Button variant="ghost" onClick={reveal}>Show source folder</Button>
+            </div>
+            <p class="text-xs leading-4 text-muted-foreground">
+              {renderMode() === "cpu" ? "Uses CPU for Cycles and one Blender process. Eevee still uses the graphics device." : renderMode() === "low-load" ? "Uses one Blender process to leave more resources for editing." : "Blender chooses the device and how many frames to render in parallel."} Applies to new jobs.
+            </p>
+          </div>
         </Scroll>
 
         <Footer>
           <Switch>
+            <Match when={props.film.queue}>
+              {(entry) => (
+                <div class="flex flex-col gap-2 text-xs">
+                  <span role="status" class="font-450">
+                    {entry().state === "paused" ? "Render paused" : `Queued${entry().position ? ` · #${entry().position}` : ""}`} · {QUALITIES.find((quality) => quality.id === entry().quality)?.label}
+                  </span>
+                  <span class="text-muted-foreground">{entry().state === "paused" ? "Completed frames are kept. Resume to put this render back in the queue." : "This render starts when Blender is free."}</span>
+                  <div class="flex flex-wrap gap-2">
+                    <Show when={entry().state === "paused"} fallback={<Button variant="secondary" disabled={busy()} onClick={() => queueAction("pause")}>Pause</Button>}>
+                      <Button disabled={busy()} onClick={() => queueAction("resume")}>Resume</Button>
+                    </Show>
+                    <Button variant="ghost" disabled={busy()} onClick={() => queueAction("cancel")}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+            </Match>
             <Match when={props.film.job}>
               {(job) => (
                 <div class="flex w-full min-w-0 flex-col gap-2 text-xs">
@@ -590,7 +736,8 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
                       <Show when={job().secondsLeft !== null}>{timeLeft(job().secondsLeft!)}, </Show>
                       {props.film.versions[job().quality].done} of {props.film.versions[job().quality].total} frames
                     </span>
-                    <Button variant="secondary" class="ml-auto" disabled={busy()} onClick={() => act("Could not stop the render", () => mainBridge.call(MAIN_CHANNELS.BLENDER_STOP, { dir: props.film.dir }))}>Stop</Button>
+                    <Button variant="secondary" class="ml-auto" disabled={busy()} onClick={() => queueAction("pause")}>Pause</Button>
+                    <Button variant="ghost" disabled={busy()} onClick={() => queueAction("cancel")}>Cancel</Button>
                   </div>
                 </div>
               )}
@@ -598,20 +745,32 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
             <Match when={props.film.error}>
               {(error) => {
                 const kept = () => props.film.versions[error().quality].done;
+                const diagnostic = createMemo(() => diagnoseBlenderRender(error()));
                 return (
                   <AlertBox
-                    title={error().shot ? `Shot “${error().shot}” could not be drawn` : "The render stopped"}
-                    text={kept() > 0 ? `The ${kept()} finished frames are kept. Resuming starts from there.` : error().shot ? "" : error().message}
+                    title={diagnostic().title}
+                    text={`${diagnostic().advice}${kept() > 0 ? ` ${kept()} finished frames are kept.` : ""}`}
                   >
                     <Button disabled={busy()} onClick={() => render(error().quality)}>{kept() > 0 ? "Resume render" : "Render again"}</Button>
-                    <Button variant="secondary" disabled={busy() || props.agent.running()} onClick={() => act("Could not ask the agent", () => props.agent.ask(props.film.dir, changePrompt(`The Blender render failed. Find out why and fix it.\n\n${error().log.slice(-1500)}`, props.film.dir, props.skillDir), []))}>Ask agent to fix</Button>
-                    <ShowLog log={error().log} />
+                    <Show when={diagnostic().cpuRetry}>
+                      <Button variant="secondary" disabled={busy()} onClick={() => render(error().quality, "cpu")}>Retry (CPU for Cycles)</Button>
+                    </Show>
+                    <Button variant="secondary" disabled={busy() || props.agent.running()} onClick={() => act("Could not ask the agent", () => props.agent.ask(props.film.dir, changePrompt(`The Blender render failed. Find out why and fix it.\n\n${(error().log || error().message).slice(-1500)}`, props.film.dir, props.skillDir), []))}>Ask agent to fix</Button>
+                    <ShowLog log={error().log || error().message} />
                   </AlertBox>
                 );
               }}
             </Match>
             <Match when={fresh("full")}>
-              <Button class="w-full" disabled={busy()} onClick={add}>Add to timeline</Button>
+              <div class="flex flex-col gap-2">
+                <Show when={(props.film.importedAssets?.length ?? 0) > 0}>
+                  <Button disabled={busy() || !eligibleClips().length} onClick={() => applyFinal(true)}>Update selected clips</Button>
+                  <Show when={!eligibleClips().length}>
+                    <p class="text-xs text-muted-foreground">Select a timeline clip from this shot to update its render in place.</p>
+                  </Show>
+                </Show>
+                <Button variant={eligibleClips().length ? "secondary" : "default"} disabled={busy()} onClick={() => applyFinal()}>Add final to timeline</Button>
+              </div>
             </Match>
             <Match when={fresh("small") || fresh("glance")}>
               <div class="flex w-full gap-2">
@@ -622,7 +781,12 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
               </div>
             </Match>
             <Match when={true}>
-              <Button class="w-full" disabled={busy() || props.film.shots === 0} onClick={() => render("glance")}>Render quick preview</Button>
+              <div class="flex flex-wrap gap-2">
+                <Button class="flex-1" disabled={busy() || props.film.shots === 0} onClick={() => render("glance")}>Render quick preview</Button>
+                <Show when={props.film.versions.full.path && props.film.shots > 0}>
+                  <Button variant="secondary" class="flex-1" disabled={busy()} onClick={() => render("full")}>Render new final</Button>
+                </Show>
+              </div>
             </Match>
           </Switch>
         </Footer>
@@ -632,7 +796,7 @@ function Detail(props: { film: BlenderFilm; skillDir: string; onBack(): void; on
   );
 }
 
-function Preview(props: { name: string; path: string; at: number }) {
+function Preview(props: { name: string; path: string; at: number; start: number; onPosition(seconds: number): void }) {
   let video: HTMLVideoElement | undefined;
   const [playing, setPlaying] = createSignal(false);
   const [time, setTime] = createSignal({ now: 0, length: 0 });
@@ -645,8 +809,12 @@ function Preview(props: { name: string; path: string; at: number }) {
         path={props.path}
         at={props.at}
         class="size-full object-contain"
+        start={props.start}
         ref={(element) => (video = element)}
-        onTime={(element) => setTime({ now: element.currentTime, length: element.duration || 0 })}
+        onTime={(element) => {
+          props.onPosition(element.currentTime);
+          setTime({ now: element.currentTime, length: element.duration || 0 });
+        }}
         onPlaying={setPlaying}
       />
       <button
@@ -657,7 +825,19 @@ function Preview(props: { name: string; path: string; at: number }) {
       >
         <Icon name={playing() ? "controls-pause" : "controls-play"} />
       </button>
-      <span class="absolute bottom-2 left-2 rounded-sm bg-overlay px-1.5 py-0.5 text-xs tabular-nums text-white">{clock(time().now)} / {clock(time().length)}</span>
+      <div class="absolute bottom-2 left-2 right-11 flex h-7 items-center gap-2 rounded-sm bg-overlay px-2 text-xs tabular-nums text-white">
+        <span>{clock(time().now)}</span>
+        <input
+          type="range" aria-label="Seek preview" class="min-w-0 flex-1 cursor-pointer accent-white focus-ring"
+          min={0} max={time().length} step="any" value={time().now} disabled={!time().length}
+          onInput={(event) => {
+            if (!video) return;
+            video.currentTime = event.currentTarget.valueAsNumber;
+            props.onPosition(video.currentTime);
+          }}
+        />
+        <span>{clock(time().length)}</span>
+      </div>
       <button type="button" aria-label="Open larger" title="Open larger" class={cx(overlay, "absolute bottom-2 right-2 size-7 rounded-md")} onClick={() => { video?.pause(); setLarge(true); }}>
         <Icon name="arrow-scale" />
       </button>
@@ -665,7 +845,7 @@ function Preview(props: { name: string; path: string; at: number }) {
         <DialogPortal>
           <DialogContent class="gap-3 p-4 sm:max-w-5xl">
             <DialogTitle class="pr-8 leading-4">{props.name}</DialogTitle>
-            <FilmVideo path={props.path} at={props.at} controls class="max-h-[75vh] w-full rounded-md bg-accent" />
+            <FilmVideo path={props.path} at={props.at} start={time().now} controls class="max-h-[75vh] w-full rounded-md bg-accent" />
           </DialogContent>
         </DialogPortal>
       </Dialog>

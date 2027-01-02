@@ -7,12 +7,14 @@
 
 import { createSignal } from "solid-js";
 
-import { MAIN_CHANNELS, type BlenderCheck, type BlenderFilm, type BlenderQuality } from "@desktop-host/main-channels";
+import { MAIN_CHANNELS, type BlenderCheck, type BlenderFilm, type BlenderQuality, type BlenderRenderMode } from "@desktop-host/main-channels";
 import { store } from "@/init";
 import { mainBridge } from "@/lib/ipc";
 import { createStoredSignal } from "@/lib/store";
 
 export const [skillDir, setSkillDir] = createStoredSignal(store.define("blender.skillDir", ""));
+export const [renderMode, setRenderMode] = createStoredSignal(store.define<BlenderRenderMode>("blender.renderMode", "auto", (mode) =>
+  mode === "low-load" || mode === "cpu" ? mode : "auto"));
 /** Film folders opened from outside a project, by project id. */
 export const [openedFilms, setOpenedFilms] = createStoredSignal(store.define<Record<string, string[]>>("blender.openedFilms", {}));
 /** The chat each film was last discussed in, by film folder. */
@@ -64,7 +66,8 @@ export function sizeLabel(size: string, edge: number | null): string {
 }
 
 /** The version worth watching: the best one that matches the scenes, else the newest. */
-export function shownVersion(film: BlenderFilm): BlenderQuality | null {
+export function shownVersion(film: BlenderFilm, selected?: BlenderQuality): BlenderQuality | null {
+  if (selected && film.versions[selected].path) return selected;
   const made = (["full", "small", "glance"] as const).filter((quality) => film.versions[quality].path);
   return made.find((quality) => !film.versions[quality].stale) ?? made.sort((a, b) => film.versions[b].updatedAt - film.versions[a].updatedAt)[0] ?? null;
 }
@@ -77,9 +80,13 @@ export function progressOf(film: BlenderFilm): number {
 
 export function statusOf(film: BlenderFilm): { text: string; warn?: true } {
   if (!film.found) return { text: "Folder not found", warn: true };
+  if (film.queue) {
+    if (film.queue.state === "paused") return { text: "Paused" };
+    return { text: film.queue.position === null ? "Queued" : `Queued · #${film.queue.position}` };
+  }
   if (film.job) return { text: `Rendering ${progressOf(film)}%` };
   if (film.error) return { text: "Render failed", warn: true };
-  if (film.added && !film.versions.full.stale) return { text: "In timeline" };
+  if (film.added && !film.versions.full.stale) return { text: "Final imported" };
   const shown = shownVersion(film);
   if (!shown) return { text: "Not rendered" };
   if (film.versions[shown].stale) return { text: "Preview outdated" };

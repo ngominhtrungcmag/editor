@@ -14,7 +14,7 @@ Skill evon:ui-ux đọc file này trước khi dựng. Sửa tay được; file 
 - Thiết lập video là lựa chọn thêm, nằm trên ô nhập, tắt được để gửi prompt thuần.
 
 ## Màn đã dựng
-- Settings → General, Local speech: công tắc ở trên, dưới là 6 model whisper.cpp; bên phải có Install kèm dung lượng, tiến độ + Cancel, Use, Selected và menu ⋮ có Remove. Chỉ bật khi có engine và model đã cài hoặc model qua `ORBITAL_ASR_MODEL`; tắt được trừ lúc đang lưu.
+- Settings → General, Local speech (C): công tắc và ô Model. Mở ô để chọn hoặc gỡ model trong `Installed`, cài thêm từ `Available to download` (6 Whisper, 2 TinyASR Việt/Anh). Khi đóng ô vẫn thấy tiến độ tải, Cancel và lỗi. Chỉ bật khi có engine và model đã cài hoặc model qua `ORBITAL_ASR_MODEL`; tắt được trừ lúc đang lưu.
 - Settings → General, Film harness: một công tắc mặc định bật; tắt thì ẩn tab Film và hai công cụ, giữ phim đã làm.
 - Chat và Trang chủ, Video setup: một chip trên ô nhập, bấm mở bảng thiết lập. Mặc định tắt; mở bảng chưa bật, chọn một mục mới bật.
 - Chat và Trang chủ, Enhance prompt: nút icon cạnh nút thêm file. Kết quả thay bản nháp, có Undo, không tự gửi.

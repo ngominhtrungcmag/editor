@@ -8,7 +8,7 @@ import { CliInputError } from "./contract";
 
 export const REGISTRY_SCHEMA_VERSION = 1 as const;
 
-export type RegistryBlockCategory = "title-card" | "chart" | "overlay" | "logo-sting";
+export type RegistryBlockCategory = "title-card" | "chart" | "overlay" | "logo-sting" | "drawing";
 
 export type RegistryBlockFile = {
   relativePath: string;
@@ -120,6 +120,25 @@ export const BUILTIN_REGISTRY_BLOCKS: RegistryBlockMetadata[] = [
       src: "logo-sting-mark.svg",
       wordmark: "WORDMARK",
       textColor: "#F8F8F8",
+    },
+  },
+  {
+    id: "vector-art",
+    name: "Vector Art",
+    category: "drawing",
+    version: "1.0.0",
+    description: "Vector shapes, custom paths, gradients and stroke reveals.",
+    tags: ["vector", "shape", "path", "gradient", "fill", "stroke", "draw"],
+    files: ["vector-art.tsx", "vector-art.demo.tsx"],
+    defaultProps: {
+      shape: "check",
+      width: 176,
+      height: 134,
+      start: 0,
+      end: 3,
+      stroke: "#FFE0A3",
+      strokeWidth: 18,
+      draw: 0.8,
     },
   },
 ];

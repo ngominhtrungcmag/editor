@@ -384,6 +384,8 @@ export function DashboardMcpView(props: { localOnly?: boolean }) {
       version: agent.version,
       packageName: agent.packageName,
       command: agent.command,
+      args: agent.args,
+      env: agent.env,
     });
     await Promise.resolve(refetchInstalledAcp()).catch(() => undefined);
     ensureConnected();

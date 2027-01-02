@@ -143,6 +143,14 @@ describe("transcribe routing by AI source", () => {
     expect(appleTranscribe).not.toHaveBeenCalled();
   });
 
+  it("rejects repeated silent clips without caching an empty success", async () => {
+    mode.local = true;
+    localTranscribe.mockResolvedValue([]);
+    await expect(run()).rejects.toThrow("No speech detected");
+    await expect(run()).rejects.toThrow("No speech detected");
+    expect(localTranscribe).toHaveBeenCalledTimes(2);
+  });
+
   it("local source uses the embedded ASR bridge without sign-in or Cloud", async () => {
     mode.local = true;
     localTranscribe.mockResolvedValue(segments);

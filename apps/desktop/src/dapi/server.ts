@@ -102,7 +102,7 @@ export type DapiServerDeps = {
   aiSource?(): AiSource;
   /** BYOK mode: whether on-device transcription is on and available (Apple enabled, macOS offers it). */
   byokTranscribe?(): Promise<boolean>;
-  /** Whether embedded Whisper is enabled, independent of the billing source. */
+  /** Whether embedded local speech is enabled, independent of the billing source. */
   localSpeech?(): boolean;
   /** Test-only override for the per-user runtime directory the socket lives under. */
   socketRoot?: string;

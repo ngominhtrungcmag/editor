@@ -39,8 +39,8 @@ import { AiSourceStore, registerAiSourceIpc } from "./ai-source";
 import { createByokGateway } from "./ai-providers";
 import { FalRecovery } from "./ai-providers/fal-recovery";
 import { AppleAi, registerAppleAiIpc } from "./apple-ai";
-import { LocalSpeechService, registerLocalAsrIpc } from "./local-asr";
-import { LocalAsrModelManager, registerLocalAsrModelIpc } from "./local-asr-models";
+import { LocalSpeechService, isTinyAsrModel, registerLocalAsrIpc } from "./local-asr";
+import { LOCAL_ASR_MODEL_CATALOG, LocalAsrModelManager, registerLocalAsrModelIpc } from "./local-asr-models";
 import { registerByokIpc } from "./ai-providers/ipc";
 import { installedEditors, openInEditor } from "./editors";
 import { installAcpAgent, installedAcpAgents } from "./acp-installer";
@@ -95,6 +95,7 @@ import { startMemoryMonitor, type MemoryMonitor } from "./memory-monitor";
 import { gpuFallbackArgs, isUnexpectedChildProcessExit } from "./gpu-recovery";
 import { checkBlender, installBlenderPackages, installBlenderSkill } from "./blender-setup";
 import { BlenderFilms } from "./blender-films";
+import { blenderCli } from "./blender-cli";
 
 const DEV_URL = "http://localhost:5173";
 const PACKAGED_ENTRY = join(app.getAppPath(), "web", "index.html");
@@ -105,7 +106,8 @@ const MACOS_BACKDROP_BLUR = 80;
 const MACOS_BACKDROP_ALPHA = 0.9;
 const MACOS_BACKDROP_GREY = { dark: 0.07, light: 0.97 };
 
-const blenderFilms = new BlenderFilms(dapiBinary);
+const blenderFilms = new BlenderFilms(() => blenderCli({ packaged: app.isPackaged, appPath: app.getAppPath(), execPath: process.execPath })
+  ?? (process.platform !== "win32" ? dapiBinary() : null));
 
 // Window Controls Overlay on Windows: as tall as the renderer's `h-10` drag
 // strip, coloured like the sidebar it sits on (`--sidebar`), with symbols in
@@ -258,12 +260,8 @@ const tray = new AppTray({
     label: memoryStatus.kind === "system" ? "System memory is low" : "High Orbital memory use",
     release: () => { void windows.releaseIdle(); },
   }),
-  showProject: (dir) => void showRememberedProject(dir).then((opened) => {
-    if (!opened) throw new Error(`Check that the project folder is available:\n${dir}`);
-  }).catch((error) => {
-    console.warn("[windows] Could not reopen project:", error);
-    return dialog.showMessageBox({ type: "warning", message: "Could not reopen the project", detail: error.message });
-  }),
+  showProject: (dir) => void reopenTrayProject(dir),
+  forgetProject: forgetTrayProject,
   show: () => void showApp(),
   hide: () => windows.hide(),
 });
@@ -294,6 +292,28 @@ async function showRememberedProject(dir: string): Promise<boolean> {
   }
   await windows.show(window);
   return true;
+}
+
+function forgetTrayProject(dir: string): void {
+  if (windowState.forget(dir)) tray.refresh();
+}
+
+async function reopenTrayProject(dir: string): Promise<void> {
+  try {
+    if (await showRememberedProject(dir)) return;
+  } catch (error) {
+    console.warn("[windows] Could not reopen project:", error);
+  }
+
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    message: "Could not reopen the project",
+    detail: `Check that the project folder is available:\n${dir}`,
+    buttons: ["Keep Project", "Forget Project"],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (response === 1) forgetTrayProject(dir);
 }
 
 let showingApp: Promise<void> | null = null;
@@ -339,14 +359,21 @@ const appleEnabled = async () => (await credentialVault().getCredential("apple",
 const localAsrHelper = process.env.ORBITAL_ASR_BINARY ?? (app.isPackaged
   ? join(process.resourcesPath, "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli")
   : join(app.getAppPath(), "dist", "tools", "asr", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"));
+const tinyAsrDir = join(app.getAppPath(), "dist", "tinyasr");
+const tinyAsrHelper = ["helper.js", "tinyasr.wasm", "silero_vad.onnx.gz"].every((file) => existsSync(join(tinyAsrDir, file)))
+  ? join(tinyAsrDir, "helper.js") : undefined;
+// Offer only the models whose engine is in this build; whisper.cpp is optional when packaging.
+const localAsrCatalog = LOCAL_ASR_MODEL_CATALOG.filter(([, , file]) => isTinyAsrModel(file) ? !!tinyAsrHelper : existsSync(localAsrHelper));
 const localAsrModelManager = new LocalAsrModelManager({
   root: join(app.getPath("userData"), "models", "whisper"),
-  helperReady: existsSync(localAsrHelper),
+  helperReady: localAsrCatalog.length > 0,
+  catalog: localAsrCatalog,
   override: process.env.ORBITAL_ASR_MODEL || null,
   isModelInUse: (path): boolean => localAsr.isModelInUse(path),
 });
 const localAsr = new LocalSpeechService({
   helper: localAsrHelper,
+  tinyAsrHelper,
   model: () => localAsrModelManager.selectedPath(),
   device: process.env.ORBITAL_ASR_DEVICE === "metal" || process.env.ORBITAL_ASR_DEVICE === "vulkan" || process.env.ORBITAL_ASR_DEVICE === "cpu"
     ? process.env.ORBITAL_ASR_DEVICE
@@ -756,8 +783,9 @@ if (squirrelLaunch) {
   });
   mainBridge.handle(MAIN_CHANNELS.BLENDER_FILMS, ({ projectDir, extra }) => blenderFilms.list(projectDir, extra));
   mainBridge.handle(MAIN_CHANNELS.BLENDER_CREATE, ({ projectDir, skillDir, prompt }) => blenderFilms.create(projectDir, skillDir, prompt));
-  mainBridge.handle(MAIN_CHANNELS.BLENDER_RENDER, ({ dir, skillDir, quality }) => blenderFilms.render(dir, skillDir, quality));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_RENDER, ({ dir, skillDir, quality, mode }) => blenderFilms.render(dir, skillDir, quality, mode));
   mainBridge.handle(MAIN_CHANNELS.BLENDER_STOP, ({ dir }) => blenderFilms.stop(dir));
+  mainBridge.handle(MAIN_CHANNELS.BLENDER_QUEUE_ACTION, ({ dir, action }) => blenderFilms.setQueueState(dir, action));
   mainBridge.handle(MAIN_CHANNELS.BLENDER_ADD, ({ dir, projectDir }) => blenderFilms.add(dir, projectDir));
   const trustedContents = (event: IpcMainEvent) => windows.all().find((window) => window.webContents === event.sender)?.webContents;
   const appUrl = app.isPackaged ? pathToFileURL(PACKAGED_ENTRY).href : new URL(DEV_URL).href;

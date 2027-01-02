@@ -1,5 +1,17 @@
 # Orbital Studio Beta Release Evidence
 
+## 0.216.10-beta.1 — 2027-01-02
+
+- **Scope:** local macOS arm64 Beta from the uncommitted working tree on top of `27ea3e83`, installed at `/Applications/Orbital Studio Beta.app` with an ad hoc signature. Bundle ID: `studio.diffusion.editor.beta`.
+- **Checks:** workspace typechecks passed. All workspace tests passed (some skipped). Lint: 0 errors, 9 warnings. Packaged smoke passed (CLI, clean-profile startup with normal and software graphics); `codesign --verify --deep --strict` passed on the installed bundle.
+- **Stable 0.216.10:** built from the same tree, installed at `/Applications/Orbital Studio.app` (`studio.diffusion.editor`), same smoke and signature checks. Public release remains on hold pending Developer ID signing, notarization and live updater verification.
+
+## 0.216.9-beta.2 — 2026-12-31
+
+- **Scope:** local macOS arm64 Beta, installed at `/Applications/Orbital Studio Beta.app` with an ad hoc signature. Bundle ID: `studio.diffusion.editor.beta`; URL scheme: `diffusion-beta`.
+- **Checks:** workspace typechecks and 87 focused tests passed. Packaged smoke verified TinyASR resources, the CLI, and clean-profile startup with normal and software graphics. `codesign --verify --deep --strict` passed on the installed bundle.
+- **Stable 0.216.9:** built separately and installed locally at `/Applications/Orbital Studio.app` with an ad hoc signature. Bundle ID `studio.diffusion.editor`, URL scheme `diffusion`, packaged CLI, and clean-profile startup with normal and software graphics were verified. Public release remains on hold pending Developer ID signing, notarization, and live updater verification.
+
 ## 0.216.9-beta.1 — 2026-12-30
 
 - **Scope:** local macOS arm64 Beta candidate. Stable 0.216.9 is on hold pending Developer ID signing, notarization and live updater verification.

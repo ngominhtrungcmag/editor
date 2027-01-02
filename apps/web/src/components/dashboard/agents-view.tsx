@@ -4,6 +4,7 @@
 
 import { For, Match, Show, Switch as SolidSwitch, createMemo, createSignal, onMount } from "solid-js";
 import type { HarnessId, HarnessInfo } from "@orbital/agent-chat";
+import { auggie } from "@desktop-host/acp-registry";
 
 import { client } from "@/agent-chat/connection";
 import { harnessIcon } from "@/agent-chat/model-picker";
@@ -51,9 +52,7 @@ export const DEFAULT_ACP_REGISTRY_AGENTS: AcpRegistryAgent[] = [
     command: "amp",
   },
   {
-    id: "auggie",
-    name: "Auggie CLI",
-    version: "v1.3.1",
+    ...auggie,
     description: "Augment Code's context-aware software agent",
     author: "augmentcode.com",
     url: "https://augmentcode.com",
@@ -414,7 +413,6 @@ export function DashboardChatAgentsSection(props: DashboardChatAgentsSectionProp
                       <Badge variant="secondary" class="h-4 px-1.5 text-[10px] text-muted-foreground">
                         ACP Registry
                       </Badge>
-                      <StatusBadge status="ready" />
                     </div>
                   }
                   leading={<Icon name="dapi-cli" class="size-5 text-foreground" />}
@@ -622,6 +620,7 @@ export function DashboardChatAgentsSection(props: DashboardChatAgentsSectionProp
               <For each={filteredRegistry()}>
                 {(agent) => {
                   const isInstalling = () => Boolean(installingIds()[agent.id]);
+                  const canInstall = () => Boolean(agent.packageName && agent.command && props.onInstallRegistryAgent);
                   return (
                     <div class="flex items-start justify-between gap-2.5 rounded-lg border border-border bg-card/60 p-3">
                       <div class="flex min-w-0 flex-1 items-start gap-2.5">
@@ -652,10 +651,11 @@ export function DashboardChatAgentsSection(props: DashboardChatAgentsSectionProp
                       <div class="flex shrink-0 flex-col items-end gap-1">
                         <Button
                           variant="secondary"
-                          disabled={isInstalling()}
+                          disabled={!canInstall() || isInstalling()}
+                          title={canInstall() ? undefined : "Install from the provider’s website, then use Add custom agent."}
                           onClick={() => void handleInstallRegistry(agent)}
                         >
-                          {isInstalling() ? "Installing…" : "Install"}
+                          {canInstall() ? (isInstalling() ? "Installing…" : "Install") : "Manual setup"}
                         </Button>
                         <Show when={isInstalling()}>
                           <progress

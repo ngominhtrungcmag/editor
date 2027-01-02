@@ -1,5 +1,24 @@
 # Orbital Studio changelog
 
+## Unreleased
+
+## 0.216.10
+
+- Promoted 0.216.10-beta.1 to the Stable macOS application (local ad hoc build).
+
+## 0.216.10-beta.1
+
+- Blender tab: visual presets, version comparison, a render queue with pause, resume and cancel, Auto, Low load and CPU modes, and guided recovery from failed renders.
+- Review a Blender session over MCP (More → Blender MCP…), read-only unless editing is enabled.
+- Prototype shots with the optional BOB CLI and convert them to `.blend`.
+- The tray menu marks unavailable projects and lets you retry or forget them.
+- Agents installed from the ACP registry keep their launch arguments and environment.
+- Added the vector-art block for gradients and stroke reveals.
+
+## 0.216.9-beta.2
+
+- Added downloadable TinyASR models for Vietnamese and English in Settings → Local speech.
+
 ## 0.216.9-beta.1
 
 - Share preview memory across project windows and reduce background media work under memory or thermal pressure.

@@ -103,6 +103,11 @@ async function main() {
     { rel: "Contents/Resources/app/dist/main.js", type: "file" },
     { rel: "Contents/Resources/app/dist/preload.js", type: "file" },
     { rel: "Contents/Resources/app/dist/agent-host.mjs", type: "file" },
+    { rel: "Contents/Resources/app/dist/tinyasr/helper.js", type: "file" },
+    { rel: "Contents/Resources/app/dist/tinyasr/tinyasr.wasm", type: "file" },
+    { rel: "Contents/Resources/app/dist/tinyasr/silero_vad.onnx.gz", type: "file" },
+    { rel: "Contents/Resources/app/dist/tinyasr/LICENSE", type: "file" },
+    { rel: "Contents/Resources/app/dist/tinyasr/NOTICE", type: "file" },
     { rel: "Contents/Resources/app/web/index.html", type: "file" },
     { rel: "Contents/Resources/cli/dapi.js", type: "file" },
     { rel: "Contents/Resources/cli/bin/dapi", type: "file" },
@@ -155,7 +160,7 @@ async function main() {
   }
 
   const registryEnvelope = runCliJson(["registry", "search", "--json"], "registry search");
-  if (!Array.isArray(registryEnvelope.data?.blocks) || registryEnvelope.data.blocks.length !== 4) {
+  if (!Array.isArray(registryEnvelope.data?.blocks) || registryEnvelope.data.blocks.length !== 5) {
     throw new Error(`Unexpected packaged CLI registry search block count: ${JSON.stringify(registryEnvelope)}`);
   }
 

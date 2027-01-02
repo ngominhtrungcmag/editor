@@ -4,22 +4,8 @@ import { constants } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 
-export type AcpInstallRequest = {
-  id: string;
-  name: string;
-  version?: string;
-  packageName: string;
-  command: string;
-  args?: string[];
-};
-
-export type InstalledAcpAgent = {
-  id: string;
-  name: string;
-  version?: string;
-  command: string;
-  path: string;
-};
+import type { AcpInstallRequest, InstalledAcpAgent } from "../../../packages/desktop-host/src/acp-registry";
+export type { AcpInstallRequest, InstalledAcpAgent };
 
 type Manifest = Record<string, InstalledAcpAgent>;
 
@@ -89,11 +75,13 @@ export async function installAcpAgent(
     name: request.name,
     version: request.version,
     command: request.command,
+    args: request.args,
+    env: request.env,
     path: executable,
   };
   const manifest = await readManifest();
   manifest[request.id] = installed;
   await writeFile(manifestPath(), JSON.stringify(manifest, null, 2) + "\n", "utf8");
-  onProgress(`${request.name} is ready.`);
+  onProgress(`${request.name} installed.`);
   return installed;
 }

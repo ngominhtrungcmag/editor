@@ -24,13 +24,14 @@ async function runCli(args: string[]): Promise<{ stdout: string[]; stderr: strin
 }
 
 describe("source-backed motion graphics registry", () => {
-  it("searches the four documented blocks and reads their source files", () => {
+  it("searches the documented blocks and reads their source files", () => {
     const all = searchRegistry();
     expect(all.map((block) => block.id)).toEqual([
       "bar-chart",
       "count-up",
       "kinetic-title",
       "logo-sting",
+      "vector-art",
     ]);
     for (const block of all) {
       expect(block.version).toBe("1.0.0");
@@ -38,6 +39,7 @@ describe("source-backed motion graphics registry", () => {
       expect(block.files).toContain(`${block.id}.demo.tsx`);
       expect(block.defaultProps).toBeTypeOf("object");
     }
+    expect(searchRegistry("gradient").map((block) => block.id)).toEqual(["vector-art"]);
     expect(searchRegistry("number").map((block) => block.id)).toEqual(["count-up"]);
     expect(searchRegistry(undefined, { category: "chart" }).map((block) => block.id)).toEqual(["bar-chart"]);
   });
@@ -131,7 +133,7 @@ describe("source-backed motion graphics registry", () => {
     }
   });
 
-  it("installs all four blocks together and protects an edited shared helper", async () => {
+  it("installs all blocks together and protects an edited shared helper", async () => {
     const dir = mkdtempSync(join(tmpdir(), "orbital-registry-all-"));
     try {
       const first = await addRegistryBlock("kinetic-title", dir);
@@ -139,7 +141,7 @@ describe("source-backed motion graphics registry", () => {
       const second = await addRegistryBlock("count-up", dir);
       expect(second.standalone).toBe(true);
       expect(second.copiedFiles.some((file) => file.endsWith("/motion-math.ts"))).toBe(false);
-      for (const blockId of ["bar-chart", "logo-sting"]) {
+      for (const blockId of ["bar-chart", "logo-sting", "vector-art"]) {
         const result = await addRegistryBlock(blockId, dir);
         expect(result.standalone).toBe(true);
       }

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { writeFileAtomic } from "./atomic";
 import { trustedSender } from "./credentials/ipc";
+import { isTinyAsrModel } from "./local-asr";
 import { MAIN_CHANNELS } from "./main-channels";
 
 import type { BrowserWindow, WebContents } from "electron";
@@ -18,13 +19,17 @@ import type { mainBridge } from "./main-manager";
 const REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1";
 const BASE_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/${REVISION}`;
 
+const TINYASR_BASE_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models";
+
 export const LOCAL_ASR_MODEL_CATALOG = [
   ["tiny", "Tiny", "ggml-tiny.bin", 77691713, "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21", "Fastest, least accurate."],
   ["base", "Base", "ggml-base.bin", 147951465, "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe", "Fast, for clear speech."],
   ["small", "Small", "ggml-small.bin", 487601967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", "Better with accents and noise."],
-  ["large-v3-turbo-q5", "Large v3 Turbo (compact)", "ggml-large-v3-turbo-q5_0.bin", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", "Close to the best accuracy in a smaller file. Recommended."],
+  ["large-v3-turbo-q5", "Large v3 Turbo (compact)", "ggml-large-v3-turbo-q5_0.bin", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", "Close to the best accuracy in a smaller file."],
   ["large-v3-turbo", "Large v3 Turbo", "ggml-large-v3-turbo.bin", 1624555275, "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69", "Close to the best accuracy, faster than Large v3."],
   ["large-v3", "Large v3", "ggml-large-v3.bin", 3095033483, "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2", "Most accurate, slowest."],
+  ["tinyasr-vi", "TinyASR Vietnamese", "vi.tzf.gz", 36794068, "57435cb0ccc03aabd571b15fe550dcb5474f7abc75d4e7f541aaa7d5cf6d25fe", "Small and fast. Vietnamese speech only."],
+  ["tinyasr-en", "TinyASR English", "en-ru-uk.tzf.gz", 33400935, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53", "Small and fast. English speech only."],
 ] as const;
 
 type CatalogEntry = readonly [id: string, label: string, file: string, bytes: number, sha256: string, description: string];
@@ -152,7 +157,11 @@ export class LocalAsrModelManager {
         ...(error ? { error } : {}),
       };
     });
-    return { helperReady: this.deps.helperReady, override: this.deps.override, models };
+    const { helperReady, override } = this.deps;
+    const overrideReady = !!override && helperReady
+      && this.catalog.some(([, , file]) => isTinyAsrModel(file) === isTinyAsrModel(override))
+      && statSync(override, { throwIfNoEntry: false })?.isFile() === true;
+    return { helperReady, override, overrideReady, models };
   }
 
   onChange(listener: (state: LocalAsrModelsState) => void): void {
@@ -179,7 +188,7 @@ export class LocalAsrModelManager {
   async install(id: string): Promise<LocalAsrModelsState> {
     const entry = this.entry(id);
     await this.prepare();
-    if (!this.deps.helperReady) throw new Error("This build does not include the Whisper engine.");
+    if (!this.deps.helperReady) throw new Error("This build does not include a speech engine.");
     if (this.stopping) throw new Error("The app is quitting.");
     if (!this.downloads.has(id) && !this.installed(entry)) {
       const download: Download = {
@@ -245,7 +254,7 @@ export class LocalAsrModelManager {
   }
 
   private async fetchModel(file: string, signal: AbortSignal): Promise<Response> {
-    let url = new URL(`${this.deps.baseUrl ?? BASE_URL}/${file}`);
+    let url = new URL(`${this.deps.baseUrl ?? (isTinyAsrModel(file) ? TINYASR_BASE_URL : BASE_URL)}/${file}`);
     for (let redirects = 0; redirects <= 10; redirects++) {
       const testLoopback = this.deps.baseUrl && url.protocol === "http:" && url.hostname === "127.0.0.1";
       if ((!testLoopback && url.protocol !== "https:") || url.username || url.password) {

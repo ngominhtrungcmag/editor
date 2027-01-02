@@ -101,6 +101,13 @@ export function createBlenderAgent(options: Options) {
 
   const open = (film: string, shown: boolean) => setAgentOpen({ ...agentOpen(), [film]: shown });
 
+  const blocked = () => creating() ? "Creating the shot…" : blockedReason(model());
+  const addExample = (prompt: string) => {
+    const from = key();
+    const { text } = draft(from);
+    if (!text.endsWith(prompt)) setDraftText(from, text ? `${text}\n${prompt}` : prompt);
+  };
+
   /** Sends to the film's chat and shows the reply in place. */
   const ask = async (film: string, text: string, attachments: string[], ref = model()) => {
     if (!ref) throw new Error(blockedReason(null) ?? "No agent is ready.");
@@ -152,7 +159,7 @@ export function createBlenderAgent(options: Options) {
     respond(id, request.id, answers === "skip" ? "skip" : { answers }).catch((error: Error) => toast.error("Could not answer", { description: error.message }));
   };
 
-  return { key, chatId, items, transcript, sendCount, creating, running, waiting, model, pickModel, pickEffort, open, ask, submit, stop, answer };
+  return { key, chatId, items, transcript, sendCount, creating, running, waiting, blocked, addExample, model, pickModel, pickEffort, open, ask, submit, stop, answer };
 }
 
 export function BlenderComposer(props: { agent: BlenderAgent; placeholder: string }) {
@@ -165,7 +172,7 @@ export function BlenderComposer(props: { agent: BlenderAgent; placeholder: strin
       onAttachments={(attachments) => setDraftAttachments(props.agent.key(), attachments)}
       running={props.agent.running()}
       waiting={props.agent.waiting()}
-      blocked={props.agent.creating() ? "Creating the shot…" : blockedReason(props.agent.model())}
+      blocked={props.agent.blocked()}
       model={props.agent.model()}
       onModel={props.agent.pickModel}
       onEffort={props.agent.pickEffort}

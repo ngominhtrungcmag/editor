@@ -7,7 +7,7 @@
 // it is running, that an agent is working in it, and where the user opens
 // the editor or quits.
 
-import { app, Menu, nativeImage, nativeTheme, Tray } from "electron";
+import { app, Menu, nativeImage, nativeTheme, screen, Tray } from "electron";
 
 import idle1x from "../../../packages/desktop-host/assets/tray/idleTemplate.png";
 import idle2x from "../../../packages/desktop-host/assets/tray/idleTemplate@2x.png";
@@ -34,8 +34,8 @@ import menuProject2x from "../../../packages/desktop-host/assets/tray/menu/proje
 import menuQuit1x from "../../../packages/desktop-host/assets/tray/menu/quit.png";
 import menuQuit2x from "../../../packages/desktop-host/assets/tray/menu/quit@2x.png";
 
-import type { NativeImage } from "electron";
-import { projectLabels } from "./tray-projects";
+import type { NativeImage, Point } from "electron";
+import { trayProjects } from "./tray-projects";
 
 export type AppTrayDeps = {
   /** Whether this is the Beta channel, which has its own mark. */
@@ -49,6 +49,7 @@ export type AppTrayDeps = {
   memoryWarning(): { label: string; release(): void } | null;
   /** Brings the window of `dir` out. */
   showProject(dir: string): void;
+  forgetProject(dir: string): void;
   show(): void;
   hide(): void;
 };
@@ -117,6 +118,7 @@ export class AppTray {
   private lingerTimer: NodeJS.Timeout | null = null;
   private wasVisible = false;
   private toldStillRunning = false;
+  private menuRevision = 0;
   private menuIcons = new Map<string, NativeImage>();
 
   constructor(deps: AppTrayDeps) {
@@ -134,9 +136,17 @@ export class AppTray {
       this.idleIcon = this.busyIcon = beta ? image(winBeta1x, winBeta2x, false) : image(win1x, win2x, false);
     }
     this.tray = new Tray(this.idleIcon);
-    // macOS opens the menu on click; elsewhere the menu is the right click
-    // and a click opens the editor.
-    if (process.platform !== "darwin") this.tray.on("click", () => this.deps.show());
+    // macOS and Linux keep a native menu attached (see refresh): popping one
+    // up by hand loses the right click on macOS.
+    if (process.platform === "darwin") {
+      // Recheck which project folders are reachable before the menu opens.
+      this.tray.on("mouse-enter", () => this.refresh());
+    } else {
+      this.tray.on("click", () => this.deps.show());
+    }
+    if (process.platform === "win32") {
+      this.tray.on("right-click", () => void this.openMenu(screen.getCursorScreenPoint()));
+    }
     nativeTheme.on("updated", this.onThemeUpdated);
     this.refresh();
   }
@@ -148,34 +158,15 @@ export class AppTray {
 
     this.updateBusy();
     const visible = this.deps.visible();
-    const projects = [...this.deps.projects()].reverse();
-    const labels = projectLabels(projects);
     const status = this.busy ? "An agent is working…" : "Ready for agents";
-    const projectRows = projects.map((dir, index) => ({
-      label: labels[index]!,
-      icon: this.icon("project"),
-      click: () => this.deps.showProject(dir),
-    }));
-    const warning = this.deps.memoryWarning();
-
     tray.setImage(this.busy ? this.busyIcon! : this.idleIcon!);
     tray.setToolTip(`${app.name} — ${status}`);
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        visible ?
-          { label: `Hide ${app.name}`, icon: this.icon("hide"), click: () => this.deps.hide() }
-          : { label: `Open ${app.name}`, icon: this.icon("open"), click: () => this.deps.show() },
-        { type: "separator" },
-        { label: status, icon: this.icon(this.busy ? "busy" : "ready"), enabled: false },
-        ...(warning ? [
-          { label: warning.label, enabled: false },
-          { label: "Release Idle Projects", click: warning.release },
-        ] : []),
-        ...projectRows,
-        { type: "separator" },
-        { label: `Quit ${app.name}`, icon: this.icon("quit"), click: () => app.quit() },
-      ]),
-    );
+    if (process.platform !== "win32") {
+      const revision = ++this.menuRevision;
+      void this.buildMenu().then((menu) => {
+        if (this.tray === tray && this.menuRevision === revision) tray.setContextMenu(menu);
+      });
+    }
 
     // Windows has no Dock to hint that closing the window did not quit; say
     // so once, the first time it goes away.
@@ -188,6 +179,46 @@ export class AppTray {
       });
     }
     this.wasVisible = visible;
+  }
+
+  private async openMenu(position: Point): Promise<void> {
+    const tray = this.tray;
+    const revision = ++this.menuRevision;
+    const menu = await this.buildMenu();
+    if (tray && this.tray === tray && this.menuRevision === revision) tray.popUpContextMenu(menu, position);
+  }
+
+  private async buildMenu(): Promise<Menu> {
+    const projects = await trayProjects(this.deps.projects().reverse());
+    const visible = this.deps.visible();
+    const status = this.busy ? "An agent is working…" : "Ready for agents";
+    const projectRows = projects.map(({ dir, label, available }) => available ? {
+      label,
+      icon: this.icon("project"),
+      click: () => this.deps.showProject(dir),
+    } : {
+      label: `${label} (Unavailable)`,
+      icon: this.icon("project"),
+      submenu: [
+        { label: "Try to Reopen", click: () => this.deps.showProject(dir) },
+        { label: "Forget Project", click: () => this.deps.forgetProject(dir) },
+      ],
+    });
+    const warning = this.deps.memoryWarning();
+    return Menu.buildFromTemplate([
+      visible ?
+        { label: `Hide ${app.name}`, icon: this.icon("hide"), click: () => this.deps.hide() }
+        : { label: `Open ${app.name}`, icon: this.icon("open"), click: () => this.deps.show() },
+      { type: "separator" },
+      { label: status, icon: this.icon(this.busy ? "busy" : "ready"), enabled: false },
+      ...(warning ? [
+        { label: warning.label, enabled: false },
+        { label: "Release Idle Projects", click: warning.release },
+      ] : []),
+      ...projectRows,
+      { type: "separator" },
+      { label: `Quit ${app.name}`, icon: this.icon("quit"), click: () => app.quit() },
+    ]);
   }
 
   destroy(): void {

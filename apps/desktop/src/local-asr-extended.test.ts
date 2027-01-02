@@ -22,8 +22,8 @@ async function service(run: NonNullable<ConstructorParameters<typeof LocalSpeech
 
 describe("LocalSpeechService input and cancellation boundaries", () => {
   it.each([
-    [{ helper: null, model: null }, "Local ASR helper is not configured."],
-    [{ helper: "/missing/whisper-cli", model: null }, "Local ASR helper is missing."],
+    [{ helper: null, model: "/missing/model.bin" }, "Local ASR helper is not configured."],
+    [{ helper: "/missing/whisper-cli", model: "/missing/model.bin" }, "Local ASR helper is missing."],
   ])("reports a deterministic unavailable reason for %j", async (deps, reason) => {
     const local = new LocalSpeechService(deps);
     expect(await local.status()).toMatchObject({ available: false, engine: "whisper.cpp", reason });
@@ -35,7 +35,7 @@ describe("LocalSpeechService input and cancellation boundaries", () => {
     const helper = join(root, "whisper-cli");
     await writeFile(helper, "binary");
     const local = new LocalSpeechService({ helper, model: join(root, "missing.bin"), tmp: root });
-    expect(await local.status()).toMatchObject({ available: false, reason: "No Whisper model is installed. Install one in Settings > Local speech." });
+    expect(await local.status()).toMatchObject({ available: false, reason: "No speech model is installed. Install one in Settings > Local speech." });
   });
 
   it("normalizes legacy segments, drops non-speech tokens, and sorts cues", () => {

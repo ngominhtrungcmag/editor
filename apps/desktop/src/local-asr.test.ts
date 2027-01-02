@@ -3,6 +3,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalSpeechService, normalizeWhisperCppTranscript } from "./local-asr";
+import { toTranscriptJson } from "./tinyasr-format";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -63,6 +64,35 @@ describe("local ASR", () => {
     expect(result.transcript.cues[0]?.text).toBe("hello");
   });
 
+  it("runs a tinyasr model in its own engine and lets the model set the language", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "orbital-tinyasr-test-"));
+    dirs.push(dir);
+    const tinyAsrHelper = join(dir, "helper.js");
+    const model = join(dir, "vi.tzf.gz");
+    await writeFile(tinyAsrHelper, "script");
+    await writeFile(model, "model");
+    const calls: { file: string; args: string[]; env?: NodeJS.ProcessEnv }[] = [];
+    const service = new LocalSpeechService({
+      helper: null, tinyAsrHelper, model, tmp: dir,
+      run: async (file, args, { env }) => {
+        calls.push({ file, args, env });
+        await writeFile(args[3]!, JSON.stringify(toTranscriptJson([{ text: "chào", start: 0, end: 0.04 }], "vi", 1)));
+        return { stdout: "" };
+      },
+    });
+    const bytes = new Uint8Array([1]);
+    const result = await service.transcribe({ bytes, mediaType: "audio/wav" });
+    await service.transcribe({ bytes, mediaType: "audio/wav", language: "vi-VN" });
+    expect(calls[0]).toMatchObject({ file: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } });
+    expect(calls[0]!.args.slice(0, 2)).toEqual([tinyAsrHelper, model]);
+    expect(calls.map(({ args }) => args[4])).toEqual([undefined, "vi"]);
+    expect(result).toMatchObject({
+      engine: "tinyasr", device: "cpu", wordTiming: "complete",
+      transcript: { language: "vi", cues: [{ text: "chào", startMs: 0, endMs: 500 }] },
+    });
+    await expect(service.transcribe({ bytes, mediaType: "audio/mpeg" })).rejects.toThrow("need WAV audio");
+  });
+
   it("maps omitted and regional languages to whisper language arguments", async () => {
     const dir = await mkdtemp(join(tmpdir(), "orbital-asr-language-test-"));
     dirs.push(dir);
@@ -100,7 +130,7 @@ describe("local ASR", () => {
     await writeFile(model, "model");
     const local = new LocalSpeechService({ helper: model, model, tmp: dir });
     await expect(local.transcribe({ bytes: new Uint8Array([1]), mediaType: "audio/wav", expectedModel: "ggml-tiny.bin" }))
-      .rejects.toThrow("The selected Whisper model changed");
+      .rejects.toThrow("The selected speech model changed");
   });
 
   it("rejects unsupported media types before writing input", async () => {

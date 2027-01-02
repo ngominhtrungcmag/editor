@@ -40,7 +40,7 @@ export function buildBlenderMotionArgs(
   targetDir: string,
   quality?: string,
   filmName?: string,
-  python = "python3",
+  python = process.platform === "win32" ? "python" : "python3",
 ): BlenderMotionCommand {
   const skill = resolve(skillDir);
   const target = resolve(targetDir);

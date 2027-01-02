@@ -14,6 +14,8 @@ import type { ProviderId } from "@orbital/ai-providers/catalog";
 import type { SourceEdit, WriteResult } from "./edit-types";
 
 export type BlenderQuality = "glance" | "small" | "full";
+export type BlenderRenderMode = "auto" | "low-load" | "cpu";
+export type BlenderQueueAction = "pause" | "resume" | "cancel";
 
 /** Electron working sets and physical capacity, in bytes. */
 export type MemoryStatus = { kind: "system" | "orbital"; orbital: number; total: number };
@@ -53,7 +55,10 @@ export type BlenderFilm = {
   versions: Record<BlenderQuality, BlenderVersion>;
   /** The current final render was already copied into the project. */
   added: boolean;
+  /** Project-relative asset paths copied from this particular film by Orbital. */
+  importedAssets?: string[];
   job: { quality: BlenderQuality; secondsLeft: number | null } | null;
+  queue?: { quality: BlenderQuality; state: "queued" | "paused"; position: number | null };
   /** `shot` is the one that could not be drawn, when the renderer names it. */
   error: { quality: BlenderQuality; shot: string | null; message: string; log: string } | null;
 };
@@ -146,6 +151,7 @@ export const MAIN_CHANNELS = {
   BLENDER_CREATE: "blender:create",
   BLENDER_RENDER: "blender:render",
   BLENDER_STOP: "blender:stop",
+  BLENDER_QUEUE_ACTION: "blender:queue-action",
   BLENDER_ADD: "blender:add",
   CREDENTIALS_STATUS: "credentials:status",
   CREDENTIALS_SAVE: "credentials:save",
@@ -411,7 +417,7 @@ export type LocalAsrDevice = "cpu" | "metal" | "vulkan" | "unknown";
 export const LOCAL_ASR_MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 export type LocalAsrStatus = {
   available: boolean;
-  engine: "whisper.cpp";
+  engine: "whisper.cpp" | "tinyasr";
   helper: string | null;
   model: string | null;
   device: LocalAsrDevice;
@@ -443,7 +449,7 @@ export type LocalAsrCue = {
 export type LocalAsrTranscribeResponse = {
   transcript: { version: 1; language?: string; cues: LocalAsrCue[] };
   wordTiming: "complete" | "missing";
-  engine: "whisper.cpp";
+  engine: "whisper.cpp" | "tinyasr";
   model: string | null;
   device: LocalAsrDevice;
 };
@@ -461,6 +467,7 @@ export type LocalAsrModelState = {
 export type LocalAsrModelsState = {
   helperReady: boolean;
   override: string | null;
+  overrideReady: boolean;
   models: LocalAsrModelState[];
 };
 
@@ -755,21 +762,22 @@ export type MainRequestMap = {
   [MAIN_CHANNELS.CLI_INSTALL]: { request: void; response: CliInstallResult };
   [MAIN_CHANNELS.CLI_UNINSTALL]: { request: void; response: CliUninstallResult };
   [MAIN_CHANNELS.ACP_INSTALL]: {
-    request: { id: string; name: string; version?: string; packageName: string; command: string; args?: string[] };
-    response: { id: string; name: string; version?: string; command: string; path: string };
+    request: import("./acp-registry").AcpInstallRequest;
+    response: import("./acp-registry").InstalledAcpAgent;
   };
   [MAIN_CHANNELS.ACP_INSTALLED]: {
     request: void;
-    response: { id: string; name: string; version?: string; command: string; path: string }[];
+    response: import("./acp-registry").InstalledAcpAgent[];
   };
   [MAIN_CHANNELS.BLENDER_CHECK]: { request: { skillDir?: string }; response: BlenderCheck };
   [MAIN_CHANNELS.BLENDER_SETUP]: { request: { step: "skill" | "packages" }; response: { skillDir: string } };
   /** `extra` are film folders the user opened from outside the project. */
   [MAIN_CHANNELS.BLENDER_FILMS]: { request: { projectDir: string; extra: string[] }; response: BlenderFilm[] };
   [MAIN_CHANNELS.BLENDER_CREATE]: { request: { projectDir: string; skillDir: string; prompt: string }; response: { dir: string } };
-  /** Starts the render and answers at once; BLENDER_FILMS reports how it goes. */
-  [MAIN_CHANNELS.BLENDER_RENDER]: { request: { dir: string; skillDir: string; quality: BlenderQuality }; response: void };
+  /** Adds a render to the queue; BLENDER_FILMS reports its progress. */
+  [MAIN_CHANNELS.BLENDER_RENDER]: { request: { dir: string; skillDir: string; quality: BlenderQuality; mode?: BlenderRenderMode }; response: void };
   [MAIN_CHANNELS.BLENDER_STOP]: { request: { dir: string }; response: void };
+  [MAIN_CHANNELS.BLENDER_QUEUE_ACTION]: { request: { dir: string; action: BlenderQueueAction }; response: void };
   /** Copies the final render into the project's assets, always under a new name. */
   [MAIN_CHANNELS.BLENDER_ADD]: { request: { dir: string; projectDir: string }; response: { output: unknown } };
   [MAIN_CHANNELS.OAUTH_STATUS]: { request: void; response: OAuthSessionStatus };

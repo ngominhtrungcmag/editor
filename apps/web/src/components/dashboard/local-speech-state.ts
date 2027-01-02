@@ -4,6 +4,20 @@
 
 import type { LocalAsrModelState, LocalAsrModelsState } from "@desktop-host/main-channels";
 
+export const RECOMMENDED_MODEL_ID = "large-v3-turbo-q5";
+
+/** Installed models keep catalog order; the rest put the recommended model first. */
+export function groupModels(models: LocalAsrModelState[]) {
+  const rest = models.filter((model) => model.status !== "installed");
+  return {
+    installed: models.filter((model) => model.status === "installed"),
+    available: [
+      ...rest.filter((model) => model.id === RECOMMENDED_MODEL_ID),
+      ...rest.filter((model) => model.id !== RECOMMENDED_MODEL_ID),
+    ],
+  };
+}
+
 export function formatModelSize(bytes: number): string {
   return bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.round(bytes / 1_000_000)} MB`;
 }
@@ -24,13 +38,21 @@ export function modelRowAction(model: LocalAsrModelState, override: string | nul
 
 export function localSpeechSwitch(enabled: boolean, saving: boolean, state?: LocalAsrModelsState) {
   const installed = state?.models.some((model) => model.status === "installed");
+  if (state?.override) {
+    return {
+      disabled: saving || (!enabled && !state.overrideReady),
+      description: state.overrideReady
+        ? "Uses the model set by ORBITAL_ASR_MODEL. No audio is uploaded."
+        : "The ORBITAL_ASR_MODEL file or its speech engine is unavailable. Check the path or unset the override and restart.",
+    };
+  }
   const description = state?.helperReady === false
-    ? "This build does not include the Whisper engine, so models cannot run."
-    : state && !installed && !state.override
+    ? "This build does not include a speech engine, so models cannot run."
+    : state && !installed
       ? "Install a model below first."
-      : "Transcribes on this computer with no audio upload. This setting is independent of Cloud and BYOK generation.";
+      : "Uses the model selected below. No audio is uploaded, in Cloud or BYOK mode.";
   return {
-    disabled: saving || (!enabled && (!state?.helperReady || (!installed && !state.override))),
+    disabled: saving || (!enabled && (!state?.helperReady || !installed)),
     description,
   };
 }

@@ -49,6 +49,8 @@ import {
   resolveBlenderMotionSkillDir,
   runBlenderMotionCommand,
 } from "./blender-motion";
+import { convertBobScene, previewBobScene } from "./bob";
+import { runBlenderMcp } from "./blender-mcp";
 
 import type { GenericTool, ToolInput, ToolName } from "@orbital/dapi";
 
@@ -352,6 +354,56 @@ Use for any media analysis or video editing task. No ffmpeg needed.`,
         emitEnvelope(createErrorEnvelope(commandName, "input_error", "BLENDER_RENDER_INPUT", (error as Error).message), opts.json);
       }
     });
+
+  blender.command("mcp")
+    .description("Connect an MCP client over stdio to one running local Blender session.")
+    .requiredOption("--pid <pid>", "PID of Blender with the rust-blender-mcp bridge enabled")
+    .option("--edit", "allow typed scene edits and file writes in this session")
+    .option("--mcp-bin <path>", "path to the rust-blender-mcp executable")
+    .action(async (opts: { pid: string; edit?: boolean; mcpBin?: string }) => {
+      try {
+        setExitCode(await runBlenderMcp({ ...opts, signal: deps.signal }));
+      } catch (error) {
+        const { exitCode, message } = classifyCliError(error);
+        writeErr(stripAnsi(message));
+        setExitCode(exitCode);
+      }
+    });
+
+  const bob = blender.command("bob").description("Use BOB to preview a scene or hand it off to Blender.");
+
+  async function runBobAction(command: string, json: boolean | undefined, action: () => Promise<unknown>) {
+    try {
+      emitEnvelope(createSuccessEnvelope(command, await action()), json);
+    } catch (error) {
+      const { status, code, message, remediation } = classifyCliError(error);
+      emitEnvelope(createErrorEnvelope(command, status, code, message, remediation), json);
+    }
+  }
+
+  bob.command("preview")
+    .description("Build a self-contained GLB and a quick PNG preview from a BOB script.")
+    .argument("<script>", "BOB .pipe source file")
+    .requiredOption("--out-dir <path>", "new directory for the GLB and PNG")
+    .option("--bob-bin <path>", "path to the BOB executable")
+    .option("--json", "emit versioned CLI JSON envelope output")
+    .action((script: string, opts: { outDir: string; bobBin?: string; json?: boolean }) =>
+      runBobAction("blender bob preview", opts.json, () => previewBobScene(script, opts.outDir, {
+        bobBin: opts.bobBin, signal: deps.signal,
+      })));
+
+  bob.command("to-blender")
+    .description("Convert a BOB scene to a new editable, packed Blender file.")
+    .argument("<scene>", "BOB .pipe source or exported .glb scene")
+    .requiredOption("--out <path>", "new .blend destination file")
+    .option("--importer <path>", "path to the BOB checkout's tools/blender/bob_import.py")
+    .option("--bob-bin <path>", "path to the BOB executable for .pipe input")
+    .option("--blender-bin <path>", "path to the Blender executable")
+    .option("--json", "emit versioned CLI JSON envelope output")
+    .action((scene: string, opts: { out: string; importer?: string; bobBin?: string; blenderBin?: string; json?: boolean }) =>
+      runBobAction("blender bob to-blender", opts.json, () => convertBobScene(scene, opts.out, {
+        importer: opts.importer, bobBin: opts.bobBin, blenderBin: opts.blenderBin, signal: deps.signal,
+      })));
 
   program
     .command("mcp")

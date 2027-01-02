@@ -65,7 +65,7 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
   if (local) {
     const { available, model, reason } = await mainBridge.call(MAIN_CHANNELS.LOCAL_ASR_STATUS, undefined);
     ctx.signal.throwIfAborted();
-    if (!available || !model) throw new DapiError("unsupported", reason ?? "The Whisper engine is unavailable.");
+    if (!available || !model) throw new DapiError("unsupported", reason ?? "The speech engine is unavailable.");
     const key = JSON.stringify([audioHash, audio.type, model]);
     const cached = localTranscripts.get(key);
     if (cached) return { segments: cached };
@@ -74,6 +74,9 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
     if (!transcript) {
       transcript = localTranscribe(audio, { signal: ctx.signal, expectedModel: model })
         .then((segments) => {
+          if (!segments.some((segment) => segment.words.length > 0 || segment.text.trim())) {
+            throw new Error("No speech detected: the local ASR returned an empty transcript.");
+          }
           localTranscripts.set(key, segments);
           const oldest = localTranscripts.keys().next();
           if (localTranscripts.size > MAX_LOCAL_TRANSCRIPTS && !oldest.done) localTranscripts.delete(oldest.value);
@@ -82,11 +85,7 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
         .finally(() => pendingLocalTranscripts.delete(key));
       pendingLocalTranscripts.set(key, transcript);
     }
-    const segments = await transcript;
-    if (!segments.some((segment) => segment.words.length > 0 || segment.text.trim())) {
-      throw new Error("No speech detected: the local ASR returned an empty transcript.");
-    }
-    return { segments };
+    return { segments: await transcript };
   }
   let transcript = transcripts.get(audioHash);
   if (!transcript) {
@@ -105,7 +104,7 @@ export const transcribe: ToolHandler<"transcribe"> = async ({ path }, ctx) => {
 /** `audio` uploaded and transcribed; aborting `signal` cancels the job. */
 async function transcribeOnApi(audio: Blob, signal: AbortSignal): Promise<Transcript> {
   try {
-    if (await readLocalSpeech()) throw new DapiError("unsupported", "Local speech was enabled. Run transcription again to use Whisper.");
+    if (await readLocalSpeech()) throw new DapiError("unsupported", "Local speech was enabled. Run transcription again to transcribe on this computer.");
     signal.throwIfAborted();
     const job = await runJob({ model: "universal-3.5-pro", audio: await uploadFile(audio) }, () => {}, signal);
     if (job.status !== "succeeded") throw new Error(jobFailure(job));

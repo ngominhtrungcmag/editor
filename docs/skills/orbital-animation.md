@@ -23,6 +23,7 @@ Read [editor.md](editor.md) first; this page adds what animation needs.
 | --- | --- | --- |
 | Cartoon, character, illustrated world | Canvas 2D in one `<surface>` | [12-cartoon.tsx](../examples/12-cartoon.tsx) |
 | One short title, counter, bar chart or logo lockup | A ready block: `orbital registry add <id> --dir <projectDir>` | [blocks](../blocks/README.md) |
+| Repeated vector shapes, gradient fills or stroke reveals | `orbital registry add vector-art --dir <projectDir>` | [Vector drawing and fills](../blocks/README.md#vector-drawing-and-fills) |
 | Several of these in one film, or a line drawing itself | `<text>`, `<rect>`, `<path>` with `<keyframeTrack>` | [13-motion-graphics.tsx](../examples/13-motion-graphics.tsx) |
 | Logo that draws or morphs, route on a map | `<path>`: a `d` track morphs, a `trimEnd` track draws on | [path.md](../reference/jsx/path.md#animating-the-outline) |
 | Interface, card or layout in motion | `<html>` and a paused anime.js timeline | [05-anime-timeline.tsx](../examples/05-anime-timeline.tsx) |

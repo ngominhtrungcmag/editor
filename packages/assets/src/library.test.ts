@@ -62,6 +62,26 @@ function trackedFS() {
 	return tracked;
 }
 
+it('keeps byte-identical imports from separate source files identifiable after reopening', async () => {
+	const fs = trackedFS();
+	const file = aiff({ layout: { compression: 'twos', bits: 16 }, channels: 1, rate: 22050, frames: 6000 });
+	fs.files.set('assets/blender/first.aiff', file);
+	fs.files.set('assets/blender/revised.aiff', file);
+	const library = new AssetLibrary(fs);
+	const imports = await library.import([...fs.files.keys()], { folder: 'blender', keepSourceIdentity: true });
+	expect(imports.failed).toEqual([]);
+	expect(new Set(imports.assets.map((asset) => asset.id)).size).toBe(2);
+	const [first] = (await library.import(['assets/blender/first.aiff'], { keepSourceIdentity: true })).assets;
+	expect(first).toBe(library.bySource('assets/blender/first.aiff'));
+	await library.dispose();
+	const reopened = new AssetLibrary(fs);
+	await reopened.load();
+	expect(reopened.get('blender/first.aiff')?.id).toBe(first?.id);
+	expect(reopened.get('blender/revised.aiff')?.id).toBeTruthy();
+	expect(reopened.get('blender/revised.aiff')?.id).not.toBe(first?.id);
+	await reopened.dispose();
+});
+
 describe('an AIFF in the library', () => {
 	afterEach(() => vi.unstubAllGlobals());
 

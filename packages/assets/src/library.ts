@@ -50,6 +50,8 @@ export interface ImportOptions {
 	folder?: string;
 	/** Library name; the source's file name by default. */
 	name?: string;
+	/** Keep separate source files addressable even when their contents match. */
+	keepSourceIdentity?: boolean;
 	/** Commit the caller’s placement with the asset path used by the library. */
 	beforeRegister?: (asset: Asset) => void;
 }
@@ -395,6 +397,15 @@ export class AssetLibrary {
 			const name = options.name ?? basename(source);
 			const requestedPath = joinPath(options.folder ?? '', name);
 			const asset = await this.describeSource(source, { path: this.uniquePath(requestedPath) });
+			if (options.keepSourceIdentity) {
+				const sameSource = this.bySource(source);
+				if (sameSource && !sameSource.transient) {
+					options.beforeRegister?.(sameSource);
+					return sameSource;
+				}
+				asset.id = `exact-${crypto.randomUUID()}-${asset.id}`;
+				asset.path = this.uniquePath(requestedPath);
+			}
 			if (options.beforeRegister) {
 				// A different import may have claimed the name while this file was probed.
 				asset.path = this.uniquePath(requestedPath);
@@ -405,7 +416,7 @@ export class AssetLibrary {
 		};
 
 		// Each guarded import has its own placement and must validate it at commit.
-		return options.beforeRegister ? link() : this.once(`link:${source}`, link);
+		return options.beforeRegister ? link() : this.once(options.keepSourceIdentity ? `link-exact:${source}` : `link:${source}`, link);
 	}
 
 	/**

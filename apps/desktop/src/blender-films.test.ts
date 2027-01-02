@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BlenderFilms, dropStaleFrames, filmName, renderFailure } from "./blender-films";
+import { recordRenderImport, renderStamp } from "./blender-imports";
 
 let project: string;
 let film: string;
@@ -48,6 +49,14 @@ describe("Blender films", () => {
     expect(existsSync(join(film, "frames/full/end"))).toBe(false);
   });
 
+  it("invalidates pictures when a local Blender source file changes", async () => {
+    put("out/full/film.mov", 40);
+    put("prop.blend", 10);
+    expect(new BlenderFilms(() => null).list(project, [])[0]!.versions.full).toMatchObject({ stale: true, done: 0 });
+    await dropStaleFrames(film, "full");
+    expect(existsSync(join(film, "frames/full/open"))).toBe(false);
+  });
+
   it("names films from their prompt and reads the reason out of a render log", () => {
     expect(filmName("A sheet of red silk falls")).toBe("sheet-of-red-silk");
     expect(filmName("Tấm lụa đỏ rơi xuống")).toBe("tam-lua-do-roi");
@@ -65,7 +74,7 @@ describe("Blender films", () => {
     const films = new BlenderFilms(() => cli);
     await Promise.all([films.render(film, "/skill", "full"), films.render(film, "/skill", "full")]);
     expect(films.list(project, [])[0]!.job).toEqual({ quality: "full", secondsLeft: null });
-    await expect(films.render(film, "/skill", "small")).rejects.toThrow("still rendering");
+    await expect(films.render(film, "/skill", "small")).rejects.toThrow("already has a render");
     films.stop(film);
     await vi.waitFor(() => expect(films.list(project, [])[0]).toMatchObject({ job: null, error: null }));
   });
@@ -74,6 +83,7 @@ describe("Blender films", () => {
     put("out/full/film.mov", 40);
     mkdirSync(join(project, "assets", "blender"), { recursive: true });
     writeFileSync(join(project, "assets", "blender", "silk-v2.mov"), "");
+    await recordRenderImport(project, film, "silk-v2.mov", renderStamp(join(film, "out/full/film.mov"))!);
     const films = new BlenderFilms(() => null);
     expect(films.list(project, [])[0]!.added).toBe(true);
     expect(await films.add(film, project)).toEqual({ output: { data: { src: "blender/silk-v2.mov" } } });
@@ -81,12 +91,19 @@ describe("Blender films", () => {
 
   it.skipIf(process.platform === "win32")("imports under a name that is free", async () => {
     const cli = join(project, "cli.sh");
-    writeFileSync(cli, '#!/bin/sh\necho "{\\"data\\":\\"$6\\"}"\n');
+    writeFileSync(cli, '#!/bin/sh\nmkdir -p "$4/assets/blender"\ncp "$3/out/full/film.mov" "$4/assets/$6"\necho "{\\"data\\":{\\"src\\":\\"$6\\"}}"\n');
     chmodSync(cli, 0o755);
+    put("out/full/film.mov", 40, "first render");
+    const otherFilm = join(project, "external", "silk");
+    mkdirSync(join(otherFilm, "scenes"), { recursive: true });
+    mkdirSync(join(otherFilm, "out", "full"), { recursive: true });
+    writeFileSync(join(otherFilm, "cut.py"), "");
+    writeFileSync(join(otherFilm, "out", "full", "film.mov"), "distinct render");
     const films = new BlenderFilms(() => cli);
-    expect(await films.add(film, project)).toEqual({ output: { data: "blender/silk.mov" } });
-    mkdirSync(join(project, "assets", "blender"), { recursive: true });
-    writeFileSync(join(project, "assets", "blender", "silk.mov"), "");
-    expect(await films.add(film, project)).toEqual({ output: { data: "blender/silk-v2.mov" } });
+    expect(await Promise.all([films.add(film, project), films.add(otherFilm, project)])).toEqual([
+      { output: { data: { src: "blender/silk.mov" } } },
+      { output: { data: { src: "blender/silk-v2.mov" } } },
+    ]);
+    expect(await films.add(film, project)).toEqual({ output: { data: { src: "blender/silk.mov" } } });
   });
 });

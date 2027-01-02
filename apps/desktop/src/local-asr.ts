@@ -32,14 +32,15 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
 export type LocalAsrRun = (
   file: string,
   args: string[],
-  options: { timeout: number; signal?: AbortSignal },
+  options: { timeout: number; signal?: AbortSignal; env?: NodeJS.ProcessEnv },
 ) => Promise<{ stdout: string; stderr?: string }>;
 
-const run: LocalAsrRun = (file, args, { timeout, signal }) =>
+const run: LocalAsrRun = (file, args, { timeout, signal, env }) =>
   new Promise((resolve, reject) => {
     execFile(file, args, {
       timeout,
       signal,
+      env,
       killSignal: "SIGKILL",
       maxBuffer: 8 * 1024 * 1024,
     }, (error, stdout, stderr) => {
@@ -52,8 +53,15 @@ const run: LocalAsrRun = (file, args, { timeout, signal }) =>
     });
   });
 
+/** tinyasr models run in their own engine; every other model file belongs to whisper.cpp. */
+export function isTinyAsrModel(path: string): boolean {
+  return path.endsWith(".tzf.gz");
+}
+
 export type LocalAsrDeps = {
   helper: string | null;
+  /** Bundled Node script for tinyasr models, run by Electron itself in Node mode. */
+  tinyAsrHelper?: string;
   model: string | null | (() => Promise<string | null>);
   device?: LocalAsrDevice;
   tmp?: string;
@@ -196,21 +204,23 @@ export class LocalSpeechService {
   }
 
   async status(): Promise<LocalAsrStatus> {
-    const helper = this.deps.helper;
     const model = typeof this.deps.model === "function" ? await this.deps.model() : this.deps.model;
-    const reason = !helper
-      ? "Local ASR helper is not configured."
-      : !existsSync(helper)
-        ? "Local ASR helper is missing."
-        : !model || !existsSync(model)
-          ? "No Whisper model is installed. Install one in Settings > Local speech."
-          : undefined;
+    const isTinyAsr = model !== null && isTinyAsrModel(model);
+    const helper = isTinyAsr ? this.deps.tinyAsrHelper : this.deps.helper;
+    const noModel = "No speech model is installed. Install one in Settings > Local speech.";
+    const reason = !model
+      ? noModel
+      : !helper
+        ? "Local ASR helper is not configured."
+        : !existsSync(helper)
+          ? "Local ASR helper is missing."
+          : !existsSync(model) ? noModel : undefined;
     return {
       available: reason === undefined,
-      engine: "whisper.cpp",
+      engine: isTinyAsr ? "tinyasr" : "whisper.cpp",
       helper: helper ?? null,
       model: model ?? null,
-      device: this.deps.device ?? "unknown",
+      device: isTinyAsr ? "cpu" : this.deps.device ?? "unknown",
       ...(reason ? { reason } : {}),
     };
   }
@@ -231,10 +241,10 @@ export class LocalSpeechService {
       const status = await this.status();
       controller.signal.throwIfAborted();
       if (!status.helper || !status.model || !status.available || !existsSync(status.model)) {
-        throw new Error(status.reason ?? "No Whisper model is installed. Install one in Settings > Local speech.");
+        throw new Error(status.reason ?? "No speech model is installed. Install one in Settings > Local speech.");
       }
       if (request.expectedModel !== undefined && request.expectedModel !== status.model) {
-        throw new Error("The selected Whisper model changed. Run transcription again.");
+        throw new Error("The selected speech model changed. Run transcription again.");
       }
       active.model = resolve(status.model);
       dir = await mkdtemp(join(this.deps.tmp ?? tmpdir(), "orbital-local-asr-"));
@@ -245,17 +255,25 @@ export class LocalSpeechService {
       // output only contains segment timestamps, which is insufficient for
       // caption cuts and semantic evidence at word level.
       const language = whisperLanguage(request.language);
-      const args = ["-m", status.model, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints", "-l", language];
-      const result = await (this.deps.run ?? run)(status.helper, args, { timeout: TRANSCRIBE_TIMEOUT_MS, signal: controller.signal });
+      const isTinyAsr = status.engine === "tinyasr";
+      if (isTinyAsr && extension !== "wav") throw new Error("TinyASR models need WAV audio.");
+      const args = isTinyAsr
+        ? [status.helper, status.model, input, output, ...(request.language ? [language] : [])]
+        : ["-m", status.model, "-f", input, "-ojf", "-of", output.slice(0, -5), "--no-prints", "-l", language];
+      const result = await (this.deps.run ?? run)(isTinyAsr ? process.execPath : status.helper, args, {
+        timeout: TRANSCRIBE_TIMEOUT_MS,
+        signal: controller.signal,
+        ...(isTinyAsr ? { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } } : {}),
+      });
       if (!existsSync(output)) {
         const outputText = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
-        throw new Error(outputText || "The Whisper engine exited without producing a transcript.");
+        throw new Error(outputText || "The speech engine exited without producing a transcript.");
       }
       const parsed = JSON.parse(await readFile(output, "utf8")) as unknown;
       const normalized = normalizeWhisperCppTranscript(parsed, request.language ? language : undefined);
       return {
         ...normalized,
-        engine: "whisper.cpp",
+        engine: status.engine,
         model: status.model,
         device: status.device,
       };

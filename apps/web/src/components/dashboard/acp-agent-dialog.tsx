@@ -35,6 +35,8 @@ export type AcpRegistryAgent = {
   /** npm package and executable used by the desktop installer. */
   packageName?: string;
   command?: string;
+  args?: string[];
+  env?: Record<string, string>;
   installed?: boolean;
 };
 

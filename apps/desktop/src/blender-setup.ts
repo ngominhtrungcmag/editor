@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import fs, { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 
 import type { BlenderCheck } from "./main-channels";
 
@@ -9,10 +9,45 @@ export const BLENDER_SKILL_REPOSITORY = "https://github.com/Hash-7777/Opus-5.6_b
 
 type Runner = (command: string, args: string[], cwd?: string) => Promise<string>;
 
-/** An app opened from the Finder gets the system PATH only, without Homebrew's ffmpeg. */
+function executable(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function windowsBlender(programFiles: string | undefined): string | undefined {
+  if (!programFiles || !/^[a-z]:[\\/]/i.test(programFiles) || programFiles.includes(";")) return;
+  const root = win32.join(programFiles, "Blender Foundation");
+  try {
+    return fs.readdirSync(root)
+      .filter((name) => /^Blender \d+\.\d+(?:\.\d+)?$/i.test(name))
+      .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+      .map((name) => win32.join(root, name))
+      .find((dir) => executable(win32.join(dir, "blender.exe")));
+  } catch {
+    return undefined; // Missing or inaccessible installation directory.
+  }
+}
+
+/** GUI launches may omit Blender and Homebrew's ffmpeg. Keep user tools first. */
 export function blenderEnv(env: NodeJS.ProcessEnv = process.env, platform = process.platform): NodeJS.ProcessEnv {
-  if (platform !== "darwin") return env;
-  return { ...env, PATH: [env.PATH, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(":") };
+  if (platform === "darwin") {
+    const bundle = "/Applications/Blender.app/Contents/MacOS";
+    const paths = [env.PATH, "/opt/homebrew/bin", "/usr/local/bin"];
+    if (executable(`${bundle}/blender`)) paths.push(bundle);
+    return { ...env, PATH: paths.filter(Boolean).join(":") };
+  }
+  if (platform === "win32") {
+    const dir = windowsBlender(env.ProgramFiles ?? env.PROGRAMFILES);
+    if (!dir) return env;
+    // Node forwards only one spelling of case-insensitive Windows environment keys.
+    const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+    return { ...env, [key]: [env[key], dir].filter(Boolean).join(";") };
+  }
+  return env;
 }
 
 function runFile(command: string, args: string[], cwd?: string): Promise<string> {

@@ -26,11 +26,20 @@ describe("Blender tab", () => {
     expect(shownVersion(film({ glance: made(3, true), full: made(1, true) }))).toBe("glance");
   });
 
+  it("allows inspecting an older preview and falls back when its file disappears", () => {
+    const versions = { glance: made(1, true), full: made(2) };
+    expect(shownVersion(film(versions), "glance")).toBe("glance");
+    expect(shownVersion(film(versions), "small")).toBe("full");
+    expect(shownVersion(film({}), "glance")).toBeNull();
+  });
+
   it("names a film's state, the render first", () => {
     expect(statusOf(film({})).text).toBe("Not rendered");
     expect(statusOf(film({ glance: made(1) })).text).toBe("Preview ready");
-    expect(statusOf(film({ full: made(1) }, { added: true })).text).toBe("In timeline");
+    expect(statusOf(film({ full: made(1) }, { added: true })).text).toBe("Final imported");
     expect(statusOf(film({ full: { ...none, done: 42 } }, { job: { quality: "full", secondsLeft: null } })).text).toBe("Rendering 42%");
+    expect(statusOf(film({}, { queue: { quality: "full", state: "queued", position: 2 } })).text).toBe("Queued · #2");
+    expect(statusOf(film({}, { queue: { quality: "full", state: "paused", position: null }, job: { quality: "full", secondsLeft: null } })).text).toBe("Paused");
   });
 
   it("scales sizes to the long edge and words the time left", () => {
