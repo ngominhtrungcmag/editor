@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { FakeHarness } from "../src/host/fake";
 import { inheritedEnv } from "../src/host/env";
@@ -32,6 +32,38 @@ it("delimits all untrusted data, labels original PNGs and retries once with the 
   expect(prompt.match(/<\/?data>/g)).toEqual(["<data>", "</data>"]);
   expect(JSON.parse(prompt.split("<data>")[1]!.split("</data>")[0]!)).toMatchObject({ intent: { objective: injection }, images: [{ kind: "render", frame: 8, label: injection }] });
   expect(session.inputs[1]!.text).toContain("verdicts");
+});
+
+it.each([true, false])("retained review context = %s: preserve evidence without redundant attachments", async retained => {
+  const samples = ["centre", "right", "injection"].map((name, i) => ({
+    kind: "render" as const, label: `frame ${i}`, frame: 8 + i,
+    png: readFileSync(new URL(`./fixtures/review/${name}.png`, import.meta.url)),
+  }));
+  const fake = new FakeHarness({ retainsReviewContext: retained, replies: ["not JSON", valid], tickMs: 0 });
+  const result = await review([fake], inheritedEnv(), { ...request, images: samples }, new AbortController().signal);
+  expect(result).toMatchObject({ status: "reviewed", answer: JSON.parse(valid) });
+  const [first, retry] = fake.sessions[0]!.inputs;
+  const encoded = samples.map(image => image.png.toString("base64"));
+  expect(first!.images).toEqual(encoded);
+  expect(first!.text).toContain("<data>");
+  expect(retry!.text).toContain("Expected a JSON object");
+  if (retained) {
+    expect(retry!.images).toBeUndefined();
+    expect(retry!.text).not.toContain("<data>");
+    expect(Buffer.byteLength(retry!.text)).toBeLessThan(Buffer.byteLength(first!.text));
+  } else {
+    expect(retry!.images).toEqual(encoded);
+    expect(retry!.text.endsWith(first!.text)).toBe(true);
+  }
+});
+
+it("sends complete evidence to a fresh candidate, even after a stateful candidate saw it", async () => {
+  const first = new FakeHarness({ retainsReviewContext: true, replies: ["no-vision"], tickMs: 0 });
+  const second = new FakeHarness({ retainsReviewContext: true, replies: [valid], tickMs: 0 });
+  Object.defineProperty(second, "id", { value: "codex" });
+  first.probe = async () => ({ id: "claude", label: "Fake", status: "ready", defaultModel: "fake-fast", models: [{ id: "fake-fast", label: "Fast" }] });
+  expect(await review([first, second], inheritedEnv(), request, new AbortController().signal)).toMatchObject({ status: "reviewed" });
+  expect(second.sessions[0]!.inputs).toEqual(first.sessions[0]!.inputs);
 });
 
 it.each(["not JSON", JSON.stringify({ verdicts: [verdict, verdict], otherDefects: [] }), JSON.stringify({ verdicts: [{ ...verdict, requirementId: "wrong" }], otherDefects: [] })])("fails closed after two invalid answers: %s", async bad => {

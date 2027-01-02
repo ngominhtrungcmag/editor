@@ -204,6 +204,7 @@ class ClaudeSession implements HarnessSession {
   private interrupting = false;
   private initialized = false;
   private stderr = "";
+  private contextCompacted = false;
   /** Set once the resume cursor points at a session the CLI has written. */
   private started: boolean;
 
@@ -218,6 +219,10 @@ class ClaudeSession implements HarnessSession {
     this.sessionId = resumed ?? randomUUID();
     this.started = resumed !== null;
     this.resume = { claude: { sessionId: this.sessionId } };
+  }
+
+  get retainsReviewContext(): boolean {
+    return this.q !== null && !this.contextCompacted;
   }
 
   private open(model: string): void {
@@ -432,8 +437,9 @@ class ClaudeSession implements HarnessSession {
       this.initialized = true;
       return;
     }
-    if (!turn) return;
     if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
+    if (message.type === "system" && message.subtype === "compact_boundary") this.contextCompacted = true;
+    if (!turn) return;
 
     switch (message.type) {
       case "system": {

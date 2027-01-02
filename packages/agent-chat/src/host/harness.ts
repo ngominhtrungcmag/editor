@@ -64,6 +64,8 @@ export function imageBlocks(images: string[] = []) {
 export interface HarnessSession {
   /** Persisted after every turn; what the next `open` resumes from. */
   readonly resume: ResumeCursor;
+  /** True only while the live reviewer can still use the preceding turn's images and instructions. No opt-in means resend. */
+  readonly retainsReviewContext?: boolean;
   isCurrent?(signal: AbortSignal, documentGeneration?: string): Promise<boolean>;
   /** Runs one turn. Resolves when the turn has ended, whatever the outcome. */
   send(text: string, model: TurnModel, emit: Emit, signal?: AbortSignal, beforePrompt?: () => Promise<void>): Promise<TurnOutcome>;

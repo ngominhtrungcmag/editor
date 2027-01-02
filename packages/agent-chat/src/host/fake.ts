@@ -19,6 +19,7 @@ export type FakeOptions = {
   /** Milliseconds between deltas. */
   tickMs?: number;
   replies?: string[];
+  retainsReviewContext?: boolean;
   vision?: boolean;
   /** Words a "slow" reply streams. */
   slowWords?: number;
@@ -45,6 +46,7 @@ class FakeSession implements HarnessSession {
   private questions: QuestionBox | null = null;
   private turn: Promise<TurnOutcome> | null = null;
   closed = false;
+  get retainsReviewContext(): boolean { return this.options.retainsReviewContext === true; }
   readonly inputs: { text: string; images?: string[] }[] = [];
   readonly opened: OpenOptions;
 

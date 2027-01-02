@@ -71,11 +71,15 @@ async function inspect(harness: Harness, env: HostEnv, request: ReviewRequest, s
     const images = request.images.map(image => Buffer.from(image.png).toString("base64"));
     const manifest = request.images.map(({ kind, frame, label }, i) => ({ index: i + 1, kind, frame: frame ?? null, label }));
     const data = JSON.stringify({ ...request, images: manifest }).replaceAll("<", "\\u003c");
+    const fullPrompt = `<data>\n${data}\n</data>`;
     let correction = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       stop.throwIfAborted();
       replies.clear();
-      const outcome = await session.send(`${correction}<data>\n${data}\n</data>`, { model, effort, images }, emit, stop);
+      // A fresh candidate or a stateless/compacted session still needs every sample.
+      const reuse = attempt > 0 && session.retainsReviewContext === true;
+      const prompt = reuse ? `${correction}Use the preceding request and its original images.` : correction + fullPrompt;
+      const outcome = await session.send(prompt, { model, effort, ...(reuse ? {} : { images }) }, emit, stop);
       stop.throwIfAborted();
       if (outcome.reason === "no-vision") return noVision(HARNESS_LABELS[harness.id]);
       if (outcome.status !== "completed") throw new Error(outcome.error);

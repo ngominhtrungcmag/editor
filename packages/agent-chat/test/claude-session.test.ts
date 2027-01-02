@@ -54,11 +54,14 @@ const open = (effort?: string) =>
 describe("Claude session context", () => {
   it("sends PNG blocks in the SDK user message", async () => {
     const session = await open();
+    expect(session.retainsReviewContext).toBe(false);
     await session.send("look", { model: "opus", images: ["YWJj"] }, () => {});
     expect(inputs.at(-1)).toMatchObject({ message: { content: [
       { type: "text", text: "look" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "YWJj" } },
     ] } });
+    expect(session.retainsReviewContext).toBe(true);
     await session.close();
+    expect(session.retainsReviewContext).toBe(false);
   });
 
   it("turns auto-compaction off unless asked for", async () => {
@@ -87,6 +90,7 @@ describe("Claude session context", () => {
       { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150_000, post_tokens: 10_000 } },
     );
     await session.send("one", { model: "opus" }, (event) => events.push(event));
+    expect(session.retainsReviewContext).toBe(false);
     expect(events.filter((event) => event.type === "usage").map((event) => event.usage)).toEqual([
       { context: 1125, input: 105, cached: 1000, output: 20 },
       { context: 10_000, input: 0, cached: 0, output: 0 },

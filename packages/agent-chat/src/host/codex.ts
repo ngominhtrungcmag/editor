@@ -183,6 +183,11 @@ class CodexSession implements HarnessSession {
   /** The thread's running total as last reported: a repeat of it is not another request. */
   private totalTokens = 0;
   private closed = false;
+  private contextCompacted = false;
+
+  get retainsReviewContext(): boolean {
+    return !this.closed && !this.contextCompacted;
+  }
 
   constructor(policy: Policy, child: ChildProcess, peer: JsonRpcPeer, threadId: string, provider?: LocalProvider) {
     this.provider = provider;
@@ -410,6 +415,10 @@ class CodexSession implements HarnessSession {
 
   private onNotification(method: string, params: unknown): void {
     const turn = this.turn;
+    if (method === "thread/compacted" || ((method === "item/started" || method === "item/completed")
+      && ((params ?? {}) as ItemNotification).item?.type === "contextCompaction")) {
+      this.contextCompacted = true;
+    }
     switch (method) {
       case "item/started": {
         const item = turn && this.toItem(((params ?? {}) as ItemNotification).item ?? {}, false);
